@@ -64,6 +64,10 @@ final readonly class RecordPartyHistoryHandler
                 // would find the song it merged gone.
                 $this->plays->lock($command->songId, $members);
             }
+            if ($command->videoId !== null) {
+                // A deletion of one of these titles locks the rows that a member has of it after it.
+                $this->titles->lockTitlesOf($command->videoId);
+            }
             foreach ($members as $member) {
                 if ($command->videoId !== null) {
                     $this->markWatched($member, $command->videoId, $command->endedAt);

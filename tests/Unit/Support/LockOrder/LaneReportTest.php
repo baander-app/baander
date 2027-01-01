@@ -112,6 +112,23 @@ final class LaneReportTest extends TestCase
         );
     }
 
+    public function testALockOfANameKeepsTheRowsOfEveryTableApart(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'lock-orders');
+        self::assertIsString($file);
+        $statements = ["SELECT pg_advisory_xact_lock(hashtextextended('deletions', 1))", 'DELETE FROM notes WHERE id = 1'];
+        file_put_contents($file, json_encode(['opener' => 'App\A::run', 'statements' => array_map(static fn (string $sql): array => [$sql, []], $statements)], JSON_THROW_ON_ERROR) . "\n");
+
+        try {
+            $report = self::report()->build([$file]);
+        } finally {
+            unlink($file);
+        }
+
+        self::assertSame([["'deletions'" => 'FOR UPDATE'], ['notes' => 'FOR UPDATE']], array_column($report['orders'][0]['steps'], 'locks'));
+        self::assertSame(["'deletions'" => ['users', 'marks', 'grants', 'sessions', 'rooms', 'episodes', 'counts', 'notes']], $report['owned']);
+    }
+
     public function testAReportHoldsEachOrderOnceAndNamesWhatItCouldNotRead(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'lock-orders');

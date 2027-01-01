@@ -9,6 +9,7 @@ use App\Library\Domain\Model\Library;
 use App\Notification\Application\DTO\CreateNotificationCommand;
 use App\SpokenAudio\Application\Command\ReadDueFeedsCommand;
 use App\SpokenAudio\Domain\Event\NewEpisodesArrived;
+use App\SpokenAudio\Infrastructure\Doctrine\SpokenAudioLibraryDeletion;
 use App\Tests\Fixtures\Podcasts\PodcastPublisher;
 use App\Tests\Functional\TestCase;
 use Doctrine\ORM\EntityManagerInterface;
@@ -117,6 +118,22 @@ final class NewEpisodesTest extends TestCase
         $this->relay();
 
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM notifications'));
+    }
+
+    /** The library goes in parts, and the episodes of the first one are in the feed still. */
+    public function testAReadingBetweenTwoPartsOfADeletionBringsNoMessage(): void
+    {
+        [$member, $library, $show] = $this->subscribed();
+        $this->wants($member, $show);
+        $deletion = static::getContainer()->get(SpokenAudioLibraryDeletion::class);
+        $this->connection()->transactional(static fn (): mixed => $deletion->lockSome($library->getId(), 100)?->__invoke());
+        $left = fn (): array => array_map($this->connection()->fetchOne(...), ['SELECT count(*) FROM podcast_shows', 'SELECT count(*) FROM podcast_episodes']);
+        self::assertSame([1, 0], $left());
+
+        $this->publishes([...self::FIRST, 'c' => ['Broen', 3]]);
+
+        self::assertSame([1, 0], $left());
+        self::assertSame([], $this->messages($member));
     }
 
     /** @return array{User, Library, string} the member, the library and the public ID of the show */

@@ -18,7 +18,6 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
-use App\Shared\Infrastructure\Doctrine\Platform\QueryLimits;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -36,12 +35,6 @@ final class LibraryRepository implements LibraryRepositoryInterface
 
     /** The seed that keys the advisory lock of the folders of kept libraries. */
     private const int KEPT_FOLDERS_LOCK_SEED = 20270101070000;
-
-    /** For what the foreign keys delete besides the albums, such as the films and series of a large library. */
-    private const int DELETE_SECONDS = 900;
-
-    /** About 80 milliseconds of deleting, with twelve songs to an album. */
-    private const int ALBUMS_PER_STEP = 25;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -182,12 +175,9 @@ final class LibraryRepository implements LibraryRepositoryInterface
         return array_map(fn (LibraryEntity $entity) => $this->toDomain($entity), $entities);
     }
 
-    public function deleteSomeAlbums(Uuid $libraryId): bool
+    public function lockForDeletion(Uuid $libraryId): void
     {
-        return $this->entityManager->getConnection()->executeStatement(
-            'DELETE FROM albums WHERE id IN (SELECT id FROM albums WHERE library_id = :library LIMIT ' . self::ALBUMS_PER_STEP . ')',
-            ['library' => $libraryId->toString()],
-        ) > 0;
+        $this->entityManager->getConnection()->executeQuery('SELECT 1 FROM libraries WHERE id = :id FOR UPDATE', ['id' => $libraryId->toString()])->free();
     }
 
     public function delete(Library $library): void
@@ -200,10 +190,8 @@ final class LibraryRepository implements LibraryRepositoryInterface
             return;
         }
 
-        $this->entityManager->wrapInTransaction(function (EntityManagerInterface $entityManager) use ($entity): void {
-            QueryLimits::extendStatements($entityManager->getConnection(), self::DELETE_SECONDS);
-            $entityManager->remove($entity);
-        });
+        $this->entityManager->remove($entity);
+        $this->entityManager->flush();
     }
 
     public function lockKeptFolders(): void
@@ -367,6 +355,7 @@ final class LibraryRepository implements LibraryRepositoryInterface
      * concurrent claim waits for this one's transaction, and READ COMMITTED then hands the
      * waiting statement the committed row: of two claims of a free or lapsed library exactly one
      * wins, and the other reads the kind of the claim that beat it from the same locked row.
+     * The mode passes the foreign key checks of what others store for the library meanwhile.
      *
      * @param string $statusAssignments the kind's SET assignments of scan_status and updated_at;
      *                                  `held` is the row as the lock found it
@@ -378,7 +367,7 @@ final class LibraryRepository implements LibraryRepositoryInterface
                  SELECT claim_id, claim_kind, claim_expires_at <= clock_timestamp() AS lapsed
                  FROM libraries
                  WHERE id = :id
-                 FOR UPDATE
+                 FOR NO KEY UPDATE
              ), taken AS (
                  UPDATE libraries
                  SET {$statusAssignments}, claim_id = :claim, claim_kind = :kind,

@@ -25,6 +25,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\Deletions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -205,7 +206,7 @@ final class LastSuperAdminTest extends TestCase
         return new DeleteUserHandler(
             new UserLookup($users),
             $users,
-            $this->transaction(),
+            Deletions::withoutLock($this->transaction()),
             new SuperAdminContinuity($users),
             $this->createStub(LiveConnectionsPortInterface::class),
             $this->createStub(LoggerInterface::class),
@@ -227,7 +228,7 @@ final class LastSuperAdminTest extends TestCase
                 $this->createStub(AppKeyRepositoryInterface::class),
                 new ChainConnectionCloser($this->createStub(LiveConnectionsPortInterface::class), $this->createStub(LoggerInterface::class)),
             ),
-            $this->transaction(),
+            Deletions::withoutLock($this->transaction()),
             new SuperAdminContinuity($users),
             $this->createStub(LiveConnectionsPortInterface::class),
             $this->createStub(LoggerInterface::class),

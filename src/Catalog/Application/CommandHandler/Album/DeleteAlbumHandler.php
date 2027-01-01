@@ -10,13 +10,18 @@ use App\Catalog\Application\Service\CatalogInput;
 use App\Catalog\Application\Service\CoverImageDiscarder;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
+use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
+use App\Library\Application\Port\LibraryMediaFileDeletionResult;
+use App\Library\Application\Port\LibraryMediaFileInspection;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Application\Exception\DeletionInterruptedException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
-use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Application\Service\RepeatedTransaction;
+use App\Shared\Application\Service\DeletionInParts;
+use App\Shared\Application\Service\DeletionTransaction;
+use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -27,14 +32,21 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * the claim, and every song path is checked before anything changes; the album, its songs and
  * their file index rows go in one transaction, and the files are unlinked after the commit. The
  * cover image is deleted after the commit too, so a rollback leaves the album with its cover.
+ *
+ * An album of very many songs loses most of them in transactions before that one, each with its file
+ * index rows and then its files, because a playlist with one of the songs waits until the transaction
+ * ends. A deletion that ends before the last one leaves an album with fewer songs.
  */
 final readonly class DeleteAlbumHandler
 {
+    private const int SONGS_AT_ONCE = 100;
+
     public function __construct(
         private AlbumPortInterface $albums,
         private SongPortInterface $songs,
         private LibraryMediaFilesInterface $mediaFiles,
-        private TransactionPortInterface $transaction,
+        private DeletionTransaction $deletions,
+        private DeletionInParts $parts,
         private CoverImageDiscarder $covers,
     ) {
     }
@@ -60,18 +72,28 @@ final readonly class DeleteAlbumHandler
                 ? $this->mediaFiles->prepareDeletion($claim, array_map(static fn (Song $song): string => $song->getPath(), $songs))
                 : null;
 
-            RepeatedTransaction::run($this->transaction, function () use ($album, $deletion): void {
-                $this->albums->delete($album, deleteCover: false);
-                if ($deletion !== null) {
-                    $this->mediaFiles->deleteIndexRows($deletion);
+            $files = null;
+            $deleteFiles = function (array $songs) use ($claim, $deletion, &$files): void {
+                if ($claim !== null) {
+                    $files = ($files ?? LibraryMediaFileDeletionResult::none())->with($this->mediaFiles->deleteFiles($claim, self::filesOf($songs, $deletion)));
                 }
+            };
+            DeletionInterruptedException::guard($album->getTitle(), function () use ($album, $songs, $deletion, $deleteFiles): void {
+                $left = $this->deleteMostSongs($songs, $deletion, $deleteFiles);
+                $this->deletions->ofTitles(function () use ($album, $left, $deletion): \Closure {
+                    $this->albums->lockForDeletion($album->getId());
+
+                    return function () use ($album, $left, $deletion): void {
+                        $this->albums->delete($album, deleteCover: false);
+                        $this->deleteIndexRows($left, $deletion);
+                    };
+                });
+                $deleteFiles($left);
             });
 
             if ($coverImageId !== null) {
                 $this->covers->discard($coverImageId);
             }
-
-            $files = $claim !== null ? $this->mediaFiles->deleteFiles($claim, $deletion) : null;
         } finally {
             if ($claim !== null) {
                 $this->mediaFiles->release($claim);
@@ -82,5 +104,53 @@ final readonly class DeleteAlbumHandler
             ['albums' => 1, 'songs' => count($songs), 'coverImages' => $coverImageId !== null ? 1 : 0],
             $files,
         );
+    }
+
+    /**
+     * Deletes songs of a very large album until few enough are left for the transaction of the album.
+     *
+     * @param list<Song>                 $songs
+     * @param \Closure(list<Song>): void $deleteFiles after the commit that the songs went with
+     *
+     * @return list<Song> those that are left
+     */
+    private function deleteMostSongs(array $songs, ?LibraryMediaFileInspection $deletion, \Closure $deleteFiles): array
+    {
+        if (count($songs) <= self::SONGS_AT_ONCE) {
+            return $songs;
+        }
+
+        $this->parts->run(function (int $most) use (&$songs, $deletion, $deleteFiles): bool {
+            $some = array_slice($songs, 0, $most);
+            $this->deletions->ofTitles(function () use ($some, $deletion): \Closure {
+                $ids = array_map(static fn (Song $song): Uuid => $song->getId(), $some);
+                $this->songs->lockForDeletion($ids);
+
+                return function () use ($ids, $some, $deletion): void {
+                    $this->songs->deleteLocked($ids);
+                    $this->deleteIndexRows($some, $deletion);
+                };
+            });
+            $deleteFiles($some);
+            $songs = array_slice($songs, count($some));
+
+            return count($songs) > self::SONGS_AT_ONCE;
+        });
+
+        return $songs;
+    }
+
+    /** @param list<Song> $songs */
+    private function deleteIndexRows(array $songs, ?LibraryMediaFileInspection $deletion): void
+    {
+        if ($deletion !== null) {
+            self::filesOf($songs, $deletion) |> $this->mediaFiles->deleteIndexRows(...);
+        }
+    }
+
+    /** @param list<Song> $songs */
+    private static function filesOf(array $songs, LibraryMediaFileInspection $deletion): LibraryMediaFileInspection
+    {
+        return $deletion->of(array_map(static fn (Song $song): string => $song->getPath(), $songs));
     }
 }

@@ -166,7 +166,7 @@ A write locks the member's row `FOR SHARE`, the issue's row `FOR KEY SHARE`, and
 - An import removes an issue when another known file takes the path of its last copy. The cascade of the `DELETE` alone would take the marks in the order of its scan.
 - `ReadingAccountDeletionLock` takes the marks of a deleted member after the positions, by issue and ID.
 
-`PageMarkRaceTest` makes each of these meet an account deletion or another write. The deletion of a library cascades to marks without these locks; it and an account deletion both run again after a deadlock.
+`PageMarkRaceTest` makes each of these meet an account deletion or another write. The deletion of a library takes the library's lock and then some issues at a time `FOR UPDATE` in ID order, so a write of a mark waits at its issue. It and an account deletion take turns through [one lock](library.md#locks-of-a-deletion).
 
 ## Corrections
 

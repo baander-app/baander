@@ -52,6 +52,14 @@ final readonly class LibraryMediaFileInspection
         return $this->files !== [] && count($this->withVerdict(LibraryMediaFileVerdict::Missing)) === count($this->files);
     }
 
+    /** @param list<string> $paths of the files that a part of the deletion is about */
+    public function of(array $paths): self
+    {
+        $among = array_flip($paths);
+
+        return new self($this->libraryId, $this->root, array_values(array_filter($this->files, static fn (LibraryMediaFileCheck $file): bool => isset($among[$file->path]))), $this->libraryBusy, $this->rootAvailable);
+    }
+
     /** @return list<string> */
     public function paths(): array
     {

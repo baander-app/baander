@@ -55,8 +55,8 @@ interface ImageRepositoryInterface
     /** @return list<Image> */
     public function findManagedVideoArtwork(Uuid $libraryId, string $pathPrefix): array;
 
-    /** @return list<string> the storage path of each image of the library */
-    public function pathsByLibrary(Uuid $libraryId): array;
+    /** @return list<string> the storage paths of the images deleted; none when the library has no image left */
+    public function deleteSomeOfLibrary(Uuid $libraryId, int $most): array;
 
     public function findPrimaryForOwner(string $imageableType, Uuid $ownerId): ?Image;
 

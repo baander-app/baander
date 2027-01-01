@@ -195,6 +195,22 @@ interface SongPortInterface
 
     public function flush(): void;
 
+    /**
+     * Takes the locks that a deletion of songs of one album needs, in the transaction that deletes them: the album, the
+     * parties and playlists that hold the songs, the songs, and what members have of them. A merge has those of its
+     * albums already, and delete() then takes the rest.
+     *
+     * @param list<Uuid> $songs
+     */
+    public function lockForDeletion(array $songs): void;
+
+    /**
+     * Deletes these songs, which the transaction has locked; their audio files are never touched here.
+     *
+     * @param list<Uuid> $songs
+     */
+    public function deleteLocked(array $songs): void;
+
     /** Deletes the song; its audio file is never touched here. */
     public function delete(Song $song): void;
 

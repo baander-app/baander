@@ -15,8 +15,11 @@ namespace App\Tests\Support\LockOrder;
  */
 final class StatementReader
 {
-    /** A cheap test that lets no statement with a row lock through. */
-    private const string LOCKS = '/\b(?:INSERT|UPDATE|DELETE|MERGE|SHARE)\b/i';
+    /** A cheap test that lets no statement with a row lock or a lock of a name through. */
+    private const string LOCKS = '/\b(?:INSERT|UPDATE|DELETE|MERGE|SHARE|pg_advisory_xact_lock(?:_shared)?)\b/i';
+
+    /** An advisory lock whose key is the hash of a literal, so that every transaction that takes it takes the same one. */
+    private const string NAMED_LOCK = '/\bpg_advisory_xact_lock(_shared)?\s*\(\s*hashtextextended\s*\(\s*\'([^\']++)\'\s*,/i';
 
     private const string TOKEN = <<<'REGEX'
         ~\G(?:
@@ -49,7 +52,11 @@ final class StatementReader
     /** @return list<TableAccess> */
     public static function read(string $sql): array
     {
-        return self::statement(self::tree($sql), []);
+        $named = preg_match(self::NAMED_LOCK, $sql, $lock) === 1
+            ? [TableAccess::named($lock[2], $lock[1] === '' ? LockMode::Update : LockMode::Share)]
+            : [];
+
+        return [...$named, ...self::statement(self::tree($sql), [])];
     }
 
     /** @return Tokens */

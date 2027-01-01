@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Catalog\Infrastructure\Doctrine\Repository\GenreRepository;
+use App\Shared\Application\Service\DeletionTransaction;
 use App\Shared\Application\Service\RepeatedTransaction;
 use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\UniqueConflictRetry;
@@ -87,6 +88,7 @@ final class LockOrderRecorderTest extends TestCase
     /** @param class-string $runner */
     #[TestWith([DoctrineTransaction::class])]
     #[TestWith([RepeatedTransaction::class])]
+    #[TestWith([DeletionTransaction::class])]
     #[TestWith([UniqueConflictRetry::class])]
     public function testTheMethodThatCallsAnotherClassToRunItsTransactionIsTheOpener(string $runner): void
     {

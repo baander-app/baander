@@ -28,6 +28,7 @@ use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\Deletions;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Domain\Model\TranscodeSession;
@@ -397,7 +398,7 @@ final class PartyAccountDepartureTest extends TestCase
         return new DeleteUserHandler(
             new UserLookup($this->userRepository),
             $this->userRepository,
-            $this->transaction(),
+            Deletions::in($this->transaction(), $this->entityManager->getConnection()),
             new SuperAdminContinuity($this->userRepository),
             $this->createStub(LiveConnectionsPortInterface::class),
             new NullLogger(),
@@ -422,7 +423,7 @@ final class PartyAccountDepartureTest extends TestCase
             new UserLookup($this->userRepository),
             $this->userRepository,
             new CredentialChangeRevoker($this->userRepository, $accessTokens, $refreshTokens, $this->createStub(AppKeyRepositoryInterface::class), new ChainConnectionCloser($liveConnections, new NullLogger())),
-            $this->transaction(),
+            Deletions::in($this->transaction(), $this->entityManager->getConnection()),
             new SuperAdminContinuity($this->userRepository),
             $liveConnections,
             new NullLogger(),

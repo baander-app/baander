@@ -173,8 +173,8 @@ final class CatalogDeleteCommandsTest extends TestCase
         }
 
         self::assertSame(['reason' => 'library_busy', 'holder' => 'delete'], $refused['error']['details']);
-        self::assertStringContainsString('A delete with files is in progress for the library', $refused['error']['message']);
-        self::assertStringContainsString('A delete with files is in progress for the library', $scan->getDisplay());
+        self::assertStringContainsString('A deletion is in progress for the library', $refused['error']['message']);
+        self::assertStringContainsString('A deletion is in progress for the library', $scan->getDisplay());
         self::assertNull($this->scanState($fixture['library'])['scan_status'], 'The refused scans left the status alone.');
     }
 

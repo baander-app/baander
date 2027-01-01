@@ -91,4 +91,7 @@ interface LibraryFileIndexRepositoryInterface
      * @param list<string> $paths
      */
     public function removeByPaths(Uuid $libraryId, array $paths): void;
+
+    /** Deletes some rows of the library and answers whether there were any. */
+    public function deleteSome(Uuid $libraryId, int $most): bool;
 }

@@ -1,7 +1,7 @@
 ---
 title: A parent row's DELETE deadlocks with a writer that holds a child row and then locks the parent
 date: 2026-12-15
-last_updated: 2026-12-17
+last_updated: 2027-01-01
 category: runtime-errors
 module: Account deletion (PartyAccountDeparture, TranscodeAccountDeletionLock, ActivityAccountDeletionLock) against Transcode writers and against catalog merges that move plays and loves (AlbumMergeService, ArtistMergeService, LoveStore)
 problem_type: runtime_error
@@ -281,10 +281,21 @@ member's row, and the love move never asks for it.
   more than one statement locks every row it will change, in the deletion's order, before its first
   write. A lock that writers which do not move those rows share, such as
   `ArtistMergePortInterface::lock()`, takes none of them.
-- `RepeatedTransaction` runs the deletion of an account, a library or a catalog item again when
-  PostgreSQL ended it for a deadlock. It repairs the deletion's side only: when PostgreSQL ends the
-  writer instead, that write fails, so a writer of several members' rows still locks first.
-  `DeletionDeadlockTest` forces the case where the deletion loses.
+- The deletion of a title takes the rows of many members, and the departure of an account its rows of
+  many titles. Both take one advisory lock first (`DeletionLockInterface`), shared for titles and
+  exclusive for an account, so no order between the tables of the two matters. A lock on every account,
+  which did the same before, made each sign-in wait for the whole deletion. The order between a title
+  and the members' rows below it still matters: every writer holds the title before its own row, or the
+  deletion locks that row, or what holds it, first
+  ([locks of a deletion](../../../docs-book/part-2-developer-guide/contexts/library.md#locks-of-a-deletion)).
+- `DeletionTransaction` runs these deletions with a `lock_timeout` well below `deadlock_timeout`, and runs
+  them again after a pause. In a deadlock the deletion therefore ends first, and the member's write never
+  fails; `DeletionDeadlockTest` closes such cycles. A race test of a lock order has to let the deletion
+  wait longer than `deadlock_timeout`, as `PatientDeletionLock` does, or it passes with the locks in any
+  order.
+- `RepeatedTransaction` runs another operation again when PostgreSQL ended it for a deadlock. It repairs
+  that side only: when PostgreSQL ends the writer instead, that write fails, so a writer of several
+  members' rows still locks first.
 - A complete backend run compares the lock orders of all recorded transactions and fails on a new
   pair with an account deletion ([Lock Orders](../../../docs-book/part-2-developer-guide/testing/README.md#lock-orders)).
 - When writers lock two tables in one interleaved order, lock them one row at a time from one

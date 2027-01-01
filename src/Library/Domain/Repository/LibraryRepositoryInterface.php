@@ -48,15 +48,10 @@ interface LibraryRepositoryInterface
      */
     public function findAccessibleByUser(Uuid $userId): array;
 
-    public function delete(Library $library): void;
+    /** Locks the library's row for delete(), which would wait there for everybody who stores something for it. */
+    public function lockForDeletion(Uuid $libraryId): void;
 
-    /**
-     * Deletes a few of the library's albums with everything that belongs to them, few enough for
-     * a tenth of a second.
-     *
-     * @return bool false when the library has no album left
-     */
-    public function deleteSomeAlbums(Uuid $libraryId): bool;
+    public function delete(Library $library): void;
 
     /**
      * Makes other callers wait until the caller's transaction, which must be open, ends. The

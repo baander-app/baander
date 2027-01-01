@@ -124,6 +124,12 @@ final class PartyItem
         return $this->state->mediaId;
     }
 
+    /** Orders items by their media ID. The foreign keys of items saved in this order lock the titles as a deletion of them does. */
+    public static function compareTitles(self $one, self $other): int
+    {
+        return strcmp((string) $one->getMediaId(), (string) $other->getMediaId());
+    }
+
     public function getItemState(): ItemState
     {
         return $this->state->state;

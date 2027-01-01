@@ -19,6 +19,16 @@ final readonly class LibraryMediaFileDeletionResult
     ) {
     }
 
+    public static function none(): self
+    {
+        return new self([], [], []);
+    }
+
+    public function with(self $other): self
+    {
+        return new self([...$this->removed, ...$other->removed], [...$this->missing, ...$other->missing], [...$this->left, ...$other->left]);
+    }
+
     public function leftAny(): bool
     {
         return $this->left !== [];

@@ -13,13 +13,16 @@ use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Exception\LockWaitFault;
+use App\Shared\Application\Exception\QueryTimeFault;
+use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\AccountDepartureFollowUpInterface;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\ServerControlException;
 use App\Shared\Application\Port\ServerNotRunningException;
-use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\DeletionTransaction;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -60,7 +63,7 @@ final readonly class DisableUserHandler
         private UserLookup $userLookup,
         private UserRepositoryInterface $userRepository,
         private CredentialChangeRevoker $credentialChangeRevoker,
-        private TransactionPortInterface $transaction,
+        private DeletionTransaction $deletions,
         private SuperAdminContinuity $superAdminContinuity,
         private LiveConnectionsPortInterface $liveConnections,
         private LoggerInterface $logger,
@@ -77,13 +80,14 @@ final readonly class DisableUserHandler
      * @throws UserNotFoundException when no user has the email address or public ID
      * @throws LastSuperAdminException when the user is the only enabled super admin
      * @throws LiveConnectionsNotClosedException when the disable committed but the web server did not close the connections
+     * @throws LockWaitFault|QueryTimeFault|TransactionDeadlockException when another writer was in the way all the time
      */
     #[AsMessageHandler]
     public function __invoke(DisableUserCommand $command): User
     {
         $user = $this->userLookup->byIdentifier($command->getIdentifier());
         if (!$user->isDisabled()) {
-            $disabled = $this->transaction->run(fn (): ?User => $this->disable($user, $command));
+            $disabled = $this->deletions->ofAccount(fn (): ?User => $this->disable($user, $command));
             if ($disabled === null) {
                 return $user;
             }

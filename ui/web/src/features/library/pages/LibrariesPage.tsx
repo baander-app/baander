@@ -302,8 +302,8 @@ export function LibrariesPage() {
               setDeleteTarget(null)
               toast.success('Library deleted')
             },
-            onError: () => {
-              toast.error('Failed to delete library')
+            onError: (error) => {
+              toast.error('Failed to delete library', { description: parseApiError(error, 'Try again.').message })
             },
           })
         }}

@@ -112,14 +112,13 @@ final class InMemoryLibraryRepository implements LibraryRepositoryInterface
         return [];
     }
 
-    public function deleteSomeAlbums(Uuid $libraryId): bool
-    {
-        return false;
-    }
-
     public function lockKeptFolders(): void
     {
         $this->log[] = 'locked kept folders';
+    }
+
+    public function lockForDeletion(Uuid $libraryId): void
+    {
     }
 
     public function delete(Library $library): void

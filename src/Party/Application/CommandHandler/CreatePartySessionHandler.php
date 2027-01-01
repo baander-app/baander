@@ -20,6 +20,7 @@ use App\Party\Application\Service\PartyQueueing;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
+use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\PartyRoom;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyItemRepositoryInterface;
@@ -160,7 +161,9 @@ final readonly class CreatePartySessionHandler
 
         // The items refer to the stored party, and the party then to its stored first item.
         $items = $this->queueing->items($session, $host, $media, position: 0);
-        foreach ($items as $item) {
+        $byTitle = $items;
+        usort($byTitle, PartyItem::compareTitles(...));
+        foreach ($byTitle as $item) {
             $this->items->save($item);
         }
         $session->cue($items[0], $now);

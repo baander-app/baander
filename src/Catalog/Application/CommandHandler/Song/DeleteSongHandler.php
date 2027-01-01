@@ -13,8 +13,7 @@ use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
-use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Application\Service\RepeatedTransaction;
+use App\Shared\Application\Service\DeletionTransaction;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -29,7 +28,7 @@ final readonly class DeleteSongHandler
         private SongPortInterface $songs,
         private AlbumPortInterface $albums,
         private LibraryMediaFilesInterface $mediaFiles,
-        private TransactionPortInterface $transaction,
+        private DeletionTransaction $deletions,
     ) {
     }
 
@@ -55,11 +54,15 @@ final readonly class DeleteSongHandler
         try {
             $deletion = $claim !== null ? $this->mediaFiles->prepareDeletion($claim, [$song->getPath()]) : null;
 
-            RepeatedTransaction::run($this->transaction, function () use ($song, $deletion): void {
-                $this->songs->delete($song);
-                if ($deletion !== null) {
-                    $this->mediaFiles->deleteIndexRows($deletion);
-                }
+            $this->deletions->ofTitles(function () use ($song, $deletion): \Closure {
+                $this->songs->lockForDeletion([$song->getId()]);
+
+                return function () use ($song, $deletion): void {
+                    $this->songs->delete($song);
+                    if ($deletion !== null) {
+                        $this->mediaFiles->deleteIndexRows($deletion);
+                    }
+                };
             });
 
             $files = $claim !== null ? $this->mediaFiles->deleteFiles($claim, $deletion) : null;

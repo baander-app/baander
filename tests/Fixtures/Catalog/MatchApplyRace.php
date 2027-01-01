@@ -9,6 +9,7 @@ use App\Activity\Infrastructure\Doctrine\MusicDeletionLock;
 use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Catalog\Application\CommandHandler\MusicBrainzMatch\ApplyMatchHandler;
 use App\Catalog\Application\CommandHandler\MusicBrainzMatch\MatchCovers;
+use App\Catalog\Infrastructure\Doctrine\MusicDeletionLocks;
 use App\Filesystem\Mime\MimeDetector;
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
 use App\Catalog\Application\Port\ArtistSyncRequestInterface;
@@ -46,6 +47,7 @@ use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzRelease;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzTrack;
 use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\TitleDeletionLocks;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Pagination\CursorCodec;
@@ -304,8 +306,9 @@ final class MatchApplyRace
         $images = new ImageService(new ImageRepository($manager));
         $discarder = new CoverImageDiscarder($images, new FlysystemStorage(sys_get_temp_dir() . '/baander-match-apply-race'), new NullLogger());
         $activities = new MusicDeletionLock($manager->getConnection(), new LoveStore($manager, new NativeClock()), new RatingStore($manager, new NativeClock()));
-        $albums = new AlbumService(new AlbumRepository($manager), $discarder, $transaction, new ArtistIdentityResolver($manager), $activities);
-        $songs = new SongService(new SongRepository($manager, new CursorPaginator(), new CursorCodec(new JsonEncoder())), $manager->getConnection(), $activities);
+        $deletionLocks = new MusicDeletionLocks($manager->getConnection(), new TitleDeletionLocks([], []), $activities);
+        $albums = new AlbumService(new AlbumRepository($manager), $discarder, $transaction, new ArtistIdentityResolver($manager), $deletionLocks);
+        $songs = new SongService(new SongRepository($manager, new CursorPaginator(), new CursorCodec(new JsonEncoder())), $manager->getConnection(), $deletionLocks);
         $artists = new ArtistService(new ArtistRepository($manager), $transaction, $merges, $discarder);
         $catalog = new MatchCatalogReadQuery($manager);
 

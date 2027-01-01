@@ -12,14 +12,15 @@ use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Exception\LockWaitFault;
+use App\Shared\Application\Exception\QueryTimeFault;
 use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\ServerControlException;
 use App\Shared\Application\Port\ServerNotRunningException;
-use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Application\Service\RepeatedTransaction;
+use App\Shared\Application\Service\DeletionTransaction;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -50,7 +51,7 @@ final readonly class DeleteUserHandler
     public function __construct(
         private UserLookup $userLookup,
         private UserRepositoryInterface $userRepository,
-        private TransactionPortInterface $transaction,
+        private DeletionTransaction $deletions,
         private SuperAdminContinuity $superAdminContinuity,
         private LiveConnectionsPortInterface $liveConnections,
         private LoggerInterface $logger,
@@ -63,14 +64,14 @@ final readonly class DeleteUserHandler
      * @throws UserNotFoundException when no user has the email address or public ID
      * @throws LastSuperAdminException when the user is the only enabled super admin
      * @throws LiveConnectionsNotClosedException when the deletion committed but the web server did not close the connections
-     * @throws TransactionDeadlockException when every attempt deadlocked with another writer
+     * @throws LockWaitFault|QueryTimeFault|TransactionDeadlockException when another writer was in the way all the time
      */
     #[AsMessageHandler]
     public function __invoke(DeleteUserCommand $command): void
     {
         $user = $this->userLookup->byIdentifier($command->identifier);
 
-        RepeatedTransaction::run($this->transaction, function () use ($user): void {
+        $this->deletions->ofAccount(function () use ($user): void {
             $this->superAdminContinuity->assertAnotherRemains($user);
             // The user's row is locked before the participants lock theirs, the order every account
             // departure keeps; left to the DELETE, it would be locked after the party's row.

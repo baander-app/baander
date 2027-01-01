@@ -319,18 +319,21 @@ final class ImageRepository implements ImageRepositoryInterface
         return array_map($this->toDomain(...), $entities);
     }
 
-    public function pathsByLibrary(Uuid $libraryId): array
+    public function deleteSomeOfLibrary(Uuid $libraryId, int $most): array
     {
-        /** @var list<string> $paths */
-        $paths = $this->entityManager->createQueryBuilder()
-            ->select('i.path')
+        /** @var list<array{id: Uuid, path: string}> $images */
+        $images = $this->entityManager->createQueryBuilder()
+            ->select('i.id, i.path')
             ->from(ImageEntity::class, 'i')
             ->where('i.libraryId = :library')
             ->setParameter('library', $libraryId, 'uuid')
+            ->setMaxResults($most)
             ->getQuery()
-            ->getSingleColumnResult();
+            ->getArrayResult();
+        $this->entityManager->createQuery('DELETE FROM ' . ImageEntity::class . ' i WHERE i.id IN (:ids)')
+            ->execute(['ids' => array_column($images, 'id') |> (static fn (array $ids): array => array_map(strval(...), $ids))]);
 
-        return $paths;
+        return array_column($images, 'path');
     }
 
     public function findPrimaryForOwner(string $imageableType, Uuid $ownerId): ?Image

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Catalog;
 
-use App\Activity\Infrastructure\Doctrine\MusicDeletionLock;
 use App\Catalog\Application\Port\ArtistIdentity;
 use App\Catalog\Application\Service\CoverImageDiscarder;
 use App\Catalog\Infrastructure\AlbumService;
 use App\Catalog\Infrastructure\Doctrine\ImportIdentity\ArtistIdentityResolver;
+use App\Catalog\Infrastructure\Doctrine\MusicDeletionLocks;
 use App\Catalog\Infrastructure\Doctrine\Repository\AlbumRepository;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\EntityManager;
@@ -34,7 +34,7 @@ final class AlbumCreditRace
             new \ReflectionClass(CoverImageDiscarder::class)->newInstanceWithoutConstructor(),
             new PassThroughTransaction(),
             new ArtistIdentityResolver($manager),
-            new \ReflectionClass(MusicDeletionLock::class)->newInstanceWithoutConstructor(),
+            new \ReflectionClass(MusicDeletionLocks::class)->newInstanceWithoutConstructor(),
         )->creditArtistIfUncredited(
             Uuid::fromString($albumId),
             $albumArtist === null ? null : new ArtistIdentity($albumArtist[0], $albumArtist[1]),

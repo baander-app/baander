@@ -17,6 +17,7 @@ use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Uid\Uuid;
@@ -466,7 +467,8 @@ final class CommittedCaptureTest extends TestCase
 
     /**
      * A skipped row is lost to its readers unless every parent whose foreign key can change it tells them, in
-     * the row's own families or in families that the clients expand to those.
+     * the row's own families or in families that the clients expand to those. A parent that holds the ID of its
+     * library tells them from its deleted rows, and any other before they are gone.
      */
     public function testEveryTriggerThatSkipsCascadesHasParentsThatNameItsFamilies(): void
     {
@@ -479,7 +481,7 @@ final class CommittedCaptureTest extends TestCase
         $skipped = $this->observer->fetchAllAssociative(<<<'SQL'
             SELECT child.relname AS child, parent.relname AS parent, key_column.attname AS foreign_key, definition AS child_trigger,
                 (SELECT string_agg(pg_get_triggerdef(own.oid), ' ') FROM pg_trigger own
-                 WHERE own.tgrelid = parent.oid AND NOT own.tgisinternal AND pg_get_triggerdef(own.oid) ~ 'BEFORE (DELETE|.* OR DELETE|DELETE OR .*) ON') AS parent_trigger
+                 WHERE own.tgrelid = parent.oid AND NOT own.tgisinternal AND pg_get_triggerdef(own.oid) ~ '(BEFORE (DELETE|.* OR DELETE|DELETE OR .*) ON|AFTER DELETE ON .*\{library_id\}.\)$)') AS parent_trigger
             FROM pg_trigger capture
             JOIN pg_class child ON child.oid = capture.tgrelid
             CROSS JOIN LATERAL pg_get_triggerdef(capture.oid) definition
@@ -738,6 +740,61 @@ final class CommittedCaptureTest extends TestCase
         $this->writer->executeStatement('DELETE FROM library_file_index WHERE id = ?', [$file]);
         foreach (['playlists', 'recommendations'] as $family) {
             self::assertContains(['family' => $family, 'scope_kind' => 'user', 'scope_id' => $user], $this->scopes());
+        }
+    }
+
+    /** Two files of songs in two playlists, two without a song, and one of another library. */
+    public function testDeletedFilesRecordEachAudienceOnce(): void
+    {
+        [$first, $second] = [$this->library(), $this->library()];
+        $users = [$this->user(), $this->user()];
+        $songs = [$this->song($this->album($first)), $this->song($this->album($first))];
+        $playlists = array_map($this->playlist(...), $users);
+        foreach ($playlists as $number => $playlist) {
+            $this->writer->insert('playlist_song', ['id' => $this->id(), 'playlist_id' => $playlist, 'song_id' => $songs[$number], 'position' => 0, ...self::STAMPS]);
+        }
+        $files = [[$first, $songs[0]], [$first, $songs[1]], [$first, 'extra'], [$first, 'booklet'], [$second, 'extra']];
+        foreach ($files as [$library, $name]) {
+            $this->writer->insert('library_file_index', ['id' => $this->id(), 'library_id' => $library, 'path' => '/fixture/' . $name, 'hash' => 'fixture', 'size' => 100, 'extension' => 'flac', 'modified_at' => 1, 'discovered_at' => self::STAMPS['created_at']]);
+        }
+        $this->clearInbox();
+
+        $this->writer->executeStatement('DELETE FROM library_file_index');
+
+        $scope = static fn (string $family, string $kind, string $id): array => ['family' => $family, 'scope_kind' => $kind, 'scope_id' => $id];
+        $expected = [
+            $scope('admin-media', 'admin', '*'),
+            ...array_merge(...array_map(static fn (string $library): array => [$scope('catalog', 'library', $library), $scope('libraries', 'library', $library)], [$first, $second])),
+            ...array_map(static fn (string $user): array => $scope('playlists', 'user', $user), $users),
+            ...array_map(static fn (string $playlist): array => $scope('playlists', 'playlist', $playlist), $playlists),
+        ];
+        self::assertEqualsCanonicalizing($expected, $this->scopes());
+        self::assertSame(count($expected), $this->pendingCount());
+    }
+
+    #[TestWith(['audiobooks'])]
+    #[TestWith(['books'])]
+    #[TestWith(['podcast_shows', 'podcast_episodes', 'show_id'])]
+    #[TestWith(['publications', 'publication_issues', 'publication_id'])]
+    public function testDeletedTitlesRecordTheReadersOfTheirLibraryOnce(string $table, ?string $child = null, string $parent = ''): void
+    {
+        $libraries = [$this->library(), $this->library()];
+        foreach ([...$libraries, $libraries[0]] as $library) {
+            $title = $this->title($table, ['library_id' => $library]);
+            if ($child !== null) {
+                $this->title($child, ['library_id' => $library, $parent => $title]);
+                $this->title($child, ['library_id' => $library, $parent => $title]);
+            }
+        }
+
+        foreach (array_filter([$child, $table]) as $deleted) {
+            $this->clearInbox();
+            self::assertGreaterThan(2, $this->writer->executeStatement("DELETE FROM {$deleted}"));
+            self::assertEqualsCanonicalizing(
+                array_map(static fn (string $library): array => ['family' => 'catalog', 'scope_kind' => 'library', 'scope_id' => $library], $libraries),
+                $this->scopes(),
+            );
+            self::assertSame(2, $this->pendingCount());
         }
     }
 
@@ -1001,6 +1058,23 @@ final class CommittedCaptureTest extends TestCase
         $id = $this->id();
         $this->writer->insert('libraries', ['id' => $id, 'public_id' => bin2hex(random_bytes(8)), 'name' => 'Fixture', 'slug' => bin2hex(random_bytes(8)), 'path' => '/fixture/' . $id, 'type' => 'music', 'created_at' => '2026-10-30 12:00:00+00', 'updated_at' => '2026-10-30 12:00:00+00']);
         return $id;
+    }
+
+    /** @param array<string, string> $values beside which each column that needs a value gets one of its type */
+    private function title(string $table, array $values): string
+    {
+        $filling = ['text' => bin2hex(random_bytes(8)), 'jsonb' => '[]', 'boolean' => 'false', 'timestamp with time zone' => 'now', 'date' => 'today'];
+        $required = $this->writer->fetchAllKeyValue(
+            'SELECT attname, format_type(atttypid, NULL) FROM pg_attribute WHERE attrelid = CAST(? AS regclass) AND attnum > 0 AND NOT attisdropped AND attnotnull AND NOT atthasdef',
+            [$table],
+        );
+        $row = $values + ['id' => $this->id(), 'public_id' => bin2hex(random_bytes(8))] + array_map(static fn (string $type): mixed => $filling[$type] ?? 0, $required);
+        if ($table === 'podcast_episodes') {
+            $row = ['condition' => 'awaited', 'hash' => '', 'date_source' => 'feed'] + $row;
+        }
+        $this->writer->insert($table, $row);
+
+        return $row['id'];
     }
 
     private function album(string $library): string

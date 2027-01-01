@@ -13,6 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'movies')]
 #[ORM\UniqueConstraint(name: 'uniq_movies_public_id', columns: ['public_id'])]
 #[ORM\Index(name: 'idx_movies_library_id', columns: ['library_id'])]
+#[ORM\Index(name: 'idx_movies_tmdb_collection_id', columns: ['tmdb_collection_id'])]
 #[ORM\Index(name: 'idx_movies_title_pgroonga', columns: ['title'], flags: ['pgroonga'], options: ['with' => "plugins='token_filters/stem', tokenizer='TokenNgram', normalizers='NormalizerNFKC150', token_filters='TokenFilterStem'"])]
 class MovieEntity
 {

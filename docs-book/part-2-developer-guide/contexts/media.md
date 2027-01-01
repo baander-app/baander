@@ -31,7 +31,7 @@ The Media context handles media file operations: image storage (album art, artis
 | Port | Purpose | Implemented By |
 |------|---------|----------------|
 | `ImagePortInterface` | Image CRUD and visibility-scoped read/BlurHash operations | `ImageService` |
-| `LibraryImagesInterface` | The storage paths of a library's images, and the queued deletion of those files after the library is deleted | `LibraryImages` |
+| `LibraryImagesInterface` | The deletion of a library's image records in parts, and the queued deletion of their files | `LibraryImages` |
 | `StoragePortInterface` | Abstract file storage for binary data (`store`, `storeFromStream`, `read`, `readAsStream`, `delete`, `exists`, `size`, `mimeType`, `resolve`) | `FlysystemStorage` (Flysystem adapter) |
 | `StreamPortInterface` | Track path resolution, `TrackStreamMetadata` lookup, and library ID lookup for a track | `StreamService` |
 | `SpokenItemsInterface` | The books and podcast episodes that can play: the library of an item, an item with its files and chapters, and one file. [Spoken Audio](spoken-audio.md) implements it (`Media Spoken Items Contract`) | `PlayableItems` |

@@ -193,9 +193,10 @@ write. Triggers compare the relevant fields, retain old and new audiences, and
 resolve deletion dependencies before their parent rows disappear. Bulk personal
 updates use statement transition tables to record each affected recipient once.
 The same holds for new and changed songs and podcast episodes, for artist credits, plays and
-playlist entries, for changed and deleted recommendations, and for deleted job records and
-album match states, because one statement can change thousands of rows with the same
-audience. Three functions serve these tables:
+playlist entries, for changed and deleted recommendations, and for deleted job records,
+album match states, files, publications, issues, books, audiobooks and podcasts, because
+one statement can change thousands of rows with the same audience. Four functions serve
+these tables:
 
 - `query_live_capture_songs_statement()` collects the songs, albums and artists that the
   changed songs, credits and genre links name, and resolves them together. It reads the
@@ -205,13 +206,16 @@ audience. Three functions serve these tables:
   administrators when the families include one of theirs, as for plays.
 - `query_live_capture_statement()` resolves each distinct value of the columns that the
   table's routes read, such as `playlist_id`, once per statement.
+- `query_live_capture_deleted_files()` resolves the libraries of deleted files and the songs
+  that their paths belong to. The deletion of a library in parts deletes them in numbers.
 
 The other tables have row triggers. Most of their writers change one row per statement, for
 which a statement trigger saves nothing. The deletion of a song, an album or another parent
-in [Cascades](#cascades) always needs a row trigger: it has to run before the foreign keys
-delete the rows that lead to the readers, and a trigger sees all rows of its statement only
-after that. A statement that deletes several songs or albums therefore records a shared
-reader once for each of them.
+in [Cascades](#cascades) needs a row trigger when its readers are found through other rows:
+it has to run before the foreign keys delete these, and a trigger sees all rows of its
+statement only after that. A statement that deletes several songs or albums therefore records
+a shared reader once for each of them. A publication, a book or a podcast episode tells only
+the readers of its library, whose ID the deleted row holds, so a statement trigger finds them.
 
 `StatementCaptureTest` runs the same random statements with the statement triggers and with
 row triggers in their place, and fails when they reach different readers. Add a table to it
@@ -258,7 +262,8 @@ an action deletes or clears. Without the condition, deleting a library resolves 
 same members again for every song, credit and file. A table may have it only if every
 parent whose foreign key can change its rows:
 
-- is captured before its own row disappears,
+- is captured before its own row disappears, or from its deleted rows when these hold the ID of
+  the library whose readers it reaches, as those of an issue or an episode do,
 - names the families of the row, or families that `LIVE_FAMILY_DEPENDENCIES` expands
   to them, as `catalog` does for `lyrics`, and
 - resolves everyone whom the row would reach.

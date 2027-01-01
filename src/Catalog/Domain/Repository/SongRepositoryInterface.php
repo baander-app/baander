@@ -165,6 +165,9 @@ interface SongRepositoryInterface extends Searchable
 
     public function delete(Song $song): void;
 
+    /** @param list<Uuid> $songs */
+    public function deleteSome(array $songs): void;
+
     /**
      * Credits the artist on the song under the name the song was tagged with; the next flush writes
      * it. The song may be one persisted in this unit of work and not flushed yet. A song holds at

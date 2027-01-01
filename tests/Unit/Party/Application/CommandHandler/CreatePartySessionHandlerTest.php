@@ -129,7 +129,8 @@ final class CreatePartySessionHandlerTest extends TestCase
         $items = $this->createStub(PartyItemRepositoryInterface::class);
         $items->method('save')->willReturnCallback(function (PartyItem $item): void {
             $this->write('item');
-            $this->savedItems[] = PartyItem::reconstitute(clone $item->getState());
+            $this->savedItems[$item->getPosition()] = PartyItem::reconstitute(clone $item->getState());
+            ksort($this->savedItems);
         });
 
         $members = $this->createStub(PartyMemberPortInterface::class);

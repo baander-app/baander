@@ -131,7 +131,7 @@ final class LaneReport
         try {
             $accesses = StatementReader::read($sql);
             foreach ($accesses as $access) {
-                if (!$this->schema->knows($access->table)) {
+                if (!$access->isNamed() && !$this->schema->knows($access->table)) {
                     throw new UnreadableStatement('no table of the migrated schema: ' . $access->table);
                 }
             }

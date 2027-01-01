@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Catalog;
 
-use App\Activity\Infrastructure\Doctrine\MusicDeletionLock;
+use App\Catalog\Infrastructure\Doctrine\MusicDeletionLocks;
 use App\Catalog\Infrastructure\Doctrine\Repository\SongRepository;
 use App\Catalog\Infrastructure\SongService;
 use App\Shared\Infrastructure\Pagination\CursorCodec;
@@ -26,7 +26,7 @@ final class RetagLockRace
             new SongRepository(ArtistImportIdentityRace::entityManager($connection), new CursorPaginator(), new CursorCodec(new JsonEncoder())),
             $connection,
             // A retag deletes no song.
-            new \ReflectionClass(MusicDeletionLock::class)->newInstanceWithoutConstructor(),
+            new \ReflectionClass(MusicDeletionLocks::class)->newInstanceWithoutConstructor(),
         );
     }
 

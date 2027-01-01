@@ -1,4 +1,5 @@
 errors:
+  deletion_interrupted: '"{title}" er ikke slettet endnu, fordi det var i brug hele tiden. Noget af indholdet er måske allerede væk. Slet igen for at fortsætte.'
   invalid_public_id: "Ugyldigt public ID-format."
   invalid_song_id_format: "Ugyldigt song_id-format."
   invalid_song_id: "Ugyldigt sang-ID-format."

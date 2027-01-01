@@ -20546,6 +20546,16 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "description": "Something else used the library all the time (`deletion_interrupted`): some of its titles may be gone, and the same request goes on. Or another deletion took the library over (`library_busy`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
                     }
                 }
             }

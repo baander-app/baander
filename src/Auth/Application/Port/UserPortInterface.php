@@ -13,6 +13,7 @@ interface UserPortInterface
 {
     public function save(User $user): void;
 
+    /** Deletes the account as DeleteUserCommand does, with its departure from parties and its open connections. */
     public function delete(Uuid $id): void;
 
     public function findByEmail(Email $email): ?User;

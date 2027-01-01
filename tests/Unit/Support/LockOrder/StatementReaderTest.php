@@ -20,6 +20,15 @@ final class StatementReaderTest extends TestCase
             'SELECT t0.id AS id_1, t0.watched_at AS watched_at_2 FROM watched_marks t0 WHERE t0.id = ? FOR UPDATE',
             [TableAccess::lock('watched_marks', LockMode::Update)],
         ];
+        yield 'an exclusive lock of a name' => [
+            "SELECT pg_advisory_xact_lock(hashtextextended('deletions', 20270101180000))",
+            [TableAccess::named('deletions', LockMode::Update)],
+        ];
+        yield 'a shared lock of a name' => [
+            "SELECT pg_advisory_xact_lock_shared(hashtextextended('deletions', 20270101180000))",
+            [TableAccess::named('deletions', LockMode::Share)],
+        ];
+        yield 'a lock of a key that is not always the same' => ['SELECT pg_advisory_xact_lock(hashtextextended(:library, 1))', []];
         yield 'each mode' => [
             'SELECT 1 FROM (SELECT id FROM a FOR KEY SHARE) x, (SELECT id FROM b FOR SHARE) y, (SELECT id FROM c FOR NO KEY UPDATE) z',
             [TableAccess::lock('a', LockMode::KeyShare), TableAccess::lock('b', LockMode::Share), TableAccess::lock('c', LockMode::NoKeyUpdate)],
@@ -113,5 +122,6 @@ final class StatementReaderTest extends TestCase
     {
         self::assertFalse(StatementReader::locksRows('SELECT updated_at FROM users WHERE deleted_at IS NULL'));
         self::assertTrue(StatementReader::locksRows("SELECT id FROM users\nfor share"));
+        self::assertTrue(StatementReader::locksRows("SELECT pg_advisory_xact_lock_shared(hashtextextended('deletions', 1))"));
     }
 }

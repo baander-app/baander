@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure;
 
 use App\Library\Application\Port\LibraryPortInterface;
+use App\Library\Application\Service\LibraryDeletion;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibrarySlug;
@@ -17,6 +18,7 @@ final class LibraryService implements LibraryPortInterface
 {
     public function __construct(
         private readonly LibraryRepositoryInterface $libraryRepository,
+        private readonly LibraryDeletion $deletion,
     ) {
     }
 
@@ -86,6 +88,6 @@ final class LibraryService implements LibraryPortInterface
 
     public function delete(Library $library): void
     {
-        $this->libraryRepository->delete($library);
+        $this->deletion->delete($library);
     }
 }

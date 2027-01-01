@@ -635,6 +635,15 @@ final class SongRepository implements SongRepositoryInterface
         }
     }
 
+    public function deleteSome(array $songs): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            'DELETE FROM songs WHERE id IN (:songs)',
+            ['songs' => array_map(strval(...), $songs)],
+            ['songs' => ArrayParameterType::STRING],
+        );
+    }
+
     public function addArtistCredit(Uuid $songId, Uuid $artistId, string $role, string $creditedName): void
     {
         // Both are usually managed already: the song persisted by the caller, the artist resolved

@@ -470,7 +470,7 @@ final class AccountDeletionMergeLockTest extends TestCase
         $this->merger->beginTransaction();
         $clock = new NativeClock();
         new MusicDeletionLock($this->merger, new LoveStore($this->manager, $clock), new RatingStore($this->manager, $clock))
-            ->lock(Uuid::fromString($seed['source']), [Uuid::fromString($seed['duplicate']), Uuid::fromString($seed['moved'])]);
+            ->lock([Uuid::fromString($seed['source'])], [Uuid::fromString($seed['duplicate']), Uuid::fromString($seed['moved'])]);
 
         $marks = fn (string $song, string $album): array => [
             $this->isLocked('song_loves', ['song_id' => $seed[$song]]), $this->isLocked('song_ratings', ['song_id' => $seed[$song]]),

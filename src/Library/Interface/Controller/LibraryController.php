@@ -400,6 +400,13 @@ final class LibraryController
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
+            new OA\Response(
+                response: '409',
+                description: 'Something else used the library all the time (`deletion_interrupted`): some of its titles may be gone, and the same request goes on. Or another deletion took the library over (`library_busy`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
         ],
     )]
     #[Route('/{id}', name: 'delete', methods: ['DELETE'])]

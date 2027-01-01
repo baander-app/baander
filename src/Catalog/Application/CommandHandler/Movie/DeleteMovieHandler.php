@@ -13,8 +13,9 @@ use App\Catalog\Application\Port\MoviePortInterface;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
-use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Application\Service\RepeatedTransaction;
+use App\Shared\Application\Port\DeletedTitles;
+use App\Shared\Application\Service\DeletionTransaction;
+use App\Shared\Application\Service\TitleDeletionLocks;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -26,9 +27,10 @@ final readonly class DeleteMovieHandler
     public function __construct(
         private MoviePortInterface $movies,
         private VideoRepositoryInterface $videos,
-        private TransactionPortInterface $transaction,
+        private DeletionTransaction $deletions,
         private UploadedMovieArtwork $artwork,
         private CoverImageDiscarder $discarder,
+        private TitleDeletionLocks $locks,
     ) {
     }
 
@@ -42,11 +44,18 @@ final readonly class DeleteMovieHandler
         $movie = $this->movies->findByPublicId(CatalogInput::publicId($command->publicId))
             ?? throw new NotFoundException(sprintf('Movie "%s" not found.', $command->publicId));
         $uploads = $this->artwork->all($movie);
-        $videos = RepeatedTransaction::run($this->transaction, function () use ($movie): int {
-            $videoIds = $this->videos->movieVideoIdsForDelete($movie->getId());
-            $this->movies->delete($movie);
+        $videos = $this->deletions->ofTitles(function () use ($movie): \Closure {
+            $titles = fn (): DeletedTitles => new DeletedTitles(movies: [$movie->getId()], videos: $this->videos->onlyInMovie($movie->getId()));
+            $this->locks->lockHolders($titles());
+            $videoIds = $this->videos->lockMovieForDelete($movie->getId());
+            // Another movie with one of the files can have gone while this transaction waited for the file.
+            $this->locks->lockRows($titles());
 
-            return $this->videos->deleteUnlinked($videoIds);
+            return function () use ($movie, $videoIds): int {
+                $this->movies->delete($movie);
+
+                return $this->videos->deleteUnlinked($videoIds);
+            };
         });
 
         foreach ($uploads as $image) {

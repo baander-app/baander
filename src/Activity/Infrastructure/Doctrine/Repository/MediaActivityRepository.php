@@ -132,6 +132,9 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
     #[\Override]
     public function lock(Uuid $song, array $members): array
     {
+        if (count($members) > 1) {
+            $this->holdSong($song);
+        }
         /** @var list<MediaActivityEntity> $entities */
         $entities = $this->entityManager->createQuery(
             'SELECT activity FROM ' . MediaActivityEntity::class . ' activity
@@ -150,6 +153,22 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
         }
 
         return $activities;
+    }
+
+    /**
+     * With the rows of some members held, the first play of another one takes the song through its foreign key.
+     * A deletion or a merge holds the album and the song by then and waits for the held rows, so both come first
+     * here, in its order. SQL because DQL has no FOR KEY SHARE, the mode of that check.
+     */
+    private function holdSong(Uuid $song): void
+    {
+        $connection = $this->entityManager->getConnection();
+        foreach ([
+            'SELECT 1 FROM albums WHERE id = (SELECT album_id FROM songs WHERE id = :song) FOR KEY SHARE',
+            'SELECT 1 FROM songs WHERE id = :song FOR KEY SHARE',
+        ] as $locking) {
+            $connection->executeQuery($locking, ['song' => $song->toString()])->free();
+        }
     }
 
     #[\Override]

@@ -29,4 +29,11 @@ interface WatchableTitlePortInterface
      * movies and series. A caller that asks for several members asks in the order of their IDs.
      */
     public function forVideo(Uuid $memberId, Uuid $videoId): ?WatchableTargets;
+
+    /**
+     * Locks the movies and series that the video file plays in, in every library and in ID order, FOR KEY SHARE
+     * as forVideo() does, so that their deletion waits. For a caller that asks forVideo() for one member after the
+     * other, before it changes a row of the first. Requires its transaction.
+     */
+    public function lockTitlesOf(Uuid $videoId): void;
 }

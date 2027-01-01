@@ -30,6 +30,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\Deletions;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -277,7 +278,7 @@ final class DisableEnableUserHandlersTest extends TestCase
             new UserLookup($users),
             $users,
             new CredentialChangeRevoker($users, $accessTokens, $refreshTokens, $this->createStub(AppKeyRepositoryInterface::class), new ChainConnectionCloser($liveConnections, new NullLogger())),
-            $this->transaction(),
+            Deletions::withoutLock($this->transaction()),
             new SuperAdminContinuity($users),
             $liveConnections,
             $logger,

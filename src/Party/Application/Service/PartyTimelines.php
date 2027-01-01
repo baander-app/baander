@@ -220,10 +220,10 @@ final readonly class PartyTimelines
                 $this->members->save($participant);
             }
         }
-        foreach ($timeline->items() as $item) {
-            if ($turn->itemChanged($item)) {
-                $this->items->save($item);
-            }
+        $changedItems = array_filter($timeline->items(), $turn->itemChanged(...));
+        usort($changedItems, PartyItem::compareTitles(...));
+        foreach ($changedItems as $item) {
+            $this->items->save($item);
         }
 
         $events = array_map(

@@ -320,6 +320,7 @@ Episodes of feeds cost less, because nobody has to ask for the file of an awaite
 | End of a subscription | The library's row `FOR KEY SHARE`; the advisory lock; the member's row `FOR SHARE`; the show `FOR UPDATE`; the episodes `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of episodes and members; the choices for the show; the feed; the file index; the show with its cascade |
 | Position, finished mark, speed | The member's row `FOR SHARE`; the book or the episode `FOR KEY SHARE`; the position |
 | Choice for a show | The member's row `FOR SHARE`; the show `FOR KEY SHARE`; the choice |
+| Part of the library's [deletion](library.md#deletion-in-parts) | The [lock of the deletions](library.md#locks-of-a-deletion); the library's row `FOR KEY SHARE`; the advisory lock; some books, episodes or emptied shows `FOR UPDATE`, in the order of their IDs; the feeds; the cascade of those titles |
 | Account deletion | The member's row; the member's positions, in the order of their books and then of their episodes; the member's choices, in the order of the shows; the feeds that the member added, in the order of the shows |
 
 - `FOR KEY SHARE` on the member would pass the lock that an account deletion holds, and the deletion would then hold positions that the report waits for.

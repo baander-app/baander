@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Application\CommandHandler;
 
-use App\Activity\Application\Port\MusicDeletionLockPortInterface;
 use App\Catalog\Application\CommandHandler\FilesDiscoveredHandler;
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
 use App\Catalog\Application\Port\ArtistIdentityResolverInterface;
@@ -23,6 +22,7 @@ use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\AlbumRepositoryInterface;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Catalog\Infrastructure\AlbumService;
+use App\Catalog\Infrastructure\Doctrine\MusicDeletionLocks;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
@@ -366,7 +366,7 @@ final class FilesDiscoveredAlbumCreditTest extends TestCase
             new CoverImageDiscarder($this->createStub(ImagePortInterface::class), $this->createStub(StoragePortInterface::class), new NullLogger()),
             $transaction,
             $resolver,
-            $this->createStub(MusicDeletionLockPortInterface::class),
+            new \ReflectionClass(MusicDeletionLocks::class)->newInstanceWithoutConstructor(),
         );
 
         $videoIngestLogger = new NullLogger();

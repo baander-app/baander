@@ -141,12 +141,16 @@ final class SchemaLocks
     }
 
     /**
-     * The tables whose rows belong to a row of this table: those its ON DELETE CASCADE reaches.
+     * The tables whose rows belong to a row of this table: those its ON DELETE CASCADE reaches. A lock of a name keeps
+     * two transactions apart for the rows of every table.
      *
      * @return list<string>
      */
     public function owned(string $table): array
     {
+        if (!$this->knows($table)) {
+            return array_keys($this->tables);
+        }
         $owned = [];
         $open = [$table];
         while (($parent = array_pop($open)) !== null) {

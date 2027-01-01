@@ -38,8 +38,16 @@ interface VideoRepositoryInterface
      */
     public function placementPaths(array $videoIds, LibraryReadScope $scope): array;
 
-    /** @return list<Uuid> Requires a transaction and locks the movie against concurrent deletion. */
-    public function movieVideoIdsForDelete(Uuid $movieId): array;
+    /** @return list<Uuid> the files of the movie, its feature and extras, that nothing else links */
+    public function onlyInMovie(Uuid $movieId): array;
+
+    /**
+     * Locks the movie FOR UPDATE, and then its files in ID order, of which those that nothing else links go with it. An
+     * import that gives one of the files a place elsewhere finishes first, and deleteUnlinked() then keeps it.
+     *
+     * @return list<Uuid> all its files; none when the movie is gone
+     */
+    public function lockMovieForDelete(Uuid $movieId): array;
 
     public function findByHash(string $hash): ?Video;
 

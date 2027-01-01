@@ -15,7 +15,7 @@ interface SongPlayRowsInterface
     /**
      * Locks the members' rows of the song FOR UPDATE until the caller's transaction ends, in ID
      * order as the merges and an account deletion lock plays, and reads them as they are once the
-     * lock is granted.
+     * lock is granted. For several members the song and its album are held first.
      *
      * @param list<Uuid> $members
      *

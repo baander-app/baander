@@ -21,15 +21,15 @@ final readonly class MusicDeletionLock implements MusicDeletionLockPortInterface
     }
 
     #[\Override]
-    public function lock(?Uuid $album, array $songs): void
+    public function lock(array $albums, array $songs): void
     {
+        $ids = static fn (array $items): array => array_map(static fn (Uuid $item): string => $item->toString(), $items);
         // SQL, so that no play is loaded.
         $this->connection->executeQuery(
-            'SELECT activity.id FROM media_activities activity WHERE activity.album_id = :album OR activity.song_id IN (:songs) ORDER BY activity.id FOR UPDATE',
-            ['album' => $album?->toString(), 'songs' => array_map(static fn (Uuid $song): string => $song->toString(), $songs)],
-            ['songs' => ArrayParameterType::STRING],
+            'SELECT activity.id FROM media_activities activity WHERE activity.album_id IN (:albums) OR activity.song_id IN (:songs) ORDER BY activity.id FOR UPDATE',
+            ['albums' => $ids($albums), 'songs' => $ids($songs)],
+            ['albums' => ArrayParameterType::STRING, 'songs' => ArrayParameterType::STRING],
         )->free();
-        $albums = $album === null ? [] : [$album];
         $this->loves->lock(LoveKind::Song, $songs);
         $this->loves->lock(LoveKind::Album, $albums);
         $this->ratings->lock(RatingKind::Song, $songs);

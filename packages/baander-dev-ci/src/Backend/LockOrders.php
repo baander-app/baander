@@ -11,7 +11,8 @@ use RuntimeException;
  * of table B while the other holds B and wants A, in modes that conflict on both tables.
  *
  * The comparison knows tables, not rows, so it takes rows of one table for the same row. A table that both
- * transactions locked before keeps them apart only when A and B belong to its rows, which `owned` lists.
+ * transactions locked before keeps them apart only when A and B belong to its rows, which `owned` lists. An advisory
+ * lock of a fixed name is such a table, and every row belongs to it.
  *
  * @phpstan-type Step array{source: string, locks: array<string, string>, waits: bool, without: list<string>, after: array<string, list<string>>, statement: string}
  * @phpstan-type Order array{opener: string, steps: list<Step>}

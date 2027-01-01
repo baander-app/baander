@@ -380,6 +380,12 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             throw new InvalidArgumentException('A disc menu session finishes with a final status.');
         }
         $this->connection()->transactional(function () use ($claim, $status, $state): void {
+            // The second update checks the row's foreign keys again. An open holds the video before a menu of it, and so
+            // does a deletion of the video. SQL because DQL has no FOR KEY SHARE, the mode of that check.
+            $this->connection()->executeQuery(
+                'SELECT 1 FROM videos WHERE id = (SELECT video_id FROM disc_menu_sessions WHERE id = :id) FOR KEY SHARE',
+                ['id' => $claim->sessionId],
+            )->free();
             // A close by the owner, a failure for a silent client and a lapsed lease stay as they are.
             $this->change(
                 'UPDATE ' . self::ENTITY . ' s SET s.status = :status, s.state = :state, s.revision = s.revision + 1,'

@@ -16,6 +16,7 @@ use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
 use App\Tests\Fixtures\Party\PartyCreationRace;
+use App\Tests\Fixtures\Shared\Deletions;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
@@ -93,7 +94,7 @@ final class DownloadDeletionRace
         $handler = new DeleteUserHandler(
             new UserLookup($users),
             $users,
-            PartyCreationRace::transaction($manager, null),
+            Deletions::in(PartyCreationRace::transaction($manager, null), $manager->getConnection()),
             new SuperAdminContinuity($users),
             self::noLiveConnections(),
             new NullLogger(),

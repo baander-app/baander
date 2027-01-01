@@ -174,12 +174,13 @@ the deletion of an account was not recorded. A run of selected files checks neit
   with the rows it locks, or the run fails. Rows that the transaction inserted itself do
   not count, because no other transaction can hold them.
 - **What keeps two transactions apart:** a row of a third table that both lock before, in
-  modes that conflict, when cascades from that table reach both tables of the pair.
+  modes that conflict, when cascades from that table reach both tables of the pair. An
+  advisory lock whose key is the hash of a literal keeps them apart for every table.
 - **Which transactions count:** those that a method in `src/` opens. A test that builds its
   own connection for application code opens it with `RecordedConnection::open()` instead of
   `DriverManager::getConnection()`; the test kernel's connection is recorded already.
-- **What the check does not see:** advisory locks, locks on whole tables, waits for a
-  unique key, the order of rows within one table, and statements outside a transaction.
+- **What the check does not see:** advisory locks of a key that varies, locks on whole
+  tables, waits for a unique key, the order of rows within one table, and statements outside a transaction.
 - **Tables, not rows:** the check takes rows of one table for the same row. It can
   therefore report two transactions that never meet, and it can miss a deadlock: an earlier
   lock on another account's row counts like one on the right account. A writer that locks

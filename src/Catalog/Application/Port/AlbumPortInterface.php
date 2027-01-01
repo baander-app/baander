@@ -99,6 +99,12 @@ interface AlbumPortInterface
     public function flush(): void;
 
     /**
+     * Takes the locks that delete() needs, in the same transaction: the album, the parties and playlists that hold its
+     * songs, the songs, and what members have of them.
+     */
+    public function lockForDeletion(Uuid $albumId): void;
+
+    /**
      * Deletes the album and, through the database, its songs, credits and genre links. With
      * $deleteCover the cover image is deleted after the album; the songs' audio files are never
      * touched here. What this process holds loaded of those rows is released, and what refers to

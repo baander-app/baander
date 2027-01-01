@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\LockOrder;
 
-/** One table a statement names in a way that locks rows. The schema decides what else the write locks. */
+/** One table a statement names in a way that locks rows, or a lock of a name. The schema decides what else a write locks. */
 final readonly class TableAccess
 {
     /**
@@ -25,6 +25,17 @@ final readonly class TableAccess
     public static function lock(string $table, LockMode $mode, bool $waits = true): self
     {
         return new self('SELECT', $table, $mode, waits: $waits);
+    }
+
+    /** An advisory lock, as the only row of a table with the name in quotes. Exclusive and shared conflict as FOR UPDATE and FOR SHARE do. */
+    public static function named(string $name, LockMode $mode): self
+    {
+        return new self('SELECT', "'" . $name . "'", $mode);
+    }
+
+    public function isNamed(): bool
+    {
+        return str_starts_with($this->table, "'");
     }
 
     /** @param list<string>|null $columns */

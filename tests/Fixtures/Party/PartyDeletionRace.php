@@ -49,6 +49,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Infrastructure\Doctrine\SpokenAudioAccountDeletionLock;
 use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
+use App\Tests\Fixtures\Shared\Deletions;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Transcode\Infrastructure\Doctrine\TranscodeAccountDeletionLock;
@@ -199,7 +200,7 @@ final class PartyDeletionRace
         $handler = new DeleteUserHandler(
             new UserLookup($users),
             $users,
-            $transaction,
+            Deletions::in($transaction, $manager->getConnection()),
             new SuperAdminContinuity($users),
             self::noLiveConnections(),
             new NullLogger(),

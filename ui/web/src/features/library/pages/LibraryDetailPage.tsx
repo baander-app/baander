@@ -2,6 +2,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ChevronLeft } from 'lucide-react'
 import styled, { css } from 'styled-components'
+import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { Button } from '@/shared/components/ui/button'
 import { useLibrary } from '../hooks/use-library'
 import { useLibraryStats } from '../hooks/use-library-stats'
@@ -358,7 +359,7 @@ export function LibraryDetailPage() {
               toast.success('Library deleted')
               navigate('/admin/libraries')
             },
-            onError: () => toast.error('Failed to delete library'),
+            onError: (error) => toast.error('Failed to delete library', { description: parseApiError(error, 'Try again.').message }),
           })
         }}
         isPending={deleteMutation.isPending}

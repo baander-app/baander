@@ -12,6 +12,7 @@ use App\Catalog\Infrastructure\Doctrine\Entity\MovieVideoEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Catalog\Infrastructure\Doctrine\FilesOfTitles;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -218,7 +219,12 @@ final class VideoRepository implements VideoRepositoryInterface
         return $paths;
     }
 
-    public function movieVideoIdsForDelete(Uuid $movieId): array
+    public function onlyInMovie(Uuid $movieId): array
+    {
+        return new FilesOfTitles($this->entityManager->getConnection(), movies: [$movieId])->thatGo();
+    }
+
+    public function lockMovieForDelete(Uuid $movieId): array
     {
         if (!$this->entityManager->getConnection()->isTransactionActive()) {
             throw new \LogicException('Collecting a movie deletion requires a transaction.');
@@ -227,13 +233,7 @@ final class VideoRepository implements VideoRepositoryInterface
             return [];
         }
 
-        // DQL has no UNION for a single snapshot of feature and extra links.
-        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
-            'SELECT video_id FROM movie_video WHERE movie_id = :movie UNION SELECT video_id FROM video_placements WHERE movie_id = :movie',
-            ['movie' => $movieId->toString()],
-        );
-
-        return array_map(Uuid::fromString(...), $ids);
+        return new FilesOfTitles($this->entityManager->getConnection(), movies: [$movieId])->lock();
     }
 
     public function findByHash(string $hash): ?Video

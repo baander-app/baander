@@ -13,18 +13,14 @@ use App\Tests\Fixtures\Auth\SessionRequestRaces;
 use PHPUnit\Framework\TestCase;
 
 /**
- * PostgreSQL ends a deletion that deadlocks with a writer of a row below the deleted one, and the
- * deletion runs again, with the production container's transaction and entity manager.
+ * A deletion and a writer of a row below the deleted one wait for each other. The deletion lets go before PostgreSQL
+ * looks for a deadlock and runs again, with the production container's transaction and entity manager.
  */
 final class DeletionDeadlockTest extends TestCase
 {
     use SessionRequestRaces;
 
-    /**
-     * Locks the parent as a foreign key's check does, once another session waits for this
-     * transaction. PostgreSQL ends the session whose deadlock_timeout first finds the cycle, so the
-     * pause, well below that second, makes it the one that waited first.
-     */
+    /** Locks the parent as a foreign key's check does, once another session waits for this transaction. */
     private const string CLOSE_THE_CYCLE = <<<'SQL'
         DO $$
         BEGIN
@@ -35,10 +31,9 @@ final class DeletionDeadlockTest extends TestCase
                 );
                 PERFORM pg_sleep(0.01);
             END LOOP;
-            PERFORM pg_sleep(0.3);
             PERFORM 1 FROM %s WHERE id = '%s' FOR KEY SHARE;
             IF NOT FOUND THEN
-                RAISE EXCEPTION 'The deletion committed, so it did not deadlock.';
+                RAISE EXCEPTION 'The deletion committed without the row below.';
             END IF;
         END
         $$
@@ -86,7 +81,7 @@ final class DeletionDeadlockTest extends TestCase
             [$device, $this->member, Uuid::v4()->toString(), 'Phone', new PublicId()->toString()],
         );
 
-        $this->assertDeletedAfterADeadlock(
+        $this->assertGivesWayAndDeletes(
             "UPDATE devices SET name = 'Renamed' WHERE id = '{$device}'",
             'users',
             $this->member,
@@ -99,7 +94,7 @@ final class DeletionDeadlockTest extends TestCase
         $album = $this->insert('albums', ['library_id' => $this->library, 'title' => 'Abbey Road', 'type' => 'album']);
         $this->observer()->executeStatement('INSERT INTO album_loves (album_id, user_id, loved_at) VALUES (?, ?, now())', [$album, $this->member]);
 
-        $this->assertDeletedAfterADeadlock(
+        $this->assertGivesWayAndDeletes(
             "UPDATE album_loves SET loved_at = now() WHERE album_id = '{$album}'",
             'albums',
             $album,
@@ -111,7 +106,7 @@ final class DeletionDeadlockTest extends TestCase
     {
         $this->observer()->executeStatement('INSERT INTO user_library_access (library_id, user_id) VALUES (?, ?)', [$this->library, $this->member]);
 
-        $this->assertDeletedAfterADeadlock(
+        $this->assertGivesWayAndDeletes(
             "UPDATE user_library_access SET granted_at = now() WHERE library_id = '{$this->library}'",
             'libraries',
             $this->library,
@@ -120,15 +115,25 @@ final class DeletionDeadlockTest extends TestCase
     }
 
     /** @param \Closure(string): object $deletion the command for the public ID */
-    private function assertDeletedAfterADeadlock(string $writeBelow, string $table, string $id, \Closure $deletion): void
+    private function assertGivesWayAndDeletes(string $writeBelow, string $table, string $id, \Closure $deletion): void
     {
         $publicId = (string) $this->observer()->fetchOne("SELECT public_id FROM {$table} WHERE id = ?", [$id]);
+        $deadlocks = $this->deadlocks();
         $this->holdUntilTheDeletionWaits([$writeBelow, sprintf(self::CLOSE_THE_CYCLE, $table, $id)]);
 
         $this->bus()->dispatch($deletion($publicId));
 
-        self::assertSame(['done' => true], $this->childResult());
+        self::assertSame(['done' => true], $this->childResult(), 'The member\'s write commits.');
+        self::assertSame($deadlocks, $this->deadlocks(), 'PostgreSQL ended neither of them.');
         self::assertFalse($this->observer()->fetchOne("SELECT 1 FROM {$table} WHERE id = ?", [$id]), 'The deletion commits.');
+    }
+
+    /** An ended session has reported what it met, and this one reports it before it answers. */
+    private function deadlocks(): int
+    {
+        $this->entityManager()->getConnection()->executeQuery('SELECT pg_stat_force_next_flush()')->free();
+
+        return (int) $this->observer()->fetchOne('SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()');
     }
 
     /** @param array<string, string> $values */

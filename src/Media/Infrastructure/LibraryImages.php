@@ -21,9 +21,9 @@ final readonly class LibraryImages implements LibraryImagesInterface
     ) {
     }
 
-    public function paths(Uuid $libraryId): array
+    public function deleteSome(Uuid $libraryId, int $most): array
     {
-        return $this->images->pathsByLibrary($libraryId);
+        return $this->images->deleteSomeOfLibrary($libraryId, $most);
     }
 
     public function deleteFiles(array $paths): void

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure;
 
-use App\Activity\Application\Port\MusicDeletionLockPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\SongRepositoryInterface;
 use App\Catalog\Infrastructure\Doctrine\ImportIdentity\ImportIdentityLock;
+use App\Catalog\Infrastructure\Doctrine\MusicDeletionLocks;
 use App\Shared\Domain\Model\CursorPage;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
@@ -22,7 +22,7 @@ final class SongService implements SongPortInterface
     public function __construct(
         private readonly SongRepositoryInterface $songRepository,
         private readonly Connection $connection,
-        private readonly MusicDeletionLockPortInterface $activities,
+        private readonly MusicDeletionLocks $deletionLocks,
     ) {
     }
 
@@ -202,10 +202,19 @@ final class SongService implements SongPortInterface
         $this->songRepository->flush();
     }
 
+    public function lockForDeletion(array $songs): void
+    {
+        $this->deletionLocks->lockSongs($songs);
+    }
+
+    public function deleteLocked(array $songs): void
+    {
+        $this->songRepository->deleteSome($songs);
+    }
+
     public function delete(Song $song): void
     {
-        $this->songRepository->lockForRemoval([$song->getId()]);
-        $this->activities->lock(null, [$song->getId()]);
+        $this->deletionLocks->lockRows([], [$song->getId()]);
         $this->songRepository->delete($song);
     }
 

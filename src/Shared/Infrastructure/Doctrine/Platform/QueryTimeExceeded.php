@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Doctrine\Platform;
 
-use App\Shared\Application\Exception\ServerFault;
+use App\Shared\Application\Exception\QueryTimeFault;
 use Doctrine\DBAL\Exception\DriverException;
 
 /**
@@ -12,7 +12,7 @@ use Doctrine\DBAL\Exception\DriverException;
  * rolled back. The same request would run as long again, so unlike a RetryableFault this one asks for
  * no second attempt.
  */
-final class QueryTimeExceeded extends DriverException implements ServerFault
+final class QueryTimeExceeded extends DriverException implements QueryTimeFault
 {
     /** PostgreSQL's query_canceled, which an administrator's cancellation reports as well. */
     public const string SQLSTATE = '57014';

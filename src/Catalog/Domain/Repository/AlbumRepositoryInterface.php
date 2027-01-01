@@ -113,14 +113,6 @@ interface AlbumRepositoryInterface extends Searchable
     public function findAlbumIdsByLibrary(Uuid $libraryId): array;
 
     /**
-     * Locks the album's row and then its songs' rows in ID order, FOR UPDATE, in the order an album merge
-     * takes them. Call it in the transaction that deletes the album.
-     *
-     * @return list<Uuid> the songs, which the album's lock keeps from gaining another
-     */
-    public function lockForDeletion(Uuid $albumId): array;
-
-    /**
      * Deletes the album's row; the database deletes its songs, credits and genre links with it and
      * clears its reference from covers and plays. The entities this manager holds loaded for rows
      * deleted with it leave the unit of work, and the ones whose reference is cleared are read

@@ -24,6 +24,7 @@ use App\Auth\Infrastructure\Repository\PasswordResetTokenRepository;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\Deletions;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use Doctrine\ORM\EntityManager;
 use Psr\Log\NullLogger;
@@ -66,7 +67,7 @@ final class SuperAdminRemovalRace
             SuperAdminRemoval::Disable => self::disableHandler($manager, $transaction)(new DisableUserCommand($email)),
             // No account departure participant takes part.
             SuperAdminRemoval::Deletion => RecordingConnection::withoutRecording(
-                static fn () => new DeleteUserHandler($lookup, $users, $transaction, $continuity, self::noLiveConnections(), new NullLogger(), [])(new DeleteUserCommand($email)),
+                static fn () => new DeleteUserHandler($lookup, $users, Deletions::in($transaction, $manager->getConnection()), $continuity, self::noLiveConnections(), new NullLogger(), [])(new DeleteUserCommand($email)),
             ),
         };
     }
@@ -96,7 +97,7 @@ final class SuperAdminRemovalRace
                 new AppKeyRepository($manager),
                 new ChainConnectionCloser(self::noLiveConnections(), new NullLogger()),
             ),
-            $transaction,
+            Deletions::in($transaction, $manager->getConnection()),
             new SuperAdminContinuity($users),
             self::noLiveConnections(),
             new NullLogger(),

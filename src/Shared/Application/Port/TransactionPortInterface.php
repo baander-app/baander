@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Application\Port;
 
+use App\Shared\Application\Exception\LockWaitFault;
+use App\Shared\Application\Exception\QueryTimeFault;
 use App\Shared\Application\Exception\TransactionDeadlockException;
 
 interface TransactionPortInterface
@@ -23,6 +25,8 @@ interface TransactionPortInterface
      * @return T
      *
      * @throws TransactionDeadlockException when the database ended this transaction to break a deadlock or a serialization conflict
+     * @throws LockWaitFault when it waited for a lock longer than the transaction or the connection allows
+     * @throws QueryTimeFault when a statement took longer than the transaction or the connection allows
      */
     public function run(callable $operation): mixed;
 }

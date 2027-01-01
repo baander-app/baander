@@ -31,12 +31,22 @@ use App\Media\Application\Port\ImagePortInterface;
 use App\Media\Application\Port\StoragePortInterface;
 use App\Media\Domain\Model\Image;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Application\Exception\DeletionInterruptedException;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Application\Exception\LockWaitFault;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\DeletedTitles;
+use App\Shared\Application\Port\SleeperInterface;
+use App\Shared\Application\Port\TitleHoldersLockInterface;
+use App\Shared\Application\Port\TitleRowsLockInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\DeletionInParts;
+use App\Shared\Application\Service\TitleDeletionLocks;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\Deletions;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 use Psr\Log\NullLogger;
 
 /**
@@ -81,7 +91,7 @@ final class CatalogDeleteHandlersTest extends TestCase
 
             return $songs;
         });
-        $handler = new DeleteAlbumHandler($albums, $songPort, $this->mediaFiles(), $this->transaction(), $this->discarder());
+        $handler = new DeleteAlbumHandler($albums, $songPort, $this->mediaFiles(), Deletions::withoutLock($this->transaction()), $this->parts(), $this->discarder());
 
         $result = $handler(new DeleteAlbumCommand($album->getPublicId()->toString(), deleteFiles: true));
 
@@ -99,13 +109,36 @@ final class CatalogDeleteHandlersTest extends TestCase
         $result = $this->albumHandler($album, $songs)(new DeleteAlbumCommand($album->getPublicId()->toString(), deleteFiles: true));
 
         self::assertSame(
-            ['claim', 'prepare', 'begin', 'delete album', 'delete index rows', 'commit', 'delete image', 'delete image file', 'delete files', 'release'],
+            ['claim', 'prepare', 'begin', 'delete album', 'delete 2 index rows', 'commit', 'delete files', 'delete image', 'delete image file', 'release'],
             $this->log,
         );
         self::assertEquals([[$album->getLibraryId(), ['/music/a.flac', '/music/b.flac']]], $this->prepared);
         self::assertSame(['albums' => 1, 'songs' => 2, 'coverImages' => 1], $result->deleted);
         self::assertSame(['/music/a.flac', '/music/b.flac'], $result->removed);
         self::assertFalse($result->leftAny());
+    }
+
+    /** A playlist with one of its songs waits for a transaction that deletes some of them, not for all. */
+    public function testAnAlbumOfVeryManySongsGoesInPartsWithTheirFiles(): void
+    {
+        $album = $this->albumWithCover();
+        $songs = array_map(fn (int $number): Song => $this->song($album, "/music/{$number}.flac"), range(1, 135));
+
+        $result = $this->albumHandler($album, $songs)(new DeleteAlbumCommand($album->getPublicId()->toString(), deleteFiles: true));
+
+        self::assertSame(
+            [
+                'claim', 'prepare',
+                'begin', 'delete 10 songs', 'delete 10 index rows', 'commit', 'delete files',
+                'begin', 'delete 20 songs', 'delete 20 index rows', 'commit', 'delete files',
+                'begin', 'delete 40 songs', 'delete 40 index rows', 'commit', 'delete files',
+                'begin', 'delete album', 'delete 65 index rows', 'commit', 'delete files',
+                'delete image', 'delete image file', 'release',
+            ],
+            $this->log,
+        );
+        self::assertSame(135, $result->deleted['songs']);
+        self::assertSame(array_map(static fn (Song $song): string => $song->getPath(), $songs), $result->removed);
     }
 
     public function testARefusedFileCheckChangesNothing(): void
@@ -147,9 +180,22 @@ final class CatalogDeleteHandlersTest extends TestCase
         ));
 
         self::assertSame(
-            ['claim', 'prepare', 'begin', 'delete album', 'delete index rows', 'rollback', 'release', 'claim', 'prepare', 'begin', 'delete song', 'delete index rows', 'rollback', 'release'],
+            ['claim', 'prepare', 'begin', 'delete album', 'delete 1 index rows', 'rollback', 'release', 'claim', 'prepare', 'begin', 'delete song', 'delete 1 index rows', 'rollback', 'release'],
             $this->log,
         );
+    }
+
+    public function testAnAlbumInUseAllTheTimeSaysHowItGoesOn(): void
+    {
+        $album = $this->albumWithCover();
+        $this->transactionFailure = new class('lock timeout') extends \RuntimeException implements LockWaitFault {};
+
+        $this->expectOutcome(DeletionInterruptedException::class, fn () => $this->albumHandler($album, [$this->song($album, '/music/a.flac')])(
+            new DeleteAlbumCommand($album->getPublicId()->toString(), deleteFiles: true),
+        ));
+
+        self::assertNotContains('delete files', $this->log);
+        self::assertSame('release', $this->log[array_key_last($this->log)]);
     }
 
     public function testAFileLeftOnDiskIsReportedAfterTheRowsAreDeleted(): void
@@ -195,7 +241,7 @@ final class CatalogDeleteHandlersTest extends TestCase
 
         $result = $this->songHandler($album, $song)(new DeleteSongCommand($song->getPublicId()->toString(), deleteFile: true));
 
-        self::assertSame(['claim', 'prepare', 'begin', 'delete song', 'delete index rows', 'commit', 'delete files', 'release'], $this->log);
+        self::assertSame(['claim', 'prepare', 'begin', 'delete song', 'delete 1 index rows', 'commit', 'delete files', 'release'], $this->log);
         self::assertEquals([[$album->getLibraryId(), ['/music/a.flac']]], $this->prepared);
         self::assertSame(['songs' => 1], $result->deleted);
         self::assertSame(['/music/a.flac'], $result->removed);
@@ -214,10 +260,11 @@ final class CatalogDeleteHandlersTest extends TestCase
             $this->log[] = 'delete movie';
         });
         $videos = $this->createMock(VideoRepositoryInterface::class);
-        $videos->expects(self::once())->method('movieVideoIdsForDelete')
+        $videos->method('onlyInMovie')->willReturn([$first]);
+        $videos->expects(self::once())->method('lockMovieForDelete')
             ->with($movie->getId())
             ->willReturnCallback(function () use ($first, $second): array {
-                $this->log[] = 'collect movie videos';
+                $this->log[] = 'lock movie and videos';
 
                 return [$first, $second];
             });
@@ -232,14 +279,18 @@ final class CatalogDeleteHandlersTest extends TestCase
         $handler = new DeleteMovieHandler(
             $movies,
             $videos,
-            $this->transaction(),
+            Deletions::withoutLock($this->transaction()),
             new UploadedMovieArtwork($this->images()),
             $this->discarder(),
+            new TitleDeletionLocks([$this->holders([$first])], [$this->memberRows([$first])]),
         );
         $result = $handler(new DeleteMovieCommand($movie->getPublicId()->toString()));
 
         self::assertSame(
-            ['begin', 'collect movie videos', 'delete movie', 'delete unlinked videos', 'commit', 'delete image', 'delete image file'],
+            [
+                'begin', 'lock holders', 'lock movie and videos', 'lock member rows',
+                'delete movie', 'delete unlinked videos', 'commit', 'delete image', 'delete image file',
+            ],
             $this->log,
         );
         self::assertSame(['movies' => 1, 'videos' => 1], $result->deleted);
@@ -256,8 +307,11 @@ final class CatalogDeleteHandlersTest extends TestCase
         });
         $songPort = $this->createStub(SongPortInterface::class);
         $songPort->method('findByAlbumSortedByTrack')->willReturn($songs);
+        $songPort->method('deleteLocked')->willReturnCallback(function (array $some): void {
+            $this->log[] = sprintf('delete %d songs', count($some));
+        });
 
-        return new DeleteAlbumHandler($albums, $songPort, $this->mediaFiles(), $this->transaction(), $this->discarder());
+        return new DeleteAlbumHandler($albums, $songPort, $this->mediaFiles(), Deletions::withoutLock($this->transaction()), $this->parts(), $this->discarder());
     }
 
     private function songHandler(Album $album, Song $song): DeleteSongHandler
@@ -270,7 +324,7 @@ final class CatalogDeleteHandlersTest extends TestCase
         $albums = $this->createStub(AlbumPortInterface::class);
         $albums->method('findByUuid')->willReturn($album);
 
-        return new DeleteSongHandler($songs, $albums, $this->mediaFiles(), $this->transaction());
+        return new DeleteSongHandler($songs, $albums, $this->mediaFiles(), Deletions::withoutLock($this->transaction()));
     }
 
     private function albumWithCover(): Album
@@ -322,6 +376,11 @@ final class CatalogDeleteHandlersTest extends TestCase
         return new CoverImageDiscarder($this->images(), $storage, new NullLogger());
     }
 
+    private function parts(): DeletionInParts
+    {
+        return new DeletionInParts($this->createStub(SleeperInterface::class), new MockClock());
+    }
+
     private function transaction(): TransactionPortInterface
     {
         return new class($this) implements TransactionPortInterface {
@@ -338,6 +397,30 @@ final class CatalogDeleteHandlersTest extends TestCase
                 return $result;
             }
         };
+    }
+
+    /** @param list<Uuid> $videos */
+    private function holders(array $videos): TitleHoldersLockInterface
+    {
+        $holders = $this->createStub(TitleHoldersLockInterface::class);
+        $holders->method('lockHolders')->willReturnCallback(function (DeletedTitles $titles) use ($videos): void {
+            self::assertSame($videos, $titles->videos);
+            $this->log[] = 'lock holders';
+        });
+
+        return $holders;
+    }
+
+    /** @param list<Uuid> $videos */
+    private function memberRows(array $videos): TitleRowsLockInterface
+    {
+        $rows = $this->createStub(TitleRowsLockInterface::class);
+        $rows->method('lockRows')->willReturnCallback(function (DeletedTitles $titles) use ($videos): void {
+            self::assertSame($videos, $titles->videos);
+            $this->log[] = 'lock member rows';
+        });
+
+        return $rows;
     }
 
     private function mediaFiles(): LibraryMediaFilesInterface
@@ -424,7 +507,7 @@ final class CatalogDeleteHandlersTest extends TestCase
 
             public function deleteIndexRows(LibraryMediaFileInspection $deletion): void
             {
-                $this->test->record('delete index rows');
+                $this->test->record('delete ' . count($deletion->paths()) . ' index rows');
             }
 
             public function deleteFiles(LibraryMediaFileClaim $claim, LibraryMediaFileInspection $deletion): LibraryMediaFileDeletionResult

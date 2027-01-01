@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure;
 
+use App\Auth\Application\Command\User\DeleteUserCommand;
+use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
 use App\Auth\Application\Port\UserPortInterface;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -15,6 +17,7 @@ final class UserService implements UserPortInterface
 {
     public function __construct(
         private readonly UserRepositoryInterface $userRepository,
+        private readonly DeleteUserHandler $deletion,
     ) {
     }
 
@@ -40,7 +43,10 @@ final class UserService implements UserPortInterface
 
     public function delete(Uuid $id): void
     {
-        $this->userRepository->delete($id);
+        $user = $this->userRepository->findByUuid($id);
+        if ($user !== null) {
+            ($this->deletion)(new DeleteUserCommand($user->getPublicId()->toString()));
+        }
     }
 
     public function findAll(?string $roleFilter = null, ?bool $disabledFilter = null, int $limit = 50, int $offset = 0): array

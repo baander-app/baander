@@ -77,7 +77,7 @@ final class LibraryScanStartTest extends TestCase
             self::fail('A start while a delete holds the library must conflict.');
         } catch (LibraryBusyException $conflict) {
             self::assertSame(['reason' => 'library_busy', 'holder' => 'delete'], $conflict->details);
-            self::assertSame('A delete with files is in progress for the library "Music".', $conflict->getMessage());
+            self::assertSame('A deletion is in progress for the library "Music".', $conflict->getMessage());
         }
         self::assertSame([], $this->queued);
         self::assertNull($music->getDiscoveryStatus(), 'The refused scan left the status alone.');

@@ -656,9 +656,30 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
-- **Locks of deletions.** The deletions of a movie and of a library still take members' rows
-  in the order of their cascades, so each can deadlock with an account deletion. Both sides
-  then run again. Albums, songs and artists lock these rows first.
+- **A new show in the former folder of a renamed series.** An import takes the folder from
+  the series only when the scan has already read the new folder of that series. Otherwise
+  the new files join the series, because files that were replaced by others look the same.
+  The video scan publishes each directory as soon as it has hashed it, so this can be the
+  usual case. `indexesAllFirst`, which the other scanners set, would end it, but the first
+  titles of a large new library would then wait until everything is hashed.
+- **One season in a folder of its own.** When a season moves out of the folder of its
+  series, the series follows it, and the next new file in the old folder starts a second
+  series (`TvLibraryIngest::moveInto()`).
+- **Two series that exchange folders with the same file names.** When the import is faster
+  than the scan, the series imported first keeps its old path in the placement and the new
+  one is noted as a copy. `VideoAvailability` compares the main path only, so the episode
+  should count as unavailable. Read in the code, not tested.
+- **Long transactions that are left.** The automatic match of an album still locks artists
+  FOR UPDATE, so the first play of a song of that artist waits for 0.2 to 0.6 s. Ending the
+  subscription of a podcast with 10,000 episodes deletes them in one transaction (0.8 s).
+  The deletion of an account is one transaction too, 0.45 s for 44,000 rows, and could go in
+  parts once the account is disabled.
+- **The deletion of a large library from the web.** It gives way to members and so takes
+  282 s for 200,000 episodes. After 300 s the server closes the connection of the
+  administrator (`heartbeat_idle_time`), who then does not learn the end, while the deletion
+  goes on. A job in the background changes the API: owner decision.
+- **Rows of files without a library.** Libraries of movies and series that were deleted before
+  2027-01-02 left the rows of their files in `videos`.
 - **Similar sound: what the measure leaves out.** It hears timbre and rhythm, not mood or
   melody, and it recognises neither copies of one recording nor its remasters. The eight
   audio columns of `songs` (`energy` to `loudness`) and `Song::updateAudioFeatures()` still
@@ -704,6 +725,18 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Workers, logs and runtime
 
+- **Queries that hold their web worker.** PostgreSQL I/O does not yield, so a request that
+  waits for a row keeps every other request of its worker waiting, for up to 5 s, and a
+  server of 1 or 2 GB has one worker. In a trial with Swoole's PostgreSQL hook, 99 of 100
+  requests to `/live` took below 5 ms beside such a wait instead of 4.9 s. Before the hook:
+  the connection pool and the manager pool must not wait for each other, a socket that
+  closes during its handshake must not stay registered, a close must not wait for the frames
+  before it, and Swoole 6.2.5 or later ends a cancelled query. Then the database slots of the
+  small presets and their memory on a real host, and the hook behind a setting.
+- **Live updates: a scope once for a transaction.** An import of 50 songs writes 7,566 rows
+  into `query_change_inbox` for 226 scopes, because Doctrine changes one row per statement.
+  In a prototype the ID of the transaction, a unique index and `ON CONFLICT DO NOTHING` left
+  226. Marking 1,000 files unavailable in one statement takes 5.4 s in the trigger for rows.
 - **Queries on a disk that stops answering.** The web server's queries end after 5
   seconds of waiting for a lock and 20 seconds of running, but a PostgreSQL process in an
   uninterruptible wait for its disk does not act on its own limits, and the web worker
@@ -879,16 +912,13 @@ plays music, radio, films and series online. Open:
   pairs of other transactions on 2026-12-26, most often `resume_positions` with
   `watched_marks` (56), `images` with `playlist_song` (51) and `catalog_intro_runs` with
   `video_placements` (51). Most are two cascades whose order is not fixed; none has been read
-  for whether the two can meet. The check does not see advisory locks, the order of rows
-  within one table, or whose row a lock is on.
-- **Tests that depend on the load.** Three failed in a complete backend run at a load of 40
-  on 2026-12-27 and passed alone. `DeletionDeadlockTest` gives the deletion a lead of 0.3 s,
-  after which PostgreSQL can end the other session instead; the test role may not set
-  `deadlock_timeout`, so the race needs another design. `LiveRuntimeProbeTest` and
-  `RevisionProjectionTest::testABurstIsProjectedWithinTheDeadlineOnStatisticsOfANearlyEmptyInbox`
-  hit the statement timeout. The desktop test `aFilmWithoutASoundOutputGoesOnAndGetsItsSoundBack`
-  waited 5 s in vain for the film to move in GitHub run 53108375494 and passed 16 of 16 times
-  here, 12 of them at once on one core.
+  for whether the two can meet. The check does not see advisory locks of a key that
+  varies, the order of rows within one table, or whose row a lock is on.
+- **Tests that depend on the load.** `LiveRuntimeProbeTest` hit the statement timeout in a
+  complete backend run at a load of 40 on 2026-12-27 and passed alone. The desktop test
+  `aFilmWithoutASoundOutputGoesOnAndGetsItsSoundBack` waited 5 s in vain for the film to
+  move in GitHub run 53108375494 and passed 16 of 16 times here, 12 of them at once on one
+  core.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are

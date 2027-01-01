@@ -603,11 +603,14 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
             return;
         }
         try {
+            // By song: the foreign keys take the songs in the order of the new rows, and a deletion of several takes
+            // them in ID order.
             $connection->executeStatement(
                 <<<'SQL'
                     INSERT INTO playlist_song (id, playlist_id, song_id, position, created_at, updated_at)
                     SELECT uuidv7(), :playlist, entry.song_id, entry.position, now(), now()
                     FROM unnest(CAST(:songs AS uuid[]), CAST(:positions AS integer[])) AS entry (song_id, position)
+                    ORDER BY entry.song_id
                     ON CONFLICT (playlist_id, song_id) DO UPDATE SET position = EXCLUDED.position, updated_at = EXCLUDED.updated_at
                     SQL,
                 [

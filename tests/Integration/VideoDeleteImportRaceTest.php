@@ -81,7 +81,7 @@ final class VideoDeleteImportRaceTest extends TestCase
     }
 
     #[DataProvider('importedPaths')]
-    public function testMovieDeleteRollsBackWhenAConcurrentImportCommitsAPlacement(string $relativePath): void
+    public function testAMovieDeleteKeepsTheFileThatAConcurrentImportPlacesElsewhere(string $relativePath): void
     {
         $source = $this->library('Source', 'source');
         $target = $this->library('Target', 'target');
@@ -107,16 +107,15 @@ final class VideoDeleteImportRaceTest extends TestCase
             $result = ArtistImportIdentityRace::finish($child, $this->observer);
         }
 
-        self::assertSame('23001', $result['sqlState'] ?? null, json_encode($result, JSON_THROW_ON_ERROR));
-        self::assertStringContainsString('fk_video_placements_video_id', $result['message']);
+        self::assertSame(['movies' => 1, 'videos' => 0], $result['deleted'] ?? null, json_encode($result, JSON_THROW_ON_ERROR));
         self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM videos'));
-        self::assertSame(2, (int) $this->observer->fetchOne('SELECT count(*) FROM movies'));
-        self::assertSame(2, (int) $this->observer->fetchOne('SELECT count(*) FROM video_placements'));
+        self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM movies'));
+        self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM video_placements'));
         self::assertSame($copy->relativePath, $this->observer->fetchOne(
             'SELECT relative_path FROM video_placements WHERE library_id = ?',
             [$target->getId()->toString()],
         ));
-        self::assertSame(1, (int) $this->observer->fetchOne(
+        self::assertSame(0, (int) $this->observer->fetchOne(
             'SELECT count(*) FROM movies WHERE public_id = ?',
             [$sourcePublicId],
         ));
@@ -171,7 +170,7 @@ final class VideoDeleteImportRaceTest extends TestCase
         do {
             $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             if ($this->observer->fetchOne(
-                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock' AND wait_event = 'transactionid' AND query LIKE 'DELETE FROM videos%'",
+                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock' AND wait_event = 'transactionid' AND query LIKE '%FOR UPDATE OF video'",
                 [$child['application']],
             ) !== false) {
                 return;

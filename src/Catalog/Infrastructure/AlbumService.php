@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure;
 
-use App\Activity\Application\Port\MusicDeletionLockPortInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\ArtistIdentity;
 use App\Catalog\Application\Port\ArtistIdentityResolverInterface;
@@ -14,6 +13,7 @@ use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\AlbumRepositoryInterface;
 use App\Catalog\Domain\ValueObject\ArtistRole;
 use App\Catalog\Domain\ValueObject\MusicbrainzId;
+use App\Catalog\Infrastructure\Doctrine\MusicDeletionLocks;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
@@ -28,7 +28,7 @@ final class AlbumService implements AlbumPortInterface
         private readonly CoverImageDiscarder $covers,
         private readonly TransactionPortInterface $transaction,
         private readonly ArtistIdentityResolverInterface $artistIdentities,
-        private readonly MusicDeletionLockPortInterface $activities,
+        private readonly MusicDeletionLocks $deletionLocks,
     ) {
     }
 
@@ -163,12 +163,16 @@ final class AlbumService implements AlbumPortInterface
         $this->albumRepository->flush();
     }
 
+    public function lockForDeletion(Uuid $albumId): void
+    {
+        $this->deletionLocks->lockAlbums([$albumId]);
+    }
+
     public function delete(Album $album, bool $deleteCover = true): void
     {
         $coverImageId = $deleteCover ? $album->getCoverImageId() : null;
 
-        $songs = $this->albumRepository->lockForDeletion($album->getId());
-        $this->activities->lock($album->getId(), $songs);
+        $this->deletionLocks->lockAlbums([$album->getId()]);
         $this->albumRepository->delete($album);
 
         if ($coverImageId !== null) {

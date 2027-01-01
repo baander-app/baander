@@ -199,7 +199,8 @@ a lock that signing in, browsing, playing or saving progress needs, except on th
 it changes. Two jobs that have to stay apart take an advisory lock that nobody else takes,
 never one on every row of a table such as `users`. A job works in parts that hold their locks
 for about 100 ms, with a short `lock_timeout`, and a part that has to wait lets go and runs
-again. A test keeps its transaction open and lets a second session do what members do.
+again; `DeletionTransaction` does this for deletions. A test keeps its transaction open and
+lets a second session do what members do.
 
 Look for deadlocks before one is reported. The plan and the review of a transaction that
 locks or writes rows of more than one table name its lock order against every other

@@ -101,6 +101,19 @@ final readonly class WatchableTitleLookup implements WatchableTitlePortInterface
         return new WatchableTargets($targets, array_values($videos));
     }
 
+    public function lockTitlesOf(Uuid $videoId): void
+    {
+        if (!$this->connection->isTransactionActive()) {
+            throw NoActiveTransaction::new();
+        }
+        foreach (['movies' => 'movie_id', 'tv_series' => 'series_id'] as $table => $column) {
+            $this->connection->executeQuery(
+                "SELECT id FROM {$table} WHERE id IN (SELECT {$column} FROM video_placements WHERE video_id = :video) ORDER BY id FOR KEY SHARE",
+                ['video' => $videoId->toString()],
+            )->free();
+        }
+    }
+
     public function forVideo(Uuid $memberId, Uuid $videoId): ?WatchableTargets
     {
         // Ordered by movie or series, so two callers lock shared parents in the same order.

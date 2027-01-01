@@ -182,6 +182,18 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
         $this->mutateExistingPaths($libraryId, $paths, 'DELETE FROM library_file_index WHERE library_id = :library_id AND path IN (:paths)');
     }
 
+    public function deleteSome(Uuid $libraryId, int $most): bool
+    {
+        /** @var list<string> $paths */
+        $paths = $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT path FROM library_file_index WHERE library_id = :library LIMIT ' . $most,
+            ['library' => $libraryId->toString()],
+        );
+        $this->removeByPaths($libraryId, $paths);
+
+        return $paths !== [];
+    }
+
     /** @param array<string, string> $hashes the content each path must still hold */
     private function mutateFilesWithContent(Uuid $libraryId, array $hashes, string $sql): void
     {

@@ -1,4 +1,5 @@
 errors:
+  deletion_interrupted: '"{title}" is not deleted yet, because it was in use all the time. Some of its titles may be gone already. Delete it again to go on.'
   invalid_public_id: "Invalid public ID format."
   invalid_song_id_format: "Invalid song_id format."
   invalid_song_id: "Invalid song ID format."

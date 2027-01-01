@@ -45,5 +45,6 @@ interface LibraryPortInterface
      */
     public function findAccessibleByUser(Uuid $userId): array;
 
+    /** Deletes the library with its titles in many short transactions, so the caller has none open. */
     public function delete(Library $library): void;
 }

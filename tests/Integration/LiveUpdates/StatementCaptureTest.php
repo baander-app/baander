@@ -27,7 +27,8 @@ final class StatementCaptureTest extends TestCase
         'artist_song' => ['insert', 'update', 'delete'],
         'genre_song' => ['update'],
         'media_activities' => ['insert', 'update', 'delete'],
-        'podcast_episodes' => ['insert', 'update'],
+        'podcast_episodes' => ['insert', 'update', 'delete'],
+        'podcast_shows' => ['delete'],
         'recommendations' => ['update'],
         'songs' => ['insert', 'update'],
     ];
