@@ -1006,6 +1006,10 @@ plays music, radio, films and series online. Open:
   and joins what the end of a line divides, so "2025-" and "2026" are found as neither.
   Repairing that needs another import of all files. libarchive does not read RAR archives
   in several parts, nor some old compression methods; such comics are listed as damaged.
+- **The reader after its critique** ([plan](docs/plans/2027-01-01-1850-feat-reader-critique-plan.md)).
+  A critique of the web app's reader on 1 January 2027 gave it 24 of 40 points and 63 findings.
+  The owner wants all of them built in five stages, each in the web app first and then in the
+  desktop app and the Android app. None is built yet.
 - **EPUB books.** All three apps read them. Open: a trial with a real phone, Safari on a Mac,
   TalkBack and the desktop app on macOS and Windows; links and notes inside of the text for
   TalkBack; saving a book as a file in the Android app.
