@@ -338,7 +338,7 @@ final class CreateNotificationHandlerTest extends TestCase
             ->with($this->callback(function (Notification $notification): bool {
                 $this->assertSame('Passkey registered', $notification->getTitle());
                 $this->assertSame('A new passkey "Unknown" was registered on your account.', $notification->getBody());
-                $this->assertSame(['title' => [], 'body' => ['name' => 'Unknown']], $notification->getParameters());
+                $this->assertSame(['title' => [], 'body' => ['name' => 'Unknown'], 'titleKey' => 'user.passkey_registered.title', 'bodyKey' => 'user.passkey_registered.body'], $notification->getParameters());
 
                 return true;
             }));

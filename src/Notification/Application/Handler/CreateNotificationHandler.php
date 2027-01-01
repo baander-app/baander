@@ -72,7 +72,8 @@ final class CreateNotificationHandler
                 title: $title,
                 body: $body,
                 referenceData: $referenceData,
-                parameters: $englishParameters,
+                // An event can have several texts, which its name alone does not tell apart.
+                parameters: [...$englishParameters, 'titleKey' => $resolved['titleKey'], 'bodyKey' => $resolved['bodyKey']],
             );
 
             $this->notificationRepository->save($notification);

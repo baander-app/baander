@@ -149,22 +149,7 @@ final class NotificationController
         $hasMore = count($notifications) > $limit;
         $notifications = array_slice($notifications, 0, $limit);
         $nextCursor = $hasMore ? $notifications[count($notifications) - 1]->getPublicId()->toString() : null;
-        $items = NotificationResource::collection($notifications);
-
-        foreach ($items as $i => $item) {
-            if ($item['parameters'] !== null) {
-                $items[$i]['title'] = $this->trans(
-                    sprintf('%s.title', $item['eventType']),
-                    $item['parameters']['title'] ?? [],
-                    'notification',
-                );
-                $items[$i]['body'] = $this->trans(
-                    sprintf('%s.body', $item['eventType']),
-                    $item['parameters']['body'] ?? [],
-                    'notification',
-                );
-            }
-        }
+        $items = array_map($this->translated(...), $notifications);
 
         return $this->json(['data' => $items, 'nextCursor' => $nextCursor]);
     }
@@ -289,22 +274,7 @@ final class NotificationController
             $notification->markAsRead();
         }
 
-        $item = NotificationResource::from($notification);
-
-        if ($item['parameters'] !== null) {
-            $item['title'] = $this->trans(
-                sprintf('%s.title', $item['eventType']),
-                $item['parameters']['title'] ?? [],
-                'notification',
-            );
-            $item['body'] = $this->trans(
-                sprintf('%s.body', $item['eventType']),
-                $item['parameters']['body'] ?? [],
-                'notification',
-            );
-        }
-
-        return $this->successResponse($item);
+        return $this->successResponse($this->translated($notification));
     }
 
     /**
@@ -403,6 +373,20 @@ final class NotificationController
         $this->notificationRepository->delete($notification);
 
         return $this->noContent();
+    }
+
+    /** @return array<string, mixed> the notification with its texts in the language of the request */
+    private function translated(Notification $notification): array
+    {
+        $item = NotificationResource::from($notification);
+        $parameters = $notification->getParameters();
+        if ($parameters !== null) {
+            $event = $notification->getEventType();
+            $item['title'] = $this->trans($parameters['titleKey'] ?? "{$event}.title", $parameters['title'] ?? [], 'notification');
+            $item['body'] = $this->trans($parameters['bodyKey'] ?? "{$event}.body", $parameters['body'] ?? [], 'notification');
+        }
+
+        return $item;
     }
 
     private function findNotification(string $publicId): ?Notification

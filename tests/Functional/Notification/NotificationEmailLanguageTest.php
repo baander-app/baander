@@ -98,7 +98,7 @@ final class NotificationEmailLanguageTest extends TestCase
         $this->assertSame('Passkey registered', $stored[0]['title']);
         $this->assertSame('A new passkey "Unknown" was registered on your account.', $stored[0]['body']);
         // jsonb keeps its own key order.
-        $this->assertEquals(['title' => [], 'body' => ['name' => 'Unknown']], json_decode($stored[0]['parameters'], true, flags: JSON_THROW_ON_ERROR));
+        $this->assertEquals(['title' => [], 'body' => ['name' => 'Unknown'], 'titleKey' => 'user.passkey_registered.title', 'bodyKey' => 'user.passkey_registered.body'], json_decode($stored[0]['parameters'], true, flags: JSON_THROW_ON_ERROR));
     }
 
     public function testRecipientsOfOneNotificationEachGetTheirOwnLanguage(): void

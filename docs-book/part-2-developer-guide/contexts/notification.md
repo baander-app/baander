@@ -75,7 +75,7 @@ The context reads the recipient's email language through UserPreference's `UserS
 
 `NotificationMessagePayloadCodec` writes this shape and rejects messages queued in the earlier shape, which carried English text.
 
-In-app notifications, push and webhook text stay in English. `CreateNotificationHandler` translates them with `SupportedLanguages::FALLBACK` explicitly rather than in whatever locale the shared translator has.
+In-app notifications, push and webhook text stay in English. An event can have several texts, such as an invitation to a party and an admission after a request, so a notification keeps the keys of its texts beside their parameters, and the list translates those for whoever reads it. `CreateNotificationHandler` translates them with `SupportedLanguages::FALLBACK` explicitly rather than in whatever locale the shared translator has.
 
 ## Server Settings
 

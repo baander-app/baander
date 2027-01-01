@@ -69,7 +69,7 @@ final class NotificationResource extends AbstractResource
             'eventType' => $source->getEventType(),
             'title' => $source->getTitle(),
             'body' => $source->getBody(),
-            'parameters' => $source->getParameters(),
+            'parameters' => $source->getParameters() === null ? null : array_diff_key($source->getParameters(), ['titleKey' => true, 'bodyKey' => true]),
             'party' => self::party($source),
             'podcast' => self::podcast($source),
             'isRead' => $source->isRead(),
