@@ -22,14 +22,13 @@ export default defineConfig({
           path: './src/shared/api-client/axios-instance.ts',
           name: 'customInstance',
         },
-        operations: {
-          get_video_playback_preview: {
-            mutator: {
-              path: './src/shared/api-client/axios-instance.ts',
-              name: 'blobInstance',
-            },
-          },
-        },
+        // What answers a file, which would be read as text otherwise.
+        operations: Object.fromEntries(
+          ['get_video_playback_preview', 'bookOriginalFile', 'podcastListSave'].map(operation => [
+            operation,
+            { mutator: { path: './src/shared/api-client/axios-instance.ts', name: 'blobInstance' } },
+          ]),
+        ),
       },
     },
   },

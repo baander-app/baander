@@ -30,7 +30,7 @@ vi.mock('@/shared/crypto/dpop-proof', () => ({
 import { buildHtu, customInstance, AXIOS_INSTANCE } from '../axios-instance';
 import Axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
-import { getVideoPlaybackPreview } from '../gen/endpoints';
+import { bookOriginalFile, getVideoPlaybackPreview, podcastListSave } from '../gen/endpoints';
 import { getDpopKeyPair } from '@/shared/crypto/dpop-store';
 import { createDpopProof } from '@/shared/crypto/dpop-proof';
 import { advanceAuthorization, bindOwnershipToSignal, captureOwnership, setAuthorityPending, synchronizeOwnership } from '@/shared/live/ownership';
@@ -78,6 +78,20 @@ describe('customInstance', () => {
 
     expect(result).toBe(image);
     expect(result.type).toBe('image/jpeg');
+  });
+
+  it.each([
+    { what: 'the original of a book', path: '/api/books/book/file', ask: () => bookOriginalFile('book') },
+    { what: 'the list of the subscriptions', path: '/api/podcasts/subscriptions/list', ask: () => podcastListSave() },
+  ])('answers $what as a file', async ({ path, ask }) => {
+    const types: unknown[] = [];
+    mock.onGet().reply(config => {
+      types.push([config.url, config.responseType]);
+      return [200, new Blob(['file'])];
+    });
+
+    expect(await ask()).toBeInstanceOf(Blob);
+    expect(types).toEqual([[path, 'blob']]);
   });
 
   it('returns body data without transport metadata', async () => {

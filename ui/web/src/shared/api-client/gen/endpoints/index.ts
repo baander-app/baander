@@ -32535,9 +32535,9 @@ export const getBookOriginalFileUrl = (publicId: string,) => {
  * @summary Save the original file of a book
  * @param publicId Book public ID
  */
-export const bookOriginalFile = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<Blob | void> => {
+export const bookOriginalFile = async (publicId: string, options?: Parameters<typeof blobInstance>[1]): Promise<Blob | void> => {
 
-  return customInstance<Blob | void>(getBookOriginalFileUrl(publicId),
+  return blobInstance<Blob | void>(getBookOriginalFileUrl(publicId),
   {
     ...options,
     method: 'GET'
@@ -32558,7 +32558,7 @@ export const getBookOriginalFileQueryKey = (publicId: string,) => {
     }
 
 
-export const getBookOriginalFileQueryOptions = <TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getBookOriginalFileQueryOptions = <TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -32592,7 +32592,7 @@ export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOrigin
           TError,
           Awaited<ReturnType<typeof bookOriginalFile>>
         > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
+      >, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> }
 /**
@@ -32607,7 +32607,7 @@ export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOrigin
           TError,
           Awaited<ReturnType<typeof bookOriginalFile>>
         > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
+      >, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> }
 /**
@@ -32616,7 +32616,7 @@ export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOrigin
  * @param publicId Book public ID
  */
 export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> }
 /**
@@ -32625,7 +32625,7 @@ export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOrigin
  * @param publicId Book public ID
  */
 export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> } {
 
@@ -70230,9 +70230,9 @@ export const getPodcastListSaveUrl = () => {
  * An OPML file with the names and addresses. An address can hold the key of the member.
  * @summary Save the member's own subscriptions for another app
  */
-export const podcastListSave = async ( options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+export const podcastListSave = async ( options?: Parameters<typeof blobInstance>[1]): Promise<Blob> => {
 
-  return customInstance<Blob>(getPodcastListSaveUrl(),
+  return blobInstance<Blob>(getPodcastListSaveUrl(),
   {
     ...options,
     method: 'GET'
@@ -70253,7 +70253,7 @@ export const getPodcastListSaveQueryKey = () => {
     }
 
 
-export const getPodcastListSaveQueryOptions = <TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getPodcastListSaveQueryOptions = <TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -70286,7 +70286,7 @@ export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastList
           TError,
           Awaited<ReturnType<typeof podcastListSave>>
         > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
+      >, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> }
 /**
@@ -70300,7 +70300,7 @@ export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastList
           TError,
           Awaited<ReturnType<typeof podcastListSave>>
         > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
+      >, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> }
 /**
@@ -70308,7 +70308,7 @@ export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastList
  * @summary Save the member's own subscriptions for another app
  */
 export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> }
 /**
@@ -70316,7 +70316,7 @@ export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastList
  * @summary Save the member's own subscriptions for another app
  */
 export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> } {
 
