@@ -61,7 +61,7 @@ public:
     /** Takes some of the members by name. False, and nothing changes, for a value that is no choice. */
     bool choose(const Json &given);
     /** The size of text on the device, in percent. An account that has chosen nothing gets the nearest one of the row. */
-    void setSystemSize(int percent) { systemSize_ = percent; }
+    void setSystemSize(int percent);
 
     Signal<> changed;
 

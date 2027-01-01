@@ -251,6 +251,8 @@ private:
     int failedSection_ = 0;
     int taps_ = 0;
     int wakes_ = 0;
+    /** How often other pages have come into sight, but for scrolling. */
+    int shownCount_ = 0;
     int barAsked_ = 0;
     Message spoken_;
     Message notice_;

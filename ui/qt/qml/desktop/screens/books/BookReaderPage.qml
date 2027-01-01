@@ -129,6 +129,7 @@ ReaderFrame {
             root.listsFinds = false;
         }
         root.heardText = state.shownText || "";
+        root.heardCount = state.shownCount || 0;
         root.forgetAskedPlace();
         root.answerCounts(state);
     }

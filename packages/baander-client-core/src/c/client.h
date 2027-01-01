@@ -29,6 +29,8 @@ public:
     /** The first work of a client: it asks the app for its key stores and the stored session. */
     void setUp();
     std::int64_t start(std::string name, std::string parameters, baander::client::NamedCall call, bool watch);
+    /** The file that the call gets goes to the app under the id of the call. */
+    std::int64_t startForFile(std::string name, std::string parameters);
     void tell(std::int64_t id, baander::client::WatchCommand command);
     void cancel(std::int64_t id);
     void run();
@@ -62,6 +64,7 @@ public:
 
 private:
     std::unique_ptr<baander::client::AppClient> makeClient();
+    std::int64_t start(std::int64_t id, std::string name, std::string parameters, baander::client::NamedCall call, bool watch);
     void dispatch(std::int64_t id, const std::string &name, const std::string &parameters, baander::client::NamedCall call, bool watch);
     void report(std::int64_t id, bool last, const baander::client::NamedOutcome &outcome);
     void emit(std::int64_t id, bool failed, const baander::client::Json &json, std::string_view body = {}, std::string_view bodyType = {});

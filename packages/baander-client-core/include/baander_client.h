@@ -82,7 +82,10 @@ typedef struct baander_http_request
     int32_t follow_redirects;
     /** Ends the request as timed out when nothing is transferred for this long; 0 for the system's time. */
     int64_t inactivity_timeout_ms;
-    /** The buffer of the player that this request can fill, or 0. The body waits for `http_receive` then. */
+    /**
+     * The buffer of the player that this request can fill, or the id of a baander_client_call_for_file() whose file it
+     * can have, or 0. The body waits for `http_receive` then.
+     */
     int64_t buffer;
 } baander_http_request;
 
@@ -376,7 +379,7 @@ typedef struct baander_platform
     void (*http_cancel)(void *context, int64_t request);
     /**
      * Follows the head of a request with a buffer. 1: the body goes into the buffer, in place of what that
-     * has, and not to baander_client_http_body(). Null for an app without a player.
+     * has, and not to baander_client_http_body(). Null for an app without a player that takes no file as it arrives.
      */
     void (*http_receive)(void *context, int64_t request, int32_t into_buffer);
 
@@ -503,6 +506,12 @@ int64_t baander_client_call(baander_client *client, baander_bytes name, baander_
 /** The same with bytes that belong to the operation, such as a picture to upload. */
 int64_t baander_client_call_with_body(baander_client *client, baander_bytes name, baander_bytes parameters,
                                       baander_bytes body, baander_bytes body_type);
+/**
+ * The same for an operation that gets a file, `books.file` for example. The app has the bytes from its own request, which
+ * names the returned id as its `buffer`, and may let a slow reader hold the server back. They do not come with the event,
+ * which follows when the file is whole or has failed. An app without `http_receive` gets them with the event.
+ */
+int64_t baander_client_call_for_file(baander_client *client, baander_bytes name, baander_bytes parameters);
 /** Follows the state with this name. An event follows with its value and one with every change of it. */
 int64_t baander_client_watch(baander_client *client, baander_bytes name, baander_bytes parameters);
 /** What a screen tells a state that it watches. A state ignores a command that does not apply to it. */

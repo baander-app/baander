@@ -45,7 +45,7 @@ struct Reading
         , live(updates)
         , changes(loop, api)
         , marks(loop, api, live)
-        , positions(loop, account)
+        , positions(loop, storage, log, account, "issue-positions")
         , views(storage, log, account)
         , favorites(std::move(loves))
     {

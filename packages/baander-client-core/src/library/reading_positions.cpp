@@ -1,6 +1,7 @@
 #include "baander/client/library/reading_positions.h"
 
 #include "baander/client/api/fetch.h"
+#include "baander/client/base/time.h"
 #include "baander/client/library/member_marks.h"
 #include "baander/client/media/viewing_progress.h"
 
@@ -9,21 +10,52 @@
 
 namespace baander::client {
 
-ReadingPositions::ReadingPositions(Loop &loop, SignedInAccount &account) : loop_(loop), account_(account), timer_(loop, [this] { send(); }) {}
-
-void ReadingPositions::forgetOthers()
+ReadingPositions::ReadingPositions(Loop &loop, Storage &storage, Log &log, SignedInAccount &account, std::string folder)
+    : loop_(loop)
+    , account_(account)
+    , entry_(storage, log, account, std::move(folder), "The places that the server has yet to hear of")
+    , timer_(loop, [this] { send(); })
 {
-    const std::string &user = account_.account().id;
-    if (!account_.isAuthenticated() || user.empty()) return;
-    std::string present = account_.api().server().origin() + ' ' + user;
-    if (owner_ == present) return;
-    owner_ = std::move(present);
+    scope_.connect(account_.authenticatedChanged, [this] { recall(); });
+    recall();
+}
+
+void ReadingPositions::recall()
+{
+    const auto kept = entry_.another();
+    if (!kept) return;
     waiting_.clear();
+    for (const Json &one : kept->items()) {
+        const auto observedAt = parseIsoTime(one["observedAt"].string());
+        if (observedAt && !one["path"].string().empty()) waiting_.push_back({.path = one["path"].string(), .place = one["place"], .observedAt = *observedAt});
+    }
+    kept_ = waiting_;
+    if (!waiting_.empty()) timer_.start(kRest);
+}
+
+void ReadingPositions::keep()
+{
+    if (waiting_ == kept_) return;
+    kept_ = waiting_;
+    Json entry = Json::array();
+    for (const Position &one : kept_) {
+        entry.append(Json::object({{"path", one.path}, {"place", one.place}, {"observedAt", isoTime(one.observedAt)}}));
+    }
+    entry_.keep(entry);
+}
+
+Json ReadingPositions::unheard(const std::string &path, const Json &reading)
+{
+    recall();
+    const auto position = std::ranges::find(waiting_, path, &Position::path);
+    if (position == waiting_.end()) return {};
+    const auto heard = parseIsoTime(reading["updatedAt"].string());
+    return heard && *heard >= position->observedAt ? Json() : position->place;
 }
 
 void ReadingPositions::stand(const std::string &path, const Json &place)
 {
-    forgetOthers();
+    recall();
     std::erase_if(waiting_, [&path](const Position &position) { return position.path == path; });
     waiting_.push_back({.path = path, .place = place, .observedAt = loop_.wallNow()});
     timer_.start(kRest);
@@ -33,12 +65,14 @@ void ReadingPositions::leave()
 {
     if (waiting_.empty()) return;
     timer_.stop();
+    // The system can end the app before the server has answered.
+    keep();
     send();
 }
 
 void ReadingPositions::send()
 {
-    forgetOthers();
+    recall();
     if (sending_ || waiting_.empty()) return;
     if (!account_.isAuthenticated()) return timer_.start(kAgain);
     sending_ = true;
@@ -50,6 +84,7 @@ void ReadingPositions::send()
         const bool settled = settlesReport(answer);
         // One that has replaced it since stays.
         if (settled) std::erase(waiting_, first);
+        if (!settled || !kept_.empty()) keep();
         if (answer.ok()) saved();
         else if (settled && hasChanged(failureOf(answer, loop_.wallNow()))) outdated(first.path);
         if (waiting_.empty() || timer_.isActive()) return;

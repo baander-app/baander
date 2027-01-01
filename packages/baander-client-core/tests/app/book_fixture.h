@@ -19,7 +19,17 @@ namespace baander::client::test {
 /** The names of books, with a book of two chapters. A test plays the engine, which hears commands and tells events. */
 struct BookFixture : NamesFixture
 {
-    BookFixture() : NamesFixture([](Registry &, Loop &, ApiClient &, LiveUpdates &) {})
+    BookFixture() : NamesFixture([](Registry &, Loop &, ApiClient &, LiveUpdates &) {}) { addBooks(); }
+
+    /** The app has ended and begins again, with what the storage has kept. */
+    void restart()
+    {
+        calls.clear();
+        names = {};
+        for (std::size_t i = 0; i < http.count(); ++i) http.at(i).cancelled = !http.at(i).finished;
+        addBooks();
+    }
+    void addBooks()
     {
         const auto favorites = std::make_shared<Favorites>(clock.loop, api);
         addFavoriteNames(names, clock.loop, api, live, favorites);
@@ -42,7 +52,7 @@ struct BookFixture : NamesFixture
                          {"length": 1000, "linear": true, "size": [600, 800], "side": "left"}],
             "chapters": [{"title": "Nordvejen", "depth": 0, "place": {"section": 2, "character": 0}},
                          {"title": "Broen", "depth": 1, "place": {"section": 2, "character": 1000}}],
-            "reading": {"progress": 0.3, "readAt": null, "place": )" + place + "}}";
+            "reading": {"progress": 0.3, "readAt": null, "updatedAt": )" + updatedAt + R"(, "place": )" + place + "}}";
     }
 
     /** The reader with the book and its files, before the engine is there. */
@@ -134,6 +144,8 @@ struct BookFixture : NamesFixture
     std::string rightToLeft = "false";
     std::string revision = "5f0c";
     std::string place = R"({"section": 2, "character": 200})";
+    /** When the server heard of that place. */
+    std::string updatedAt = "null";
     std::string marks = "[]";
     /** The command that has opened the book. */
     Json opened;

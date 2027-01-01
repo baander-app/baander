@@ -108,6 +108,8 @@ public:
     RequestId checkServer(std::function<void(const std::optional<Failure> &problem)> callback);
     /** No callback follows, and an unknown or finished request is ignored. */
     void cancel(RequestId id);
+    /** How many requests can be on their way to the server at once. */
+    std::size_t connections() const { return http_.connections(); }
     /** Cancels the request when the connection goes, which may be after this client has gone. */
     [[nodiscard]] Connection cancelAtEnd(RequestId id);
 

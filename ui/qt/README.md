@@ -1250,7 +1250,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `twoState`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
 | `DesktopIconButton` | icon-only button with `iconName`, `tooltip`, `accessibleName`, optional `size`/`variant` |
 | `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), plain text with `typeRole`, `heading`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
-| `DesktopErrorText`, `DesktopAnnouncement` | an error line that a screen reader speaks, with `failed`; has a reader speak `text` while `item` is in sight, with `urgent` |
+| `DesktopErrorText`, `DesktopAnnouncement` | an error line that a screen reader speaks, with `failed`; has a reader speak `text` while `item` is in sight, with `urgent`, and once more with each change of `count` |
 | `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signal `accepted()` (text field) |
 | `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()`; typed letters find an option |
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |

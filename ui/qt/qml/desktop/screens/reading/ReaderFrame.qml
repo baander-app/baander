@@ -78,8 +78,9 @@ FocusScope {
     property var countsSeen: ({ barAsked: 0, spoken: 0, notice: 0, wakes: 0 })
     /** The selected words or the open highlight, or null. */
     readonly property var selection: root.reader.selection || null
-    /** What a screen reader hears of the pages in sight. */
+    /** What a screen reader hears of the pages in sight, and how often other pages have come there. */
     property string heardText: ""
+    property int heardCount: 0
     /** The tab of the open panel, or empty while it is closed. */
     property string panelTab: ""
     /** The tab that its button opens, which this device has shown last, or empty for that of the search. */
@@ -388,6 +389,7 @@ FocusScope {
             DesktopAnnouncement {
                 item: root.announcer
                 text: root.heardText
+                count: root.heardCount
                 urgent: false
             }
         }

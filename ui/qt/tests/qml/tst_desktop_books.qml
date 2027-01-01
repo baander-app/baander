@@ -550,6 +550,26 @@ TestCase {
         compare(commands("go")[0].to, { section: 3, element: "n12" });
     }
 
+    function test_a_screen_reader_hears_each_turn_also_when_the_place_sounds_the_same() {
+        const page = openReader().page;
+        const heard = () => {
+            let said = [];
+            tryVerify(() => (said = said.concat(screenReader.spoken())).length > 0);
+            return said.concat(screenReader.spoken());
+        };
+        heard();
+        see("turn", 2, 1500, 1504);
+        compare(heard(), [page.reader.shownText]);
+        const before = page.reader.shownText;
+        see("turn", 2, 1504, 1508);
+        compare(heard(), [before]);
+        compare(page.reader.shownText, before);
+        // New pages of the same place, after the window has another size for example, are no turn.
+        see("layout", 2, 1504, 1507);
+        wait(50);
+        compare(screenReader.spoken(), []);
+    }
+
     function test_a_screen_reader_hears_a_note_and_tab_leads_to_its_button() {
         const page = openReader().page, note = page.note;
         screenReader.spoken();

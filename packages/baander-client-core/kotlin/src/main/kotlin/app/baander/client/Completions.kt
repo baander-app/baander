@@ -6,14 +6,20 @@ import java.nio.ByteBuffer
  * Takes what the server answers to one request, from any thread. It does nothing any more once the core has
  * cancelled the request or the client has ended.
  */
-class HttpAnswer internal constructor(private val core: Core, private val id: RequestId) {
+class HttpAnswer internal constructor(private val core: Core, private val id: RequestId, private val arriving: Core.Arriving? = null) {
     fun head(status: Int, headers: List<HttpHeader>) = core.on { core.receivedHead(id, status, headers) }
 
     /**
      * The next part of the body, which nobody may change afterwards. From a direct buffer the bytes go to the core,
      * or to a file of the player, without a copy in between.
+     *
+     * The body of a file for a [FileReceiver] goes to that on this thread, which waits while nobody reads the file and so may
+     * not be the client's. What the receiver throws comes out here and ends the request.
      */
-    fun body(bytes: ByteBuffer) = core.on { core.received(id, bytes) }
+    fun body(bytes: ByteBuffer) {
+        check(arriving == null || !core.isOnItsThread) { "The client's thread cannot wait for the reader of a file." }
+        if (arriving?.take(bytes) != true) core.on { core.received(id, bytes) }
+    }
 
     fun done() = core.on { core.finished(id, COMPLETE, "") }
 

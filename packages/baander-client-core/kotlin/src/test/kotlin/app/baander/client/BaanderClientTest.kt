@@ -1,8 +1,12 @@
 package app.baander.client
 
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.Semaphore
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +40,10 @@ internal data class Albums(val rows: List<Album>, val loading: Boolean) {
 }
 
 internal class BaanderClientTest {
+    private companion object {
+        const val PICTURE = "/api/books/files/fyr/r1/r/1.png"
+    }
+
     @Serializable
     private data class Query(val q: String? = null, val sort: String = "title", val genre: String? = null)
 
@@ -103,6 +111,94 @@ internal class BaanderClientTest {
         answer.done()
         assertEquals("pic\u0000tures of gold", picture.await().data.decodeToString())
         assertEquals("image/webp", picture.await().type)
+    }
+
+    /** An open book, whose files are there. */
+    private suspend fun ClientTest.withBook(work: suspend (BaanderClient) -> Unit) {
+        val client = signedIn()
+        network.respond = { request ->
+            when (request.path) {
+                "/api/books/fyr" -> json("""{"data":{"publicId":"fyr","title":"Fyrmesteren","authors":[],"state":"readable","revision":"r1","sections":[{"length":10}],"chapters":[]}}""")
+                "/api/books/fyr/files" -> json("""{"data":{"url":"/api/books/files/fyr/r1/","expiresAt":"2099-01-01T12:00:00+00:00","revision":"r1"}}""")
+                "/api/books/fyr/marks" -> json("""{"data":[]}""")
+                else -> null
+            }
+        }
+        val reading = launch { client.watch<JsonObject, Book>("books.reader", Book("fyr")).collect {} }
+        until("the files") { network.requests.any { it.path == "/api/books/fyr/files" } }
+        delay(20)
+        work(client)
+        reading.cancel()
+    }
+
+    @Serializable
+    private data class Book(val bookId: String)
+
+    @Serializable
+    private data class FileOfBook(val path: String)
+
+    private suspend fun ClientTest.pictureAsked(): HttpAnswer {
+        until("the picture") { network.asked(PICTURE) != null }
+        return checkNotNull(network.asked(PICTURE))
+    }
+
+    @Test
+    fun `a file arrives in pieces, and a slow reader holds the server back`() = clientTest {
+        withBook { client ->
+            val pieces = LinkedBlockingQueue<String>()
+            val goOn = Semaphore(0)
+            val file = async {
+                client.receive("books.file", FileOfBook("fyr/r1/r/1.png")) {
+                    pieces += StandardCharsets.UTF_8.decode(it).toString()
+                    goOn.acquire()
+                }
+            }
+            val answer = pictureAsked()
+            val server = async(Dispatchers.IO) {
+                answer.head(200, emptyList())
+                answer.body(ByteBuffer.wrap("one".encodeToByteArray()))
+                answer.body(ByteBuffer.wrap("two".encodeToByteArray()))
+                answer.done()
+            }
+            until("the first piece") { pieces.size == 1 }
+            delay(50)
+            assertEquals("The second waits for the reader.", listOf("one"), pieces.toList())
+            assertTrue(file.isActive)
+            goOn.release(2)
+            server.await()
+            file.await()
+            assertEquals(listOf("one", "two"), pieces.toList())
+        }
+    }
+
+    @Test
+    fun `a refusal of a file has its words for the core`() = clientTest {
+        withBook { client ->
+            val pieces = mutableListOf<ByteBuffer>()
+            val failure = async { thrownBy<ClientFailure> { client.receive("books.file", FileOfBook("fyr/r1/r/1.png"), pieces::add) } }
+            val answer = pictureAsked()
+            withContext(Dispatchers.IO) {
+                answer.head(503, emptyList())
+                answer.body(ByteBuffer.wrap("""{"error":{"message":"The disk is asleep.","code":"asleep"}}""".encodeToByteArray()))
+                answer.done()
+            }
+            assertEquals("The disk is asleep.", failure.await().message)
+            assertTrue(pieces.isEmpty())
+        }
+    }
+
+    @Test
+    fun `whoever gives up a file cancels its request, and the thread that brings it goes on`() = clientTest {
+        withBook { client ->
+            val file = launch { client.receive("books.file", FileOfBook("fyr/r1/r/1.png")) { throw IOException("Nobody reads it.") } }
+            val answer = pictureAsked()
+            // The core has not said yet where the body goes, and never will.
+            val server = async(Dispatchers.IO) { answer.body(ByteBuffer.wrap("one".encodeToByteArray())) }
+            delay(20)
+            file.cancel()
+            until("the end of the request") { network.asked(PICTURE) == null }
+            withTimeout(5.seconds) { server.await() }
+        }
     }
 
     @Test

@@ -16,7 +16,7 @@
 
 namespace baander::client::c {
 
-/** The bytes of a request go into this buffer of the app's player. */
+/** The bytes of a request go into this buffer of the app's player, or to the call for a file with this id. */
 struct PlatformBuffer final : HttpSink
 {
     explicit PlatformBuffer(BufferId number) : id(number) {}

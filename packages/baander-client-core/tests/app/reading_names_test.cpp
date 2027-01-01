@@ -544,6 +544,20 @@ TEST_CASE_FIXTURE(Fixture, "a newer page takes the place of the one that waits, 
     for (const std::string &request : asking()) CHECK_FALSE(request.starts_with("PUT"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a page that the server has not heard of survives the end of the app, and the issue opens there")
+{
+    auto reader = open(64, "12");
+    call("reading.turn");
+    reader.reset();
+    asked("PUT /api/reading/issues/winter/position").fail(HttpError::Unreachable);
+    names = {};
+    addAll();
+    reader = open(64, "12");
+    CHECK(reader->value()["page"] == Json(13));
+    clock.advance(1s);
+    CHECK(position()["page"] == Json(13));
+}
+
 TEST_CASE_FIXTURE(Fixture, "what shows the issue is read again once its position is saved")
 {
     const auto details = watch("reading.issue", R"({"issueId": "winter"})");

@@ -7,10 +7,13 @@ QtObject {
     required property string text
     /** Whether it interrupts what is being read. */
     property bool urgent: true
+    /** Each change has the text spoken once more, also when that stays the same. */
+    property int count: 0
     readonly property string heard: root.item !== null && root.item.visible ? root.text : ""
 
-    // The text and the visibility usually change together.
+    // The text, the count and the visibility usually change together.
     onHeardChanged: Qt.callLater(root.speak)
+    onCountChanged: Qt.callLater(root.speak)
     Component.onCompleted: Qt.callLater(root.speak)
 
     function speak() {

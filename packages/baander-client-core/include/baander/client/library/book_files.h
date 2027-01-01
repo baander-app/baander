@@ -7,6 +7,8 @@
 #include "baander/client/base/signal.h"
 #include "baander/client/base/timer.h"
 
+#include <cstddef>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -29,6 +31,9 @@ inline constexpr const char *kBookFilePolicy
 /**
  * The prepared files of one book. The server prepares a book when it is first opened, so the answer can take a while. The
  * address runs out after some hours, and another one is asked for by itself.
+ *
+ * A section can have hundreds of pictures, which an engine asks for all at once. A few of them are on their way at a time, so
+ * that the next section, its styles and its fonts, and whatever else the app asks for need not wait until they have arrived.
  */
 class BookFiles
 {
@@ -72,6 +77,8 @@ private:
         bool isAskedAgain = false;
         /** The address that it was sent to last. */
         std::string address{};
+        /** It is one of the pictures on their way. */
+        bool hasPlace = false;
         Connection request{};
         bool isOver = false;
     };
@@ -81,6 +88,9 @@ private:
     void opened(const ApiAnswer &answer);
     void send(const Shared &fetch);
     void fetched(const Shared &fetch, const ApiAnswer &answer);
+    /** False for a picture that has to wait for another one to end. */
+    bool takePlace(const Shared &fetch);
+    void leavePlace(const Shared &fetch);
 
     Loop &loop_;
     ApiClient &api_;
@@ -92,6 +102,9 @@ private:
     std::optional<WallTime> expiresAt_;
     /** Those that wait for the address. */
     std::vector<Shared> waiting_;
+    /** The pictures that wait for a place, in the order in which they were asked for. */
+    std::deque<Shared> line_;
+    std::size_t onTheirWay_ = 0;
     bool asking_ = false;
     Timer again_{loop_, [this] { ask(); }};
     Scope scope_;

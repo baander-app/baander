@@ -17,6 +17,7 @@ internal object Native {
     @JvmStatic external fun run(client: Long)
 
     @JvmStatic external fun call(client: Long, name: ByteArray, parameters: ByteArray, body: ByteArray, type: ByteArray): Long
+    @JvmStatic external fun callForFile(client: Long, name: ByteArray, parameters: ByteArray): Long
     @JvmStatic external fun watch(client: Long, name: ByteArray, parameters: ByteArray): Long
     @JvmStatic external fun tell(client: Long, id: Long, command: Int)
     @JvmStatic external fun cancel(client: Long, id: Long)

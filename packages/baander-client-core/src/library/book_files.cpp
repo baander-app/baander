@@ -17,6 +17,8 @@ namespace {
 constexpr seconds kAhead{600};
 /** The largest pictures and fonts take a while on a slow connection. */
 constexpr seconds kPatience{60};
+/** So many pictures are on their way at once, and never more than two thirds of what the app has room for. */
+constexpr std::size_t kPictures = 6;
 
 using Type = std::pair<std::string_view, std::string_view>;
 constexpr auto kResources = std::to_array<Type>({
@@ -79,8 +81,13 @@ void BookFiles::opened(const ApiAnswer &answer)
     }
     for (const Shared &fetch : std::exchange(waiting_, {})) {
         if (fetch->isOver) continue;
-        if (answer.ok()) send(fetch);
-        else fetch->answered(answer);
+        if (answer.ok()) {
+            send(fetch);
+            continue;
+        }
+        fetch->isOver = true;
+        leavePlace(fetch);
+        fetch->answered(answer);
     }
     changed();
 }
@@ -95,14 +102,37 @@ Connection BookFiles::fetch(const std::string &name, std::shared_ptr<HttpSink> s
         waiting_.push_back(fetch);
         if (!asking_) ask();
     }
-    return Connection([fetch] {
+    auto leave = scope_.callback([this, fetch] { leavePlace(fetch); });
+    return Connection([fetch, leave = std::move(leave)]() mutable {
         fetch->isOver = true;
         fetch->request.disconnect();
+        leave();
     });
+}
+
+bool BookFiles::takePlace(const Shared &fetch)
+{
+    if (fetch->hasPlace || !bookFileType(fetch->name).value_or(std::string()).starts_with("image/")) return true;
+    if (onTheirWay_ >= std::clamp<std::size_t>(api_.connections() * 2 / 3, 1, kPictures)) return false;
+    ++onTheirWay_;
+    return fetch->hasPlace = true;
+}
+
+void BookFiles::leavePlace(const Shared &fetch)
+{
+    if (!std::exchange(fetch->hasPlace, false)) return;
+    --onTheirWay_;
+    while (!line_.empty()) {
+        const Shared next = line_.front();
+        if (!next->isOver && !takePlace(next)) return;
+        line_.pop_front();
+        if (!next->isOver) send(next);
+    }
 }
 
 void BookFiles::send(const Shared &fetch)
 {
+    if (!takePlace(fetch)) return line_.push_back(fetch);
     fetch->address = address_;
     ApiRequest request = getRequest(address_ + fetch->name);
     request.sink = fetch->sink;
@@ -118,6 +148,7 @@ void BookFiles::fetched(const Shared &fetch, const ApiAnswer &answer)
     const bool isFirst = std::exchange(fetch->isAskedAgain, true) == false;
     if (answer.status != 404 || !isFirst) {
         fetch->isOver = true;
+        leavePlace(fetch);
         return fetch->answered(answer);
     }
     if (fetch->address != address_) return send(fetch);

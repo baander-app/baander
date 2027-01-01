@@ -1,6 +1,7 @@
 package app.baander.client
 
 import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
 
 /** What the native client works with. All of it but [on] and what calls it runs on the client's thread. */
 internal class Core(val services: ClientServices, val household: Household?, private val thread: CoreThread) {
@@ -20,6 +21,21 @@ internal class Core(val services: ClientServices, val household: Household?, pri
         val waits get() = hasHead && goesIntoBuffer == null
     }
 
+    /**
+     * A request for a file. The thread that brings its body waits there, first for the core's word that the body is the file and
+     * then for the [receiver].
+     */
+    class Arriving(private val receiver: FileReceiver) {
+        private val isFile = CompletableFuture<Boolean>()
+
+        fun decide(isFile: Boolean) {
+            this.isFile.complete(isFile)
+        }
+
+        /** False for bytes that belong to the core, such as those of a refusal. */
+        fun take(bytes: ByteBuffer): Boolean = isFile.get().also { if (it) receiver.take(bytes) }
+    }
+
     var player: MediaPlaying? = null
         private set
     private var loudnessMeter: LoudnessMeasuring? = null
@@ -32,8 +48,13 @@ internal class Core(val services: ClientServices, val household: Household?, pri
     private val receivers = mutableMapOf<Long, Receiver>()
     private val keys = mutableMapOf<Long, SigningKey>()
     private val fillings = mutableMapOf<RequestId, Filling>()
+    /** By the calls that get the files. */
+    private val fileReceivers = mutableMapOf<Long, FileReceiver>()
+    private val arrivals = mutableMapOf<RequestId, Arriving>()
     private var wakeUpAt = NEVER
     private var isAwaited = false
+
+    val isOnItsThread get() = thread.isCurrent
 
     /** Carries this out on the client's thread, at once when that is the present one: the core takes calls inside its callbacks. */
     fun on(task: () -> Unit) = on(hasEnded = {}, task)
@@ -76,6 +97,9 @@ internal class Core(val services: ClientServices, val household: Household?, pri
         client = 0
         Native.destroy(ending)
         fillings.clear()
+        fileReceivers.clear()
+        for (arriving in arrivals.values) arriving.decide(isFile = false)
+        arrivals.clear()
         val left = receivers.values.toList()
         receivers.clear()
         for (receiver in left) receiver.receive(Result.failure(ClientFailure.ended()))
@@ -83,6 +107,9 @@ internal class Core(val services: ClientServices, val household: Household?, pri
 
     fun call(name: String, parameters: ByteArray, body: ByteArray, type: String, receive: (Result<Answer>) -> Unit): Long =
         start(Receiver(isWatch = false, receive)) { Native.call(client, name.encodeToByteArray(), parameters, body, type.encodeToByteArray()) }
+
+    fun callForFile(name: String, parameters: ByteArray, file: FileReceiver, receive: (Result<Answer>) -> Unit): Long =
+        start(Receiver(isWatch = false, receive)) { Native.callForFile(client, name.encodeToByteArray(), parameters).also { fileReceivers[it] = file } }
 
     fun watch(name: String, parameters: ByteArray, receive: (Result<Answer>) -> Unit): Long =
         start(Receiver(isWatch = true, receive)) { Native.watch(client, name.encodeToByteArray(), parameters) }
@@ -101,6 +128,7 @@ internal class Core(val services: ClientServices, val household: Household?, pri
 
     fun cancel(id: Long) {
         receivers.remove(id)
+        fileReceivers.remove(id)
         if (client != 0L) Native.cancel(client, id)
     }
 
@@ -110,6 +138,7 @@ internal class Core(val services: ClientServices, val household: Household?, pri
 
     fun deliver(id: Long, result: Result<Answer>) {
         if (id == 0L) result.onFailure { services.log(it.message.orEmpty()) }
+        fileReceivers.remove(id)
         val receiver = receivers[id] ?: return
         if (!receiver.isWatch || result.isFailure) receivers.remove(id)
         receiver.receive(result)
@@ -135,8 +164,9 @@ internal class Core(val services: ClientServices, val household: Household?, pri
     // Requests
 
     fun startRequest(request: HttpRequest, buffer: BufferId) {
-        if (buffer != 0L) fillings[request.id] = Filling(buffer)
-        val answer = HttpAnswer(this, request.id)
+        val arriving = fileReceivers[buffer]?.let(::Arriving)
+        if (arriving != null) arrivals[request.id] = arriving else if (buffer != 0L) fillings[request.id] = Filling(buffer)
+        val answer = HttpAnswer(this, request.id, arriving)
         try {
             services.networking.start(request, answer)
         } catch (failure: Throwable) {
@@ -155,6 +185,7 @@ internal class Core(val services: ClientServices, val household: Household?, pri
 
     fun cancelRequest(id: RequestId) {
         fillings.remove(id)
+        arrivals.remove(id)?.decide(isFile = false)
         services.networking.cancel(id)
     }
 
@@ -165,6 +196,7 @@ internal class Core(val services: ClientServices, val household: Household?, pri
     }
 
     fun receiveBody(id: RequestId, intoBuffer: Boolean) {
+        arrivals[id]?.decide(intoBuffer)
         val filling = fillings[id] ?: return
         filling.goesIntoBuffer = intoBuffer
         if (intoBuffer) player?.empty(filling.buffer)
@@ -201,6 +233,7 @@ internal class Core(val services: ClientServices, val household: Household?, pri
             return
         }
         fillings.remove(id)
+        arrivals.remove(id)
         Native.httpDone(client, id, error, detail.encodeToByteArray())
     }
 

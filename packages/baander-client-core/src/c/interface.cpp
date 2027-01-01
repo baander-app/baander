@@ -213,6 +213,11 @@ int64_t baander_client_call_with_body(baander_client *client, baander_bytes name
     });
 }
 
+int64_t baander_client_call_for_file(baander_client *client, baander_bytes name, baander_bytes parameters)
+{
+    return entered(client, int64_t(0), [&] { return client->startForFile(copied(name), copied(parameters)); });
+}
+
 int64_t baander_client_watch(baander_client *client, baander_bytes name, baander_bytes parameters)
 {
     return entered(client, int64_t(0), [&] { return client->start(copied(name), copied(parameters), {}, true); });

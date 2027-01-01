@@ -55,6 +55,21 @@ TEST_CASE_FIXTURE(Fixture, "a book opens in the size of text that the device has
     CHECK(reader->value()["view"]["size"] == Json(150));
 }
 
+TEST_CASE_FIXTURE(Fixture, "another size of text on the device reaches the open book, until the account has chosen one")
+{
+    const auto reader = open(R"({"bookId": "fyr", "systemTextSize": 100})");
+    CHECK(reader->value()["view"]["size"] == Json(100));
+    act("books.setSystemTextSize", R"({"size": 130})");
+    CHECK(reader->value()["view"]["size"] == Json(125));
+    CHECK(command("look")["look"]["size"] == Json(22.5));
+
+    act("books.setView", R"({"size": 110})");
+    commands();
+    act("books.setSystemTextSize", R"({"size": 200})");
+    CHECK(reader->value()["view"]["size"] == Json(110));
+    CHECK(commands().empty());
+}
+
 TEST_CASE_FIXTURE(Fixture, "a book that cannot be read says why, and no file is asked for")
 {
     state = "protected";
@@ -668,6 +683,95 @@ TEST_CASE_FIXTURE(Fixture, "the place goes out when the reader closes or goes ou
     SUBCASE("hidden") { (*reader->commands)(WatchCommand::Hide); }
     SUBCASE("closed") { reader.reset(); }
     CHECK(position()["character"] == Json(700));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a place that the server has not heard of survives the end of the app, and the book opens there")
+{
+    auto reader = open();
+    see("turn", 2, 700, 1200);
+    Json before;
+    SUBCASE("which came before the server had answered")
+    {
+        (*reader->commands)(WatchCommand::Hide);
+        before = position();
+    }
+    SUBCASE("which came long after the server had gone")
+    {
+        clock.advance(1s);
+        before = position();
+        asked("PUT /api/books/fyr/position").fail(HttpError::Unreachable);
+        clock.settle();
+    }
+    CHECK(before["character"] == Json(700));
+    // Nothing says goodbye when a system ends an app.
+    restart();
+
+    reader = load();
+    giveFiles();
+    hear(R"({"type": "ready"})");
+    CHECK(command("open")["at"] == json(R"({"section": 2, "character": 700})"));
+    REQUIRE(reports());
+    CHECK(position() == before);
+    answer("PUT /api/books/fyr/position", R"({"progress": 0.5, "readAt": null})");
+
+    // The server knows it now, and nothing is left of it here.
+    reader.reset();
+    restart();
+    reader = load();
+    giveFiles();
+    hear(R"({"type": "ready"})");
+    CHECK(command("open")["at"] == json(place));
+    CHECK_FALSE(reports());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a place that waits here gives way to a later one of the server, and to another text")
+{
+    auto reader = open();
+    see("turn", 2, 700, 1200);
+    reader.reset();
+    SUBCASE("somebody has read on elsewhere") { updatedAt = '"' + isoTime(clock.loop.wallNow() + 1min) + '"'; }
+    SUBCASE("the book has changed") { revision = "77aa"; }
+    restart();
+    reader = load();
+    giveFiles();
+    hear(R"({"type": "ready"})");
+    CHECK(command("open")["at"] == json(place));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a place that waits belongs to its account")
+{
+    auto reader = open();
+    see("turn", 2, 700, 1200);
+    reader.reset();
+    asked("PUT /api/books/fyr/position").fail(HttpError::Unreachable);
+    clock.settle();
+    member.become("user_bo");
+    member.authenticatedChanged();
+    CHECK_FALSE(reports());
+
+    member.become("user_anna");
+    member.authenticatedChanged();
+    CHECK(reports());
+    CHECK(position()["character"] == Json(700));
+}
+
+TEST_CASE_FIXTURE(Fixture, "each turn counts for a screen reader, also one whose sentence stays the same")
+{
+    const auto reader = open();
+    const auto count = [&reader] { return reader->value()["shownCount"].integer(); };
+    const std::string shown = reader->value()["shownText"].string();
+    CHECK(count() == 1);
+    see("turn", 2, 701, 701);
+    see("turn", 2, 702, 702);
+    CHECK(reader->value()["shownText"] == Json(shown));
+    CHECK(count() == 3);
+    see("jump", 2, 200, 700);
+    CHECK(count() == 4);
+
+    // Neither the same words in another layout nor each line of a scroll.
+    see("layout", 2, 200, 400);
+    see("scroll", 2, 210, 410);
+    CHECK(count() == 4);
 }
 
 TEST_CASE_FIXTURE(Fixture, "without an open book its operations fail")

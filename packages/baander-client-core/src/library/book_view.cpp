@@ -123,6 +123,13 @@ const BookView &BookViews::chosen()
     return view_;
 }
 
+void BookViews::setSystemSize(int percent)
+{
+    const int before = chosen().size;
+    systemSize_ = percent;
+    if (chosen().size != before) changed();
+}
+
 bool BookViews::choose(const Json &given)
 {
     const auto view = withChanges(chosen(), given);

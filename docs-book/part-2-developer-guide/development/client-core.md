@@ -519,7 +519,11 @@ int64_t session = baander_client_watch(client, name("session"), json(""));
 ```
 
 Each value or failure arrives as an event with the id that the call returned. An event can
-carry bytes beside its JSON, such as a cover.
+carry bytes beside its JSON, such as a cover. A larger file goes past the core:
+`baander_client_call_for_file()` starts an operation such as `books.file`, and the request that it
+leads to names the id of the call as its `buffer`. After the head `http_receive` says whether the
+body is the file or the words of a refusal. The app hands the file on as it arrives, and a slow
+reader can hold the server back.
 
 The table's `device` says in JSON how the account's other devices name this one, and what its
 player can play. For loudness normalization the app fills in `measure_loudness`: it decodes a song on
@@ -594,6 +598,8 @@ albums.more()       // when the end of the list comes into view
   value, however slowly it takes them. A screen that shows a state can `conflate()` it. The names that
   report changes, `live.changes`, `party.news`, `notifications.arrived` and `adminLogs.entries`, are
   collected as they are.
+- `receive` gets a file and hands each part to a `FileReceiver` on the thread of the app's networking, which
+  waits as long as the receiver takes. `Networking` may therefore not bring the body on the client's thread.
 - A looper's timers stand still while the device sleeps, and the core's clock goes on. The app calls
   `deviceAwoke()` when the device wakes, and the core then does what has become due.
 - `MediaPlaying` has every function of the C interface's player. The player lists its `abilities`, and the

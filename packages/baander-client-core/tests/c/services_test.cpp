@@ -663,6 +663,61 @@ TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")
     CHECK(app.cancelled.empty());
 }
 
+TEST_CASE("a call for a file has its bytes go to the app")
+{
+    Fixture fixture;
+    FakeApp &app = fixture.app;
+    app.run();
+    app.client->registry().addOperation("file", [&app](const NamedCall &given, Registry::Report report) {
+        HttpRequest request{.url = *Url::parse("https://baander.app/a"), .headers = {}, .body = {}, .sink = given.sink};
+        auto call = std::make_shared<std::unique_ptr<HttpCall>>();
+        *call = app.client->http().start(request, {
+            .head = [call, isFile = given.sink != nullptr](const HttpHead &) { if (isFile) (*call)->receive(HttpBody::Sink); },
+            .done = [report](HttpResult result) { report(NamedReply{.value = {}, .body = std::move(result.body), .bodyType = "image/png"}); },
+        });
+        return Connection([call] { call->reset(); });
+    });
+    const std::int64_t id = baander_client_call_for_file(app.client, bytes("file"), {});
+    const std::int64_t other = baander_client_call(app.client, bytes("file"), {});
+    app.run();
+    REQUIRE(app.openRequests.size() == 2);
+    const std::int64_t request = *app.openRequests.begin();
+    CHECK(app.requests[request].buffer == id);
+    CHECK(app.requests[*app.openRequests.rbegin()].buffer == 0);
+
+    baander_client_http_head(app.client, request, 200, nullptr, 0);
+    app.run();
+    CHECK(app.requests[request].intoBuffer == true);
+    CHECK(app.eventsOf(id).empty());
+    baander_client_http_done(app.client, request, BAANDER_HTTP_COMPLETE, {});
+    app.openRequests.erase(request);
+    app.run();
+    REQUIRE(app.eventsOf(id).size() == 1);
+    CHECK(app.eventsOf(id)[0].body.empty());
+    CHECK(app.eventsOf(id)[0].bodyType == "image/png");
+    baander_client_cancel(app.client, other);
+    app.run();
+}
+
+TEST_CASE("an app without a place for files gets them with the event")
+{
+    FakeApp app;
+    app.platform.player = nullptr;
+    app.platform.http_receive = nullptr;
+    app.create();
+    app.run();
+    bool hasPlace = true;
+    app.client->registry().addAction("file", [&hasPlace](const NamedCall &given) {
+        hasPlace = given.sink != nullptr;
+        return NamedReply{.value = {}, .body = "PNG", .bodyType = {}};
+    });
+    const std::int64_t id = baander_client_call_for_file(app.client, bytes("file"), {});
+    app.run();
+    CHECK_FALSE(hasPlace);
+    CHECK(app.eventsOf(id)[0].body == "PNG");
+    baander_client_destroy(app.client);
+}
+
 namespace {
 
 /** Half a second of a tone, which the source hands over in parts. */

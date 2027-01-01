@@ -44,7 +44,7 @@ struct Books
         : api(account.api())
         , changes(loop, api)
         , marks(loop, api, live)
-        , positions(loop, account)
+        , positions(loop, storage, log, account, "book-positions")
         , views(storage, log, account)
         , favorites(std::move(loves))
     {
@@ -315,6 +315,10 @@ void addReader(Registry &names, const Shared &books, Loop &loop)
         }
         tell();
         return Connection([watch]() mutable { watch.reset(); });
+    });
+    names.addAction("books.setSystemTextSize", [books](const NamedCall &call) -> NamedOutcome {
+        books->views.setSystemSize(static_cast<int>(std::lround(call.parameters["size"].number(100))));
+        return NamedReply{};
     });
     names.addState("books.contents", loop, [books] {
         const auto reader = books->reader.lock();

@@ -1,6 +1,7 @@
 package app.baander.client
 
 import android.os.Looper
+import java.nio.ByteBuffer
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -49,6 +50,12 @@ class BaanderClient internal constructor(private val core: Core) : AutoCloseable
     /** Reads bytes such as a picture. */
     suspend inline fun <reified Parameters> bytes(name: String, parameters: Parameters): Bytes = bytesOf(name, encoded(parameters))
 
+    /**
+     * Carries out an operation that gets a file, such as `books.file`. The [file] has the bytes as they arrive, and all of them
+     * when this returns. When it throws, or is cancelled, no more of them come.
+     */
+    suspend inline fun <reified Parameters> receive(name: String, parameters: Parameters, file: FileReceiver) = fileOf(name, encoded(parameters), file)
+
     /** Carries out an operation that takes bytes, such as a picture to upload. */
     suspend inline fun <reified Value, reified Parameters> upload(name: String, parameters: Parameters, bytes: Bytes): Value =
         valueOf(name, encoded(parameters), serializer(), bytes)
@@ -83,22 +90,36 @@ class BaanderClient internal constructor(private val core: Core) : AutoCloseable
     internal suspend fun bytesOf(name: String, parameters: ByteArray): Bytes = answer(name, parameters).let { Bytes(it.body, it.bodyType) }
 
     @PublishedApi
+    internal suspend fun fileOf(name: String, parameters: ByteArray, file: FileReceiver) {
+        answer { core.callForFile(name, parameters, file, it) }
+    }
+
+    @PublishedApi
     internal fun <Value> watchOf(name: String, parameters: ByteArray, value: DeserializationStrategy<Value>): Watch<Value> =
         Watch(core, name, parameters, value)
 
     private suspend fun answer(name: String, parameters: ByteArray, bytes: Bytes = NO_BYTES): Core.Answer =
-        suspendCancellableCoroutine { continuation ->
-            // On the client's thread
-            var id = 0L
-            core.on(hasEnded = { continuation.resumeWithException(ClientFailure.ended()) }) {
-                if (continuation.isActive) id = core.call(name, parameters, bytes.data, bytes.type) { continuation.resumeWith(it) }
-            }
-            continuation.invokeOnCancellation { core.on { core.cancel(id) } }
+        answer { core.call(name, parameters, bytes.data, bytes.type, it) }
+
+    /** What [start] gets, which returns the id of the call. */
+    private suspend fun answer(start: (receive: (Result<Core.Answer>) -> Unit) -> Long): Core.Answer = suspendCancellableCoroutine { continuation ->
+        // On the client's thread
+        var id = 0L
+        core.on(hasEnded = { continuation.resumeWithException(ClientFailure.ended()) }) {
+            if (continuation.isActive) id = start(continuation::resumeWith)
         }
+        continuation.invokeOnCancellation { core.on { core.cancel(id) } }
+    }
 }
 
 /** Bytes with their media type. */
 class Bytes(val data: ByteArray, val type: String)
+
+/** Takes a file as it arrives, on the thread of the app's networking. It may hold the server back by taking its time. */
+fun interface FileReceiver {
+    /** The next bytes, which nobody changes afterwards. */
+    fun take(bytes: ByteBuffer)
+}
 
 /** Why an operation failed. */
 class ClientFailure(

@@ -325,10 +325,11 @@ that `MMMM`, `LLLL` and `MMM` stand for, January first. What is missing is Engli
 | An issue for administrators | `copiesTitle`, and in each of its `copies` `factsText` and `separable` |
 | A title | `kind`, `magazine` or `comic`, that of its issues; `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text; `favorite`; and `readAll`, null when all issues are read, otherwise the words of the choice that marks them: `label`, and `title`, `message` and `confirm` of the question that comes first. `message` says how many places are lost, or is empty |
 
-`reading.reader` reads the issue when the watch begins, and reports the page where the member stands one second
-after the last turn, at the end of the watch and when its screen is hidden. A page that the server has not taken is sent
-again every 30 seconds until the app ends, the oldest first. Only the reader that was opened last hears the
-operations. The command `retry` reads an issue again that could not be opened.
+`reading.reader` reads the issue when the watch begins, and reports the page where the member stands one second after
+the last turn, at the end of the watch and when its screen is hidden. A page that the server has not taken is sent
+again every 30 seconds, the oldest first. It is also kept in the storage for the account, so it is sent after a new
+start of the app, and the issue opens at it unless the server has heard of a later one. Only the reader that was
+opened last hears the operations. The command `retry` reads an issue again that could not be opened.
 
 | Member | Value |
 |---|---|
@@ -509,15 +510,21 @@ and describes its commands and events. The core decides what the engine shows, a
 `books.reader` also takes the `place` that a search result or a mark leads to, the words `q` of that search, whose finds the
 pages mark, `simpleFont`, the font families of simple text, and `systemTextSize`, the size of text on the device in percent.
 Without a `place` the book opens where the member stopped. While the account has chosen no view on this device, `view.size` is
-the size of the row that is nearest to `systemTextSize`. Once anything is chosen, the kept view counts.
+the size of the row that is nearest to `systemTextSize`. Once anything is chosen, the kept view counts. When the size of text
+on the device changes, `books.setSystemTextSize` gives it to the open book, which stays where it is.
+
+An engine asks for all pictures of a section at once. `books.file` gets six of them at a time, or fewer in an app with fewer
+connections, and the others wait. Sections, styles and fonts do not. A file that the engine no longer wants is to be
+cancelled, since it takes the place of another one.
 
 When the server has another text of the book than the one that is open, the core loads the book again, opens it where the
 member's place is in the new text, and says so in `notice`. A bookmark or highlight that was refused for it says so in its own
 failure, and the member sets it once more.
 
 The core reports the place where the member stands one second after the last turn or scroll, at the end of the watch and when
-its screen is hidden. Only the reader that was opened last hears the operations. The command `retry` opens a book again that
-has failed.
+its screen is hidden. A place that the server has not taken is kept as the page of an issue is: it survives the end of the
+app, and the book opens there unless the server has heard of a later one or has another text. Only the reader that was opened
+last hears the operations. The command `retry` opens a book again that has failed.
 
 | Member | Value |
 |---|---|
@@ -527,7 +534,7 @@ has failed.
 | `commands` | how many commands there have been for the engine |
 | `chapterText`, `shareText`, `timeLeftText` | the lower bar: the chapter, the share up to the last word in sight, and how long the rest of the chapter takes. The first and the last can be empty |
 | `share`, `placeText` | the value of the slider from 0 to 1, and the name of that place, `The Road North, 38 %` |
-| `shownText` | what a screen reader hears at a turn. It also says that the page is bookmarked |
+| `shownText`, `shownCount` | what a screen reader hears at a turn, which also says that the page is bookmarked. The count grows with each turn and jump, and an app says the text again then, also when it is the same as before |
 | `pages` | each page in sight with its place in the browser view, `left`, `top`, `width` and `height`, its `text` for a screen reader, whether it is `bookmarked`, and `ribbonAtLeft` |
 | `rightToLeft`, `leftTurn`, `rightTurn` | as in `reading.reader`, for `books.turn` |
 | `bookmark` | whether one is `set` in sight, and the `label` of the button that calls `books.switchBookmark` |
@@ -812,13 +819,14 @@ again after a failure.
 | `books.hear` | `event`, an event of the engine | nothing: `books.reader` shows what follows, as for the next rows without another answer |
 | `books.takeCommands` | | within the call the commands for the engine that were not taken yet |
 | `books.fileHead` | `path`, what follows the `address` | within the call the `type` and the `headers` of the file. It fails for a path that no book has |
-| `books.file` | `path` | the bytes with their media type. An app that calls the core from C++ can give a `sink`, which takes the bytes as they arrive |
+| `books.file` | `path` | the bytes with their media type. An app that calls the core from C++ can give a `sink`, which takes the bytes as they arrive. In C `baander_client_call_for_file()` does the same, and in Kotlin `receive` |
 | `books.turn` | `step`, 1 or -1 | |
 | `books.goTo` | `place`; or `share` from 0 to 1, for a slider that was let go; or `by`, a share to move by, for a key on the slider, which passes the pages in sight in any case | |
 | `books.nameShare` | `share` | within the call the `text` of the label at the slider while it moves |
 | `books.goBack` | | |
 | `books.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `enter` or `escape`; `zoomIn`, `zoomOut` and `zoomReset` for the size of the text; and `extends`, as with Shift, to select | whether the key was `taken` |
 | `books.setView` | any member of `view` | nothing. It works without an open book, and fails with `invalid_view` for a value that is no choice |
+| `books.setSystemTextSize` | `size`, that of the device in percent | nothing. It works without an open book, and changes one only while the account has chosen no view |
 | `books.setStill` | `still`: true turns without a movement, false with one, and null as the browser view has it | |
 | `books.retrySections` | | |
 | `books.find` | `q` | |

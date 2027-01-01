@@ -91,6 +91,11 @@ jlong call(JNIEnv *env, jclass, jlong client, jbyteArray name, jbyteArray parame
                                          bytesOf(text(env, body)), bytesOf(text(env, type)));
 }
 
+jlong callForFile(JNIEnv *env, jclass, jlong client, jbyteArray name, jbyteArray parameters)
+{
+    return baander_client_call_for_file(clientOf(client), bytesOf(text(env, name)), bytesOf(text(env, parameters)));
+}
+
 jlong watch(JNIEnv *env, jclass, jlong client, jbyteArray name, jbyteArray parameters)
 {
     return baander_client_watch(clientOf(client), bytesOf(text(env, name)), bytesOf(text(env, parameters)));
@@ -327,6 +332,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *)
         native("destroy", "(J)V", destroy),
         native("run", "(J)V", run),
         native("call", "(J[B[B[B[B)J", call),
+        native("callForFile", "(J[B[B)J", callForFile),
         native("watch", "(J[B[B)J", watch),
         native("tell", "(JJI)V", tell),
         native("cancel", "(JJ)V", cancel),

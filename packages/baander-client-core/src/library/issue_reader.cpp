@@ -104,6 +104,11 @@ ApiRequest IssueReader::issueRequest() const
     return getRequest("/api/reading/issues/" + percentEncoded(issueId_));
 }
 
+std::string IssueReader::positionPath() const
+{
+    return "/api/reading/issues/" + percentEncoded(issueId_) + "/position";
+}
+
 void IssueReader::retry()
 {
     if (reading_ || pages_) return;
@@ -127,7 +132,8 @@ void IssueReader::opened(const ApiAnswer &answer)
     std::vector<PageSize> sizes = readPageSizes(issue_["pageSizes"]);
     const int pageCount = issue_["state"].string() == "readable" ? static_cast<int>(issue_["pageCount"].integer(static_cast<std::int64_t>(sizes.size()))) : 0;
     if (pageCount <= 0) return changed();
-    pages_.emplace(pageCount, std::move(sizes), opening_.page ? opening_.page : maybeInt(issue_["reading"]["page"]));
+    const auto unheard = maybeInt(positions_.unheard(positionPath(), issue_["reading"])["page"]);
+    pages_.emplace(pageCount, std::move(sizes), opening_.page ? opening_.page : unheard ? unheard : maybeInt(issue_["reading"]["page"]));
     selection_.emplace(*pages_, words_, *marks_, hasText());
     scope_.connect(selection_->changed, [this] { show(); });
     followView();
@@ -297,7 +303,7 @@ void IssueReader::show()
         const bool isRead = !opening_.page && pages_->returnPage() == 0 && page == pages_->pageCount();
         if (page != stood_ && (pages_->hasTurned() || isRead)) {
             stood_ = page;
-            positions_.stand("/api/reading/issues/" + percentEncoded(issueId_) + "/position", Json::object({{"page", page}}));
+            positions_.stand(positionPath(), Json::object({{"page", page}}));
         }
     }
     changed();

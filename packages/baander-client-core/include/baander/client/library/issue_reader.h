@@ -110,6 +110,8 @@ private:
     void read();
     void opened(const ApiAnswer &answer);
     ApiRequest issueRequest() const;
+    /** Where its pages are reported. */
+    std::string positionPath() const;
     bool hasText() const { return issue_["hasText"].boolean(); }
     IssueKind kind() const { return issueKindOf(issue_["kind"].string()); }
     /** Whether the issue has words or may get them. */

@@ -137,6 +137,11 @@ void BookReader::opened(const ApiAnswer &answer)
     book_ = answer.json()["data"];
     describeBook(book_);
     outline_ = BookOutline(book_);
+    // The member goes on from a place in this text that the server has yet to hear of.
+    if (const Json unheard = positions_.unheard(positionPath(), book_["reading"]); readBookPlace(unheard) && unheard["revision"] == book_["revision"]) {
+        Json reading = book_["reading"].isObject() ? book_["reading"] : Json::object();
+        book_.set("reading", reading.set("place", toJson(*readBookPlace(unheard))));
+    }
     shownBook_ = book_;
     for (const char *member : {"sections", "chapters", "description"}) shownBook_.remove(member);
     isShowing_ = false;
@@ -341,7 +346,10 @@ void BookReader::see(const Json &event)
     const bool isMoved = by != "layout";
     if (isMoved) {
         const bool hasRead = by == "turn" || by == "scroll";
-        if (by == "jump" && !isReturning_ && sight_ && sight_->start != *start) jumps_.push_back(sight_->start);
+        const bool isElsewhere = !sight_ || sight_->start != *start;
+        if (by == "jump" && !isReturning_ && sight_ && isElsewhere) jumps_.push_back(sight_->start);
+        // While somebody scrolls the sentence is said when it becomes another, and not with every line.
+        if (by != "scroll" && isElsewhere) ++shownCount_;
         isReturning_ = false;
         hasTurned_ = hasTurned_ || hasRead;
         hasCursor_ = false;
@@ -655,6 +663,7 @@ Json BookReader::state() const
         {"spoken", said(spoken_)},
         {"notice", said(notice_)},
         {"turned", hasTurned_},
+        {"shownCount", shownCount_},
         {"selection", selectionState()},
         {"wordCursor", hasCursor_},
         {"note", note_},
