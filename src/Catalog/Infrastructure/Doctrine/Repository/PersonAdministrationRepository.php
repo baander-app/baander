@@ -48,11 +48,11 @@ final readonly class PersonAdministrationRepository implements PersonAdministrat
         }
 
         $result = $this->transaction->run(function () use ($command): array {
-            // Artist writers already hold their rows before taking the Person gate.
+            // Syncs and merges of artists take the gate before the artists' rows, too.
+            PersonWriteLock::exclusive($this->connection);
             $artist = in_array($command->action, ['link-artist', 'unlink-artist'], true)
                 ? $this->lockArtist($command->value)
                 : null;
-            PersonWriteLock::exclusive($this->connection);
 
             $changed = match ($command->action) {
                 'create' => $this->create($command->profile),

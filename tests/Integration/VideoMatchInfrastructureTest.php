@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Catalog\Application\CommandHandler\VideoMatch\ApplyVideoMatchHandler;
 use App\Catalog\Application\Dto\PreparedVideoMatchMetadata;
+use App\Catalog\Application\Port\EpisodeCreditsInterface;
 use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Application\Port\PersonCreditPortInterface;
 use App\Media\Application\Port\VideoArtworkImportInterface;
@@ -364,6 +365,6 @@ final class VideoMatchInfrastructureTest extends TestCase
             $this->createStub(PersonProfileSyncRequestInterface::class),
         );
 
-        return new VideoMatchApply($transaction, $this->states, $this->movies, $this->catalog, new MockClock($now), $placement, $metadata);
+        return new VideoMatchApply($transaction, $this->states, $this->movies, $this->catalog, new MockClock($now), $placement, $metadata, $this->createStub(EpisodeCreditsInterface::class));
     }
 }

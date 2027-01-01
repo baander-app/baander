@@ -13,7 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'tv_episodes')]
 #[ORM\UniqueConstraint(name: 'uniq_tv_episodes_public_id', columns: ['public_id'])]
-#[ORM\UniqueConstraint(name: 'uniq_tv_episodes_season_id_episode_number', columns: ['season_id', 'episode_number'])]
+#[ORM\UniqueConstraint(name: 'uniq_tv_episodes_season_id_episode_number', columns: ['season_id', 'episode_number'], options: ['where' => '(season_id IS NOT NULL)'])]
 #[ORM\Index(name: 'idx_tv_episodes_series_id', columns: ['series_id'])]
 class TvEpisodeEntity
 {

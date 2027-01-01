@@ -12,6 +12,7 @@ final readonly class KeptEpisode
     public function __construct(
         public Uuid $episode,
         public Uuid $library,
+        public Uuid $show,
         public int $size,
         public string $path,
     ) {}

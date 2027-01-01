@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Catalog\Application\CommandHandler\VideoMatch\ApplyVideoMatchHandler;
+use App\Catalog\Application\Port\EpisodeCreditsInterface;
 use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Application\Port\PersonCreditPortInterface;
 use App\Media\Application\Port\VideoArtworkImportInterface;
@@ -28,6 +29,7 @@ use App\Catalog\Domain\Service\VideoName\MovieNameParser;
 use App\Catalog\Domain\Service\VideoName\SidecarName;
 use App\Catalog\Infrastructure\Doctrine\Repository\MovieRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\TvCatalogRepository;
+use App\Catalog\Infrastructure\Doctrine\Repository\VideoMatchStateRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository;
 use App\Catalog\Infrastructure\VideoMatch\VideoMatchRefresher;
 use App\Catalog\Infrastructure\VideoMatch\VideoMatchRefreshRequester;
@@ -220,6 +222,26 @@ final class VideoMatchRefreshTest extends TestCase
         }
     }
 
+    /** Otherwise the recovery would ask for them again and again. */
+    public function testASeriesWhoseEntryIsGoneAwaitsNoCreditsOfItsEpisodes(): void
+    {
+        [$series] = $this->seriesWithAssignment($this->library('tv_show'));
+        $states = new VideoMatchStateRepository($this->connection);
+        new VideoMatchRefreshReview($this->connection)->recordRefreshed(VideoKind::Series, $series->getId(), new NativeClock()->now());
+        $due = new NativeClock()->now();
+        $provider = $this->createStub(VideoMetadataPortInterface::class);
+        $provider->method('identify')->willReturn(null);
+        $refresher = $this->refresher($provider, $this->createStub(WatchedMarkMovePortInterface::class));
+
+        $states->awaitEpisodeCredits($series->getId(), $due);
+        $states->giveUpEpisodeCredits($series->getId(), 'tvdb', '11');
+        self::assertTrue($states->isAwaitingEpisodeCredits($series->getId(), $due), 'It is matched with another entry.');
+
+        $refresher->refresh(self::message($series));
+
+        self::assertFalse($states->isAwaitingEpisodeCredits($series->getId(), $due));
+    }
+
     public function testAnOrderingChangedDuringLookupDiscardsTheStaleAnswer(): void
     {
         [$series, $episode] = $this->seriesWithAssignment($this->library('tv_show'));
@@ -343,9 +365,11 @@ final class VideoMatchRefreshTest extends TestCase
                 $transaction,
                 new NativeClock(),
                 $metadata,
+                $this->createStub(EpisodeCreditsInterface::class),
             ),
             new NullLogger(),
             $metadata,
+            new VideoMatchStateRepository($this->connection),
         );
     }
 }

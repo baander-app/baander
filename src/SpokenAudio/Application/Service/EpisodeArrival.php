@@ -47,7 +47,7 @@ final readonly class EpisodeArrival
         }
         $file ??= $this->files->keep($turn->library, $turn->publicId, $read->container);
         $isFiled = $this->transaction->run(function () use ($turn, $file, $read): bool {
-            $this->podcasts->lockLibrary($turn->library);
+            $this->podcasts->lockShow($turn->library, $turn->show);
             if (!$this->queue->keep($turn, $this->clock->now())) {
                 return false;
             }

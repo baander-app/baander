@@ -140,6 +140,56 @@ final readonly class VideoMatchStateRepository implements VideoMatchStateReposit
         return $value === false ? null : $this->instant($value);
     }
 
+    public function awaitEpisodeCredits(Uuid $seriesId, ?DateTimeImmutable $dueAt): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE video_match_states SET credits_due_at = :due WHERE series_id = :series AND credits_due_at IS DISTINCT FROM :due',
+            ['series' => $seriesId, 'due' => $dueAt],
+            ['series' => 'uuid', 'due' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    public function isAwaitingEpisodeCredits(Uuid $seriesId, DateTimeImmutable $dueAt): bool
+    {
+        return $this->connection->fetchOne(
+            'SELECT 1 FROM video_match_states WHERE series_id = :series AND credits_due_at = :due',
+            ['series' => $seriesId, 'due' => $dueAt],
+            ['series' => 'uuid', 'due' => Types::DATETIME_IMMUTABLE],
+        ) !== false;
+    }
+
+    public function giveUpEpisodeCredits(Uuid $seriesId, string $provider, string $entryId): void
+    {
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE video_match_states state SET credits_due_at = NULL
+                FROM tv_series series
+                WHERE series.id = state.series_id AND series.id = :series AND state.credits_due_at IS NOT NULL
+                    AND series.matched_provider = :provider AND series.provider_id = :entry
+                SQL,
+            ['series' => $seriesId, 'provider' => $provider, 'entry' => $entryId],
+            ['series' => 'uuid'],
+        );
+    }
+
+    public function claimSeriesWithoutEpisodeCredits(DateTimeImmutable $now): array
+    {
+        return array_map(Uuid::fromString(...), $this->connection->fetchFirstColumn(
+            <<<'SQL'
+                UPDATE video_match_states
+                SET credits_due_at = CAST(:now AS timestamptz) + LEAST(INTERVAL '7 days', GREATEST(INTERVAL '1 hour', CAST(:now AS timestamptz) - checked_at))
+                WHERE id IN (
+                    SELECT id FROM video_match_states
+                    WHERE credits_due_at <= :now AND status NOT IN ('requested', 'awaiting_provider')
+                    ORDER BY credits_due_at FOR UPDATE SKIP LOCKED
+                )
+                RETURNING series_id
+                SQL,
+            ['now' => $now],
+            ['now' => Types::DATETIME_IMMUTABLE],
+        ));
+    }
+
     public function awaitingProviders(int $limit, ?Uuid $afterId = null): array
     {
         $rows = $this->connection->fetchAllAssociative(

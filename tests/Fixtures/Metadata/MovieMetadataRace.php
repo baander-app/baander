@@ -18,6 +18,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\MovieRepository;
 use App\Catalog\Infrastructure\GenreService;
 use App\Catalog\Infrastructure\Doctrine\Repository\TvCatalogRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoMatchStateRepository;
+use App\Catalog\Infrastructure\VideoMatch\EpisodeCredits;
 use App\Catalog\Infrastructure\VideoMatch\VideoMatchApply;
 use App\Catalog\Infrastructure\VideoPlacementService;
 use App\Media\Application\DTO\PreparedVideoArtwork;
@@ -111,13 +112,15 @@ final class MovieMetadataRace
         $transaction = new DoctrineTransaction($registry, new Swoole());
         $catalog = new TvCatalogRepository($manager);
         $people = new PersonIdentityRepository($connection, $transaction, $manager);
+        $credits = new PersonCreditRepository($connection, $people);
+        $profiles = new PersonProfileSyncRequester(new MessageBus(), $logger);
         $applier = new ApplyVideoMatchHandler(
             $movies,
             $catalog,
-            new PersonCreditRepository($connection, $people),
+            $credits,
             new GenreService(new GenreRepository($manager), new GenreMovieRepository($manager)),
             self::unusedArtworkImporter(),
-            new PersonProfileSyncRequester(new MessageBus(), $logger),
+            $profiles,
         );
         $placements = new VideoPlacementService(
             $catalog,
@@ -134,6 +137,7 @@ final class MovieMetadataRace
             $clock,
             $placements,
             $applier,
+            new EpisodeCredits($credits, $catalog, $states, $transaction, $manager, $clock, $logger),
         );
         $target = new VideoMatchTarget($movieId, $request, [], $movie->getMatchedProvider() !== null);
 

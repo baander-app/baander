@@ -62,7 +62,10 @@ final readonly class PlayableMediaReadQuery implements PlayableMediaReadInterfac
                 SELECT e.id, e.name, e.still_url, s.name AS series_name, s.poster_url, s.library_id
                 FROM tv_episodes e
                 JOIN tv_series s ON s.id = e.series_id
-                WHERE e.public_id = :episode AND e.retired = FALSE
+                WHERE e.retired = FALSE AND e.id = COALESCE(
+                    (SELECT id FROM tv_episodes WHERE public_id = :episode),
+                    (SELECT episode_id FROM merged_tv_episodes WHERE public_id = :episode)
+                )
                 SQL,
             ['episode' => $episodeId->toString()],
         );

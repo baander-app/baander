@@ -513,6 +513,11 @@ deptrac:
         - type: classLike
           value: '^App\\Catalog\\Infrastructure\\Doctrine\\WatchableTitleLookup$'
 
+    - name: 'Catalog Episode Move Lock'
+      collectors:
+        - type: classLike
+          value: '^App\\Catalog\\Infrastructure\\Doctrine\\EpisodeMoveLock$'
+
     - name: 'Catalog Infrastructure'
       collectors:
         - type: bool
@@ -521,7 +526,7 @@ deptrac:
               value: '^App\\Catalog\\Infrastructure\\'
           must_not:
             - type: classLike
-              value: '^App\\Catalog\\Infrastructure\\Doctrine\\WatchableTitleLookup$'
+              value: '^App\\Catalog\\Infrastructure\\Doctrine\\(WatchableTitleLookup|EpisodeMoveLock)$'
             - type: classLike
               value: '^App\\Catalog\\Infrastructure\\(VideoMatch\\(VideoMatchApply|VideoMatchTargetLoader|VideoMatchRefresher|VideoMatchRefreshReview|VideoMatchRefreshRequester|VideoMatchAdminWriter)|VideoPlacementService)$'
             - type: classLike
@@ -2072,6 +2077,7 @@ deptrac:
       - Core
       - 'Catalog Application'
       - 'Catalog Domain'
+      - 'Catalog Episode Move Lock'
       - 'Catalog Infrastructure'
       - 'Library Infrastructure'
       - 'Media Infrastructure'
@@ -2089,7 +2095,10 @@ deptrac:
       - 'Library Media Files Contract'
       - 'Shared Domain'
       - 'Shared Application'
+    'Catalog Episode Move Lock':
+      - 'Shared Domain'
     'Catalog Watchable Title Adapter':
+      - 'Catalog Episode Move Lock'
       - 'Catalog Watchable Title Contract'
       - 'Catalog Application'
       - 'Library Read Scope Contract'

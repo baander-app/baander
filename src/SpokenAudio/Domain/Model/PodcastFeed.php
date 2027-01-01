@@ -13,6 +13,8 @@ use DateTimeImmutable;
 /** The feed of a show that Bånder follows, and how reading it goes. */
 final class PodcastFeed
 {
+    private const int FILING_MINUTES = 2;
+
     private function __construct(private PodcastFeedState $state) {}
 
     /** @param ?Uuid $addedBy the member who subscribed */
@@ -37,6 +39,18 @@ final class PodcastFeed
         $this->state->etag = $etag;
         $this->state->modified = $modified;
         $this->hasAnswered($now, $newest);
+    }
+
+    /** It is being filed, for which no other reading has to begin. One that nobody finishes begins again after a while. */
+    public function isBeingFiled(DateTimeImmutable $now): void
+    {
+        $this->state->nextReadAt = $now->modify('+' . self::FILING_MINUTES . ' minutes');
+    }
+
+    /** Nobody files it any more, and the next reading can begin. */
+    public function isLeftToTheNextReading(DateTimeImmutable $now): void
+    {
+        $this->state->nextReadAt = $now;
     }
 
     /** The show has the picture at this address now. */

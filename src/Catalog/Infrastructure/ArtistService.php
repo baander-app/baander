@@ -54,6 +54,11 @@ final class ArtistService implements ArtistPortInterface
         return $this->artistRepository->lockForMark($id);
     }
 
+    public function lockForChange(Uuid $id): bool
+    {
+        return $this->artistRepository->lockForChange($id);
+    }
+
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult
     {
         return $this->artistRepository->searchVisible($options, $scope);

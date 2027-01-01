@@ -48,6 +48,23 @@ interface VideoMatchStateRepositoryInterface
 
     public function nextRequestDueAt(): ?DateTimeImmutable;
 
+    /** Notes from when on the credits of the series' episodes count as left behind, or that none are missing. */
+    public function awaitEpisodeCredits(Uuid $seriesId, ?DateTimeImmutable $dueAt): void;
+
+    /** Whether that is still the note about the credits of the series' episodes. */
+    public function isAwaitingEpisodeCredits(Uuid $seriesId, DateTimeImmutable $dueAt): bool;
+
+    /** Takes the note back, because the provider has no entry for the credits. The note of another match stays. */
+    public function giveUpEpisodeCredits(Uuid $seriesId, string $provider, string $entryId): void;
+
+    /**
+     * The matched series whose episodes' credits were left behind, each of them to one caller. One that does not get them
+     * either comes again after an hour, and then after as long as the match is old, at most a week.
+     *
+     * @return list<Uuid>
+     */
+    public function claimSeriesWithoutEpisodeCredits(DateTimeImmutable $now): array;
+
     /** @param int<1, max> $limit
      * @return list<VideoMatchState>
      */

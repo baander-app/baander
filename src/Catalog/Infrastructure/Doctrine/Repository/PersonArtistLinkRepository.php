@@ -37,9 +37,10 @@ final readonly class PersonArtistLinkRepository implements PersonArtistLinkPortI
 
     public function reconcile(Uuid $artistId, string $mbid, array $ids, array $profile): void
     {
-        PersonWriteLock::shared($this->connection);
+        $ids = [PersonIdentifierNamespace::MusicBrainzArtist->value => $mbid] + $ids;
+        $this->identities->lockIdentifiers($ids);
         $artist = $this->connection->fetchAssociative(
-            'SELECT id, name, type, mbid FROM artists WHERE id = :id',
+            'SELECT id, name, type, mbid FROM artists WHERE id = :id FOR NO KEY UPDATE',
             ['id' => $artistId->toString()],
         );
         if ($artist === false || ($artist['type'] !== null && strcasecmp((string) $artist['type'], 'Person') !== 0)
@@ -55,7 +56,7 @@ final readonly class PersonArtistLinkRepository implements PersonArtistLinkPortI
             ? (string) $link['person_id']
             : null;
         $person = $this->identities->resolve(
-            [PersonIdentifierNamespace::MusicBrainzArtist->value => $mbid] + $ids,
+            $ids,
             (string) (($profile['name'] ?? '') ?: $artist['name']),
             'musicbrainz',
             $existing,

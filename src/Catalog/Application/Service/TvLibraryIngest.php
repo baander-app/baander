@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Service;
 
+use App\Catalog\Application\Dto\KnownVideoFiles;
 use App\Catalog\Domain\Model\TvEpisode;
 use App\Catalog\Domain\Model\TvSeason;
 use App\Catalog\Domain\Model\TvSeries;
@@ -36,22 +37,24 @@ final readonly class TvLibraryIngest
 
     /**
      * The folder lock covers its series, seasons and episodes. The hash lock also serializes
-     * videos whose observations are under different folders or libraries.
+     * videos whose observations are under different folders or libraries. The series of the files and those that have the
+     * folders are locked in the order of their IDs, because an import of another folder can need the same two.
      *
-     * @param list<DiscoveredFile> $files
-     * @return array<string, Uuid>
+     * @param non-empty-list<DiscoveredFile> $files
      */
-    public function prepareBatch(Uuid $library, array $files): array
+    public function prepareBatch(Uuid $library, array $files): KnownVideoFiles
     {
         $keys = [];
+        $folders = [];
         foreach ($files as $file) {
-            $folder = $this->folder($this->parser->parse($file->relativePath));
+            $folder = $this->folderOf($file->relativePath);
+            $folders[$folder] = true;
             $keys[] = 'video-hash:' . $file->hash;
             $keys[] = 'video-tv-folder:' . $library->toString() . ':' . $folder;
         }
         $this->catalog->lockImportIdentities($keys);
 
-        $known = [];
+        $known = $arrivals = [];
         foreach ($files as $file) {
             $video = $this->videos->findByHash($file->hash);
             if ($video === null) {
@@ -64,23 +67,42 @@ final readonly class TvLibraryIngest
             $seriesId = $placement->getSeriesId();
             $series = $seriesId === null ? null : $this->catalog->findSeriesByUuid($seriesId);
             if ($series !== null) {
-                $known[$this->folder($this->parser->parse($file->relativePath))] = $series->getId();
+                $folder = $this->folderOf($file->relativePath);
+                $known[$folder] = $series->getId();
+                if ($this->folderOf($placement->getRelativePath()) !== $folder) {
+                    $arrivals[$folder] = true;
+                }
             }
         }
+        $owners = array_map(
+            // A folder such as "24" is an integer as an array key.
+            fn (int|string $folder): ?Uuid => $this->catalog->findSeriesByFolder($library, (string) $folder)?->getId(),
+            array_keys($folders),
+        );
+        $series = [];
+        foreach (array_filter([...array_values($known), ...$owners]) as $id) {
+            $series[$id->toString()] = $id;
+        }
+        ksort($series, SORT_STRING);
+        array_walk($series, $this->catalog->lockSeriesForPlacement(...));
 
-        return $known;
+        return new KnownVideoFiles(
+            self::libraryRoot($files[0]),
+            $known,
+            $this->catalog->assignedVideosAtPaths($library, array_column($files, 'relativePath')),
+            $arrivals,
+        );
     }
 
-    /** @param array<string, Uuid> $known */
-    public function ingestFile(Uuid $library, DiscoveredFile $file, Video $video, array $known): void
+    public function ingestFile(Uuid $library, DiscoveredFile $file, Video $video, KnownVideoFiles $known): void
     {
         $name = $this->parser->parse($file->relativePath);
         $folder = $this->folder($name);
         $existing = $this->catalog->findPlacement($library, $video->getId());
         $ownerId = $existing?->getSeriesId();
-        $series = isset($known[$folder]) ? $this->catalog->findSeriesByUuid($known[$folder]) : null;
+        $series = isset($known->titles[$folder]) ? $this->catalog->findSeriesByUuid($known->titles[$folder]) : null;
         $series ??= ($ownerId === null ? null : $this->catalog->findSeriesByUuid($ownerId))
-            ?? $this->catalog->findSeriesByFolder($library, $folder);
+            ?? $this->seriesOfFolder($library, $folder, $known->root);
         $series = $this->lockPlacementOwners($series, $ownerId);
         if ($existing !== null) {
             $existing = $this->catalog->findPlacement($library, $video->getId());
@@ -95,17 +117,13 @@ final readonly class TvLibraryIngest
             $series = TvSeries::create($library, $folder, $name->title, $name->year);
             $this->catalog->saveSeries($series);
             $this->catalog->flush();
-        } elseif ($series->getFolderPath() !== $folder) {
-            $series->relocate($folder);
-            $this->catalog->saveSeries($series);
-            $this->catalog->flush();
         }
 
         if ($existing !== null) {
             $this->updateObservation($existing, $file, $name);
         } else {
             $placement = VideoPlacement::create($library, $video->getId(), $file->relativePath, $name->jsonSerialize(), seriesId: $series->getId());
-            $previous = $this->replacedAssignment($series, $file);
+            $previous = $this->replacedAssignment($series, $file, $known);
             if ($previous !== null) {
                 $placement->copyAssignmentFrom($previous);
             } elseif ($name->extraKind !== null) {
@@ -119,8 +137,89 @@ final readonly class TvLibraryIngest
         $this->catalog->flush();
     }
 
-    public function flush(): void
+    /**
+     * Ends the batch. A renamed series gets its new folder last: the folder is part of a unique key, and the members
+     * who write about the series wait from a change of it to the commit.
+     */
+    public function flush(KnownVideoFiles $known): void
     {
+        $this->catalog->flush();
+        foreach ($known->titles as $folder => $id) {
+            $series = $this->catalog->findSeriesByUuid($id);
+            // The import of a folder can come again, and a series can have files in two of them. Only one that arrived moves it.
+            if (isset($known->arrivals[$folder]) || ($series !== null && !$this->filesOf($series, $known->root)->areIn($series->getFolderPath()))) {
+                $this->moveInto((string) $folder, $id, $known->root);
+            }
+        }
+    }
+
+    /**
+     * A series that still has files in the folder keeps it, also when files of another one came into it. One without goes
+     * where its files are: the scan can have read them before, and then no other import names their folder.
+     */
+    private function moveInto(string $folder, Uuid $id, string $root): void
+    {
+        $series = $this->catalog->lockSeriesForPlacement($id);
+        if ($series === null || $series->getFolderPath() === $folder) {
+            return;
+        }
+        $owner = $this->catalog->findSeriesByFolder($series->getLibraryId(), $folder);
+        if ($owner !== null) {
+            $files = $this->filesOf($owner, $root);
+            if ($files->areIn($folder)) {
+                return;
+            }
+            $this->vacateFolder($owner, $folder);
+        }
+        $this->relocate($series, $folder);
+        $beside = $owner === null ? null : $files->folderBeside($folder);
+        if ($beside !== null) {
+            $this->moveInto($beside, $owner->getId(), $root);
+        }
+    }
+
+    /**
+     * The series in the folder. One whose files are in another folder now was renamed, and this is the folder of a new one.
+     * One whose files are nowhere stays: new versions of them come into the same folder.
+     */
+    private function seriesOfFolder(Uuid $library, string $folder, string $root): ?TvSeries
+    {
+        $series = $this->catalog->findSeriesByFolder($library, $folder);
+        if ($series === null) {
+            return null;
+        }
+        $files = $this->filesOf($series, $root);
+        $renamed = $files->areIn($folder) ? null : $files->renamedFolder($folder);
+        if ($renamed === null) {
+            return $series;
+        }
+        $this->vacateFolder($series, $folder);
+        $this->moveInto($renamed, $series->getId(), $root);
+
+        return null;
+    }
+
+    private function filesOf(TvSeries $series, string $root): TitleFiles
+    {
+        return new TitleFiles($this->mediaFiles, $series->getLibraryId(), $root, $this->catalog->filesOfSeries($series->getId()), $this->folderOf(...));
+    }
+
+    /**
+     * Takes the folder from a series without files in it. Its ID, which is the name of no folder, holds the place in the
+     * unique key until an import finds its files in another folder. When they were deleted, that is for good.
+     */
+    private function vacateFolder(TvSeries $series, string $folder): void
+    {
+        $current = $this->catalog->lockSeriesForPlacement($series->getId());
+        if ($current?->getFolderPath() === $folder) {
+            $this->relocate($current, $current->getId()->toString());
+        }
+    }
+
+    private function relocate(TvSeries $series, string $folder): void
+    {
+        $series->relocate($folder);
+        $this->catalog->saveSeries($series);
         $this->catalog->flush();
     }
 
@@ -139,6 +238,13 @@ final readonly class TvLibraryIngest
         }
 
         return $series === null ? null : ($locked[$series->getId()->toString()] ?? null);
+    }
+
+    private function folderOf(string $relativePath): string
+    {
+        $folder = strstr($relativePath, '/', true);
+
+        return $folder !== false && $folder !== '' ? $folder : $this->folder($this->parser->parse($relativePath));
     }
 
     private function folder(EpisodeName $name): string
@@ -324,9 +430,16 @@ final readonly class TvLibraryIngest
         return is_array($paths) ? array_values(array_filter($paths, is_string(...))) : [];
     }
 
-    private function replacedAssignment(TvSeries $series, DiscoveredFile $file): ?VideoPlacement
+    /** The place that an administrator gave to the file which was at the path before the batch. */
+    private function replacedAssignment(TvSeries $series, DiscoveredFile $file, KnownVideoFiles $known): ?VideoPlacement
     {
-        $latest = $this->catalog->latestAssignedPlacementBySeriesAtPath($series->getId(), $file->relativePath);
+        $latest = array_map(
+            fn (Uuid $video): ?VideoPlacement => $this->catalog->findPlacement($series->getLibraryId(), $video),
+            $known->assigned[$file->relativePath] ?? [],
+        ) |> (static fn (array $placements): ?VideoPlacement => array_find(
+            $placements,
+            static fn (?VideoPlacement $placement): bool => $placement?->isAssigned() === true && $placement->getSeriesId()?->equals($series->getId()) === true,
+        ));
         if ($latest === null) {
             return null;
         }
@@ -345,11 +458,7 @@ final readonly class TvLibraryIngest
 
     private function hasHashAt(Uuid $library, string $relativePath, DiscoveredFile $reference, string $hash, bool $orInDoubt = false): bool
     {
-        $suffix = '/' . $reference->relativePath;
-        if (!str_ends_with($reference->absolutePath, $suffix)) {
-            throw new LogicException('A discovered video path must match its relative observation.');
-        }
-        $absolutePath = substr($reference->absolutePath, 0, -strlen($suffix)) . '/' . $relativePath;
+        $absolutePath = self::libraryRoot($reference) . '/' . $relativePath;
 
         if (($this->mediaFiles->findAvailableHashesByPaths($library, [$absolutePath])[$absolutePath] ?? null) !== $hash) {
             return false;
@@ -357,5 +466,14 @@ final readonly class TvLibraryIngest
         $missing = $this->mediaFiles->markMissingUnavailable($library, [$absolutePath]);
 
         return $missing === [] || ($orInDoubt && ($missing[$absolutePath] ?? null) !== null);
+    }
+
+    private static function libraryRoot(DiscoveredFile $file): string
+    {
+        $suffix = '/' . $file->relativePath;
+
+        return str_ends_with($file->absolutePath, $suffix)
+            ? substr($file->absolutePath, 0, -strlen($suffix))
+            : throw new LogicException('A discovered video path must match its relative observation.');
     }
 }

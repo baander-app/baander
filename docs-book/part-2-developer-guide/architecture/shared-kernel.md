@@ -51,6 +51,8 @@ final class AlbumRepository implements AlbumRepositoryInterface
 
 Repositories that support search implement the `Searchable` domain interface from `Domain/Repository/Searchable.php`.
 
+A word can match every row of a table. The scored search therefore counts and ranks in one scan of the index, and reads whole rows only for the page.
+
 ## Swoole Async
 
 ### Async Sleep
@@ -79,6 +81,7 @@ Never call `sleep()`, `usleep()`, or `Swoole\Coroutine::sleep()` directly.
 
 - `WebSocketConnectionRegistry` — tracks active WebSocket connections (`user_id`, `access_token_id`, `worker_id`, `connected_at`)
 - `WebSocketPusher` — pushes messages to connected clients
+- `ConnectionTurns` — runs the work of each connection in the order it arrived
 
 ## Job Monitoring
 

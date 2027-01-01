@@ -176,7 +176,8 @@ final class FeedFilingTest extends TestCase
         );
         $this->readItems($items('two'));
 
-        $this->feeds()->dropOldest($this->show->getId(), 25);
+        self::assertSame(10, $this->feeds()->dropOldest($this->show->getId(), 25, 10));
+        self::assertSame(5, $this->feeds()->dropOldest($this->show->getId(), 25, 10));
 
         self::assertSame(25, $this->connection()->fetchOne('SELECT count(*) FROM podcast_episodes'));
         self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM podcast_episodes WHERE id = ?', [$heard]));

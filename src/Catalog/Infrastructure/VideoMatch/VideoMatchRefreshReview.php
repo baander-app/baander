@@ -22,7 +22,7 @@ final readonly class VideoMatchRefreshReview
         }
         $column = $kind === VideoKind::Series ? 'series_id' : 'movie_id';
         $state = $this->connection->fetchAssociative(
-            "SELECT status, checked_at FROM video_match_states WHERE {$column} = :title FOR UPDATE",
+            "SELECT status, checked_at, credits_due_at FROM video_match_states WHERE {$column} = :title FOR UPDATE",
             ['title' => $titleId],
             ['title' => 'uuid'],
         );
@@ -32,7 +32,7 @@ final readonly class VideoMatchRefreshReview
         $checkedAt = $state['checked_at'];
 
         return !in_array($state['status'], ['requested', 'awaiting_provider'], true)
-            && ($checkedAt === null || new DateTimeImmutable((string) $checkedAt) < $requestedAt);
+            && ($checkedAt === null || $state['credits_due_at'] !== null || new DateTimeImmutable((string) $checkedAt) < $requestedAt);
     }
 
     public function recordMissingOrdering(Uuid $seriesId, DateTimeImmutable $checkedAt): void
@@ -44,7 +44,7 @@ final readonly class VideoMatchRefreshReview
                 ON CONFLICT (series_id) DO UPDATE
                     SET status = 'needs_review',
                         reason = CASE WHEN video_match_states.status = 'matched' THEN EXCLUDED.reason ELSE video_match_states.reason END,
-                        checked_at = EXCLUDED.checked_at
+                        checked_at = EXCLUDED.checked_at, credits_due_at = NULL
                 WHERE video_match_states.status IN ('matched', 'needs_review')
                 SQL,
             ['id' => Uuid::v7(), 'series' => $seriesId, 'checked' => $checkedAt],

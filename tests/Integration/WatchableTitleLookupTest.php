@@ -345,8 +345,10 @@ final class WatchableTitleLookupTest extends TestCase
         $other = ArtistImportIdentityRace::connect($this->schema);
         try {
             $other->executeStatement("SET lock_timeout TO '100ms'");
+            // A match changes the title meanwhile, and only a deletion waits.
+            $other->executeStatement('UPDATE ' . $table . ' SET updated_at = updated_at WHERE id = :id', ['id' => $id->toString()]);
             try {
-                $other->executeStatement('UPDATE ' . $table . ' SET updated_at = updated_at WHERE id = :id', ['id' => $id->toString()]);
+                $other->executeStatement('DELETE FROM ' . $table . ' WHERE id = :id', ['id' => $id->toString()]);
                 self::fail('The parent lock must remain held while Activity writes.');
             } catch (DriverException $failure) {
                 self::assertSame('55P03', $failure->getSQLState());

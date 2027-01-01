@@ -16,6 +16,20 @@ interface PersonCreditPortInterface
     public function syncCredits(array $targets): bool;
 
     /**
+     * The episodes with a list that was never written, without the lists that were.
+     *
+     * @param list<PersonCreditTargetInput> $episodes
+     * @return list<PersonCreditTargetInput>
+     */
+    public function missingEpisodeCredits(array $episodes): array;
+
+    /** Lets the next write replace the credits of the series' episodes, which stay until then. */
+    public function replaceEpisodeCredits(Uuid $seriesId): void;
+
+    /** Removes the credits of the series' episodes, and the next write gives them new ones. */
+    public function removeEpisodeCredits(Uuid $seriesId): void;
+
+    /**
      * The caller owns the transaction. Null means the provider partition was unavailable.
      *
      * @param list<PersonCreditInput>|null $cast

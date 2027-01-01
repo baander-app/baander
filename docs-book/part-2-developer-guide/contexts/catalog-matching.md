@@ -128,7 +128,7 @@ Three producers queue `SyncArtistMessage` through `ArtistSyncQueue`:
 
 #### Applying artist details
 
-`SyncArtistHandler` asks MusicBrainz only for an artist that holds an ID, misses an unlocked detail, and has no answer mark for that ID, with `MusicBrainzSlotWait::Unbounded`. Then, in one transaction, it locks the artist's row through `ArtistMergePortInterface::lock()`, reads the artist again, and writes only when the artist exists and still holds the ID that was looked up. The fields come from `MatchTicks::automatic()` over `MatchComparisonBuilder::artist()`, limited to the six, and `ArtistMatchWriter`, the writer an artist match uses, writes them; the comparison's merge actions are ignored, so a sync never merges an artist, and nothing is saved when nothing is filled. The row is the handler's only lock, so it cannot wait in a cycle. Every expected outcome ends the message with a log entry and no exception, so a sync adds no failed job to the metadata status:
+`SyncArtistHandler` asks MusicBrainz only for an artist that holds an ID, misses an unlocked detail, and has no answer mark for that ID, with `MusicBrainzSlotWait::Unbounded`. Then, in one transaction, it locks the artist's row through `ArtistPortInterface::lockForChange()`, reads the artist again, and writes only when the artist exists and still holds the ID that was looked up. The lock is `FOR NO KEY UPDATE`, so a member plays and loves the artist's songs meanwhile. The fields come from `MatchTicks::automatic()` over `MatchComparisonBuilder::artist()`, limited to the six, and `ArtistMatchWriter`, the writer an artist match uses, writes them; the comparison's merge actions are ignored, so a sync never merges an artist, and nothing is saved when nothing is filled. The row is the only lock of this transaction, so it cannot wait in a cycle. A second transaction links the artist to its person (`PersonArtistLinkPortInterface::reconcile()`): it takes the keys of the person's identifiers first and then the artist, because a video match can hold those keys for seconds. Whoever locks persons and artists takes the gate of the persons (`PersonWriteLock`) before an artist: merges of artists and the commands `link-artist` and `unlink-artist` do too. When that fails, the message is delivered again. Every expected outcome ends the message with a log entry and no exception, so a sync adds no failed job to the metadata status:
 
 | MusicBrainz answer | What the handler does |
 |--------------------|-----------------------|
@@ -150,6 +150,31 @@ MusicBrainz answers the lookup of an artist ID it merged into another artist wit
 
 The matcher obtains provider data before [`VideoMatchApply`](../../../src/Catalog/Infrastructure/VideoMatch/VideoMatchApply.php) locks the live claim and its title. The guarded transaction writes match identity, placement changes and metadata. For series, placements keep the provider episode identity through renumbering. If episode rows merge, Activity moves their watched marks while the placements change. The watched mark belongs to the episode or movie. Resume belongs to the video file.
 
+A player that opened an episode before its merge goes on with the former public ID. `merged_tv_episodes` therefore keeps it. The details of an episode, the file that it plays, and a member's progress and marks find the episode that stayed; other lookups do not.
+
 [`VideoMatchRefresh`](../../../src/Catalog/Application/Service/VideoMatch/VideoMatchRefresh.php) loads the title using its saved provider and entry ID. Both the scheduled refresh and the admin metadata sync queue this operation. If the saved ordering disappears, refresh keeps the current placements and raises an ordering review. See the [scheduler entry](../../../migrations/Version20261223210000.php) and the [metadata sync handler](../../../src/Metadata/Application/MessageHandler/SyncLibraryHandler.php).
 
 [`VideoMatchAdminService`](../../../src/Catalog/Application/Service/VideoMatch/VideoMatchAdminService.php) serves the admin routes and console commands. A manual ordering change preserves hand-assigned files. An explicit re-match resets the ordering to the incoming provider's default and returns manual file assignments to review. A library re-match first reports affected counts and skips titles matched by hand unless the operator opts in. The [review command](../../part-1-operator-guide/commands/app-video-match-reviews.md) reads the review queue.
+
+### Credits of the episodes
+
+A long series credits thousands of people in its episodes, and to write them takes much longer than the match. [`EpisodeCredits`](../../../src/Catalog/Infrastructure/VideoMatch/EpisodeCredits.php) therefore writes them after the match has committed, about four episodes in each transaction. A match with another entry removes the former credits in its own transaction, and until the new ones are written the episodes have none.
+
+The match sets `credits_due_at` of its `video_match_states` row 15 minutes ahead, and the last part clears it. Each part locks the series and goes on only while the row has the time that its match set, so another match, or a refresh that took over, ends it. When a worker ends in between, `RecoverVideoMatchQueueHandler` finds the row and queues a refresh of the series, which writes the credits that are missing. While the provider is away, the next refresh comes after an hour and then after as long as the match is old, at most a week. When the provider has no such entry, the refresh clears the time. A re-match by an administrator runs in the web server and only queues that refresh.
+
+### Locks of a match
+
+A member plays, marks and reports progress while a match, a refresh or an import changes the title. Only when the match merges episodes or moves a file to another one do writes about that series wait, for the last statements of the match. The lookup of a member's write (`WatchableTitleLookup`) and the jobs lock the same rows in modes that go together:
+
+| Rows | A job | A member's write |
+|------|-------|------------------|
+| Movie or series | `FOR NO KEY UPDATE`, through `lockForPlacement()` and `lockSeriesForPlacement()` | `FOR KEY SHARE`, for which a deletion waits |
+| Which files belong to which episodes of a series | `EpisodeMoveLock::hold()`, an exclusive advisory lock on the series, behind all other writes of the match and only when files move or episodes merge (`lockForMove()`) | `EpisodeMoveLock::share()`, and then it reads the episodes and files |
+
+- Two writes of one member about one title take turns with an advisory lock on both, because progress and a mark lock the member's rows in different orders. Members do not wait for each other.
+- A write that meets a merge waits, and then lands on the episode that stays. A mark that was written first goes along with the merge.
+- The lock is one for the series and not one for each episode, because a write can be about two episodes: the one that ends and the next one. With row locks such a write and a match that moves both could each wait for the other.
+- A match can give every episode of a series another number, and no member waits for that. PostgreSQL takes the columns of a unique index for a key that foreign keys can refer to, and locks a row whose key changes as a deletion does. A partial index is no such key, and therefore `uniq_tv_episodes_season_id_episode_number` has the condition `season_id IS NOT NULL`.
+- The folder of a series is part of a unique key, and a change of it locks the row as a deletion does. An import therefore gives a renamed series its new folder last. [Renamed folders](catalog-imports.md#renamed-folders-of-series-and-movies) says who gets which folder.
+
+`MembersBesideJobsTest` signs in, plays, marks, loves and subscribes in a second session before each commit of the jobs. `EpisodeMergeRaceTest` lets a member's writes and a merge meet in both orders.

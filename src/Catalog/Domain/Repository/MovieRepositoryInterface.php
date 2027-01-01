@@ -46,14 +46,16 @@ interface MovieRepositoryInterface extends Searchable
 
     public function findByUuid(Uuid $uuid): ?Movie;
 
-    /** Loads the current movie and takes a write lock in the caller's placement transaction. */
+    /**
+     * Loads the current movie under the lock of {@see lockForImport()}. What members write about the movie goes on.
+     */
     public function lockForPlacement(Uuid $id): ?Movie;
 
     /**
      * Locks the movies' rows in ID order until the caller's transaction ends, so imports that decide
      * which placements of a movie are versions and extras take turns with each other and with
-     * {@see lockForPlacement()}. A write that only refers to a movie, such as adding a version or a
-     * placement, does not wait. A movie that does not exist is skipped.
+     * {@see lockForPlacement()}. A write that only refers to a movie, such as adding a version, a
+     * placement or a member's mark, does not wait. A movie that does not exist is skipped.
      *
      * @param list<Uuid> $ids
      *

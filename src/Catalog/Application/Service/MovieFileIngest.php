@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Service;
 
+use App\Catalog\Application\Dto\KnownVideoFiles;
 use App\Catalog\Domain\Model\Movie;
 use App\Catalog\Domain\Model\Video;
 use App\Catalog\Domain\Model\VideoPlacement;
@@ -33,10 +34,9 @@ final readonly class MovieFileIngest
     }
 
     /**
-     * @param list<DiscoveredFile> $files Current observations locked by the caller.
-     * @return array<string, Uuid> Existing movie IDs by the folder identity now observed.
+     * @param non-empty-list<DiscoveredFile> $files Current observations locked by the caller.
      */
-    public function prepareBatch(Uuid $libraryId, array $files): array
+    public function prepareBatch(Uuid $libraryId, array $files): KnownVideoFiles
     {
         $keys = [];
         foreach ($files as $file) {
@@ -62,11 +62,14 @@ final readonly class MovieFileIngest
             }
         }
 
-        return $owners;
+        return new KnownVideoFiles(
+            rtrim($this->libraryRoot($files[0]), '/'),
+            $owners,
+            $this->placements->assignedVideosAtPaths($libraryId, array_column($files, 'relativePath')),
+        );
     }
 
-    /** @param array<string, Uuid> $context Existing movie IDs by observed folder identity. */
-    public function ingestFile(Uuid $libraryId, DiscoveredFile $file, Video $video, array $context): void
+    public function ingestFile(Uuid $libraryId, DiscoveredFile $file, Video $video, KnownVideoFiles $known): void
     {
         $name = $this->names->parse($file->relativePath);
         if ($name->sample) {
@@ -76,10 +79,10 @@ final readonly class MovieFileIngest
         $placement = $this->placements->findPlacement($libraryId, $video->getId());
         $movieId = $placement?->getMovieId();
         $movie = $movieId === null ? null : $this->movies->findByUuid($movieId);
-        if ($movie === null && isset($context[$identity])) {
-            $movie = $this->movies->findByUuid($context[$identity]);
+        if ($movie === null && isset($known->titles[$identity])) {
+            $movie = $this->movies->findByUuid($known->titles[$identity]);
         }
-        $movie ??= $this->movies->findByPlacementFolder($libraryId, $identity);
+        $movie ??= $this->movieOfFolder($libraryId, $identity, $known->root);
         if ($movie === null) {
             $movie = Movie::create($libraryId, $name->title, $name->year);
             $this->movies->persist($movie);
@@ -105,7 +108,7 @@ final readonly class MovieFileIngest
                 movieId: $movie->getId(),
                 extraKind: $name->extraKind,
             );
-            $this->preserveReplacementAssignment($movie, $placement, $file);
+            $this->preserveReplacementAssignment($movie, $placement, $file, $known);
         } elseif ($this->isDuplicate($libraryId, $placement, $file, $video, $root)) {
             $this->recordDuplicate($placement, $file, $video, $root);
             $this->placements->savePlacement($placement);
@@ -144,6 +147,40 @@ final readonly class MovieFileIngest
     public function flush(): void
     {
         $this->placements->flush();
+    }
+
+    /**
+     * The movie in the folder, by preference one whose files are still there. One whose files are in another folder now was
+     * renamed, and this is the folder of a new one. One whose files are nowhere stays: new versions come into the same folder.
+     */
+    private function movieOfFolder(Uuid $library, string $folder, string $root): ?Movie
+    {
+        $movie = $this->movies->findByPlacementFolder($library, $folder);
+        if ($movie === null) {
+            return null;
+        }
+        $former = $this->placements->movieFilesInFolder($library, $folder);
+        $stays = null;
+        foreach ($former as $id => $inFolder) {
+            $files = new TitleFiles($this->files, $library, $root, $inFolder, $this->folderOf(...));
+            if ($files->areIn($folder)) {
+                return $this->movies->findByUuid(Uuid::fromString($id));
+            }
+            $stays ??= $files->renamedFolder($folder) === null ? $id : null;
+        }
+
+        return match (true) {
+            $former === [] => $movie,
+            $stays === null => null,
+            default => $this->movies->findByUuid(Uuid::fromString($stays)),
+        };
+    }
+
+    private function folderOf(string $relativePath): string
+    {
+        $folder = $this->names->parse($relativePath)->folderPath;
+
+        return $folder !== '' ? $folder : $relativePath;
     }
 
     private function folderIdentity(DiscoveredFile $file, MovieName $name): string
@@ -217,9 +254,16 @@ final readonly class MovieFileIngest
         ) |> array_unique(...) |> array_values(...);
     }
 
-    private function preserveReplacementAssignment(Movie $movie, VideoPlacement $placement, DiscoveredFile $file): void
+    /** Keeps the place that an administrator gave to the file which was at the path before the batch. */
+    private function preserveReplacementAssignment(Movie $movie, VideoPlacement $placement, DiscoveredFile $file, KnownVideoFiles $known): void
     {
-        $latest = $this->placements->latestAssignedPlacementByMovieAtPath($movie->getId(), $file->relativePath);
+        $latest = array_map(
+            fn (Uuid $video): ?VideoPlacement => $this->placements->findPlacement($movie->getLibraryId(), $video),
+            $known->assigned[$file->relativePath] ?? [],
+        ) |> (static fn (array $placements): ?VideoPlacement => array_find(
+            $placements,
+            static fn (?VideoPlacement $former): bool => $former?->isAssigned() === true && $former->getMovieId()?->equals($movie->getId()) === true,
+        ));
         if ($latest === null) {
             return;
         }

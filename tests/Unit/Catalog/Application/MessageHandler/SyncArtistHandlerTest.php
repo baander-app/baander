@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Application\MessageHandler;
 
 use App\Catalog\Application\MessageHandler\SyncArtistHandler;
-use App\Catalog\Application\Port\ArtistMergePortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchCatalogReadInterface;
 use App\Catalog\Application\QueryHandler\MusicBrainzMatch\MatchComparisonBuilder;
@@ -365,15 +364,6 @@ final class SyncArtistHandlerTest extends TestCase
     private function handler(?ImdbPersonLookupInterface $imdb = null): SyncArtistHandler
     {
         $artists = $this->artistPort();
-        $merges = $this->createStub(ArtistMergePortInterface::class);
-        $merges->method('lock')->willReturnCallback(function (array $artistIds): array {
-            self::assertTrue($this->transaction->active, 'The artist is locked inside the transaction.');
-            $present = array_filter($artistIds, fn (Uuid $id): bool => isset($this->rows[$id->toString()]));
-
-            return array_fill_keys(array_map(static fn (Uuid $id): string => $id->toString(), $present), false);
-        });
-        $merges->method('merge')->willThrowException(new \LogicException('An artist sync merges no artist.'));
-        $merges->method('remove')->willThrowException(new \LogicException('An artist sync removes no artist.'));
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps = []): Envelope {
             $envelope = new Envelope($message, $stamps);
@@ -384,7 +374,6 @@ final class SyncArtistHandlerTest extends TestCase
 
         return new SyncArtistHandler(
             $artists,
-            $merges,
             $this->musicBrainz,
             new MatchComparisonBuilder($this->createStub(MatchCatalogReadInterface::class), $artists),
             new ArtistMatchWriter($artists),
@@ -400,6 +389,11 @@ final class SyncArtistHandlerTest extends TestCase
     private function artistPort(): ArtistPortInterface
     {
         $artists = $this->createStub(ArtistPortInterface::class);
+        $artists->method('lockForChange')->willReturnCallback(function (Uuid $id): bool {
+            self::assertTrue($this->transaction->active, 'The artist is locked inside the transaction.');
+
+            return isset($this->rows[$id->toString()]);
+        });
         $artists->method('findFreshByUuid')->willReturnCallback(fn (Uuid $id): ?Artist => isset($this->rows[$id->toString()]) ? self::copy($this->rows[$id->toString()]) : null);
         $artists->method('findByMbid')->willReturnCallback(fn (?MusicbrainzId $mbid): ?Artist => array_find(
             $this->rows,

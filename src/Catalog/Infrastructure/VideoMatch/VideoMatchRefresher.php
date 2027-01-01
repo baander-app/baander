@@ -8,6 +8,7 @@ use App\Catalog\Application\CommandHandler\VideoMatch\ApplyVideoMatchHandler;
 use App\Catalog\Application\Dto\PreparedVideoMatchMetadata;
 use App\Catalog\Application\Dto\ResolvedVideoMatch;
 use App\Catalog\Application\Message\RefreshVideoMatchMessage;
+use App\Catalog\Application\Port\EpisodeCreditsInterface;
 use App\Catalog\Application\Port\VideoMatchRefreshStoreInterface;
 use App\Catalog\Domain\Model\Movie;
 use App\Catalog\Domain\Model\TvSeries;
@@ -30,6 +31,7 @@ final readonly class VideoMatchRefresher implements VideoMatchRefreshStoreInterf
         private TransactionPortInterface $transaction,
         private ClockInterface $clock,
         private ApplyVideoMatchHandler $metadata,
+        private EpisodeCreditsInterface $credits,
     ) {}
 
     public function apply(
@@ -49,7 +51,7 @@ final readonly class VideoMatchRefresher implements VideoMatchRefreshStoreInterf
             return false;
         }
 
-        return $this->transaction->run(function () use ($message, $request, $provider, $match, $entry, $prepared): bool {
+        $title = $this->transaction->run(function () use ($message, $request, $provider, $match, $entry, $prepared): Movie|TvSeries|null {
             $titleId = $message->titleId;
             $kind = $message->kind;
             $title = $kind === VideoKind::Series ? $this->catalog->lockSeriesForPlacement($titleId) : $this->movies->lockForPlacement($titleId);
@@ -57,29 +59,43 @@ final readonly class VideoMatchRefresher implements VideoMatchRefreshStoreInterf
                 || $title->getMatchedProvider() !== $provider->value || $title->getProviderId() !== $entry->id
                 || ($title instanceof TvSeries && $title->getOrdering() !== $request->ordering)
             ) {
-                return false;
+                return null;
             }
             if (!$this->review->lockForRefresh($kind, $titleId, $message->requestedAt)) {
-                return false;
+                return null;
             }
-            if ($title instanceof TvSeries && !$this->placements->apply($message->operationId, $title, $provider, $match->metadata, $match->aired)) {
+            $writeTitle = function () use ($title, $kind, $provider, $entry, $prepared): void {
+                if ($prepared === null) {
+                    throw new \LogicException('The refresh has no prepared metadata.');
+                }
+                $externalIds = array_replace($title->getExternalIds(), $entry->externalIds, [$provider->value => $entry->id]);
+                $title->match($provider->value, $entry->id, $externalIds, $title->isHandMatched());
+                if ($title instanceof Movie) {
+                    $this->movies->saveMatchIdentity($title);
+                } else {
+                    $this->catalog->saveSeries($title);
+                }
+                $this->metadata->apply($title, $provider, $prepared);
+                $this->catalog->flush();
+                $this->review->recordRefreshed($kind, $title->getId(), $this->clock->now());
+                if ($title instanceof TvSeries) {
+                    $prepared->episodeCreditsDueAt = $this->credits->announce($title, $prepared->episodeCredits);
+                }
+            };
+            if ($title instanceof Movie) {
+                $writeTitle();
+            } elseif (!$this->placements->apply($message->operationId, $title, $provider, $match->metadata, $match->aired, meanwhile: $writeTitle)) {
                 $this->review->recordMissingOrdering($titleId, $this->clock->now());
 
-                return false;
+                return null;
             }
 
-            $externalIds = array_replace($title->getExternalIds(), $entry->externalIds, [$provider->value => $entry->id]);
-            $title->match($provider->value, $entry->id, $externalIds, $title->isHandMatched());
-            if ($title instanceof Movie) {
-                $this->movies->saveMatchIdentity($title);
-            } else {
-                $this->catalog->saveSeries($title);
-            }
-            $this->metadata->apply($title, $provider, $prepared ?? throw new \LogicException('The refresh has no prepared metadata.'));
-            $this->catalog->flush();
-            $this->review->recordRefreshed($kind, $titleId, $this->clock->now());
-
-            return true;
+            return $title;
         });
+        if ($title instanceof TvSeries && $prepared !== null && $this->credits->write($title, $prepared->episodeCredits, $prepared->episodeCreditsDueAt)) {
+            $prepared->creditsChanged = true;
+        }
+
+        return $title !== null;
     }
 }

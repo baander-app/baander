@@ -45,7 +45,7 @@ final readonly class FeedPictures
             return;
         }
         $this->transaction->run(function () use ($show, $address): void {
-            $this->podcasts->lockLibrary($show->getLibraryId());
+            $this->podcasts->lockShow($show->getLibraryId(), $show->getId());
             $feed = $this->feeds->find($show->getId());
             if ($feed !== null) {
                 $feed->showsPicture($address);

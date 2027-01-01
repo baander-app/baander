@@ -245,9 +245,17 @@ then `MovieRepository::lockForImport()` locks the rows of the movies its placeme
 name in ID order with `FOR NO KEY UPDATE` (SQL; DQL has no such mode) and re-reads
 the placements with `HINT_REFRESH` until no new movie appears. Disc ingests of one
 movie take turns with each other, also across folders, and with `lockForPlacement`
-(`FOR UPDATE`). `tests/Integration/Catalog/DiscJudgingRaceTest.php` shows the second
+(the same lock). A member's write holds the movie `FOR KEY SHARE` and passes both. `tests/Integration/Catalog/DiscJudgingRaceTest.php` shows the second
 ingest waiting on a `movies` tuple on PostgreSQL 18; without the lock it waited on a
 `video_placements` row and judged with the length the first ingest was replacing.
+
+An `UPDATE` of a column in a unique index locks the row `FOR UPDATE`, for which every
+`FOR KEY SHARE` of a foreign-key check waits, unless the index is partial or has
+expressions: PostgreSQL counts only plain unique indexes as keys that a foreign key
+can refer to. A match gives each episode of a series another number while members
+write marks and positions of them, and so `uniq_tv_episodes_season_id_episode_number`
+has the predicate `season_id IS NOT NULL`, which excludes no row that could collide.
+`MembersBesideJobsTest` fails without it on PostgreSQL 18.
 
 `LibraryRepository` claims a library in one statement (a `SELECT … FOR UPDATE`
 CTE feeding a conditional `UPDATE`), so a refused claimant reads the winner's

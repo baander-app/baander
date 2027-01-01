@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\VideoMatch;
 
 use App\Catalog\Application\CommandHandler\VideoMatch\ApplyVideoMatchHandler;
+use App\Catalog\Application\Message\RefreshVideoMatchMessage;
+use App\Catalog\Application\Port\EpisodeCreditsInterface;
 use App\Catalog\Application\Port\VideoMatchAdminWriteInterface;
 use App\Catalog\Application\Query\VideoMatch\VideoMatchTargetIdentity;
 use App\Catalog\Application\Service\VideoMatch\VideoMatchTarget;
@@ -22,6 +24,9 @@ use App\Metadata\Application\DTO\Video\VideoTitle;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Throwable;
 
 final readonly class VideoMatchAdminWriter implements VideoMatchAdminWriteInterface
 {
@@ -33,6 +38,9 @@ final readonly class VideoMatchAdminWriter implements VideoMatchAdminWriteInterf
         private VideoPlacementService $placements,
         private ApplyVideoMatchHandler $metadata,
         private ClockInterface $clock,
+        private EpisodeCreditsInterface $credits,
+        private MessageBusInterface $bus,
+        private LoggerInterface $logger,
     ) {}
 
     public function rematch(VideoMatchTargetIdentity $identity, VideoMatchTarget $target, VideoProviderId $provider, VideoTitle $metadata, ?VideoTitle $aired = null): bool
@@ -48,29 +56,51 @@ final readonly class VideoMatchAdminWriter implements VideoMatchAdminWriteInterf
                 if ($title === null || !self::sameTitle($identity, $title)) {
                     return false;
                 }
-                if ($title instanceof TvSeries) {
-                    $default = $metadata->orderings[0]->id ?? null;
-                    if ($default === null) {
-                        return false;
+                $writeTitle = function () use ($title, $identity, $provider, $metadata, $prepared): void {
+                    $isAnotherEntry = $title->getMatchedProvider() !== $provider->value || $title->getProviderId() !== $metadata->entry->id;
+                    $externalIds = array_replace($title->getExternalIds(), $metadata->entry->externalIds, [$provider->value => $metadata->entry->id]);
+                    $title->match($provider->value, $metadata->entry->id, $externalIds, handMatched: true);
+                    $this->metadata->apply($title, $provider, $prepared, force: true, isAnotherEntry: $isAnotherEntry);
+                    $this->save($title);
+                    $this->recordAdminMatch($identity);
+                    if ($title instanceof TvSeries) {
+                        $this->credits->announce($title, $prepared->episodeCredits);
                     }
-                    $title->setOrdering($default, array_column($metadata->orderings, 'id'));
-                    if (!$this->placements->apply(Uuid::v7(), $title, $provider, $metadata, $aired, resetAssignments: true)) {
-                        return false;
-                    }
-                } else {
+                };
+                if (!$title instanceof TvSeries) {
                     $this->placements->resetMovieAssignments($title->getId());
-                }
-                $externalIds = array_replace($title->getExternalIds(), $metadata->entry->externalIds, [$provider->value => $metadata->entry->id]);
-                $title->match($provider->value, $metadata->entry->id, $externalIds, handMatched: true);
-                $this->metadata->apply($title, $provider, $prepared, force: true);
-                $this->save($title);
-                $this->recordAdminMatch($identity);
+                    $writeTitle();
 
-                return true;
+                    return true;
+                }
+                $default = $metadata->orderings[0]->id ?? null;
+                if ($default === null) {
+                    return false;
+                }
+                $title->setOrdering($default, array_column($metadata->orderings, 'id'));
+
+                return $this->placements->apply(Uuid::v7(), $title, $provider, $metadata, $aired, resetAssignments: true, meanwhile: $writeTitle);
             });
-            return $committed;
         } finally {
             $this->metadata->discard($prepared, $committed);
+        }
+        if ($committed && $prepared->episodeCredits !== []) {
+            $this->requestEpisodeCredits($identity->id);
+        }
+
+        return $committed;
+    }
+
+    /** A worker writes them: they can take a minute, in which this web worker would answer nobody. */
+    private function requestEpisodeCredits(Uuid $series): void
+    {
+        try {
+            $this->bus->dispatch(new RefreshVideoMatchMessage(VideoKind::Series, $series, Uuid::v7(), $this->clock->now()));
+        } catch (Throwable $failure) {
+            $this->logger->warning('The credits of the episodes of series {series_id} could not be requested; the recovery of the match queue does it.', [
+                'series_id' => $series->toString(),
+                'exception' => $failure,
+            ]);
         }
     }
 
@@ -85,14 +115,12 @@ final readonly class VideoMatchAdminWriter implements VideoMatchAdminWriteInterf
                 return false;
             }
             $series->setOrdering($ordering, array_column($metadata->orderings, 'id'));
-            if (!$this->placements->apply(Uuid::v7(), $series, $provider, $metadata, $aired)) {
-                return false;
-            }
-            $this->catalog->saveSeries($series);
-            $this->catalog->flush();
-            $this->states->cancelSeriesRematch($series->getId(), $this->clock->now(), matched: true);
 
-            return true;
+            return $this->placements->apply(Uuid::v7(), $series, $provider, $metadata, $aired, meanwhile: function () use ($series): void {
+                $this->catalog->saveSeries($series);
+                $this->catalog->flush();
+                $this->states->cancelSeriesRematch($series->getId(), $this->clock->now(), matched: true);
+            });
         });
     }
 

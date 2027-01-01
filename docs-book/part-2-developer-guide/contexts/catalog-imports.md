@@ -32,6 +32,22 @@ For a library of any type but music, [`FilesDiscoveredHandler`](../../../src/Cat
 
 A video record is identified by its hash. A placement records its library, relative path, parse and owning title. [`MovieFileIngest`](../../../src/Catalog/Application/Service/MovieFileIngest.php) groups feature versions and extras by title folder. A movie file at the library root uses its relative path as the grouping key. [`TvLibraryIngest`](../../../src/Catalog/Application/Service/TvLibraryIngest.php) attaches a placement to its episodes or to the series as an extra. One placement can play several episodes, and an episode can have several versions. When a renamed file or folder is found through a known placement, the new path replaces the old one without changing the title's identity.
 
+A file that takes the name of an older one also takes the place that an administrator gave to that one. `KnownVideoFiles` therefore holds which assigned videos were at the paths of the batch before its first change: the old file can have a new name in the same batch, and be listed first.
+
+### Renamed folders of series and movies
+
+A scan publishes each directory by itself, so an import sees one folder, and not where the files went that it had before. It asks [`TitleFiles`](../../../src/Catalog/Application/Service/TitleFiles.php) where the files of a title are now, by the file index and by a look at the disk:
+
+| What the import finds in the folder | The title that had the folder |
+|-------------------------------------|-------------------------------|
+| Files of another series | Keeps the folder while one of its own files is there, or can be there on a drive that is not connected. Otherwise the other series takes the folder, and this one goes to the folder in which its files are |
+| New files | Gets them when one of its files is there, or when its files are nowhere: then they are new versions. When one of its files is in another folder, at a path that the catalog does not have yet, it was renamed, and the new files become a title of their own. A copy that the catalog has already says nothing |
+
+- A series whose files are nowhere loses its folder to another one and nothing else. Its episodes, match and marks stay, its ID holds the place in the unique key of the folders, and an import that finds the files again gives it their folder.
+- **Known gap:** when the import of a folder runs before the scan has read the renamed one, the files of a new show in it join the renamed series for good, because nothing tells them from new versions of its files. An import that failed and is repeated looks again, and later files of the new show become a title of their own.
+- A folder that is imported again moves no series. Only files that came from another folder do, or a series without files in its own.
+- A movie has no folder of its own. The placements of its files name it, and among several movies the one with files in the folder comes first.
+
 When a video batch commits, the handler asks Catalog to match the affected titles. It also asks for titles affected by sidecar observations, without creating video records for the sidecars. A queue failure is logged after import so it cannot roll back a committed placement. See [Video Matching](catalog-matching.md#video-matching).
 
 [`VideoAvailability`](../../../src/Catalog/Infrastructure/VideoAvailability.php) compares the hash at the placement's resolved library path with the video's stored hash. Member queries apply that check within the owning library before counting or paging. When a file returns, its placement and viewing state are available again. Playback also resolves the file inside the library root and can try another available placement when a path has vanished.

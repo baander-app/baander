@@ -7,6 +7,7 @@ namespace App\Tests\Fixtures\Auth;
 use App\Auth\Domain\Model\User;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -30,7 +31,7 @@ trait SessionRequestRaces
 {
     private const string ORIGIN = 'https://baander.app';
     private const string PASSWORD = 'session-race-password';
-    private const int CHILD_STARTUP_SECONDS = 60;
+    private const int CHILD_STARTUP_SECONDS = 180;
     private const int LOCK_WAIT_SECONDS = 20;
 
     private static string $raceDirectory;
@@ -201,6 +202,24 @@ trait SessionRequestRaces
             }
             usleep(5000);
         }
+    }
+
+    /**
+     * As BlockedLockWait::await(), which counts from the moment at which the child has booted its kernel.
+     *
+     * @param array{process: resource, output: resource, application: string} $child
+     *
+     * @return string what it waits on: "advisory" for a key, "transactionid" or "tuple" for a row
+     */
+    private function awaitWaitOn(Connection $holder, array $child): string
+    {
+        $deadline = microtime(true) + self::CHILD_STARTUP_SECONDS;
+        while ($this->observer()->fetchOne('SELECT 1 FROM pg_stat_activity WHERE application_name = ?', [$child['application']]) === false
+            && proc_get_status($child['process'])['running'] && microtime(true) < $deadline) {
+            usleep(5000);
+        }
+
+        return BlockedLockWait::await($this->observer(), $child, (int) $holder->fetchOne('SELECT pg_backend_pid()'))['waitsOn'];
     }
 
     /**

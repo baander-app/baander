@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Catalog\Application\MessageHandler;
 
 use App\Catalog\Application\MessageHandler\QueueArtistSyncsHandler;
 use App\Catalog\Application\MessageHandler\SyncArtistHandler;
-use App\Catalog\Application\Port\ArtistMergePortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchCatalogReadInterface;
 use App\Catalog\Application\QueryHandler\MusicBrainzMatch\MatchComparisonBuilder;
@@ -157,7 +156,6 @@ final class QueueArtistSyncsHandlerTest extends TestCase
 
         return new SyncArtistHandler(
             $artists,
-            $this->createStub(ArtistMergePortInterface::class),
             $musicBrainz,
             new MatchComparisonBuilder($this->createStub(MatchCatalogReadInterface::class), $artists),
             new ArtistMatchWriter($artists),

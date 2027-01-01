@@ -82,7 +82,7 @@ final readonly class PodcastCovers
         if ($image === null && $picture?->hash() !== $hash) {
             return;
         }
-        $this->write($libraryId, $picture, function (?Uuid $stored) use ($showId, $hash, $image): bool {
+        $this->write($libraryId, $showId, $picture, function (?Uuid $stored) use ($showId, $hash, $image): bool {
             $shown = $stored ?? $image;
 
             return $shown !== null && $this->store->showInEpisodes($showId, $hash, $shown) > 0;
@@ -147,7 +147,7 @@ final readonly class PodcastCovers
     private function replace(PodcastShow $show, ?CoverPicture $picture, callable $isWanted, callable $change): void
     {
         $former = null;
-        $this->write($show->getLibraryId(), $picture, function (?Uuid $image) use ($show, $isWanted, $change, &$former): bool {
+        $this->write($show->getLibraryId(), $show->getId(), $picture, function (?Uuid $image) use ($show, $isWanted, $change, &$former): bool {
             $locked = $this->podcasts->findShow($show->getId());
             if ($locked === null || !$isWanted($locked)) {
                 return false;
@@ -168,12 +168,12 @@ final readonly class PodcastCovers
      *
      * @param callable(?Uuid): bool $use gets the image, and answers whether anything shows it
      */
-    private function write(Uuid $libraryId, ?CoverPicture $picture, callable $use): void
+    private function write(Uuid $libraryId, Uuid $showId, ?CoverPicture $picture, callable $use): void
     {
         $image = $picture === null ? null : $this->covers->store($libraryId, $picture, 'podcast');
         try {
-            $isUsed = $this->transaction->run(function () use ($libraryId, $image, $use): bool {
-                $this->podcasts->lockLibrary($libraryId);
+            $isUsed = $this->transaction->run(function () use ($libraryId, $showId, $image, $use): bool {
+                $this->podcasts->lockShow($libraryId, $showId);
                 if ($image !== null) {
                     $this->images->save($image);
                 }

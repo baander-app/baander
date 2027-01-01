@@ -14,7 +14,10 @@ use App\Transcode\Domain\ValueObject\AudioProfile;
 
 interface TranscodeExecutionOwnershipPort
 {
-    /** Serialize first admission before creating the job, inside the producer transaction. */
+    /**
+     * Lets the starts and controls of one video take turns, before the first one creates the job, and keeps the video,
+     * until the producer transaction ends.
+     */
     public function lockAdmission(Uuid $videoId): void;
     /** Lock the current runtime before reading a session for a control mutation. */
     public function lockSession(Uuid $sessionId): void;

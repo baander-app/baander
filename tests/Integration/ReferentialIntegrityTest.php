@@ -253,6 +253,7 @@ final class ReferentialIntegrityTest extends TestCase
         self::assertSame([], $violations);
     }
 
+    /** An index without the rows whose first column is null serves too: a key with a null refers to nothing. */
     public function testEveryForeignKeyHasAnIndexLeadingWithItsColumns(): void
     {
         $unindexed = $this->manager->getConnection()->fetchFirstColumn(<<<'SQL'
@@ -262,7 +263,8 @@ final class ReferentialIntegrityTest extends TestCase
              WHERE c.contype = 'f' AND t.relnamespace = current_schema()::regnamespace
                AND NOT EXISTS (
                    SELECT 1 FROM pg_index i
-                    WHERE i.indrelid = c.conrelid AND i.indpred IS NULL
+                    WHERE i.indrelid = c.conrelid
+                      AND (i.indpred IS NULL OR pg_get_expr(i.indpred, i.indrelid) = '(' || pg_get_indexdef(i.indexrelid, 1, false) || ' IS NOT NULL)')
                       AND i.indnkeyatts >= cardinality(c.conkey)
                       AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey
                       AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey)

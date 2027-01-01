@@ -19,6 +19,7 @@ use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
 use App\SpokenAudio\Domain\ValueObject\ListedEpisode;
 use App\SpokenAudio\Infrastructure\Doctrine\Entity\PodcastEpisodeEntity;
 use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -169,6 +170,8 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
     public function remove(Uuid $show): RemovedShow
     {
         $of = ['show' => $show->toString()];
+        // Against a reading of the feed, which locks the show and not the library.
+        $this->connection->executeQuery('SELECT 1 FROM podcast_shows WHERE id = :show FOR UPDATE', $of)->free();
         $episodes = $this->connection->fetchAllAssociative('SELECT public_id, cover_image_id FROM podcast_episodes WHERE show_id = :show ORDER BY id FOR UPDATE', $of);
         foreach ([
             'SELECT 1 FROM listening_positions WHERE podcast_episode_id IN (SELECT id FROM podcast_episodes WHERE show_id = :show) ORDER BY podcast_episode_id, user_id FOR UPDATE',
@@ -191,22 +194,35 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
     }
 
     #[\Override]
-    public function dropOldest(Uuid $show, int $most): void
+    public function dropOldest(Uuid $show, int $most, int $atOnce): int
     {
-        $this->connection->executeStatement(
+        // Somebody who begins to listen to one of them locks it FOR KEY SHARE.
+        $episodes = $this->connection->fetchFirstColumn(
             <<<'SQL'
-                DELETE FROM podcast_episodes WHERE id IN (
-                    SELECT episode.id FROM podcast_episodes episode
-                    JOIN podcast_enclosures listed ON listed.episode_id = episode.id
-                    WHERE episode.show_id = :show AND episode.condition = 'awaited' AND listed.state IN ('none', 'failed')
-                        AND NOT EXISTS (SELECT 1 FROM listening_positions heard WHERE heard.podcast_episode_id = episode.id)
-                    ORDER BY episode.published_at, episode.id
-                    LIMIT GREATEST(0, (SELECT count(*) FROM podcast_episodes WHERE show_id = :show) - :most)
-                )
+                SELECT episode.id FROM podcast_episodes episode
+                JOIN podcast_enclosures listed ON listed.episode_id = episode.id
+                WHERE episode.show_id = :show AND episode.condition = 'awaited' AND listed.state IN ('none', 'failed')
+                    AND NOT EXISTS (SELECT 1 FROM listening_positions heard WHERE heard.podcast_episode_id = episode.id)
+                ORDER BY episode.published_at, episode.id
+                LIMIT LEAST(:once, GREATEST(0, (SELECT count(*) FROM podcast_episodes WHERE show_id = :show) - :most))
+                FOR UPDATE OF episode SKIP LOCKED
                 SQL,
-            ['show' => $show->toString(), 'most' => $most],
-            ['most' => Types::INTEGER],
+            ['show' => $show->toString(), 'most' => $most, 'once' => $atOnce],
+            ['most' => Types::INTEGER, 'once' => Types::INTEGER],
         );
+        if ($episodes !== []) {
+            // A statement of its own also sees the places that were committed before the locks.
+            $this->connection->executeStatement(
+                <<<'SQL'
+                    DELETE FROM podcast_episodes episode WHERE id IN (:episodes)
+                        AND NOT EXISTS (SELECT 1 FROM listening_positions heard WHERE heard.podcast_episode_id = episode.id)
+                    SQL,
+                ['episodes' => $episodes],
+                ['episodes' => ArrayParameterType::STRING],
+            );
+        }
+
+        return count($episodes);
     }
 
     /** @param list<array<string, mixed>> $rows */

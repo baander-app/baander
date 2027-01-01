@@ -12,19 +12,21 @@ use App\Shared\Domain\Model\Uuid;
 interface WatchableTitlePortInterface
 {
     /**
-     * Requires the caller's transaction. Locks the movie or series before reloading
-     * relationships and availability; the lock lasts until the caller finishes its writes.
+     * Requires the caller's transaction, until whose end the title stays and the episodes keep their files. Jobs that
+     * change the title otherwise go on meanwhile; what the same member writes about the same title waits.
+     * The public ID of an episode that was merged into another one means the other one.
      * An extra uses its placement public ID and returns no watched targets.
      */
     public function forProgress(Uuid $memberId, PublicId $videoId, string $kind, PublicId $titleId): ?WatchableVideo;
 
-    /** Requires the same transaction and parent lock as forProgress(). */
+    /** Requires the same transaction and takes the same locks as forProgress(). */
     public function forMark(Uuid $memberId, string $kind, PublicId $titleId): ?WatchableTargets;
 
     /**
      * The episodes or movies the video file plays in the member's libraries, with every linked
      * version of them, as forMark() gives them for each such title; null when there are none.
-     * Requires the caller's transaction, and locks each title's movie or series as forMark() does.
+     * Requires the caller's transaction, and takes the locks of forMark() for each title, in the order of the
+     * movies and series. A caller that asks for several members asks in the order of their IDs.
      */
     public function forVideo(Uuid $memberId, Uuid $videoId): ?WatchableTargets;
 }

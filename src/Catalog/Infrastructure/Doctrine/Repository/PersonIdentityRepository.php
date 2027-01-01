@@ -214,17 +214,10 @@ final readonly class PersonIdentityRepository implements PersonIdentityPortInter
         ?string $establishedOwner = null,
         ?string $profileUrl = null,
     ): ?string {
-        PersonWriteLock::shared($this->connection);
-        $ids = self::normalize($ids);
+        $ids = $this->lockIdentifiers($ids);
         if ($ids === []) {
             return null;
         }
-
-        $keys = [];
-        foreach ($ids as $namespace => $value) {
-            $keys[] = self::identifierLock($namespace, $value);
-        }
-        ImportIdentityLock::acquire($this->connection, $keys);
 
         $owners = $establishedOwner === null ? [] : [$establishedOwner];
         foreach ($ids as $namespace => $value) {
@@ -249,6 +242,23 @@ final readonly class PersonIdentityRepository implements PersonIdentityPortInter
         }
 
         return $owner;
+    }
+
+    /**
+     * Holds the identifiers against every other writer of a person until the caller's transaction ends. A caller that
+     * also locks an artist or a title takes these first, so that no member waits with it.
+     *
+     * @param array<string, string> $ids
+     *
+     * @return array<string, string> the valid ones, normalized
+     */
+    public function lockIdentifiers(array $ids): array
+    {
+        PersonWriteLock::shared($this->connection);
+        $ids = self::normalize($ids);
+        ImportIdentityLock::acquire($this->connection, array_map(self::identifierLock(...), array_keys($ids), array_values($ids)));
+
+        return $ids;
     }
 
     /** @param array<string, string> $ids

@@ -116,7 +116,7 @@ final class ApplyVideoMatchHandlerTest extends TestCase
         self::assertSame(3, $episode->getAbsoluteNumber());
     }
 
-    public function testAllCreditsAreCollectedBeforeOneBatchAndProfilesWaitForCommit(): void
+    public function testTheCreditsOfTheEpisodesAreLeftToTheCallerAndProfilesWaitForCommit(): void
     {
         $series = TvSeries::create(Uuid::v7(), 'Show', 'Show');
         $season = TvSeason::create($series->getId(), 1);
@@ -127,13 +127,15 @@ final class ApplyVideoMatchHandlerTest extends TestCase
         $catalog->method('episodesBySeries')->willReturn([$episode]);
         $people = $this->createMock(PersonCreditPortInterface::class);
         $people->expects(self::once())->method('syncCredits')->willReturnCallback(static function (array $targets): bool {
-            self::assertSame(['series', 'episode'], array_column($targets, 'kind'));
+            self::assertSame(['series'], array_column($targets, 'kind'));
             self::assertCount(1, $targets[0]->cast);
             self::assertSame(['imdb_name' => 'nm0000123'], $targets[0]->cast[0]->identifiers);
             self::assertSame('local', $targets[0]->cast[0]->source);
 
             return true;
         });
+        $people->expects(self::once())->method('missingEpisodeCredits')->willReturnArgument(0);
+        $people->expects(self::never())->method('replaceEpisodeCredits');
         $profiles = $this->createMock(PersonProfileSyncRequestInterface::class);
         $requests = 0;
         $profiles->expects(self::once())->method('request')->willReturnCallback(static function () use (&$requests): void {
@@ -145,6 +147,8 @@ final class ApplyVideoMatchHandlerTest extends TestCase
         $prepared = $handler->prepare($series->getLibraryId(), $metadata);
         $handler->apply($series, VideoProviderId::Local, $prepared);
         self::assertSame(0, $requests);
+        self::assertEquals([$episode->getId()], array_column($prepared->episodeCredits, 'targetId'));
+        self::assertCount(1, $prepared->episodeCredits[0]->cast);
         $handler->discard($prepared, committed: true);
         self::assertSame(1, $requests);
     }

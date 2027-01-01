@@ -24,6 +24,9 @@ final class TranscodeRuntimeState implements TranscodeExecutionOwnershipPort
 {
     use MediaRuntimeOwnership;
 
+    /** Keeps the lock apart from the other advisory locks. */
+    private const int ADMISSION_LOCK_SEED = 20270101200000;
+
     public function __construct(
         private readonly Connection $connection,
         private readonly TransactionPortInterface $transaction,
@@ -34,7 +37,12 @@ final class TranscodeRuntimeState implements TranscodeExecutionOwnershipPort
         if (!$this->connection->isTransactionActive()) {
             throw new \LogicException('Media admission requires the producer transaction.');
         }
-        $this->connection->fetchOne('SELECT id FROM videos WHERE id = ? FOR UPDATE', [$videoId->toString()]);
+        // A deletion of the video waits for this row lock. An import or an analysis that holds the video's row goes on.
+        $this->connection->executeQuery('SELECT 1 FROM videos WHERE id = ? FOR KEY SHARE', [$videoId->toString()])->free();
+        $this->connection->executeQuery(
+            'SELECT pg_advisory_xact_lock(hashtextextended(?, ' . self::ADMISSION_LOCK_SEED . '))',
+            [$videoId->toString()],
+        )->free();
     }
 
     public function lockSession(Uuid $sessionId): void

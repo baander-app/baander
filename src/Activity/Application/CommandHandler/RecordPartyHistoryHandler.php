@@ -51,6 +51,8 @@ final readonly class RecordPartyHistoryHandler
     public function __invoke(RecordPartyHistoryCommand $command): void
     {
         $members = array_values(array_filter($command->memberIds, $this->countsPartyPlayback(...)));
+        // Two parties with the same members take the members' locks on a title in one order.
+        usort($members, static fn (Uuid $a, Uuid $b): int => strcmp($a->toString(), $b->toString()));
         if ($members === []) {
             return;
         }

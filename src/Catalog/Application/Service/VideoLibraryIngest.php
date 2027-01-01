@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Service;
 
+use App\Catalog\Application\Dto\KnownVideoFiles;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Domain\Model\Video;
 use App\Library\Application\Message\DiscoveredFile;
@@ -50,8 +51,8 @@ final readonly class VideoLibraryIngest implements LibraryFilesIngestInterface
             $result = $this->videos->importBatch(
                 $libraryId,
                 $batch,
-                static fn (array $files): array => $ingest->prepareBatch($libraryId, $files),
-                static function (DiscoveredFile $file, Video $video, array $known) use ($ingest, $libraryId): void {
+                static fn (array $files): KnownVideoFiles => $ingest->prepareBatch($libraryId, $files),
+                static function (DiscoveredFile $file, Video $video, KnownVideoFiles $known) use ($ingest, $libraryId): void {
                     $ingest->ingestFile($libraryId, $file, $video, $known);
                 },
                 $ingest->flush(...),

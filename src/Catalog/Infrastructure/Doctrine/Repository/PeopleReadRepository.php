@@ -9,6 +9,7 @@ use App\Catalog\Application\Port\MoviePeopleReadInterface;
 use App\Catalog\Application\Port\PersonPortraitAccessPortInterface;
 use App\Catalog\Domain\ValueObject\PersonDate;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\MergedTvEpisodeEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\PersonArtistLinkEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\TvEpisodeEntity;
@@ -272,8 +273,12 @@ final readonly class PeopleReadRepository implements PeopleReadPortInterface, Mo
         $row = $this->episodeQuery($scope)->select(self::episodeSelect())
             ->andWhere('episode.publicId = :publicId')->setParameter('publicId', $id)
             ->getQuery()->getOneOrNullResult();
+        if ($row !== null) {
+            return self::transportRow($row);
+        }
+        $merged = $this->entityManager->find(MergedTvEpisodeEntity::class, $id);
 
-        return $row === null ? null : self::transportRow($row);
+        return $merged === null ? null : $this->episodeDetail($merged->episode->publicId, $scope);
     }
 
     private function seriesQuery(LibraryReadScope $scope): QueryBuilder

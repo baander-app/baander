@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Catalog\Application\MessageHandler;
 
 use App\Catalog\Application\CommandHandler\MusicBrainzMatch\MatchTicks;
-use App\Catalog\Application\Port\ArtistMergePortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Port\PersonArtistLinkPortInterface;
 use App\Catalog\Application\Port\QueuedArtistSyncsInterface;
@@ -41,6 +40,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * is still empty and unlocked as the artist is then, with the rule an automatic match fills by; an
  * artist removed or merged meanwhile, or given another ID, is not written. The row is its only
  * lock, so it cannot wait in a cycle with another writer. Nothing is saved when nothing is filled.
+ * The person that the artist is gets a transaction of its own, because it waits for other writers of
+ * that person.
  *
  * MusicBrainz's answer, a record or a 404, counts for 30 days, also when the record is of another
  * artist because MusicBrainz merged this one into it: then nothing is written, and the stored ID
@@ -60,7 +61,6 @@ final readonly class SyncArtistHandler
 
     public function __construct(
         private ArtistPortInterface $artists,
-        private ArtistMergePortInterface $merges,
         private MusicBrainzLookupInterface $musicBrainz,
         private MatchComparisonBuilder $comparisons,
         private ArtistMatchWriter $writer,
@@ -135,8 +135,9 @@ final readonly class SyncArtistHandler
             }
         }
 
-        $outcome = $this->transaction->run(function () use ($artistId, $musicbrainzId, $answer, $ids, $bridgeUnavailable): string|array {
-            if ($this->merges->lock([$artistId]) === []) {
+        $biography = null;
+        $outcome = $this->transaction->run(function () use ($artistId, $musicbrainzId, $answer, &$biography): string|array {
+            if (!$this->artists->lockForChange($artistId)) {
                 return 'gone';
             }
             $artist = $this->artists->findFreshByUuid($artistId) ?? throw new \LogicException('A locked artist exists.');
@@ -149,22 +150,23 @@ final readonly class SyncArtistHandler
             if ($fills !== []) {
                 $this->writer->write($artist, $fills);
             }
-
-            if ($answer->type === 'Person' && !$bridgeUnavailable) {
-                $this->personLinks?->reconcile($artistId, $musicbrainzId, $ids, [
-                    'name' => $answer->name,
-                    'aliases' => $answer->aliases,
-                    'biography' => $artist->getBiography(),
-                    'birth_date' => $answer->lifeSpanBegin,
-                    'death_date' => $answer->lifeSpanEnd,
-                    'is_deceased' => $answer->ended,
-                    'birthplace' => $answer->birthplace,
-                    'gender' => $answer->gender,
-                ]);
-            }
+            $biography = $artist->getBiography();
 
             return array_map(static fn (MatchFieldRow $row): string => $row->field->value, $fills);
         });
+
+        if (is_array($outcome) && $answer->type === 'Person' && !$bridgeUnavailable) {
+            $this->transaction->run(fn () => $this->personLinks?->reconcile($artistId, $musicbrainzId, $ids, [
+                'name' => $answer->name,
+                'aliases' => $answer->aliases,
+                'biography' => $biography,
+                'birth_date' => $answer->lifeSpanBegin,
+                'death_date' => $answer->lifeSpanEnd,
+                'is_deceased' => $answer->ended,
+                'birthplace' => $answer->birthplace,
+                'gender' => $answer->gender,
+            ]));
+        }
 
         match ($outcome) {
             'gone' => $this->logger->info('The artist was removed or merged during its MusicBrainz lookup; nothing was filled.', $context),

@@ -95,6 +95,18 @@ final class ArtistRepository implements ArtistRepositoryInterface
         return $connection->fetchOne('SELECT 1 FROM artists WHERE id = :id FOR KEY SHARE', ['id' => $id->toString()]) !== false;
     }
 
+    public function lockForChange(Uuid $id): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        // A row lock taken outside a transaction ends with its own statement.
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Lock an artist for a change inside the transaction that makes it.');
+        }
+
+        // SQL because DQL has no FOR NO KEY UPDATE.
+        return $connection->fetchOne('SELECT 1 FROM artists WHERE id = :id FOR NO KEY UPDATE', ['id' => $id->toString()]) !== false;
+    }
+
     public function countVisible(LibraryReadScope $scope): int
     {
         return (int) $this

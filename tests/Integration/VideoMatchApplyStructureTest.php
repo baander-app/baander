@@ -59,7 +59,7 @@ final class VideoMatchApplyStructureTest extends TestCase
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         FixtureTables::copy($this->connection, [
-            'libraries', 'videos', 'movies', 'tv_series', 'tv_seasons', 'tv_episodes', 'video_placements', 'video_placement_episode',
+            'libraries', 'videos', 'movies', 'tv_series', 'tv_seasons', 'tv_episodes', 'merged_tv_episodes', 'video_placements', 'video_placement_episode',
         ]);
         $this->manager = ArtistImportIdentityRace::entityManager($this->connection);
         $this->catalog = new TvCatalogRepository($this->manager);

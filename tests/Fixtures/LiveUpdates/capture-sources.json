@@ -1784,6 +1784,13 @@
       "capture": "before-parent-delete"
     },
     {
+      "parent": "tv_episodes",
+      "child": "merged_tv_episodes",
+      "foreign_key": "episode_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "tv_series",
       "child": "video_match_states",
       "foreign_key": "series_id",
@@ -3526,6 +3533,12 @@
       "response_cache": "authoritative-read"
     },
     {
+      "table": "merged_tv_episodes",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/MergedTvEpisodeEntity.php",
+      "classification": "excluded",
+      "reason": "The former public IDs of an episode let a player that opened it before the merge go on reporting. No read shows them."
+    },
+    {
       "table": "watched_mark_moves",
       "mapping": "src/Activity/Infrastructure/Doctrine/Entity/WatchedMarkMoveEntity.php",
       "classification": "excluded",
@@ -3537,7 +3550,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "series_id", "movie_id", "status", "source", "due_at", "reason", "best_score", "checked_at"],
-      "excluded_columns": ["claim_id", "claim_expires_at", "next_due_at"],
+      "excluded_columns": ["claim_id", "claim_expires_at", "next_due_at", "credits_due_at"],
       "families": ["admin-metadata"],
       "scope_routes": ["admin"],
       "readers": ["src/Catalog/Infrastructure/Doctrine/Repository/VideoMatchStateRepository.php"],

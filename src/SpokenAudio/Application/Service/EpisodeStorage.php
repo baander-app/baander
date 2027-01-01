@@ -61,7 +61,7 @@ final readonly class EpisodeStorage
     public function release(KeptEpisode $kept): void
     {
         $path = $this->transaction->run(function () use ($kept): ?string {
-            $this->podcasts->lockLibrary($kept->library);
+            $this->podcasts->lockShow($kept->library, $kept->show);
             $path = $this->queue->release($kept->episode, $this->clock->now());
             if ($path !== null) {
                 $this->index->forget($kept->library, [$path]);

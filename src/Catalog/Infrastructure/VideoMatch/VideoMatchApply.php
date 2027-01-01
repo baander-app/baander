@@ -7,6 +7,7 @@ namespace App\Catalog\Infrastructure\VideoMatch;
 use App\Catalog\Application\CommandHandler\VideoMatch\ApplyVideoMatchHandler;
 use App\Catalog\Application\Dto\PreparedVideoMatchMetadata;
 use App\Catalog\Application\Dto\ResolvedVideoMatch;
+use App\Catalog\Application\Port\EpisodeCreditsInterface;
 use App\Catalog\Application\Port\VideoMatchApplyInterface;
 use App\Catalog\Application\Service\VideoMatch\VideoMatchTarget;
 use App\Catalog\Domain\Model\Movie;
@@ -32,6 +33,7 @@ final readonly class VideoMatchApply implements VideoMatchApplyInterface
         private ClockInterface $clock,
         private VideoPlacementService $placements,
         private ApplyVideoMatchHandler $metadata,
+        private EpisodeCreditsInterface $credits,
     ) {}
 
     public function apply(
@@ -49,7 +51,7 @@ final readonly class VideoMatchApply implements VideoMatchApplyInterface
             return false;
         }
 
-        return $this->transaction->run(function () use ($claim, $claimId, $target, $provider, $match, $prepared, $library): bool {
+        $title = $this->transaction->run(function () use ($claim, $claimId, $target, $provider, $match, $prepared, $library): Movie|TvSeries|null {
             // Lock the title before its FK-dependent claim row, as a title delete does.
             $title = $target->request->kind === VideoKind::Series
                 ? $this->catalog->lockSeriesForPlacement($target->id)
@@ -58,39 +60,54 @@ final readonly class VideoMatchApply implements VideoMatchApplyInterface
                 || ($title instanceof TvSeries && ($title->getOrdering() !== $target->request->ordering
                     || !$match->metadata->hasOrdering($match->ordering)))
             ) {
-                return false;
+                return null;
             }
             $live = $this->states->lockClaimForApply($claim->id, $claimId);
             if ($live === null || !self::owns($live, $target)
                 || $this->states->completeClaim($live->id, $claimId, $this->clock->now()) === null
             ) {
-                return false;
+                return null;
             }
 
-            if ($title instanceof TvSeries) {
-                if ($title->getOrdering() !== $match->ordering) {
-                    $title->setOrdering($match->ordering, array_column($match->metadata->orderings, 'id'));
+            $isAdmin = $live->source === 'admin';
+            $writeTitle = function () use ($title, $provider, $match, $prepared, $isAdmin): void {
+                $entry = $match->metadata->entry;
+                $isAnotherEntry = $title->getMatchedProvider() !== $provider->value || $title->getProviderId() !== $entry->id;
+                $externalIds = array_replace($title->getExternalIds(), $entry->externalIds, [$provider->value => $entry->id]);
+                $title->match($provider->value, $entry->id, $externalIds, !$isAdmin && $title->isHandMatched());
+                if ($title instanceof Movie) {
+                    $this->movies->saveMatchIdentity($title);
+                } else {
+                    $this->catalog->saveSeries($title);
                 }
-                if (!$this->placements->apply($claimId, $title, $provider, $match->metadata, $match->aired, resetAssignments: $live->source === 'admin')) {
-                    throw new LogicException('The validated video ordering became unavailable during apply.');
+                $this->metadata->apply($title, $provider, $prepared, force: $isAdmin, isAnotherEntry: $isAnotherEntry);
+                $this->catalog->flush();
+                if ($title instanceof TvSeries) {
+                    $prepared->episodeCreditsDueAt = $this->credits->announce($title, $prepared->episodeCredits);
                 }
-            }
-            if ($title instanceof Movie && $live->source === 'admin') {
-                $this->placements->resetMovieAssignments($title->getId());
-            }
-            $entry = $match->metadata->entry;
-            $externalIds = array_replace($title->getExternalIds(), $entry->externalIds, [$provider->value => $entry->id]);
-            $title->match($provider->value, $entry->id, $externalIds, $live->source === 'admin' ? false : $title->isHandMatched());
+            };
             if ($title instanceof Movie) {
-                $this->movies->saveMatchIdentity($title);
-            } else {
-                $this->catalog->saveSeries($title);
-            }
-            $this->metadata->apply($title, $provider, $prepared, force: $live->source === 'admin');
-            $this->catalog->flush();
+                if ($isAdmin) {
+                    $this->placements->resetMovieAssignments($title->getId());
+                }
+                $writeTitle();
 
-            return true;
+                return $title;
+            }
+            if ($title->getOrdering() !== $match->ordering) {
+                $title->setOrdering($match->ordering, array_column($match->metadata->orderings, 'id'));
+            }
+            if (!$this->placements->apply($claimId, $title, $provider, $match->metadata, $match->aired, resetAssignments: $isAdmin, meanwhile: $writeTitle)) {
+                throw new LogicException('The validated video ordering became unavailable during apply.');
+            }
+
+            return $title;
         });
+        if ($title instanceof TvSeries && $this->credits->write($title, $prepared->episodeCredits, $prepared->episodeCreditsDueAt)) {
+            $prepared->creditsChanged = true;
+        }
+
+        return $title !== null;
     }
 
     private static function owns(VideoMatchState $state, VideoMatchTarget $target): bool

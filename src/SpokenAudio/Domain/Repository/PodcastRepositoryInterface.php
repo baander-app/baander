@@ -18,6 +18,12 @@ interface PodcastRepositoryInterface extends StoredAudioRepositoryInterface
 
     public function findShowByPublicId(PublicId $publicId): ?PodcastShow;
 
+    /**
+     * Holds the show against its other writers, an import and the end of its subscription until the caller's transaction
+     * ends. Writers of other shows go on, and so does what members write about the show.
+     */
+    public function lockShow(Uuid $libraryId, Uuid $showId): void;
+
     public function findShowInFolder(Uuid $libraryId, string $folder): ?PodcastShow;
 
     /** @return list<string> the paths of the episodes that are still in the folder of their show: the last scan found their contents there */

@@ -6,9 +6,12 @@ namespace App\Catalog\Application\MessageHandler;
 
 use App\Catalog\Application\Command\RecoverVideoMatchQueueCommand;
 use App\Catalog\Application\Message\DrainVideoMatchesMessage;
+use App\Catalog\Application\Message\RefreshVideoMatchMessage;
 use App\Catalog\Application\Port\VideoMatchTargetLoaderInterface;
 use App\Catalog\Application\Service\VideoMatch\VideoMatchRequester;
 use App\Catalog\Domain\Repository\VideoMatchStateRepositoryInterface;
+use App\Metadata\Application\DTO\Video\VideoKind;
+use App\Shared\Domain\Model\Uuid;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -39,6 +42,10 @@ final readonly class RecoverVideoMatchQueueHandler
                 $cursor = $state->id;
             }
         } while (count($page) === self::PAGE_SIZE);
+        $now = $this->clock->now();
+        foreach ($this->states->claimSeriesWithoutEpisodeCredits($now) as $series) {
+            $this->bus->dispatch(new RefreshVideoMatchMessage(VideoKind::Series, $series, Uuid::v7(), $now));
+        }
         $due = $this->states->nextRequestDueAt();
         if ($due === null || $due > $this->clock->now()) {
             return 'no video match due';

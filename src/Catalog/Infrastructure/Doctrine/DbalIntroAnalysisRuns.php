@@ -82,7 +82,7 @@ SQL, $this->parameters($claim));
         return $this->connection->transactional(function () use ($claim, $state, $complete, $results): bool {
             $this->connection->executeStatement("SET LOCAL lock_timeout = '2s'");
             // Placement writers take the series lock before changing episode links.
-            $this->connection->fetchOne('SELECT series.id FROM tv_series series JOIN tv_seasons season ON season.series_id = series.id WHERE season.id = :season FOR UPDATE OF series', ['season' => $claim['season']]);
+            $this->connection->fetchOne('SELECT series.id FROM tv_series series JOIN tv_seasons season ON season.series_id = series.id WHERE season.id = :season FOR NO KEY UPDATE OF series', ['season' => $claim['season']]);
             $this->connection->fetchOne('SELECT id FROM libraries WHERE id = :library FOR SHARE', ['library' => $claim['library']]);
             if ($results !== []) {
                 $parameters = ['season' => $claim['season'], 'links' => array_keys($results)];
@@ -97,7 +97,7 @@ SQL, $parameters, $types);
                 $this->connection->fetchFirstColumn(<<<'SQL'
 SELECT p.id FROM video_placements p JOIN video_placement_episode link ON link.placement_id = p.id
 JOIN tv_episodes episode ON episode.id = link.episode_id JOIN videos video ON video.id = p.video_id
-WHERE episode.season_id = :season AND link.id IN (:links) ORDER BY p.id, link.id FOR UPDATE OF p FOR SHARE OF link, video
+WHERE episode.season_id = :season AND link.id IN (:links) ORDER BY p.id, link.id FOR NO KEY UPDATE OF p FOR SHARE OF link, video
 SQL, $parameters, $types);
             }
             $this->connection->fetchOne('SELECT season_id FROM catalog_intro_runs WHERE library_id = :library AND season_id = :season FOR UPDATE', ['library' => $claim['library'], 'season' => $claim['season']]);

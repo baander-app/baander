@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Application\Service;
 
+use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Application\DTO\FiledEntry;
 use App\SpokenAudio\Application\Port\PodcastFeedStoreInterface;
 use App\SpokenAudio\Application\Port\ReadFeedInterface;
@@ -13,20 +14,21 @@ use App\SpokenAudio\Domain\Repository\PodcastRepositoryInterface;
 use App\SpokenAudio\Domain\Service\FeedMatching;
 use App\SpokenAudio\Domain\ValueObject\EpisodeFacts;
 use App\SpokenAudio\Domain\ValueObject\FeedEntry;
+use App\SpokenAudio\Domain\ValueObject\ListedEpisode;
 use App\SpokenAudio\Domain\ValueObject\ShowFacts;
 use Psr\Clock\ClockInterface;
 
 /**
- * Files what a feed says as a show with its episodes. The caller holds the library's lock in an open transaction. An
- * episode that left its feed stays, because publishers often list the newest ones alone.
+ * Files what a feed says as a show with its episodes. The caller holds the library's or the show's lock in an open
+ * transaction. An episode that left its feed stays, because publishers often list the newest ones alone.
  */
 final readonly class FeedFiling
 {
     /** The episodes of a show. Without a limit, a feed whose IDs change with each reading would fill the database. */
     private const int MOST_EPISODES = 10_000;
 
-    /** How many entries one statement files, so that their notes fit into the memory of a worker. */
-    private const int AT_ONCE = 250;
+    /** How many entries one statement files, so that their notes fit into the memory of a worker and nobody waits for it long. */
+    public const int AT_ONCE = 150;
 
     public function __construct(
         private PodcastRepositoryInterface $podcasts,
@@ -35,18 +37,44 @@ final readonly class FeedFiling
     ) {}
 
     /**
+     * Files all of it at once, for a caller that holds nobody up.
+     *
      * @param list<string> $addresses further ones than those in the feed that can hold a key, such as that which a member typed
-     * @param int          $most      how many of the newest entries
      */
-    public function file(PodcastShow $show, PodcastFeed $feed, ReadFeedInterface $read, #[\SensitiveParameter] array $addresses, int $most = ReadFeedInterface::MOST_ENTRIES): void
+    public function file(PodcastShow $show, PodcastFeed $feed, ReadFeedInterface $read, #[\SensitiveParameter] array $addresses): void
     {
-        $addresses = [$feed->getAddress()->url, ...$addresses, ...$read->facts->addresses] |> array_unique(...) |> array_values(...);
-        $facts = self::showFacts($read->facts->show, $addresses, $feed->getAddress()->url);
+        $this->describe($show, $feed, $read, $addresses);
+        $now = $this->clock->now();
+        foreach ($this->portions($feed, $read, $addresses, $this->feeds->episodes($show->getId())) as $portion) {
+            $this->feeds->file($feed, $portion, $now);
+        }
+        do {
+            $isWithinLimit = $this->trim($show->getId());
+        } while (!$isWithinLimit);
+    }
+
+    /** @param list<string> $addresses as for file() */
+    public function describe(PodcastShow $show, PodcastFeed $feed, ReadFeedInterface $read, #[\SensitiveParameter] array $addresses): void
+    {
+        $facts = self::showFacts($read->facts->show, self::allAddresses($feed, $read, $addresses), $feed->getAddress()->url);
         if ($show->describe($facts, new ShowFacts())) {
             $this->podcasts->saveShow($show);
         }
-        $now = $this->clock->now();
-        $stored = $this->feeds->episodes($show->getId());
+    }
+
+    /**
+     * What the feed lists, with the episodes that it is, in portions for PodcastFeedStoreInterface::file(). Each is read
+     * from the file when it is asked for, which takes longer than filing it, and so belongs between two transactions.
+     *
+     * @param list<string>        $addresses as for file()
+     * @param list<ListedEpisode> $stored    what the show has from its feed
+     * @param int                 $most      how many of the newest entries
+     *
+     * @return \Generator<int, non-empty-list<FiledEntry>>
+     */
+    public function portions(PodcastFeed $feed, ReadFeedInterface $read, #[\SensitiveParameter] array $addresses, array $stored, int $most = ReadFeedInterface::MOST_ENTRIES): \Generator
+    {
+        $addresses = self::allAddresses($feed, $read, $addresses);
         $matching = new FeedMatching($stored, $stored === [] ? [] : $read->keys());
         $batch = $keys = $episodes = [];
         foreach ($read->entries($most) as $entry) {
@@ -60,14 +88,33 @@ final readonly class FeedFiling
             $keys[$key] = true;
             $episodes[$known->id ?? ''] = true;
             if (count($batch) === self::AT_ONCE) {
-                $this->feeds->file($feed, $batch, $now);
+                yield $batch;
                 $batch = [];
             }
         }
         if ($batch !== []) {
-            $this->feeds->file($feed, $batch, $now);
+            yield $batch;
         }
-        $this->feeds->dropOldest($show->getId(), self::MOST_EPISODES);
+    }
+
+    /**
+     * Takes some of the episodes beyond the limit from the show.
+     *
+     * @return bool whether no more are left
+     */
+    public function trim(Uuid $show): bool
+    {
+        return $this->feeds->dropOldest($show, self::MOST_EPISODES, self::AT_ONCE) < self::AT_ONCE;
+    }
+
+    /**
+     * @param list<string> $addresses
+     *
+     * @return list<string>
+     */
+    private static function allAddresses(PodcastFeed $feed, ReadFeedInterface $read, #[\SensitiveParameter] array $addresses): array
+    {
+        return [$feed->getAddress()->url, ...$addresses, ...$read->facts->addresses] |> array_unique(...) |> array_values(...);
     }
 
     /** @param list<string> $addresses */

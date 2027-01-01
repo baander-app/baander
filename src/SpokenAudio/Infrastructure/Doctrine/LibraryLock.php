@@ -16,6 +16,18 @@ final readonly class LibraryLock
 
     public static function hold(Connection $connection, Uuid $libraryId): void
     {
+        self::lock($connection, $libraryId, 'pg_advisory_xact_lock');
+    }
+
+    /** For a writer that changes one title, which it holds besides. */
+    public static function share(Connection $connection, Uuid $libraryId): void
+    {
+        self::lock($connection, $libraryId, 'pg_advisory_xact_lock_shared');
+    }
+
+    /** @param 'pg_advisory_xact_lock'|'pg_advisory_xact_lock_shared' $function */
+    private static function lock(Connection $connection, Uuid $libraryId, string $function): void
+    {
         if (!$connection->isTransactionActive()) {
             throw new LogicException('Lock the titles of a library inside the transaction that writes them.');
         }
@@ -25,7 +37,7 @@ final readonly class LibraryLock
         // SQL because DQL has no advisory lock. A title that does not exist yet has no row to lock, and
         // what makes files one title is no key a unique index could hold.
         $connection->executeQuery(
-            'SELECT pg_advisory_xact_lock(hashtextextended(:library, ' . self::SEED . '))',
+            "SELECT {$function}(hashtextextended(:library, " . self::SEED . '))',
             ['library' => $libraryId->toString()],
         )->free();
     }

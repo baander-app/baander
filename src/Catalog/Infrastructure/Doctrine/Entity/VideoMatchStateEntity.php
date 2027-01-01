@@ -13,6 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_video_match_states_series_id', columns: ['series_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_video_match_states_movie_id', columns: ['movie_id'])]
 #[ORM\Index(name: 'idx_video_match_states_status_due_at_id', columns: ['status', 'due_at', 'id'])]
+#[ORM\Index(name: 'idx_video_match_states_credits_due_at', columns: ['credits_due_at'], options: ['where' => '(credits_due_at IS NOT NULL)'])]
 class VideoMatchStateEntity
 {
     #[ORM\Id]
@@ -52,4 +53,7 @@ class VideoMatchStateEntity
 
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?DateTimeImmutable $checkedAt = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?DateTimeImmutable $creditsDueAt = null;
 }

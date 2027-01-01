@@ -60,18 +60,30 @@ final readonly class ApplyVideoMatchHandler
         return $prepared;
     }
 
-    /** The caller holds the fresh title and its claim in the same database transaction. */
-    public function apply(Movie|TvSeries $title, VideoProviderId $provider, PreparedVideoMatchMetadata $prepared, bool $force = false): void
+    /**
+     * The caller holds the fresh title and its claim in the same database transaction, and announces and writes the
+     * credits of the episodes that are left in the prepared metadata.
+     *
+     * @param bool $isAnotherEntry whether the title was not matched with this entry before
+     */
+    public function apply(Movie|TvSeries $title, VideoProviderId $provider, PreparedVideoMatchMetadata $prepared, bool $force = false, bool $isAnotherEntry = false): void
     {
         if (!$title->getLibraryId()->equals($prepared->libraryId)) {
             throw new LogicException('Prepared metadata belongs to another library.');
         }
         if ($title instanceof Movie) {
-            $targets = $this->movie($title, $provider, $prepared, $force);
+            $credits = $this->movie($title, $provider, $prepared, $force);
         } else {
-            $targets = $this->series($title, $provider, $prepared, $force);
+            [$credits, $episodes] = $this->series($title, $provider, $prepared, $force);
+            if ($isAnotherEntry) {
+                // No credits are better than those of another series, which would stay until a provider has answered.
+                $this->people->removeEpisodeCredits($title->getId());
+            } elseif ($force) {
+                $this->people->replaceEpisodeCredits($title->getId());
+            }
+            $prepared->episodeCredits = $this->people->missingEpisodeCredits($episodes);
         }
-        $prepared->creditsChanged = $this->people->syncCredits($targets);
+        $prepared->creditsChanged = $this->people->syncCredits([$credits]);
         if ($title instanceof Movie && $prepared->metadata->genres !== []) {
             $genres = $this->genres->findOrCreateForImport($prepared->metadata->genres);
             $unique = [];
@@ -105,8 +117,7 @@ final readonly class ApplyVideoMatchHandler
         }
     }
 
-    /** @return list<PersonCreditTargetInput> */
-    private function movie(Movie $movie, VideoProviderId $provider, PreparedVideoMatchMetadata $prepared, bool $force): array
+    private function movie(Movie $movie, VideoProviderId $provider, PreparedVideoMatchMetadata $prepared, bool $force): PersonCreditTargetInput
     {
         $metadata = $prepared->metadata;
         $movie->updateMetadata(
@@ -132,10 +143,10 @@ final readonly class ApplyVideoMatchHandler
         $this->movies->saveMetadata($movie);
         self::used($prepared, [$movie->getPosterUrl(), $movie->getBackdropUrl()]);
 
-        return [new PersonCreditTargetInput('movie', $movie->getId(), self::credits($metadata->cast, $provider), self::credits($metadata->crew, $provider), $force)];
+        return new PersonCreditTargetInput('movie', $movie->getId(), self::credits($metadata->cast, $provider), self::credits($metadata->crew, $provider), $force);
     }
 
-    /** @return list<PersonCreditTargetInput> */
+    /** @return array{PersonCreditTargetInput, list<PersonCreditTargetInput>} the credits of the series and those of its episodes */
     private function series(TvSeries $series, VideoProviderId $provider, PreparedVideoMatchMetadata $prepared, bool $force): array
     {
         $metadata = $prepared->metadata;
@@ -146,7 +157,7 @@ final readonly class ApplyVideoMatchHandler
         ], $force);
         $this->catalog->saveSeries($series);
         self::used($prepared, [$series->getPosterUrl(), $series->getBackdropUrl()]);
-        $targets = [new PersonCreditTargetInput('series', $series->getId(), self::credits($metadata->cast, $provider), self::credits($metadata->crew, $provider), $force)];
+        $credited = [];
         $episodes = [];
         foreach ($this->catalog->episodesBySeries($series->getId()) as $episode) {
             if ($episode->getProviderId() !== null) {
@@ -178,12 +189,15 @@ final readonly class ApplyVideoMatchHandler
                 ], $force);
                 $this->catalog->saveEpisode($episode);
                 self::used($prepared, [$episode->getStillUrl()]);
-                $targets[] = new PersonCreditTargetInput('episode', $episode->getId(), self::credits($providedEpisode->cast, $provider), self::credits($providedEpisode->crew, $provider), $force);
+                $credited[] = new PersonCreditTargetInput('episode', $episode->getId(), self::credits($providedEpisode->cast, $provider), self::credits($providedEpisode->crew, $provider));
             }
         }
         $this->catalog->flush();
 
-        return $targets;
+        return [
+            new PersonCreditTargetInput('series', $series->getId(), self::credits($metadata->cast, $provider), self::credits($metadata->crew, $provider), $force),
+            $credited,
+        ];
     }
 
     /**

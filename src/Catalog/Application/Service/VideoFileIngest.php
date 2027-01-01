@@ -39,9 +39,9 @@ final readonly class VideoFileIngest
      *
      * @param list<DiscoveredFile> $batch
      * @template T
-     * @param Closure(list<DiscoveredFile>): T $prepareLink
+     * @param Closure(non-empty-list<DiscoveredFile>): T $prepareLink
      * @param Closure(DiscoveredFile, Video, T): void $link
-     * @param Closure(): void $flush
+     * @param Closure(T): void $flush ends the batch
      * @return VideoBatchImportResult Null paths mean a delete holds the library.
      */
     public function importBatch(
@@ -109,7 +109,7 @@ final readonly class VideoFileIngest
                     $failures[] = $this->failure($entry['file'], $error);
                 }
             }
-            $flush();
+            $flush($context);
 
             return $written;
         });

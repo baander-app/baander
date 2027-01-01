@@ -12,6 +12,7 @@ use App\Catalog\Application\Port\VideoMatchTargetLoaderInterface;
 use App\Catalog\Domain\Model\TvSeries;
 use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Domain\Repository\TvCatalogRepositoryInterface;
+use App\Catalog\Domain\Repository\VideoMatchStateRepositoryInterface;
 use App\Metadata\Application\DTO\Video\VideoKind;
 use App\Metadata\Application\DTO\Video\VideoProviderId;
 use App\Metadata\Application\DTO\Video\VideoProviderProblem;
@@ -32,6 +33,7 @@ final readonly class VideoMatchRefresh implements VideoMatchRefresherInterface
         private VideoMatchRefreshStoreInterface $store,
         private LoggerInterface $logger,
         private ApplyVideoMatchHandler $metadata,
+        private VideoMatchStateRepositoryInterface $states,
     ) {}
 
     public function refresh(RefreshVideoMatchMessage $message): void
@@ -96,6 +98,10 @@ final readonly class VideoMatchRefresh implements VideoMatchRefresherInterface
         }
         if ($problem === null || $problem === VideoProviderProblem::Refused) {
             $this->logger->warning('The matched video provider returned no saved entry to refresh.', $context);
+        }
+        if ($request->kind === VideoKind::Series && $request->titleId !== null) {
+            // The scheduled refresh writes them when the provider has the entry again.
+            $this->states->giveUpEpisodeCredits($request->titleId, $provider->value, $request->externalIds[$provider->value]);
         }
     }
 }

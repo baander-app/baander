@@ -46,6 +46,19 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
     }
 
     #[\Override]
+    public function lockShow(Uuid $libraryId, Uuid $showId): void
+    {
+        $connection = $this->entityManager->getConnection();
+        // SQL because DQL has neither FOR KEY SHARE nor FOR NO KEY UPDATE. An import moves episodes between the shows of
+        // its library and locks none of them. A library that the server keeps has no imports, and in it a subscription,
+        // for which a member waits, goes on beside this.
+        if ($connection->fetchOne('SELECT kept FROM libraries WHERE id = :library FOR KEY SHARE', ['library' => $libraryId->toString()]) !== true) {
+            LibraryLock::share($connection, $libraryId);
+        }
+        $connection->executeQuery('SELECT 1 FROM podcast_shows WHERE id = :show FOR NO KEY UPDATE', ['show' => $showId->toString()])->free();
+    }
+
+    #[\Override]
     public function findShow(Uuid $id): ?PodcastShow
     {
         return $this->shows('s.id = :id', ['id' => $id->toString()])[0] ?? null;

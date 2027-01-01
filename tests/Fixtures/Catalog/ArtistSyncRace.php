@@ -60,7 +60,6 @@ final class ArtistSyncRace
 
         return new SyncArtistHandler(
             $services['artists'],
-            $services['merges'],
             $lookup,
             $services['comparisons'],
             new ArtistMatchWriter($services['artists']),

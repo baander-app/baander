@@ -45,10 +45,11 @@ final readonly class EndPodcastSubscriptionHandler
             throw new SubscriptionRefusedException(SubscriptionRefusal::NotYours);
         }
         $removed = $this->transaction->run(function () use ($command, $show): RemovedShow {
+            // The library before the member, whose sign-in would wait as long as this does.
+            $this->podcasts->lockLibrary($show->getLibraryId());
             if (!$this->members->holdMember($command->member)) {
                 throw new NotFoundException('The member no longer exists.');
             }
-            $this->podcasts->lockLibrary($show->getLibraryId());
 
             return $this->feeds->remove($show->getId());
         });

@@ -14,7 +14,6 @@ use App\Catalog\Application\MessageHandler\RequestAlbumMatchHandler;
 use App\Catalog\Application\MessageHandler\SyncArtistHandler;
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
-use App\Catalog\Application\Port\ArtistMergePortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Port\DirectorPortInterface;
 use App\Catalog\Application\Port\GenrePortInterface;
@@ -354,7 +353,6 @@ final class MessengerJsonDeliveryTest extends TestCase
             $marks = new InMemoryQueuedArtistSyncs();
             $handler = new SyncArtistHandler(
                 $artists,
-                $this->createStub(ArtistMergePortInterface::class),
                 $musicBrainz,
                 new MatchComparisonBuilder($this->createStub(MatchCatalogReadInterface::class), $artists),
                 new ArtistMatchWriter($artists),

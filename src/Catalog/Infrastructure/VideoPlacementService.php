@@ -64,6 +64,8 @@ final readonly class VideoPlacementService
     /**
      * The caller holds the series row lock in the match transaction. Run this before updating its provider identity.
      * False means the selected ordering is missing and the previous structure is still in use.
+     *
+     * @param (\Closure(): void)|null $meanwhile writes what else belongs to the match, when the episodes have their numbers
      */
     public function apply(
         Uuid $operationId,
@@ -72,6 +74,7 @@ final readonly class VideoPlacementService
         VideoTitle $metadata,
         ?VideoTitle $aired = null,
         bool $resetAssignments = false,
+        ?\Closure $meanwhile = null,
     ): bool {
         $ordering = $series->getOrdering();
         if (!$metadata->hasOrdering($ordering)) {
@@ -111,9 +114,14 @@ final readonly class VideoPlacementService
             $plan['absoluteNumbers'],
             $sameEntry,
         );
+        $meanwhile?->__invoke();
+        if ($merges !== [] || self::movesFiles($placements, $assignments)) {
+            // The members who write about the series wait from here to the commit, and so all else comes before.
+            $this->catalog->lockForMove($seriesId);
+        }
         $this->writePlacementChanges($operationId, $placements, $assignments, $decisions, $merges, $resets);
-        foreach (array_keys($merges) as $source) {
-            $this->catalog->removeMergedEpisode($episodes[$source]);
+        foreach ($merges as $source => $into) {
+            $this->catalog->removeMergedEpisode($episodes[$source], $into);
         }
         $this->catalog->flush();
 
@@ -177,6 +185,7 @@ final readonly class VideoPlacementService
                 }
             }
             $before = $selected->getEpisodeIds();
+            $this->catalog->lockForMove($seriesId);
             if ($extra === null) {
                 $selected->assignEpisodes($episodeIds, assigned: true);
             } else {
@@ -494,7 +503,7 @@ final readonly class VideoPlacementService
             } elseif ($sameEntry || $new !== null || $episode->getProviderId() === null) {
                 continue;
             }
-            if (!$sameEntry && $new === null) {
+            if (isset($merges[$id]) || (!$sameEntry && $new === null)) {
                 $episode->clearMatch();
             }
             $this->catalog->saveEpisode($episode);
@@ -518,6 +527,18 @@ final readonly class VideoPlacementService
             $this->catalog->saveEpisode($episode);
         }
         $this->catalog->flush();
+    }
+
+    /**
+     * @param list<VideoPlacement> $placements
+     * @param array<string, list<Uuid>> $assignments
+     */
+    private static function movesFiles(array $placements, array $assignments): bool
+    {
+        return array_any(
+            $placements,
+            static fn (VideoPlacement $placement): bool => !self::sameEpisodeSet($placement->getEpisodeIds(), $assignments[$placement->getId()->toString()]),
+        );
     }
 
     /**

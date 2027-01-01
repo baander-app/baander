@@ -129,6 +129,87 @@ final class MovieIngestParsingTest extends TestCase
         ));
     }
 
+    /** The scan publishes each folder by itself. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testANewFilmInTheFormerFolderOfARenamedOneIsAnotherMovie(bool $isNewFirst): void
+    {
+        $original = $this->file('Heat/Film.mp4');
+        $this->import([$original]);
+        $movie = $this->onlyMovie()->getId()->toString();
+        self::assertTrue(unlink($original->absolutePath));
+        $renamed = $this->file('Heat (1995)/Film.mp4', $original->hash);
+        $new = $this->file('Heat/Film.mp4', hash('xxh3', 'another film ' . $this->schema));
+
+        foreach ($isNewFirst ? [$new, $renamed] : [$renamed, $new] as $file) {
+            $this->import([$file]);
+        }
+        $version = $this->file('Heat/Film in colour.mp4');
+        $this->import([$version]);
+
+        $owners = $this->connection->fetchAllKeyValue('SELECT relative_path, movie_id FROM video_placements');
+        self::assertSame($movie, $owners[$renamed->relativePath]);
+        self::assertNotSame($movie, $owners[$new->relativePath]);
+        self::assertSame($owners[$new->relativePath], $owners[$version->relativePath]);
+    }
+
+    public function testNewVersionsOfAllFilesStayInTheMovie(): void
+    {
+        $old = $this->file('Heat (1995)/Heat.mp4');
+        $this->import([$old]);
+        $movie = $this->onlyMovie()->getId();
+        self::assertTrue(unlink($old->absolutePath));
+
+        $this->import([$this->file('Heat (1995)/Heat.1080p.mp4')]);
+
+        self::assertTrue($movie->equals($this->onlyMovie()->getId()));
+    }
+
+    /** A copy in another folder, such as the clip that a release group puts into each, is no sign of a rename. */
+    public function testANewVersionStaysInTheMovieThatHasACopyInAnotherFolder(): void
+    {
+        $old = $this->file('Heat/Film.mp4');
+        $this->import([$old]);
+        $this->import([$this->file('Alien/Film.mp4', $old->hash)]);
+        $movie = $this->onlyMovie()->getId();
+        self::assertTrue(unlink($old->absolutePath));
+
+        $this->import([$this->file('Heat/Film.1080p.mp4')]);
+
+        self::assertTrue($movie->equals($this->onlyMovie()->getId()));
+        self::assertCount(2, $this->onlyMovie()->getVideoIds());
+    }
+
+    /** The name of the old file decides which of the two the scan lists first. */
+    #[TestWith(['Interview.old.mp4'])]
+    #[TestWith(['Interview.bak.mp4'])]
+    public function testABetterFileTakesThePlaceThatAnAdministratorGaveToTheOldOne(string $oldName): void
+    {
+        $original = $this->file('Heat (1995)/Interview.mp4');
+        $this->import([$original]);
+        $catalog = new TvCatalogRepository($this->manager);
+        $placement = $catalog->placementsByMovie($this->onlyMovie()->getId())[0];
+        $placement->assignExtra(ExtraKind::Interview, assigned: true);
+        $catalog->savePlacement($placement);
+        $catalog->flush();
+        self::assertTrue(unlink($original->absolutePath));
+        $files = [
+            $this->file($original->relativePath, hash('xxh3', 'better-' . $this->schema)),
+            $this->file("Heat (1995)/{$oldName}", $original->hash),
+        ];
+        usort($files, static fn (DiscoveredFile $a, DiscoveredFile $b): int => strcmp($a->absolutePath, $b->absolutePath));
+
+        $this->import($files);
+
+        self::assertSame(
+            ['interview', true],
+            $this->connection->fetchNumeric(
+                'SELECT extra_kind, assigned FROM video_placements placement JOIN videos video ON video.id = placement.video_id WHERE placement.relative_path = ? AND video.hash <> ?',
+                [$original->relativePath, $original->hash],
+            ),
+        );
+    }
+
     public function testAnAdminTitleRemainsLockedAfterReconstitutionAndAutomaticMetadata(): void
     {
         $this->import([$this->file('Heat (1995)/Heat.mp4')]);

@@ -25,7 +25,7 @@ A client that could not report a play at once sends it later with `playedAt`, th
 
 A play that is reported late can name an album or artist that a merge has removed since. `POST /api/activity/play` accepts it: a first play whose album no longer exists, or lies outside the member's libraries, takes the song's own album, and one whose artist or movie no longer exists is stored without it. A play of a song that no longer exists raises `NotFoundException`, and one of a deleted account `MemberGoneException`. The insert locks the named album before the row exists, because an album merge holds the album when it locks its duplicates. Movie plays take turns under an advisory lock instead (`MovieActivityWrite`).
 
-`RecordPartyHistoryHandler` records one song for several members in one transaction. It locks all their rows in one statement first, in ID order as the merges do.
+`RecordPartyHistoryHandler` records one song for several members in one transaction. It locks all their rows in one statement first, in ID order as the merges do. For a video it takes the members in the order of their IDs, because each member's writes about one title take turns ([Locks of a match](catalog-matching.md#locks-of-a-match)).
 
 ## Ports
 

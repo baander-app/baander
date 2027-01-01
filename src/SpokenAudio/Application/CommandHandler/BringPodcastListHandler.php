@@ -75,11 +75,12 @@ final readonly class BringPodcastListHandler
     /** @param array<string, BroughtPodcast> $podcasts by digest */
     private function keep(Uuid $member, Uuid $library, array $podcasts): BroughtList
     {
+        // The library before the member, whose sign-in would wait as long as this does.
+        $this->podcasts->lockLibrary($library);
         if (!$this->members->holdMember($member)) {
             throw new NotFoundException('The member no longer exists.');
         }
         $this->feeds->holdSubscriptions($member);
-        $this->podcasts->lockLibrary($library);
         $digests = array_map(strval(...), array_keys($podcasts));
         $known = $this->awaited->known($library, $digests);
         $missing = array_diff_key($podcasts, array_flip($known));

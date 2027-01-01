@@ -18,6 +18,8 @@ use InvalidArgumentException;
 
 final readonly class PersonCreditRepository implements PersonCreditPortInterface
 {
+    private const int EPISODES_AT_ONCE = 1000;
+
     public function __construct(
         private Connection $connection,
         private PersonIdentityRepository $identities,
@@ -63,6 +65,52 @@ final readonly class PersonCreditRepository implements PersonCreditPortInterface
         }
 
         return $accepted;
+    }
+
+    public function missingEpisodeCredits(array $episodes): array
+    {
+        $written = [];
+        foreach (array_chunk($episodes, self::EPISODES_AT_ONCE) as $chunk) {
+            $written += $this->connection->fetchAllAssociativeIndexed(
+                'SELECT episode_id, cast_initialized, crew_initialized FROM episode_person_credit_state WHERE episode_id IN (:episodes)',
+                ['episodes' => array_map(static fn (PersonCreditTargetInput $episode): string => $episode->targetId->toString(), $chunk)],
+                ['episodes' => ArrayParameterType::STRING],
+            );
+        }
+        $missing = [];
+        foreach ($episodes as $episode) {
+            $state = $written[$episode->targetId->toString()] ?? [];
+            $cast = $state['cast_initialized'] ?? false ? null : $episode->cast;
+            $crew = $state['crew_initialized'] ?? false ? null : $episode->crew;
+            if ($cast !== null || $crew !== null) {
+                $missing[] = new PersonCreditTargetInput('episode', $episode->targetId, $cast, $crew);
+            }
+        }
+
+        return $missing;
+    }
+
+    public function removeEpisodeCredits(Uuid $seriesId): void
+    {
+        // Before the credits, because a merge of persons takes them in this order.
+        PersonWriteLock::shared($this->connection);
+        foreach (['episode_person_credits', 'episode_person_credit_state'] as $table) {
+            $this->connection->executeStatement(
+                "DELETE FROM {$table} WHERE episode_id IN (SELECT id FROM tv_episodes WHERE series_id = :series)",
+                ['series' => $seriesId->toString()],
+            );
+        }
+    }
+
+    public function replaceEpisodeCredits(Uuid $seriesId): void
+    {
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE episode_person_credit_state SET cast_initialized = FALSE, crew_initialized = FALSE
+                WHERE (cast_initialized OR crew_initialized) AND episode_id IN (SELECT id FROM tv_episodes WHERE series_id = :series)
+                SQL,
+            ['series' => $seriesId->toString()],
+        );
     }
 
     /**

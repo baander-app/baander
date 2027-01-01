@@ -247,7 +247,7 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     public function findKept(PublicId $episode): ?KeptEpisode
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT episode.id, episode.library_id, episode.size, episode.path FROM podcast_episodes episode JOIN podcast_enclosures listed ON listed.episode_id = episode.id'
+            'SELECT episode.id, episode.library_id, episode.show_id, episode.size, episode.path FROM podcast_episodes episode JOIN podcast_enclosures listed ON listed.episode_id = episode.id'
             . " WHERE episode.public_id = :episode AND listed.state = 'kept'",
             ['episode' => $episode->toString()],
         );
@@ -265,7 +265,7 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     public function firstToGo(DateTimeImmutable $now): ?KeptEpisode
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT episode.id, episode.library_id, episode.size, episode.path ' . self::MAY_GO . ' ORDER BY GREATEST(heard.at, listed.kept_at), episode.id LIMIT 1',
+            'SELECT episode.id, episode.library_id, episode.show_id, episode.size, episode.path ' . self::MAY_GO . ' ORDER BY GREATEST(heard.at, listed.kept_at), episode.id LIMIT 1',
             ['now' => $now],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
@@ -276,7 +276,7 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     /** @param array<string, mixed> $row */
     private static function kept(array $row): KeptEpisode
     {
-        return new KeptEpisode(Uuid::fromString($row['id']), Uuid::fromString($row['library_id']), $row['size'], $row['path']);
+        return new KeptEpisode(Uuid::fromString($row['id']), Uuid::fromString($row['library_id']), Uuid::fromString($row['show_id']), $row['size'], $row['path']);
     }
 
     #[\Override]

@@ -204,7 +204,7 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
         $row = $this->connection->fetchAssociative(self::LOCKED_PLACEMENT_SOURCE_SQL . "\n" . <<<'SQL'
             WHERE pe.id = :link AND v.hash = :hash AND l.type = 'tv_show'
               AND (NOT :automatic OR l.intro_analysis_enabled)
-            FOR UPDATE OF p FOR SHARE OF v, pe
+            FOR NO KEY UPDATE OF p FOR SHARE OF v, pe
             SQL, $params, $types);
 
         return $row === false ? null : $this->placement($row);

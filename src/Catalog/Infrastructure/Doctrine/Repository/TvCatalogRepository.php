@@ -9,6 +9,7 @@ use App\Catalog\Domain\Model\TvSeason;
 use App\Catalog\Domain\Model\TvSeries;
 use App\Catalog\Domain\Model\VideoPlacement;
 use App\Catalog\Domain\Repository\TvCatalogRepositoryInterface;
+use App\Catalog\Infrastructure\Doctrine\Entity\MergedTvEpisodeEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\TvEpisodeEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\TvSeasonEntity;
@@ -16,6 +17,7 @@ use App\Catalog\Infrastructure\Doctrine\Entity\TvSeriesEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEpisodeEntity;
+use App\Catalog\Infrastructure\Doctrine\EpisodeMoveLock;
 use App\Catalog\Infrastructure\Doctrine\ImportIdentity\ImportIdentityLock;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Application\Exception\NotFoundException;
@@ -23,7 +25,6 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
@@ -47,6 +48,8 @@ final readonly class TvCatalogRepository implements TvCatalogRepositoryInterface
 
     public function lockSeriesForPlacement(Uuid $id): ?TvSeries
     {
+        // SQL because DQL has no FOR NO KEY UPDATE, the mode that lets members write about the series.
+        $this->manager->getConnection()->executeQuery('SELECT 1 FROM tv_series WHERE id = :id FOR NO KEY UPDATE', ['id' => $id->toString()])->free();
         $entity = $this->manager->createQueryBuilder()
             ->select('series')
             ->from(TvSeriesEntity::class, 'series')
@@ -54,10 +57,17 @@ final readonly class TvCatalogRepository implements TvCatalogRepositoryInterface
             ->setParameter('id', $id, 'uuid')
             ->getQuery()
             ->setHint(Query::HINT_REFRESH, true)
-            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getOneOrNullResult();
 
         return $entity instanceof TvSeriesEntity ? TvSeries::reconstitute($entity->state()) : null;
+    }
+
+    public function lockForMove(Uuid $seriesId): void
+    {
+        // A flush looks at every managed entity, and under the lock only the moved ones count.
+        $this->manager->flush();
+        $this->manager->clear();
+        EpisodeMoveLock::hold($this->manager->getConnection(), $seriesId);
     }
 
     public function findSeriesByPublicId(PublicId $id): ?TvSeries
@@ -253,14 +263,81 @@ final readonly class TvCatalogRepository implements TvCatalogRepositoryInterface
             ->findBy(['movie' => $movieId], ['sortOrder' => 'ASC', 'id' => 'ASC']));
     }
 
-    public function latestAssignedPlacementBySeriesAtPath(Uuid $seriesId, string $relativePath): ?VideoPlacement
+    public function assignedVideosAtPaths(Uuid $libraryId, array $relativePaths): array
     {
-        return $this->latestAssignedPlacementAtPath('series', $seriesId, $relativePath);
+        /** @var list<array{path: string, video: string}> $rows */
+        $rows = $this->manager->createQueryBuilder()
+            ->select('placement.relativePath AS path', 'IDENTITY(placement.video) AS video')
+            ->from(VideoPlacementEntity::class, 'placement')
+            ->where('IDENTITY(placement.library) = :library')
+            ->andWhere('placement.relativePath IN (:paths)')
+            ->andWhere('placement.assigned = true')
+            ->setParameter('library', $libraryId, 'uuid')
+            ->setParameter('paths', $relativePaths, ArrayParameterType::STRING)
+            ->orderBy('placement.createdAt', 'DESC')
+            ->addOrderBy('placement.sortOrder', 'ASC')
+            ->addOrderBy('placement.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+        $videos = [];
+        foreach ($rows as $row) {
+            $videos[$row['path']][] = Uuid::fromString($row['video']);
+        }
+
+        return $videos;
     }
 
-    public function latestAssignedPlacementByMovieAtPath(Uuid $movieId, string $relativePath): ?VideoPlacement
+    public function filesOfSeries(Uuid $seriesId): array
     {
-        return $this->latestAssignedPlacementAtPath('movie', $movieId, $relativePath);
+        return array_map(
+            static fn (array $file): array => ['path' => $file['path'], 'hash' => $file['hash']],
+            $this->files('placement.series_id = :series', ['series' => $seriesId->toString()], 'DESC'),
+        );
+    }
+
+    public function movieFilesInFolder(Uuid $libraryId, string $folderIdentity): array
+    {
+        $files = [];
+        $inFolder = <<<'SQL'
+            placement.movie_id IN (
+                SELECT former.movie_id FROM video_placements former
+                WHERE former.library_id = :library AND former.movie_id IS NOT NULL
+                  AND CASE WHEN former.raw_parse->>'folderPath' = '' THEN former.relative_path ELSE former.raw_parse->>'folderPath' END = :folder
+            )
+            SQL;
+        foreach ($this->files($inFolder, ['library' => $libraryId->toString(), 'folder' => $folderIdentity], 'ASC') as $file) {
+            $files[$file['movie']][] = ['path' => $file['path'], 'hash' => $file['hash']];
+        }
+
+        return $files;
+    }
+
+    /**
+     * SQL because DQL has no functions for JSON.
+     *
+     * @param array<string, string> $parameters
+     * @param 'ASC'|'DESC'          $order
+     *
+     * @return list<array{movie: ?string, path: string, hash: string}>
+     */
+    private function files(string $condition, array $parameters, string $order): array
+    {
+        /** @var list<array{movie: ?string, path: string, hash: string}> */
+        return $this->manager->getConnection()->fetchAllAssociative(
+            <<<SQL
+                SELECT placement.movie_id AS movie, file.path, video.hash
+                FROM video_placements placement
+                JOIN videos video ON video.id = placement.video_id
+                CROSS JOIN LATERAL (
+                    SELECT placement.relative_path AS path
+                    UNION
+                    SELECT jsonb_array_elements_text(placement.raw_parse->'duplicatePaths') WHERE jsonb_typeof(placement.raw_parse->'duplicatePaths') = 'array'
+                ) file
+                WHERE {$condition}
+                ORDER BY placement.id {$order}, file.path
+                SQL,
+            $parameters,
+        );
     }
 
     public function unassignedPlacementsByEpisodes(Uuid $seriesId, array $episodeIds): array
@@ -327,8 +404,14 @@ final readonly class TvCatalogRepository implements TvCatalogRepositoryInterface
         $this->manager->persist($entity);
     }
 
-    public function removeMergedEpisode(TvEpisode $episode): void
+    public function removeMergedEpisode(TvEpisode $episode, Uuid $into): void
     {
+        $kept = $this->required(TvEpisodeEntity::class, $into);
+        $this->manager->createQuery('UPDATE ' . MergedTvEpisodeEntity::class . ' merged SET merged.episode = :kept WHERE merged.episode = :merged')
+            ->setParameter('kept', $into, 'uuid')
+            ->setParameter('merged', $episode->getId(), 'uuid')
+            ->execute();
+        $this->manager->persist(new MergedTvEpisodeEntity($episode->getPublicId(), $kept));
         $this->manager->remove($this->required(TvEpisodeEntity::class, $episode->getId()));
     }
 
@@ -417,30 +500,6 @@ final readonly class TvCatalogRepository implements TvCatalogRepositoryInterface
     {
         return $this->manager->find($class, $id)
             ?? throw new NotFoundException('The video catalog parent was removed before import.');
-    }
-
-    private function latestAssignedPlacementAtPath(string $owner, Uuid $ownerId, string $relativePath): ?VideoPlacement
-    {
-        $entity = $this->manager->createQueryBuilder()
-            ->select('placement')
-            ->from(VideoPlacementEntity::class, 'placement')
-            ->where('IDENTITY(placement.' . $owner . ') = :owner')
-            ->andWhere('placement.relativePath = :path')
-            ->andWhere('placement.assigned = true')
-            ->setParameter('owner', $ownerId, 'uuid')
-            ->setParameter('path', $relativePath)
-            ->orderBy('placement.createdAt', 'DESC')
-            ->addOrderBy('placement.sortOrder', 'ASC')
-            ->addOrderBy('placement.id', 'ASC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-        if (!$entity instanceof VideoPlacementEntity) {
-            return null;
-        }
-        $this->manager->refresh($entity);
-
-        return VideoPlacement::reconstitute($entity->state());
     }
 
     /** @param list<TvEpisodeEntity> $entities

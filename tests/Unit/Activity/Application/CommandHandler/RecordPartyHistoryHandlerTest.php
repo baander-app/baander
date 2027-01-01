@@ -80,6 +80,14 @@ final class RecordPartyHistoryHandlerTest extends TestCase
         self::assertSame(1, $this->transactions);
     }
 
+    /** Each waits for the other's writes about the title, and two parties can have the same members. */
+    public function testTheMembersAreTakenInTheOrderOfTheirIds(): void
+    {
+        $this->handle(new RecordPartyHistoryCommand([$cleo = Uuid::v7(), $this->anna], Uuid::v7(), null, $this->endedAt));
+
+        self::assertSame([$this->anna->toString(), $cleo->toString()], $this->askedAboutVideo);
+    }
+
     public function testAMemberWhoseAccountIsGoneIsLeftOutAndTheOthersAreRecorded(): void
     {
         [$gone, $video] = [Uuid::v7(), Uuid::v7()];

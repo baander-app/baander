@@ -18,7 +18,17 @@ interface TvCatalogRepositoryInterface
 
     public function findSeriesByUuid(Uuid $id): ?TvSeries;
 
+    /**
+     * Loads the current series and holds it against other changes to it until the caller's transaction ends. What
+     * members write about the series goes on.
+     */
     public function lockSeriesForPlacement(Uuid $id): ?TvSeries;
+
+    /**
+     * Waits for the members who write about the series, and lets the next ones wait until the caller's transaction ends.
+     * To be called just before files move between its episodes or episodes merge, and after all other writes.
+     */
+    public function lockForMove(Uuid $seriesId): void;
 
     public function findSeriesByPublicId(PublicId $id): ?TvSeries;
 
@@ -65,9 +75,28 @@ interface TvCatalogRepositoryInterface
     /** @return list<VideoPlacement> */
     public function placementsByMovie(Uuid $movieId): array;
 
-    public function latestAssignedPlacementBySeriesAtPath(Uuid $seriesId, string $relativePath): ?VideoPlacement;
+    /**
+     * The videos that an administrator gave their place, by their paths in the library, the latest first.
+     *
+     * @param list<string> $relativePaths
+     *
+     * @return array<string, list<Uuid>>
+     */
+    public function assignedVideosAtPaths(Uuid $libraryId, array $relativePaths): array;
 
-    public function latestAssignedPlacementByMovieAtPath(Uuid $movieId, string $relativePath): ?VideoPlacement;
+    /**
+     * The paths and hashes of the series' files as the last import found them, copies included, the latest first.
+     *
+     * @return list<array{path: string, hash: string}>
+     */
+    public function filesOfSeries(Uuid $seriesId): array;
+
+    /**
+     * The same of each movie that had files in the folder. A root-level file uses its relative filename as the folder.
+     *
+     * @return array<string, list<array{path: string, hash: string}>> by the movie's ID, the oldest first
+     */
+    public function movieFilesInFolder(Uuid $libraryId, string $folderIdentity): array;
 
     /** @param list<Uuid> $episodeIds
      * @return list<VideoPlacement>
@@ -80,7 +109,11 @@ interface TvCatalogRepositoryInterface
 
     public function saveEpisode(TvEpisode $episode): void;
 
-    public function removeMergedEpisode(TvEpisode $episode): void;
+    /**
+     * Removes an episode whose files and members' rows belong to another one now. What a player asks or reports under the
+     * former public ID means the other one: its details, its file, and the progress and marks of members.
+     */
+    public function removeMergedEpisode(TvEpisode $episode, Uuid $into): void;
 
     public function savePlacement(VideoPlacement $placement): void;
 

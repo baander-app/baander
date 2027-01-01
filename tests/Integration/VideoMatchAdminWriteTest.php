@@ -8,6 +8,7 @@ use App\Activity\Application\Port\WatchedMarkMovePortInterface;
 use App\Catalog\Application\CommandHandler\VideoMatch\ApplyVideoMatchHandler;
 use App\Catalog\Application\Dto\ResolvedVideoMatch;
 use App\Catalog\Infrastructure\VideoMatch\VideoMatchApply;
+use App\Catalog\Application\Port\EpisodeCreditsInterface;
 use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Application\Port\PersonCreditPortInterface;
 use App\Catalog\Application\Query\VideoMatch\VideoMatchTargetIdentity;
@@ -49,7 +50,9 @@ use App\Tests\Fixtures\Catalog\MovieIdentityRace;
 use App\Tests\Fixtures\Catalog\VideoMatchQueue;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 final class VideoMatchAdminWriteTest extends TestCase
@@ -122,6 +125,9 @@ final class VideoMatchAdminWriteTest extends TestCase
             $this->placements,
             $metadata,
             $this->clock,
+            $this->createStub(EpisodeCreditsInterface::class),
+            $this->createStub(MessageBusInterface::class),
+            new NullLogger(),
         );
     }
 
@@ -214,7 +220,7 @@ final class VideoMatchAdminWriteTest extends TestCase
         self::assertNotNull($claim);
         $metadata = $this->provided('200');
         $prepared = $this->metadata->prepare($series->getLibraryId(), $metadata);
-        $apply = new VideoMatchApply($this->transaction, $this->queue->states, $this->movies, $this->catalog, $this->clock, $this->placements, $this->metadata);
+        $apply = new VideoMatchApply($this->transaction, $this->queue->states, $this->movies, $this->catalog, $this->clock, $this->placements, $this->metadata, $this->createStub(EpisodeCreditsInterface::class));
 
         $committed = $apply->apply($claim, $this->target($series), VideoProviderId::Tvdb, new ResolvedVideoMatch($metadata, 'aired'), $prepared);
         $this->metadata->discard($prepared, $committed);

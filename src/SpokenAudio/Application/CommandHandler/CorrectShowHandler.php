@@ -23,7 +23,7 @@ final readonly class CorrectShowHandler
         $found = $this->podcasts->findShowByPublicId($command->show) ?? throw PodcastNotFoundException::show($command->show);
 
         $this->transaction->run(function () use ($command, $found): void {
-            $this->podcasts->lockLibrary($found->getLibraryId());
+            $this->podcasts->lockShow($found->getLibraryId(), $found->getId());
             // Read again: whatever held the lock may have changed or removed the show.
             $show = $this->podcasts->findShow($found->getId()) ?? throw PodcastNotFoundException::show($command->show);
             $show->correct($command->change->applyTo($show->getFacts()), $command->change->changedFields());

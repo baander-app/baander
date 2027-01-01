@@ -92,12 +92,15 @@ final readonly class SubscribeToPodcastHandler
         $isComplete = $fetched->read->count <= self::AT_FIRST;
         $hasFiles = false;
         $show = PodcastShow::create($library, null, FeedFiling::showFacts($fetched->read->facts->show, $fetched->addresses, $fetched->address->url));
-        $known = $this->transaction->run(function () use ($member, $library, $typed, $fetched, $show, $isComplete, &$hasFiles): ?PodcastShow {
+        $feed = PodcastFeed::create($show->getId(), $library, $fetched->address, $member, $this->clock->now());
+        $portions = iterator_to_array($this->filing->portions($feed, $fetched->read, $fetched->addresses, [], self::AT_FIRST), false);
+        $known = $this->transaction->run(function () use ($member, $library, $typed, $fetched, $show, $feed, $portions, $isComplete, &$hasFiles): ?PodcastShow {
+            // The library before the member, whose sign-in would wait as long as this does.
+            $this->podcasts->lockLibrary($library);
             if (!$this->members->holdMember($member)) {
                 throw new NotFoundException('The member no longer exists.');
             }
             $this->feeds->holdSubscriptions($member);
-            $this->podcasts->lockLibrary($library);
             $known = $this->showOf($library, $fetched->address) ?? $this->showOf($library, $typed);
             if ($known !== null) {
                 return $known;
@@ -106,10 +109,12 @@ final readonly class SubscribeToPodcastHandler
                 throw new SubscriptionRefusedException(SubscriptionRefusal::TooMany);
             }
             $now = $this->clock->now();
-            $feed = PodcastFeed::create($show->getId(), $library, $fetched->address, $member, $now);
             $this->podcasts->addShow($show);
             $this->feeds->add($feed);
-            $this->filing->file($show, $feed, $fetched->read, $fetched->addresses, self::AT_FIRST);
+            $this->filing->describe($show, $feed, $fetched->read, $fetched->addresses);
+            foreach ($portions as $portion) {
+                $this->feeds->file($feed, $portion, $now);
+            }
             if ($isComplete) {
                 $feed->wasRead($now, $fetched->etag, $fetched->modified, $this->feeds->newest($show->getId()));
                 $this->feeds->save($feed);

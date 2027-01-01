@@ -57,6 +57,10 @@ interface PodcastFeedStoreInterface
      */
     public function askForNewest(Uuid $show, int $count, DateTimeImmutable $now): bool;
 
-    /** Removes the oldest episodes beyond a number, of those that have no file and in which no member has a place or a mark. */
-    public function dropOldest(Uuid $show, int $most): void;
+    /**
+     * Removes the oldest episodes beyond a number, of those that have no file and in which no member has a place or a mark.
+     *
+     * @return int how many it looked at; fewer than $atOnce when no more are left
+     */
+    public function dropOldest(Uuid $show, int $most, int $atOnce): int;
 }

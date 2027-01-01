@@ -204,11 +204,18 @@ An episode without a file has the condition `awaited`, no path and no digest. It
 
 `FeedRepair::cutCrafted()` ends the file before the first place that passes a limit, and the feed then breaks off there. Some space stands behind the end of every feed, without which libxml keeps up to five entries of one that breaks off to itself. `CraftedFeedTest` reads crafted files of up to 32 MiB, each in a process of its own, because PHP does not see the memory of libxml. Eight feeds of real publishers were read in a trial; the largest has 20 MB and 3,084 episodes and took 1.1 seconds.
 
-[`FeedFiling`](../../../src/SpokenAudio/Application/Service/FeedFiling.php) writes them in batches of 250 with one statement per table. `FeedMatching` decides which entry is which episode: by the ID that the feed gives it, then by the address of its file, then by title and day when the former ID is not in the feed any more. Entries without a date keep the order of the feed. A show keeps at most 10,000 episodes. What the feed does not say stays as the file or an administrator said it.
+[`FeedFiling`](../../../src/SpokenAudio/Application/Service/FeedFiling.php) writes them in portions of 150 with one statement per table. `FeedMatching` decides which entry is which episode: by the ID that the feed gives it, then by the address of its file, then by title and day when the former ID is not in the feed any more. Entries without a date keep the order of the feed. A show keeps at most 10,000 episodes. What the feed does not say stays as the file or an administrator said it.
 
 The address of a feed can hold a key. No message, log entry or exception contains one, and the routes that answer it are first-party routes. Texts go through `withoutFeed()` for every address that led to the feed and for that of the episode's file, also those in the tags of an arrived file. Beside the address itself it removes a word that holds a key from it, which is a value of the query of 16 characters or a long part of the path.
 
 `ReadDueFeedsCommand` runs every 15 minutes and sends one message for each feed whose time has come. [`FeedSchedule`](../../../src/SpokenAudio/Domain/Service/FeedSchedule.php) says when the next time is. A reading writes only when the feed still has the time with which it began, so a message that is delivered twice files once.
+
+[`FeedReading`](../../../src/SpokenAudio/Application/Service/FeedReading.php) files each portion in a transaction of its own, so that nobody waits for a feed with thousands of episodes:
+
+1. The first transaction writes what the feed says of the show and moves the next reading two minutes ahead, and so does each portion. No other worker takes the feed meanwhile, and one whose worker was killed is read again then. After a deadlock the feed is due at once, for the next delivery of the message.
+2. The next ones file the known episodes, the older ones and those without news. The file is read between them, while nothing is locked.
+3. The newest of the new episodes come last, in one transaction with the news of them and the end of the reading. So a reading that breaks off leaves that news to the next one, and the news comes once.
+4. Episodes beyond the limit of a show go afterwards, 150 in each transaction. An episode that somebody begins to listen to meanwhile stays.
 
 ### Messages about new episodes
 
@@ -303,12 +310,14 @@ Episodes of feeds cost less, because nobody has to ask for the file of an awaite
 | Cover | The library's row `FOR KEY SHARE`; the advisory lock; the new image; the book |
 | Correction | The library's row `FOR KEY SHARE`; the advisory lock; the book; a join or a split as an import from the changed books on |
 | Import of podcasts | The same up to the file-index rows; then the shows; the episodes; the chapters; the emptied shows, in the order of their IDs, each with the choices for it |
-| New subscription | The member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the library's row `FOR KEY SHARE`; the advisory lock; the show; the feed; the episodes; their enclosures |
-| Bringing a list | The member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the library's row `FOR KEY SHARE`; the advisory lock; the awaited subscriptions |
+| New subscription | The library's row `FOR KEY SHARE`; the advisory lock; the member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the show; the feed; the episodes; their enclosures |
+| Bringing a list | The library's row `FOR KEY SHARE`; the advisory lock; the member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the awaited subscriptions |
 | Turn of a list, its outcome, and its end | The member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the awaited subscriptions. A statement for several of them passes those that the deletion of their library holds |
-| Reading a feed | The library's row `FOR KEY SHARE`; the advisory lock; the show; the episodes; their enclosures; the feed |
-| Arrival of a file, or its removal for room | The library's row `FOR KEY SHARE`; the advisory lock; the enclosure and the episode; the file index; the chapters |
-| End of a subscription | The member's row `FOR SHARE`; the library's row `FOR KEY SHARE`; the advisory lock; the episodes `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of episodes and members; the choices for the show; the feed; the file index; the show with its cascade |
+| Reading a feed, each part | The library's row `FOR KEY SHARE`; the show `FOR NO KEY UPDATE`; the episodes; their enclosures; the feed |
+| A feed that moved to another address | The library's row `FOR KEY SHARE`; the advisory lock; the show `FOR NO KEY UPDATE`; the feed |
+| Arrival of a file, or its removal for room | The library's row `FOR KEY SHARE`; the show `FOR NO KEY UPDATE`; the enclosure and the episode; the file index; the chapters |
+| Correction of a show or an episode | The library's row `FOR KEY SHARE`; the advisory lock, shared and only when the server does not keep the library; the show `FOR NO KEY UPDATE`; the episode |
+| End of a subscription | The library's row `FOR KEY SHARE`; the advisory lock; the member's row `FOR SHARE`; the show `FOR UPDATE`; the episodes `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of episodes and members; the choices for the show; the feed; the file index; the show with its cascade |
 | Position, finished mark, speed | The member's row `FOR SHARE`; the book or the episode `FOR KEY SHARE`; the position |
 | Choice for a show | The member's row `FOR SHARE`; the show `FOR KEY SHARE`; the choice |
 | Account deletion | The member's row; the member's positions, in the order of their books and then of their episodes; the member's choices, in the order of the shows; the feeds that the member added, in the order of the shows |
@@ -317,6 +326,8 @@ Episodes of feeds cost less, because nobody has to ask for the file of an awaite
 - An import takes the changed books `FOR UPDATE` before their files and positions. A report holds its book while it waits for a position, and for the row of a file when its foreign key is checked. The import locks that row against the check when it gives the file another path, because the path is part of a unique key.
 - An import adds no position. An insert checks the foreign key to the member and would wait for a deletion that waits for the positions.
 - An import of podcasts locks no position, because an episode takes its positions with it. A report holds one episode and then waits for nothing that the import holds.
+- Who adds, removes or moves a podcast locks the library before the member. A sign-in locks the member's row too, and would otherwise wait as long as the request waits for the library.
+- A job that works on one show of a library that the server keeps locks that show and not the library (`PodcastRepositoryInterface::lockShow()`), so members subscribe meanwhile. In a library of files an import moves episodes between shows, and `lockShow()` shares the advisory lock there.
 - [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions and choices before the cascade does, whose order no plan promises.
 
 `AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder. `AccountDeletionPodcastLockTest` does the same for reports in episodes, choices, and imports that rename or remove a show, `AccountDeletionSubscriptionLockTest` for a new subscription and the end of one, and `AccountDeletionPodcastListLockTest` for a list, its turns and its end.

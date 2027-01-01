@@ -11,6 +11,7 @@ use App\Catalog\Domain\ValueObject\ArtistRole;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistAlbumEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistSongEntity;
+use App\Catalog\Infrastructure\Doctrine\ImportIdentity\PersonWriteLock;
 use App\Catalog\Infrastructure\Doctrine\ManagedHolders;
 use App\Catalog\Infrastructure\Doctrine\Repository\PersonArtistLinkRepository;
 use App\Recommendation\Application\Port\ArtistRecommendationMergePortInterface;
@@ -134,6 +135,9 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
         if ($artistIds === []) {
             return [];
         }
+        // A merge changes the persons that the artists are, and would otherwise wait for an administrator's change of
+        // persons while it holds the artists.
+        PersonWriteLock::shared($this->entityManager->getConnection());
 
         /** @var list<array{id: Uuid|string, coverId: Uuid|string|null}> $rows */
         $rows = $this->entityManager

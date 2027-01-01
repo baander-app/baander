@@ -16,4 +16,12 @@ final readonly class ShowBeforeFiling
         public DateTimeImmutable $newest,
         public DateTimeImmutable $begun,
     ) {}
+
+    /** Whether the entry is an episode that the show did not have, and no old one. */
+    public function isNews(FiledEntry $entry): bool
+    {
+        $date = $entry->entry->facts->date;
+
+        return $entry->episode === null && ($date === null || $date->at >= $this->newest);
+    }
 }

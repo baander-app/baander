@@ -10,7 +10,6 @@ use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\DiscBackupEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\Uuid;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use InvalidArgumentException;
@@ -41,8 +40,10 @@ final readonly class DiscBackupObservation implements DiscBackupObservationPortI
             throw new LogicException('Disc observation reconciliation requires a transaction.');
         }
 
-        // The parent lock serializes absent-row inserts and complete-scan reconciliation.
-        $library = $this->entityManager->find(LibraryEntity::class, $libraryId, LockMode::PESSIMISTIC_WRITE);
+        // The parent lock serializes absent-row inserts and complete-scan reconciliation. SQL because DQL has no FOR NO KEY
+        // UPDATE, which leaves alone whoever writes a row that refers to the library.
+        $this->entityManager->getConnection()->executeQuery('SELECT 1 FROM libraries WHERE id = :library FOR NO KEY UPDATE', ['library' => $libraryId->toString()])->free();
+        $library = $this->entityManager->find(LibraryEntity::class, $libraryId);
         if ($library === null) {
             throw new InvalidArgumentException('Disc observation library not found.');
         }
