@@ -878,8 +878,9 @@ plays music, radio, films and series online. Open:
   after which PostgreSQL can end the other session instead; the test role may not set
   `deadlock_timeout`, so the race needs another design. `LiveRuntimeProbeTest` and
   `RevisionProjectionTest::testABurstIsProjectedWithinTheDeadlineOnStatisticsOfANearlyEmptyInbox`
-  hit the statement timeout. `DpopStoreOutageTest` allows a refused refresh 5 s and measured
-  7.6 s at a load of 37 on 2026-12-29, beside PHPStan; alone it passes.
+  hit the statement timeout. The desktop test `aFilmWithoutASoundOutputGoesOnAndGetsItsSoundBack`
+  waited 5 s in vain for the film to move in GitHub run 53108375494 and passed 16 of 16 times
+  here, 12 of them at once on one core.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are

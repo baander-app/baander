@@ -173,6 +173,8 @@ final class DpopStoreOutageTest extends TestCase
         $key = new SignedDpopProof();
         $login = $this->login($key);
         $refused = $this->refusedKernel();
+        // The first request to a new kernel loads its routes and services, which takes seconds beside other tests.
+        self::assertStoreUnavailable($this->refresh($login['refreshToken'], $key, $login['nonce'], $refused));
 
         $started = microtime(true);
         $response = $this->refresh($login['refreshToken'], $key, $login['nonce'], $refused);
