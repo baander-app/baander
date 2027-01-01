@@ -15,7 +15,24 @@ interface EpisodeFilesInterface
     /** @return string where the part of a file that is on its way lies */
     public function partOf(Uuid $library, PublicId $episode): string;
 
-    public function dropPart(Uuid $library, PublicId $episode): void;
+    /**
+     * Removes the files and parts of episodes, whether an episode has them or not.
+     *
+     * @param list<string> $episodes public IDs
+     */
+    public function drop(Uuid $library, array $episodes): void;
+
+    /**
+     * Runs a turn in a folder that is there, unless another worker runs one, whatever the rounds say: two that write
+     * one file would mix it.
+     *
+     * @template T
+     *
+     * @param callable(): T $turn
+     *
+     * @return ?T null when another worker is at it
+     */
+    public function alone(Uuid $library, callable $turn): mixed;
 
     /** Gives a complete file its place among those that are kept. */
     public function keep(Uuid $library, PublicId $episode, MediaContainer $container): DiscoveredFile;

@@ -954,12 +954,25 @@ scan moves it to another book, and a new file beside it joins the same one.
 ### Podcast show
 
 A folder of [podcast episodes](#podcast-episode) in a podcast library, with those in its season
-folders. It is not a series, which holds videos. A member can turn its order around and give it a
+folders, or the episodes of one [podcast feed](#podcast-feed). It is not a series, which holds videos. A member can turn its order around and give it a
 speed.
+
+### Podcast feed
+
+The list of episodes that a publisher keeps at an address. A member subscribes to it, and Bånder
+reads it again at regular times. One feed is one [podcast show](#podcast-show) of a
+[kept library](#kept-library). Its address can hold the key of a subscriber.
+
+### Awaited episode
+
+A [podcast episode](#podcast-episode) from a [feed](#podcast-feed) whose file is not on the server:
+nobody has asked for it yet, or it had to make room. It is in the lists with everybody's places and
+marks, and Bånder gets its file when somebody plays it.
 
 ### Podcast episode
 
-One audio file of a [podcast show](#podcast-show), known by its [audio digest](#audio-digest). It
+One audio file of a [podcast show](#podcast-show), known by its [audio digest](#audio-digest), or an
+[awaited episode](#awaited-episode). It
 has the date on which it came out, and what told that date. The date is uncertain when only the
 time of the file tells it.
 

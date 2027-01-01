@@ -17,6 +17,8 @@ final readonly class LibraryScanCompleted extends AbstractDomainEvent
         ?DateTimeImmutable $occurredAt = null,
         /** How many PDF files lie in a library of books, which takes EPUB files alone. */
         public readonly int $pdfFilesLeftOut = 0,
+        /** Whether the server gets the files of the library itself, so that the scan asked for new titles instead of looking for files. */
+        public readonly bool $kept = false,
     ) {
         parent::__construct($occurredAt);
     }
@@ -37,6 +39,7 @@ final readonly class LibraryScanCompleted extends AbstractDomainEvent
             (int) $payload['files_processed'],
             new DateTimeImmutable($payload['occurred_at']),
             (int) ($payload['pdf_files_left_out'] ?? 0),
+            ($payload['kept'] ?? false) === true,
         );
     }
 
@@ -50,6 +53,7 @@ final readonly class LibraryScanCompleted extends AbstractDomainEvent
             'files_discovered' => $this->filesDiscovered,
             'files_processed' => $this->filesProcessed,
             'pdf_files_left_out' => $this->pdfFilesLeftOut,
+            'kept' => $this->kept,
             'occurred_at' => $this->occurredAt->format(DateTimeImmutable::ATOM),
         ];
     }

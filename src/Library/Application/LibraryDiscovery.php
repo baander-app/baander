@@ -88,6 +88,7 @@ final class LibraryDiscovery
                 filesDiscovered: $result->filesDiscovered,
                 filesProcessed: $result->filesProcessed,
                 pdfFilesLeftOut: $result->pdfFilesLeftOut,
+                kept: $library->isKept(),
             ));
         } catch (Throwable $e) {
             $this->fail($library, $lease);

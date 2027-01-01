@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\SpokenAudio\Infrastructure\Feed;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
+
+/** A publisher, or whoever a member names, can send anything up to 32 MiB. */
+final class CraftedFeedTest extends TestCase
+{
+    /** What PHP and the text of the document itself take; a tree of it would take 2.5 GB. */
+    private const int MOST_MEBIBYTES = 200;
+
+    /** A tenth of this on a machine that does nothing else. */
+    private const int MOST_SECONDS = 20;
+
+    #[DataProvider('kinds')]
+    public function testItIsReadInSecondsAndWithLittleMemory(string $kind, string $outcome): void
+    {
+        $child = new Process([PHP_BINARY, '-d', 'memory_limit=256M', dirname(__DIR__, 4) . '/Fixtures/Podcasts/crafted-feed.php', $kind], timeout: 2 * self::MOST_SECONDS);
+        $child->mustRun();
+        [$read, $seconds, $mebibytes] = json_decode($child->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertSame($outcome, $read);
+        self::assertLessThan(self::MOST_SECONDS, $seconds);
+        self::assertLessThan(self::MOST_MEBIBYTES, $mebibytes);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function kinds(): iterable
+    {
+        foreach ([
+            'elements in an unknown one' => '1 read',
+            'elements in an entry' => '1 read',
+            'elements in a title' => '1 read',
+            'empty entries' => '1 read',
+            'small entries' => '5000 read',
+            'addresses of itself' => '1 read',
+            'attributes of one tag' => '1 read',
+            'marked texts and a mistake' => 'none',
+            'entities' => '1 read',
+            'entities in many texts' => '1 read',
+            'mistakes' => '1 read',
+            'signs of a tag' => '1 read',
+            'quotes' => '1 read',
+            'nested elements' => '1 read',
+            'links of a page' => 'none',
+        ] as $kind => $outcome) {
+            yield $kind => [$kind, $outcome];
+        }
+    }
+}

@@ -10,11 +10,11 @@ use App\Shared\Domain\Model\Uuid;
 final readonly class RemovedShow
 {
     /**
-     * @param list<string> $paths  of the files that the server held
-     * @param list<Uuid>   $images that the show and its episodes showed
+     * @param list<string> $episodes public IDs, by which the files and parts of them are found
+     * @param list<Uuid>   $images   that the show and its episodes showed
      */
     public function __construct(
-        public array $paths,
+        public array $episodes,
         public array $images,
     ) {}
 }

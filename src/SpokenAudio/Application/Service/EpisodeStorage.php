@@ -43,13 +43,15 @@ final readonly class EpisodeStorage
             return 0;
         }
         $rest = $expected - $turn->partBytes;
-        do {
+        $room = $this->room($turn, $limit);
+        if ($room < $rest && $room + $this->queue->bytesThatMayGo($this->clock->now()) < $rest) {
+            // Nothing goes in vain.
+            return null;
+        }
+        while ($room < $rest && ($next = $this->queue->firstToGo($this->clock->now())) !== null) {
+            $this->release($next);
             $room = $this->room($turn, $limit);
-            $next = $room < $rest ? $this->queue->firstToGo($this->clock->now()) : null;
-            if ($next !== null) {
-                $this->release($next);
-            }
-        } while ($next !== null);
+        }
 
         // A file can be larger than its feed says.
         return $room < $rest ? null : min(PodcastLimits::FILE_BYTES, $turn->partBytes + $room);

@@ -15,6 +15,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'podcast_enclosures')]
 #[ORM\UniqueConstraint(name: 'uniq_podcast_enclosures_show_id_key', columns: ['show_id', 'key'])]
+#[ORM\Index(name: 'idx_podcast_enclosures_kept_at', columns: ['kept_at'], options: ['where' => "(state = 'kept'::text)"])]
 #[ORM\Index(name: 'idx_podcast_enclosures_turned_at', columns: ['is_wanted', 'turned_at'], options: ['where' => "(state = ANY (ARRAY['asked'::text, 'fetching'::text]))"])]
 class PodcastEnclosureEntity
 {

@@ -91,8 +91,8 @@ found; catalog work may still be running.
   web app, the desktop app and the Android app on phones and tablets.
 - **Audiobooks** play in the web app, the desktop app and the Android app on phones and
   tablets, with chapters, speed and a sleep timer.
-- **Podcasts** play from episodes on the disk, in the same apps. Bånder does not subscribe
-  to feeds.
+- **Podcasts** play in the same apps, from feeds that members subscribe to and from episodes on
+  the disk. The server fetches the episodes of feeds and looks for new ones.
 - **Smart playlists** store their rules but do not evaluate them, so they select no music.
 - **Casting.** Safari offers AirPlay through the system's own picker; it has not been
   tried on a physical receiver. Chromecast and DLNA are in development, and the published

@@ -329,9 +329,9 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame(count($expected), array_column($jobs, 'public_id') |> array_unique(...) |> count(...));
         self::assertSame(count($expected), array_column($jobs, 'revision') |> array_unique(...) |> count(...));
         self::assertSame(
-            4,
+            5,
             (int) $this->connection->fetchOne("SELECT count(*) FROM query_change_inbox WHERE family = 'admin-jobs'"),
-            'The initial migration seeds its jobs before it creates the triggers; the jobs of the four later migrations are captured.',
+            'The initial migration seeds its jobs before it creates the triggers; the jobs of the five later migrations are captured.',
         );
         self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
     }

@@ -45,7 +45,7 @@ final readonly class EpisodeDownload implements EpisodeSourceInterface
                     default => FileFailure::NoAnswer,
                 },
                 DownloadRefusal::NoAnswer, DownloadRefusal::TooManyRedirects => FileFailure::NoAnswer,
-            });
+            }, $failure->total);
         }
 
         return new FetchedPart(

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Application\Service;
 
+use App\Shared\Application\Service\WorkRounds;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
+use App\SpokenAudio\Application\MessageHandler\FetchEpisodesHandler;
 use App\SpokenAudio\Application\Port\EpisodeQueueInterface;
 use App\SpokenAudio\Application\Query\EpisodeFile;
 use App\SpokenAudio\Domain\ValueObject\FileState;
@@ -19,6 +21,7 @@ final readonly class EpisodeRequests
     public function __construct(
         private EpisodeQueueInterface $queue,
         private EpisodeStorage $storage,
+        private WorkRounds $rounds,
         private MessageBusInterface $bus,
         private ClockInterface $clock,
     ) {}
@@ -43,12 +46,15 @@ final readonly class EpisodeRequests
         if ($file === null || $file->isHere()) {
             return $file;
         }
-        if ($file->state === FileState::None || $file->state === FileState::Failed) {
+        $isNew = $file->state === FileState::None || $file->state === FileState::Failed;
+        if ($isNew) {
             $spend();
         }
         // Also for one that is on its way: it comes before those that nobody waits for now.
         $this->queue->ask($episode, $this->clock->now());
-        $this->bus->dispatch(new FetchEpisodesMessage());
+        if ($isNew || !$this->rounds->isRunning(FetchEpisodesHandler::WORK)) {
+            $this->bus->dispatch(new FetchEpisodesMessage());
+        }
 
         return $this->queue->fileOf($episode, $scope);
     }

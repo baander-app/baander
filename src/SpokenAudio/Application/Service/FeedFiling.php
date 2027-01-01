@@ -48,16 +48,17 @@ final readonly class FeedFiling
         $now = $this->clock->now();
         $stored = $this->feeds->episodes($show->getId());
         $matching = new FeedMatching($stored, $stored === [] ? [] : $read->keys());
-        $batch = $filed = [];
+        $batch = $keys = $episodes = [];
         foreach ($read->entries($most) as $entry) {
             $known = $matching->episodeOf($entry);
-            // A feed that lists an ID twice means one episode.
-            $episode = $known->id ?? $entry->key();
-            if (isset($filed[$episode])) {
+            // A feed that lists an ID twice means one episode, also when two stored ones got it.
+            $key = $entry->key();
+            if (isset($keys[$key]) || ($known !== null && isset($episodes[$known->id]))) {
                 continue;
             }
-            $filed[$episode] = true;
-            $batch[] = new FiledEntry(self::withoutAddresses($entry, $addresses), $known?->id);
+            $batch[] = new FiledEntry(self::withoutAddresses($entry, $addresses), $known?->id, count($keys));
+            $keys[$key] = true;
+            $episodes[$known->id ?? ''] = true;
             if (count($batch) === self::AT_ONCE) {
                 $this->feeds->file($feed, $batch, $now);
                 $batch = [];

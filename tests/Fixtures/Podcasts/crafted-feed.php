@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Child process of CraftedFeedTest: reads a crafted feed or page with the production readers. What libxml takes is in no
+ * count of PHP, so the process tells its own size.
+ *
+ * Arguments: the kind of the file.
+ * Prints the outcome, the seconds, and the most memory that the process held, in MiB.
+ */
+
+use App\SpokenAudio\Application\Exception\NoPodcastException;
+use App\SpokenAudio\Infrastructure\Feed\FeedFile;
+use App\SpokenAudio\Infrastructure\Feed\FeedLink;
+
+require dirname(__DIR__, 3) . '/vendor/autoload.php';
+
+const BYTES = 33_554_432;
+
+$item = '<item><title>Molen</title><guid>a</guid><enclosure url="https://media.baander.app/a.mp3"/></item>';
+$repeated = static function (string $head, string $part, string $tail): string {
+    $times = intdiv(BYTES - strlen($head . $tail), strlen($part));
+
+    return $head . str_repeat($part, $times) . $tail;
+};
+$channel = "<rss><channel><title>Havnesnak</title>{$item}";
+$attributes = static function () use ($channel): string {
+    $tag = '<x';
+    for ($number = 0; strlen($tag) < BYTES - 1000; ++$number) {
+        $tag .= " a{$number}=\"\"";
+    }
+
+    return "{$channel}{$tag}/></channel></rss>";
+};
+$document = match ($_SERVER['argv'][1]) {
+    'elements in an unknown one' => $repeated("{$channel}<x>", '<a/>', '</x></channel></rss>'),
+    'elements in an entry' => $repeated("{$channel}<item>", '<a/>', '</item></channel></rss>'),
+    'elements in a title' => $repeated("{$channel}<item><title>", '<a/>', '</title></item></channel></rss>'),
+    'empty entries' => $repeated($channel, '<item/>', '</channel></rss>'),
+    'small entries' => $repeated($channel, '<item><enclosure url="https://a.baander.app/a"/></item>', '</channel></rss>'),
+    'addresses of itself' => $repeated('<rss xmlns:a="http://www.w3.org/2005/Atom"><channel><title>Havnesnak</title>' . $item, '<a:link rel="self" href="https://a.baander.app/a"/>', '</channel></rss>'),
+    'attributes of one tag' => $attributes(),
+    'marked texts and a mistake' => $repeated("{$channel}<x>&nbsp;", '<![CDATA[]]>', '</x></channel></rss>'),
+    'entities' => $repeated("{$channel}<x>", '&amp;', '</x></channel></rss>'),
+    'entities in many texts' => $repeated($channel, '<x>' . str_repeat('&amp;', 49_000) . '</x>', '</channel></rss>'),
+    'mistakes' => $repeated("{$channel}<x>", '&', '</x></channel></rss>'),
+    'signs of a tag' => $repeated("{$channel}<x>", '<', '</x></channel></rss>'),
+    'quotes' => $repeated("{$channel}<x>", '<a b="', '</x></channel></rss>'),
+    'nested elements' => $repeated($channel, '<a>', ''),
+    'links of a page' => $repeated('<html><head>', '<link a=', '</head></html>'),
+    default => throw new InvalidArgumentException('Such a file is not known.'),
+};
+$path = (string) tempnam(sys_get_temp_dir(), 'crafted-');
+file_put_contents($path, $document);
+unset($document);
+$begun = hrtime(true);
+try {
+    $read = 0;
+    foreach (FeedFile::open($path)->entries() as $ignored) {
+        ++$read;
+    }
+    $outcome = "{$read} read";
+} catch (NoPodcastException) {
+    $outcome = FeedLink::in($path) ?? 'none';
+}
+$seconds = (hrtime(true) - $begun) / 1e9;
+unlink($path);
+preg_match('/VmHWM:\s+(\d+)/', (string) file_get_contents('/proc/self/status'), $size);
+
+echo json_encode([$outcome, round($seconds, 1), intdiv((int) $size[1], 1024)], JSON_THROW_ON_ERROR);

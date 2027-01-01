@@ -19,7 +19,7 @@ interface EpisodeQueueInterface
     /** @return ?EpisodeFile null for an episode that the member cannot open */
     public function fileOf(PublicId $episode, LibraryReadScope $scope): ?EpisodeFile;
 
-    /** A member asks. What failed before gets a new beginning. */
+    /** A member asks. What failed before gets a new beginning, and what is on its way comes before those that nobody waits for. */
     public function ask(PublicId $episode, DateTimeImmutable $now): void;
 
     /**
@@ -38,24 +38,21 @@ interface EpisodeQueueInterface
      * @param array{url: string, etag: ?string, modified: ?string, total: ?int} $part
      * @param bool                                                              $isUndivided whether its publisher turned out to send no parts
      * @param bool                                                              $isInVain    whether it brought too little; after several such turns the file has failed
-     *
-     * @return bool whether the part is still of use
      */
-    public function pause(EpisodeToFetch $turn, #[\SensitiveParameter] array $part, int $bytes, bool $isUndivided, bool $isInVain): bool;
+    public function pause(EpisodeToFetch $turn, #[\SensitiveParameter] array $part, int $bytes, bool $isUndivided, bool $isInVain): void;
 
-    /**
-     * Ends a turn without a file. After several of them, or for good, the file has failed.
-     *
-     * @return bool whether the part that is there is still of use
-     */
-    public function fail(EpisodeToFetch $turn, FileFailure $reason, bool $isForGood): bool;
+    /** Ends a turn without a file. After several of them, or for good, the file has failed. */
+    public function fail(EpisodeToFetch $turn, FileFailure $reason, bool $isForGood): void;
 
-    /** Asks again for the files for which there was no room. */
+    /** Ends a turn because the file is larger than its feed says. The next one makes room for the new size. */
+    public function resize(EpisodeToFetch $turn, int $size): void;
+
+    /** Asks again for the files for which there was no room, and for three days each hour for those that did not come for a passing reason. */
     public function askAgain(DateTimeImmutable $now): void;
 
     public function isWaiting(): bool;
 
-    /** @return list<Uuid> the libraries that have podcasts from feeds */
+    /** @return list<Uuid> the libraries whose files the server keeps */
     public function libraries(): array;
 
     /**
@@ -74,6 +71,9 @@ interface EpisodeQueueInterface
 
     /** The bytes of all files and parts that the server holds. */
     public function bytesHeld(): int;
+
+    /** The bytes of all files that can make room. */
+    public function bytesThatMayGo(DateTimeImmutable $now): int;
 
     /** @return ?KeptEpisode null for an episode from a folder, and for one without a file */
     public function findKept(PublicId $episode): ?KeptEpisode;

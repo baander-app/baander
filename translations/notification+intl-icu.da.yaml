@@ -26,6 +26,7 @@ library:
   scan_completed:
     title: "Biblioteksscannering fuldført"
     body: "Scannering fuldført: {filesDiscovered} filer fundet, {filesProcessed} behandlet.{pdfFilesLeftOut, plural, =0 {} one { Et bibliotek med bøger tager kun EPUB-filer, så # PDF-fil blev udeladt.} other { Et bibliotek med bøger tager kun EPUB-filer, så # PDF-filer blev udeladt.}}"
+    kept_body: "Bånder leder efter nye afsnit af alle podcasts i biblioteket."
 
 album:
   created:

@@ -23,6 +23,7 @@ library:
   scan_completed:
     title: สแกนไลบรารีเสร็จสิ้น
     body: "สแกนเสร็จสิ้น: พบไฟล์ {filesDiscovered} ไฟล์, ประมวลผลแล้ว {filesProcessed} ไฟล์{pdfFilesLeftOut, plural, =0 {} other { ไลบรารีหนังสือรับเฉพาะไฟล์ EPUB จึงข้ามไฟล์ PDF ไป # ไฟล์}}"
+    kept_body: "Bånder กำลังค้นหาตอนใหม่ของพอดแคสต์ทั้งหมดในไลบรารี"
 album:
   created:
     title: อัลบัมใหม่ในไลบรารี

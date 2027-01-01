@@ -14,8 +14,14 @@ use Baander\HttpClient\PublicDownload;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\DecoratorTrait;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpClient\Response\ResponseStream;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+use Symfony\Contracts\HttpClient\ResponseStreamInterface;
 
 final class PublicDownloadTest extends TestCase
 {
@@ -55,6 +61,7 @@ final class PublicDownloadTest extends TestCase
                 bytes: 12,
                 total: 12,
                 type: 'audio/mpeg',
+                passed: ['https://count.baander.app/a', 'https://count.baander.app/b', 'https://cdn.baander.app/episode.mp3?ticket=7'],
             ),
             $file,
         );
@@ -181,6 +188,45 @@ final class PublicDownloadTest extends TestCase
             [['range: bytes=10-'], ['if-range: "v1"'], ['accept-encoding: identity']],
             array_map(fn (string $name): array => $this->calls[0][1]['normalized_headers'][$name], ['range', 'if-range', 'accept-encoding']),
         );
+    }
+
+    public function testWhatCameBeforeAConnectionBrokeStays(): void
+    {
+        $client = new class (new MockHttpClient([new MockResponse(['1234', '5678'], ['response_headers' => ['content-length: 8', 'etag: "v1"']])])) implements HttpClientInterface {
+            use DecoratorTrait;
+
+            public function stream(ResponseInterface|iterable $responses, ?float $timeout = null): ResponseStreamInterface
+            {
+                return new ResponseStream((function () use ($responses, $timeout): \Generator {
+                    foreach ($this->client->stream($responses, $timeout) as $response => $chunk) {
+                        yield $response => $chunk;
+                        if ($chunk->getContent() !== '') {
+                            throw new TransportException('The connection broke.');
+                        }
+                    }
+                })());
+            }
+        };
+        $file = new PublicDownload($client, new PublicDestinationPolicy(static fn (): array => ['1.1.1.1']))->fetch(self::FEED, $this->target, 100, 60);
+
+        self::assertSame([DownloadEnd::Paused, 4, 8, '"v1"'], [$file->end, $file->bytes, $file->total, $file->version->etag]);
+        self::assertSame('1234', file_get_contents($this->target));
+    }
+
+    #[TestWith(["\"\xFF\""])]
+    #[TestWith(["\"a\tb\""])]
+    public function testAValidatorThatIsNoPlainTextIsNone(string $etag): void
+    {
+        $file = $this->download([new MockResponse('x', ['response_headers' => ["etag: {$etag}", 'last-modified: ' . str_repeat('x', 501)]])])->fetch(self::FEED, $this->target, 100, 60);
+
+        self::assertSame([null, null], [$file->version->etag, $file->version->modified]);
+    }
+
+    public function testSpacesAndLettersBeyondAsciiAreEncoded(): void
+    {
+        $this->download([self::redirect(302, '/Bjørn og Åse.mp3'), new MockResponse('x')])->fetch('https://media.baander.app/Søhest 1.mp3?a=ø&b=%20', $this->target, 100, 60);
+
+        self::assertSame(['https://media.baander.app/S%C3%B8hest%201.mp3?a=%C3%B8&b=%20', 'https://media.baander.app/Bj%C3%B8rn%20og%20%C3%85se.mp3'], array_column($this->calls, 0));
     }
 
     public function testWhoeverWaitsHearsHowFarItIs(): void

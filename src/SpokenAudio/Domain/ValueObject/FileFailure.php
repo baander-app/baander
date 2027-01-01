@@ -19,9 +19,15 @@ enum FileFailure: string
     /** The files that are kept leave no room, and none of them may go. */
     case StorageFull = 'storage_full';
 
-    /** Whether another try can end differently without anybody doing something. */
+    /** @return list<self> those after which another try can end differently without anybody doing something */
+    public static function passing(): array
+    {
+        // A name server that is away looks like a name without a public address.
+        return [self::NoAnswer, self::NotPublic, self::TooSlow];
+    }
+
     public function isPassing(): bool
     {
-        return $this === self::NoAnswer || $this === self::TooSlow;
+        return in_array($this, self::passing(), true);
     }
 }

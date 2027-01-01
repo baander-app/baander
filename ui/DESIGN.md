@@ -776,7 +776,23 @@ Every client shows shows and episodes in this way. What is not named here is as 
   markup of a feed is ever rendered.
 - **Continue Listening:** a card says what is left, or "Up next, 58 min" for one that follows the last
   finished episode of a show with the oldest first.
-- **No podcasts:** the page says how episodes arrive, because Bånder subscribes to no feed.
+- **Subscribing:** Podcasts has the button "Subscribe" at the top, a word without an icon, for a member who may
+  subscribe and has a library for it. The dialog has the field "Address of the podcast" and the sentence "Everybody
+  who can open Podcasts will see this podcast.", with the name of the library. A choice of the library stands there
+  only when there are several. A refusal is a sentence at the field, and what was typed stays. After success the
+  show opens.
+- **No podcasts:** who can subscribe reads "Subscribe to a podcast with its address." with the button. An
+  administrator reads that a library for podcasts is needed, and everybody else that an administrator can create one.
+- **Waiting for a file:** an episode that is not on the server says "Getting the episode… 42 %" where the client
+  shows that something is loading: in one line above the player bar on the web, and in the player of the apps. A
+  screen reader hears the beginning and the end, and not each percent. Playing something else or "Cancel" ends the
+  wait. A failure is one sentence with "Try again". Lists have no mark for a missing file, because every episode plays.
+- **A length that nobody knows** is left out. It is never 0, and a card then says "Up next" alone.
+- **Menu of a show that came from a feed:** "End subscription", for the member who subscribed and for
+  administrators. The question names what goes: the podcast for everybody, with its episodes, their files and
+  everybody's places in them. Its buttons are "End subscription" and "Keep it".
+- **A feed that does not answer:** the page of the show says "Not reached since 24 December", with the year
+  when it is another one, from the second day on.
 
 ### Titles of the reading library
 - **Page of a title:** the favorite stands at the end of the row with the name. Below are the order of the

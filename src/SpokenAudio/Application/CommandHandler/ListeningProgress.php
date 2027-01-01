@@ -45,7 +45,8 @@ final readonly class ListeningProgress
         $observedAt = min($observedAt, $this->clock->now());
         $length = $timeline->length();
         $isStarted = $time >= min(self::STARTED, $length);
-        if ($isStarted && $length - $time <= self::CREDITS) {
+        // Of an episode whose file is not here, nobody may know the length, and so not its last minute.
+        if ($isStarted && $length > 0 && $length - $time <= self::CREDITS) {
             $this->positions->finish($member, $item, $observedAt);
         } else {
             $this->positions->record($member, $item, new ListeningPlace($file, min($offset, $timeline->files()[$file]), $time), $observedAt, $isStarted);

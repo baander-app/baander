@@ -10,6 +10,12 @@ final readonly class FeedLink
     /** A page names its feed at the beginning. */
     private const int PAGE_BYTES = 1_048_576;
 
+    /** What of a tag is looked at. */
+    private const int TAG_BYTES = 4096;
+
+    /** A page has some for its styles and its icons. */
+    private const int MOST_LINKS = 1000;
+
     private const string ATTRIBUTE = '~([a-z]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))~i';
 
     /** @return ?string the address as the page writes it, which can be relative to that of the page */
@@ -17,9 +23,9 @@ final readonly class FeedLink
     {
         $page = (string) file_get_contents($path, length: self::PAGE_BYTES);
         $at = 0;
-        while (($at = stripos($page, '<link', $at)) !== false) {
-            $tag = substr($page, $at, 4096) |> (static fn (string $rest): string => substr($rest, 0, strcspn($rest, '>')));
-            $at += 5;
+        for ($link = 0; $link < self::MOST_LINKS && ($at = stripos($page, '<link', $at)) !== false; ++$link) {
+            $tag = substr($page, $at, strcspn($page, '>', $at, self::TAG_BYTES));
+            $at += strlen($tag);
             preg_match_all(self::ATTRIBUTE, $tag, $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
             $attributes = [];
             foreach ($found as $one) {

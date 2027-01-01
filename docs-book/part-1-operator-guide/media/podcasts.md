@@ -1,11 +1,60 @@
 # Podcasts
 
-A podcast library is a folder of episodes that another program downloaded. Bånder makes one show of each folder, reads the title, date and description of each episode, and keeps the order and the speed that each member chose for a show. Bånder never writes to the folder, and it does not download episodes itself.
+Podcasts come into Bånder in two ways. A member [subscribes](#subscriptions) with the address of a podcast, and Bånder fetches its episodes and looks for new ones itself. Or another program downloads episodes into [a folder](#podcasts-from-a-folder), and Bånder makes a show of each subfolder and never writes to it. Each way has libraries of its own, and both play alike.
 
 Members listen to them in the web app, the desktop app and the Android app on phones and tablets under **Podcasts**, which appears once they can open such a library. The desktop app's TV mode shows them too: its search finds shows and episodes, and on the page of a show one press to the right of an episode leads to the button that marks it as finished. The Android app on a TV does not have podcasts.
 
-## Set up a library
+## Subscriptions
 
+### Set up a library that Bånder keeps
+
+An administrator creates it once, on the admin library page with the type **Podcasts** and the choice that Bånder gets them from their feeds, or in the host shell:
+
+```bash
+dc exec web php bin/console app:library:create 'Podcasts' podcast --kept
+```
+
+It has no folder of yours. Its files lie in the server's own [storage](../getting-started/storage-and-data.md). Then give the members [access](library-management.md) to it.
+
+### Subscribe to a podcast
+
+**Subscribe** at the top of **Podcasts** asks for the address of the podcast. Publishers call it RSS or feed; the address of the podcast's web page works as well when the page names its feed. The show opens with its picture, its description and its newest 200 episodes, and the older ones, up to 5,000, follow within minutes.
+
+Everybody who can open the library sees the show, as with everything else in a library. Only the member who subscribed and administrators see the address, because that of a paid podcast can hold the subscriber's key. An address that needs a name and a password does not work.
+
+The member who subscribed and every administrator can end the subscription in the menu of the show. The show then goes for everybody, with its episodes, their files and everybody's places in them. When the account of the member is deleted, its podcasts stay, and an administrator can end them.
+
+A super administrator can take the right to subscribe from an account, with the setting **May subscribe to podcasts** (`podcast.subscribe`) of the user. Guests cannot subscribe.
+
+### New episodes
+
+Bånder asks a feed every hour while the show had an episode in the last 30 days, every 6 hours while the last one is at most 180 days old, and once a day after that. A [scan](../commands/app-library-scan.md) of the library asks all its feeds at once.
+
+A publisher can correct an episode, and Bånder takes that over: the episode keeps its marks and places. An episode that the feed no longer lists stays. What an administrator [corrected](#corrections) does not change.
+
+A feed that does not answer is asked again in growing intervals of up to a day. Once it has been silent for a day, the page of the show says since when. Bånder stops asking when the publisher took the podcast away, or when nothing was at the address for 30 days; the next scan asks once more. [app:podcast:show](../commands/app-podcast-show.md) and the page of the show on the admin pages say how reading the feed goes.
+
+### The files of the episodes
+
+Every episode is in the lists, and Bånder fetches the newest three of each show before anybody plays them. It fetches any other when a member plays it: the player says that it is getting the episode and how far it is, and begins when the file is there. The episodes that members wait for come before the others, and no file holds up the rest for longer than a minute, except one whose publisher cannot send it in parts.
+
+| Setting | At first | What it does |
+|---------|----------|--------------|
+| `podcast.ahead` | 3 | How many of the newest episodes of each show are fetched ahead; 0 fetches nothing before somebody plays it |
+| `podcast.storage_gib` | 50 | How much room the files may take |
+| `podcast.max_subscriptions` | 100 | How many podcasts one member may subscribe to |
+
+When the room is used up, the files that nobody has heard for the longest time go. The episodes stay in the lists with everybody's places, and their files come back when somebody plays them. A file that was heard within the last day stays, and 1 GiB of the disk always stays free. A file may have at most 2 GiB.
+
+When an episode cannot be fetched, the player says why and offers another try. When the publisher's server did not answer, Bånder tries again by itself each hour for three days.
+
+### What publishers learn
+
+The publisher's server sees the address of your server when Bånder fetches a feed, a picture or an episode. It does not learn who listens, when, or how far, because the apps play from your server.
+
+## Podcasts from a folder
+
+### Set up a library for a folder
 Create a library of the type `podcast` and scan it, on the admin library page or in the host shell with the `dc` function from [Install](../getting-started/installation.md#command-context):
 
 ```bash
@@ -15,7 +64,7 @@ dc exec web php bin/console app:library:scan podcasts
 
 The scan finds the audio files below the folder and the [files that other programs write beside them](#files-that-describe-a-show-or-an-episode). The import that follows reads each audio file once, which takes about a second for an hour of audio. [app:podcast:list](../commands/app-podcast-list.md) shows the result. Scan the library again after new episodes arrived. Videos are left out.
 
-## Folders
+### Folders
 
 Each folder with episodes is a show:
 
@@ -32,7 +81,7 @@ Each folder with episodes is a show:
 
 The name of a file can hold the date, the season, the number and the name of the show beside the title, as in `Harbour Talk - 2026-03-01 - S02E07 - The Old Pier.mp3`.
 
-## Where the details come from
+### Where the details come from
 
 For each detail the first of these sources counts that has it. A [correction](#corrections) comes before all of them.
 
@@ -48,7 +97,7 @@ For each detail the first of these sources counts that has it. A [correction](#c
 
 The address of the feed and the ID that it gives each episode are kept when the files have them. Only administrators see the address, because that of a paid podcast can hold the subscriber's key. Bånder takes it out of the titles, descriptions and chapters that members read, and a comment that is only a web address is no description.
 
-### Files that describe a show or an episode
+#### Files that describe a show or an episode
 
 | File | Used for |
 |------|----------|
@@ -64,9 +113,9 @@ A change of them is found by the next scan. Text files may be in UTF-8, UTF-16 o
 
 A show lists its newest episode first. Each member can turn a show around, for stories that are told in order.
 
-The dates decide the order, and the season and the number that of the episodes of one day. As soon as the day of one episode is not known, season and number order the whole show. A corrected date brings the order by dates back, and so does the scan after the file was deleted. Files that cannot be played do not count.
+The dates decide the order, and the season and the number that of the episodes of one day. As soon as the day of one episode is not known, season and number order the whole show. A corrected date brings the order by dates back, and so does the scan after the file was deleted. Files that cannot be played do not count. An episode of a feed has the day that the feed states.
 
-## Changes on disk
+### Changes on disk
 
 Bånder knows an episode by its contents and by its audio, so it stays the same episode with its corrections and marks when you
 
@@ -81,7 +130,7 @@ An episode whose file is gone is not listed. It returns, with its corrections an
 
 ## Corrections
 
-A correction changes Bånder's catalog and not the files, and it stays when the library is scanned again.
+A correction changes Bånder's catalog and not the files, and it stays when the library is scanned or the feed is read again.
 
 | Correction | Command |
 |------------|---------|

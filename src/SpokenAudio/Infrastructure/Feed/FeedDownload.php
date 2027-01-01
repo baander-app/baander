@@ -23,6 +23,7 @@ use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Throwable;
 
 #[AsAlias(FeedSourceInterface::class)]
 final readonly class FeedDownload implements FeedSourceInterface
@@ -30,8 +31,11 @@ final readonly class FeedDownload implements FeedSourceInterface
     /** After decompression. */
     private const int FEED_BYTES = 33_554_432;
 
-    /** A member waits for the feed, and for a worker nothing else goes on meanwhile. */
+    /** For a feed with the page that names it. A member waits for it, and for a worker nothing else goes on meanwhile. */
     private const float SECONDS = 15.0;
+
+    /** What a feed has at least when its page was slow. */
+    private const float LEAST_SECONDS = 5.0;
     private const float PICTURE_SECONDS = 8.0;
 
     public function __construct(
@@ -57,7 +61,11 @@ final readonly class FeedDownload implements FeedSourceInterface
 
             return null;
         }
-        $fetched = $this->read($state->address, $file, $path) ?? throw new FeedRefusedException(FeedRefusal::NoPodcast);
+        $fetched = $this->read($state->address, $file, $path);
+        if ($fetched === null) {
+            unlink($path);
+            throw new FeedRefusedException(FeedRefusal::NoPodcast);
+        }
         $movedTo = FeedAddress::fromText($fetched->read->facts->movedTo ?? '');
         if (!$movedTo instanceof FeedAddress || in_array($movedTo->digest(), [$state->address->digest(), $fetched->address->digest()], true)) {
             return $fetched;
@@ -86,10 +94,11 @@ final readonly class FeedDownload implements FeedSourceInterface
     }
 
     /** @param list<string> $before the addresses that led here */
-    private function at(FeedAddress $address, bool $isPageRead = true, #[\SensitiveParameter] array $before = []): ?FetchedFeed
+    private function at(FeedAddress $address, bool $isPageRead = true, #[\SensitiveParameter] array $before = [], float $seconds = self::SECONDS): ?FetchedFeed
     {
+        $begun = hrtime(true);
         $path = self::temporary();
-        $file = $this->fetch($address, $path);
+        $file = $this->fetch($address, $path, seconds: $seconds);
         $feed = $this->read($address, $file, $path, $before);
         if ($feed !== null || !$isPageRead) {
             if ($feed === null) {
@@ -107,19 +116,19 @@ final readonly class FeedDownload implements FeedSourceInterface
         }
 
         return match (true) {
-            $next instanceof FeedAddress => $this->at($next, isPageRead: false, before: [...$before, $address->url]),
+            $next instanceof FeedAddress => $this->at($next, isPageRead: false, before: [...$before, $address->url, ...$file->passed], seconds: max(self::LEAST_SECONDS, $seconds - (hrtime(true) - $begun) / 1e9)),
             $next instanceof FeedRefusal => throw new FeedRefusedException($next),
             default => null,
         };
     }
 
-    private function fetch(FeedAddress $address, string $path, ?FileVersion $known = null): DownloadedFile
+    private function fetch(FeedAddress $address, string $path, ?FileVersion $known = null, float $seconds = self::SECONDS): DownloadedFile
     {
         try {
-            $file = $this->download->fetch($address->url, $path, self::FEED_BYTES, self::SECONDS, $known);
-        } catch (DownloadFailedException $failure) {
+            $file = $this->download->fetch($address->url, $path, self::FEED_BYTES, $seconds, $known);
+        } catch (Throwable $failure) {
             unlink($path);
-            throw new FeedRefusedException(match ($failure->reason) {
+            throw !$failure instanceof DownloadFailedException ? $failure : new FeedRefusedException(match ($failure->reason) {
                 DownloadRefusal::NotPublic => FeedRefusal::NotPublic,
                 DownloadRefusal::TooLarge => FeedRefusal::TooLarge,
                 DownloadRefusal::Status => match ($failure->status) {
@@ -150,13 +159,17 @@ final readonly class FeedDownload implements FeedSourceInterface
             $read = $this->reader->read($path);
         } catch (NoPodcastException) {
             return null;
+        } catch (Throwable $failure) {
+            unlink($path);
+
+            throw $failure;
         }
         $moved = $file->moved === null ? null : FeedAddress::fromText($file->moved);
 
         return new FetchedFeed(
             $read,
             $moved instanceof FeedAddress ? $moved : $asked,
-            [...$before, $asked->url, $file->version->url, ...($file->moved === null ? [] : [$file->moved])],
+            [...$before, $asked->url, ...$file->passed],
             $file->version->etag,
             $file->version->modified,
             static function () use ($path): void {

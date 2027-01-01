@@ -80,6 +80,7 @@ final class Version20270101080000 extends AbstractMigration
             )
             SQL);
         $this->addSql("CREATE INDEX idx_podcast_enclosures_turned_at ON podcast_enclosures (is_wanted, turned_at) WHERE state IN ('asked', 'fetching')");
+        $this->addSql("CREATE INDEX idx_podcast_enclosures_kept_at ON podcast_enclosures (kept_at) WHERE state = 'kept'");
 
         // An episode whose file is not here has neither path nor digest, and the length that its feed states, 0 when it states none.
         $this->addSql(<<<'SQL'

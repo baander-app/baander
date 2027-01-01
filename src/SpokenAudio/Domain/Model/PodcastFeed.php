@@ -73,12 +73,6 @@ final class PodcastFeed
         $this->state->modified = null;
     }
 
-    /** Somebody asked for a reading now, also of a feed that is asked no more. */
-    public function readSoon(DateTimeImmutable $now): void
-    {
-        $this->state->nextReadAt = $now;
-    }
-
     public function isDue(DateTimeImmutable $now): bool
     {
         return $this->state->nextReadAt !== null && $this->state->nextReadAt <= $now;

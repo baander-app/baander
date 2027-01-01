@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\SpokenAudio;
 
+use App\Library\Application\Port\KeptLibraryInterface;
 use App\Library\Domain\Model\Library;
 use App\Shared\Domain\Model\PublicId;
 use App\SpokenAudio\Application\Command\ReadDueFeedsCommand;
 use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
 use App\SpokenAudio\Application\Port\EpisodeQueueInterface;
+use App\SpokenAudio\Application\Port\PodcastCoverStoreInterface;
 use App\SpokenAudio\Application\Service\EpisodeStorage;
+use App\SpokenAudio\Application\Settings\SpokenAudioSettingDefinitions;
 use App\Tests\Fixtures\Podcasts\PodcastPublisher;
 use App\Tests\Fixtures\SpokenAudio\SpokenMp3;
 use App\Tests\Functional\TestCase;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -100,6 +104,142 @@ final class EpisodeFetchingTest extends TestCase
         $this->publisher->answers[self::FILE] = SpokenMp3::bytes('a');
         $this->ask('a');
         self::assertSame(['kept', null], $this->connection()->fetchNumeric('SELECT state, failure FROM podcast_enclosures'));
+    }
+
+    public function testWhatDidNotComeForAPassingReasonIsTriedAgainForThreeDays(): void
+    {
+        $this->publisher->hosts['media.baander.app'] = '1.1.1.1';
+        $this->publisher->answers[self::FILE] = SpokenMp3::bytes('a');
+        $this->follow(['a' => ['Molen', 1]], deliver: false);
+        // The name server is away.
+        $this->publisher->hosts['media.baander.app'] = '10.0.0.1';
+        $this->deliver();
+        self::assertSame(['failed', 'not_public', 3], $this->connection()->fetchNumeric('SELECT state, failure, attempts FROM podcast_enclosures'));
+        $this->publisher->hosts['media.baander.app'] = '1.1.1.1';
+
+        $this->readAgain();
+        self::assertSame('failed', $this->connection()->fetchOne('SELECT state FROM podcast_enclosures'), 'It waits for an hour.');
+        $this->connection()->executeStatement("UPDATE podcast_enclosures SET turned_at = now() - INTERVAL '61 minutes', asked_at = now() - INTERVAL '4 days'");
+        $this->readAgain();
+        self::assertSame('failed', $this->connection()->fetchOne('SELECT state FROM podcast_enclosures'), 'It ends after three days.');
+        $this->connection()->executeStatement("UPDATE podcast_enclosures SET asked_at = now() - INTERVAL '2 days'");
+        $this->readAgain();
+
+        self::assertSame('kept', $this->connection()->fetchOne('SELECT state FROM podcast_enclosures'));
+    }
+
+    public function testAFileLargerThanItsFeedSaysGetsMoreRoom(): void
+    {
+        $this->publisher->answers[self::FILE] = self::longFile();
+        $this->follow(['a' => ['Molen', 1]], deliver: false);
+        $this->connection()->executeStatement('UPDATE podcast_enclosures SET size = 1000');
+        // A file that nobody heard takes all of the storage but one mebibyte.
+        $this->keepFileOf(1024 ** 3 - 1024 ** 2);
+        $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/admin/settings', $this->createSuperAdminUser(), ['settings' => [SpokenAudioSettingDefinitions::STORAGE_GIB => 1]]), 200);
+
+        $this->deliver();
+
+        self::assertSame([['a', 'kept'], ['old', 'none']], $this->connection()->fetchAllNumeric('SELECT guid, state FROM podcast_enclosures JOIN podcast_episodes ON id = episode_id ORDER BY guid'));
+    }
+
+    public function testNothingGoesWhenThatWouldNotMakeEnoughRoom(): void
+    {
+        $this->publisher->answers[self::FILE] = self::longFile();
+        $this->follow(['a' => ['Molen', 1]], deliver: false);
+        $this->connection()->executeStatement('UPDATE podcast_enclosures SET size = ' . strlen(self::longFile()));
+        $this->keepFileOf(5 * 1024 ** 2);
+        $this->keepFileOf(1024 ** 3 - 6 * 1024 ** 2, 'heard', "now() - INTERVAL '1 minute'");
+        $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/admin/settings', $this->createSuperAdminUser(), ['settings' => [SpokenAudioSettingDefinitions::STORAGE_GIB => 1]]), 200);
+
+        $this->deliver();
+
+        self::assertSame(
+            [['a', 'failed', 'storage_full'], ['heard', 'kept', null], ['old', 'kept', null]],
+            $this->connection()->fetchAllNumeric('SELECT guid, state, failure FROM podcast_enclosures JOIN podcast_episodes ON id = episode_id ORDER BY guid'),
+        );
+    }
+
+    public function testTheKeyOfASubscriberLeavesTheTextsOfTheFile(): void
+    {
+        $this->publisher->answers[self::FILE . '?auth=Hem4meligNoegle99'] = SpokenMp3::bytes('a', ['comment' => 'Hent den her: https://media.baander.app:443/a.mp3?auth=Hem4meligNoegle99'], chapters: ['Om Hem4meligNoegle99', 'Hjem igen']);
+
+        $this->follow(['a' => ['Molen', 1, self::FILE . '?auth=Hem4meligNoegle99']]);
+
+        self::assertSame('Hent den her:', $this->connection()->fetchOne('SELECT description FROM podcast_episodes'));
+        self::assertSame(['Om', 'Hjem igen'], $this->connection()->fetchFirstColumn('SELECT title FROM podcast_chapters ORDER BY position'));
+    }
+
+    public function testAValidatorThatNoDatabaseTakesStopsNothing(): void
+    {
+        $this->publisher->pace = 2.0;
+        $file = self::longFile();
+        $this->publisher->answers[self::FILE] = static fn (): MockResponse => new MockResponse(str_split($file, 262_144), ['response_headers' => ["etag: \"\xFF\"", 'content-length: ' . strlen($file)]]);
+
+        $this->follow(['a' => ['Molen', 1]]);
+
+        self::assertSame('kept', $this->connection()->fetchOne('SELECT state FROM podcast_enclosures'));
+    }
+
+    public function testTwoStoredEpisodesThatGetOneIdDoNotStopTheFeed(): void
+    {
+        $this->follow(['a' => ['Molen', 1], 'b' => ['Kajen', 2]], deliver: false);
+        $twice = str_replace(['<guid>a<', '<guid>b<'], '<guid>samme<', PodcastPublisher::feed('Havnesnak', ['a' => ['Molen', 1], 'b' => ['Kajen', 2], 'c' => ['Broen', 3]]));
+        $this->publisher->answers[self::FEED] = $twice;
+
+        $this->readAgain();
+
+        self::assertSame([0, 3], $this->connection()->fetchNumeric('SELECT (SELECT failures FROM podcast_feeds), (SELECT count(*) FROM podcast_episodes)'));
+    }
+
+    public function testAFailureBehindTheFilingLeavesTheFile(): void
+    {
+        $this->publisher->answers[self::FILE] = SpokenMp3::bytes('a', picture: self::png());
+        $covers = $this->createStub(PodcastCoverStoreInterface::class);
+        $covers->method('findPicturesWithoutImage')->willThrowException(new \RuntimeException('The database is away.'));
+        static::getContainer()->set(PodcastCoverStoreInterface::class, $covers);
+
+        $this->follow(['a' => ['Molen', 1]]);
+
+        self::assertSame(['kept', null], $this->connection()->fetchNumeric('SELECT state, failure FROM podcast_enclosures'));
+        self::assertCount(1, self::files($this->library));
+    }
+
+    public function testAFolderThatIsMissingIsMadeAgain(): void
+    {
+        $this->publisher->answers[self::FILE] = SpokenMp3::bytes('a');
+        $this->follow(['a' => ['Molen', 1]], deliver: false);
+        new Filesystem()->remove($this->folders);
+
+        $this->deliver();
+
+        self::assertCount(1, self::files($this->library));
+    }
+
+    public function testAnEndedSubscriptionLeavesNoPart(): void
+    {
+        $this->publisher->answers[self::FILE] = SpokenMp3::bytes('a');
+        $this->follow(['a' => ['Molen', 1]], deliver: false);
+        $id = $this->connection()->fetchOne('SELECT public_id FROM podcast_episodes');
+        file_put_contents("{$this->library->getPath()->toString()}/{$id}.part", 'half');
+        touch("{$this->library->getPath()->toString()}/" . new PublicId()->toString() . '.part', time() - 90_000);
+
+        $this->assertNoContentResponse($this->authenticatedRequest('DELETE', "/api/podcasts/shows/{$this->show}/subscription", $this->createAdminUser()));
+        self::assertCount(1, self::files($this->library));
+        // What a dead worker left goes with the next round, also where no feed is left.
+        static::getContainer()->get(EpisodeStorage::class)->tidy();
+
+        self::assertSame([], self::files($this->library));
+    }
+
+    public function testAskingForAFileOnItsWayGivesNoNewBeginning(): void
+    {
+        $this->follow(['a' => ['Molen', 1]], deliver: false);
+        $this->connection()->executeStatement("UPDATE podcast_enclosures SET attempts = 2, asked_at = '2026-12-31 12:00:00+00'");
+        $id = PublicId::fromString($this->connection()->fetchOne('SELECT public_id FROM podcast_episodes'));
+
+        static::getContainer()->get(EpisodeQueueInterface::class)->ask($id, new DateTimeImmutable());
+
+        self::assertSame(['asked', true, 2, '2026-12-31'], $this->connection()->fetchNumeric("SELECT state, is_wanted, attempts, to_char(asked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM podcast_enclosures"));
     }
 
     public function testWhatIsNoAudioIsNotKept(): void
@@ -207,6 +347,36 @@ final class EpisodeFetchingTest extends TestCase
         self::assertSame(1, $this->connection()->fetchOne("SELECT count(*) FROM podcast_episodes WHERE condition = 'readable'"));
     }
 
+    public function testAScanAsksAlsoAFeedThatIsAskedNoMore(): void
+    {
+        $this->publisher->answers[self::FILE] = SpokenMp3::bytes('a');
+        $this->follow(['a' => ['Molen', 1]]);
+        $this->publisher->answers[self::FEED] = static fn (): MockResponse => new MockResponse('', ['http_code' => 410]);
+        $this->readAgain();
+        self::assertSame(['gone', null], $this->connection()->fetchNumeric('SELECT failure, next_read_at FROM podcast_feeds'));
+        $this->publisher->answers[self::FEED] = PodcastPublisher::feed('Havnesnak', ['a' => ['Molen', 1], 'b' => ['Kajen', 2]]);
+        $this->publisher->answers['https://media.baander.app/b.mp3'] = SpokenMp3::bytes('b');
+
+        static::getContainer()->get(KeptLibraryInterface::class)->lookForNewTitles($this->library->getId());
+        $this->deliver();
+
+        self::assertSame([null, 0], $this->connection()->fetchNumeric('SELECT failure, failures FROM podcast_feeds'));
+        self::assertCount(2, self::files($this->library));
+    }
+
+    public function testAMovedFeedIsFollowedAndAStrangeAddressIsNot(): void
+    {
+        $this->follow(['a' => ['Molen', 1]]);
+        $this->publisher->answers['https://ny.baander.app/feed'] = PodcastPublisher::feed('Havnesnak', ['a' => ['Molen', 1], 'b' => ['Kajen', 2]]);
+        $this->readAgain(['a' => ['Molen', 1]], '<itunes:new-feed-url xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">https://ny.baander.app/ingenting</itunes:new-feed-url>');
+        self::assertSame(self::FEED, $this->connection()->fetchOne('SELECT address FROM podcast_feeds'));
+
+        $this->readAgain(['a' => ['Molen', 1]], '<itunes:new-feed-url xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">https://ny.baander.app/feed</itunes:new-feed-url>');
+
+        self::assertSame('https://ny.baander.app/feed', $this->connection()->fetchOne('SELECT address FROM podcast_feeds'));
+        self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM podcast_episodes'));
+    }
+
     /** @param array<string, array{string, int, 2?: string}> $episodes */
     private function follow(array $episodes, string $more = '', bool $deliver = true): void
     {
@@ -229,6 +399,21 @@ final class EpisodeFetchingTest extends TestCase
         $this->connection()->executeStatement('UPDATE podcast_feeds SET next_read_at = now() - INTERVAL \'1 minute\'');
         static::getContainer()->get(MessageBusInterface::class)->dispatch(new ReadDueFeedsCommand());
         $this->deliver();
+    }
+
+    /** Stores an episode whose file the server fetched long ago, without the file itself. */
+    private function keepFileOf(int $bytes, string $guid = 'old', string $keptAt = "now() - INTERVAL '90 days'"): void
+    {
+        $episode = ['guid' => $guid, 'id' => new PublicId()->toString(), 'bytes' => $bytes];
+        $this->connection()->executeStatement(
+            "INSERT INTO podcast_episodes (id, public_id, show_id, library_id, path, relative_path, hash, size, condition, length_ms, audio_hash, tags, title, search_key, sort_key, published_at, published_on, date_source, guid, described, locked_fields, created_at, updated_at)
+             SELECT gen_random_uuid(), :id, show_id, library_id, '/storage/' || :id, :id, :id, :bytes, 'readable', 1000, :id, '[]', 'Gammel', 'gammel', '', now() - INTERVAL '1 year', '2026-01-01', 'feed', :guid, '[]', '[]', now(), now() FROM podcast_episodes LIMIT 1",
+            $episode,
+        );
+        $this->connection()->executeStatement(
+            "INSERT INTO podcast_enclosures (episode_id, show_id, key, address, state, kept_at, is_wanted) SELECT id, show_id, :guid, 'https://media.baander.app/old.mp3', 'kept', {$keptAt}, TRUE FROM podcast_episodes WHERE guid = :guid",
+            ['guid' => $guid],
+        );
     }
 
     private function ask(string $guid): void

@@ -33,7 +33,8 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
     private const string ENTRY = <<<'SQL'
         jsonb_to_recordset(CAST(:entries AS jsonb)) AS entry (
             id uuid, public_id text, title text, search_key text, published_at timestamptz, published_on date, date_source text,
-            season integer, number integer, description text, guid text, length_ms bigint, key text, address text, type text, size bigint
+            season integer, number integer, description text, guid text, length_ms bigint, key text, address text, type text, size bigint,
+            place integer
         )
         SQL;
 
@@ -168,7 +169,7 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
     public function remove(Uuid $show): RemovedShow
     {
         $of = ['show' => $show->toString()];
-        $episodes = $this->connection->fetchAllAssociative('SELECT path, cover_image_id FROM podcast_episodes WHERE show_id = :show ORDER BY id FOR UPDATE', $of);
+        $episodes = $this->connection->fetchAllAssociative('SELECT public_id, cover_image_id FROM podcast_episodes WHERE show_id = :show ORDER BY id FOR UPDATE', $of);
         foreach ([
             'SELECT 1 FROM listening_positions WHERE podcast_episode_id IN (SELECT id FROM podcast_episodes WHERE show_id = :show) ORDER BY podcast_episode_id, user_id FOR UPDATE',
             'SELECT 1 FROM podcast_show_choices WHERE show_id = :show ORDER BY user_id FOR UPDATE',
@@ -183,7 +184,7 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
         $cover = $this->connection->fetchOne('DELETE FROM podcast_shows WHERE id = :show RETURNING cover_image_id', $of);
 
         return new RemovedShow(
-            array_column($episodes, 'path') |> (static fn (array $paths): array => array_filter($paths, is_string(...))) |> array_values(...),
+            array_column($episodes, 'public_id'),
             [...array_column($episodes, 'cover_image_id'), $cover] |> (static fn (array $images): array => array_filter($images, is_string(...)))
                 |> array_unique(...) |> array_values(...) |> (static fn (array $images): array => array_map(Uuid::fromString(...), $images)),
         );
@@ -219,7 +220,7 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
                     published_at, published_on, date_source, season, number, description, guid, described, locked_fields, created_at, updated_at
                 )
                 SELECT entry.id, entry.public_id, :show, :library, '', '', 0, :awaited, COALESCE(entry.length_ms, 0), '[]', entry.title, entry.search_key, :sort,
-                    COALESCE(entry.published_at, :now), COALESCE(entry.published_on, CAST(:now AS timestamptz)::date), COALESCE(entry.date_source, :seen),
+                    COALESCE(entry.published_at, CAST(:now AS timestamptz) - entry.place * INTERVAL '1 microsecond'), COALESCE(entry.published_on, CAST(:now AS timestamptz)::date), COALESCE(entry.date_source, :seen),
                     entry.season, entry.number, entry.description, entry.guid, '[]', '[]', :now, :now
                 FROM {$entry}
                 SQL,
@@ -318,7 +319,7 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
             'public_id' => $filed->episode === null ? new PublicId()->toString() : null,
             'title' => $facts->title,
             'search_key' => PodcastEpisodeEntity::searchKey($facts),
-            'published_at' => $facts->date?->at->format(DATE_RFC3339_EXTENDED),
+            'published_at' => $facts->date?->at->format('Y-m-d H:i:s.uP'),
             'published_on' => $facts->date?->day,
             'date_source' => $facts->date?->source->value,
             'season' => $facts->season,
@@ -330,6 +331,7 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
             'address' => $entry->address,
             'type' => $entry->type,
             'size' => $entry->size,
+            'place' => $filed->place,
         ];
     }
 

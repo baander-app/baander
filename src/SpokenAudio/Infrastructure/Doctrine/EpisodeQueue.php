@@ -14,6 +14,7 @@ use App\SpokenAudio\Application\Query\EpisodeFile;
 use App\SpokenAudio\Domain\ValueObject\FileFailure;
 use App\SpokenAudio\Domain\ValueObject\FileState;
 use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -28,6 +29,15 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     private const int MOST_ATTEMPTS = 3;
 
     private const string TURN = "episode_id = :episode AND address = :address AND state = 'fetching'";
+
+    /** The kept files that nobody heard within the last day, and that did not come within the last hour for a member. */
+    private const string MAY_GO = <<<'SQL'
+        FROM podcast_enclosures listed
+        JOIN podcast_episodes episode ON episode.id = listed.episode_id
+        LEFT JOIN LATERAL (SELECT max(observed_at) AS at FROM listening_positions WHERE podcast_episode_id = episode.id) heard ON TRUE
+        WHERE listed.state = 'kept' AND (heard.at IS NULL OR heard.at < CAST(:now AS timestamptz) - INTERVAL '1 day')
+            AND (NOT listed.is_wanted OR listed.kept_at < CAST(:now AS timestamptz) - INTERVAL '1 hour')
+        SQL;
 
     public function __construct(private Connection $connection) {}
 
@@ -62,7 +72,11 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
         $this->connection->executeStatement(
             <<<'SQL'
                 UPDATE podcast_enclosures SET
-                    state = CASE WHEN state = 'fetching' THEN state ELSE 'asked' END, is_wanted = TRUE, asked_at = :now, attempts = 0, failure = NULL
+                    is_wanted = TRUE,
+                    asked_at = CASE WHEN state IN ('none', 'failed') THEN :now ELSE asked_at END,
+                    attempts = CASE WHEN state IN ('none', 'failed') THEN 0 ELSE attempts END,
+                    failure = NULL,
+                    state = CASE WHEN state IN ('none', 'failed') THEN 'asked' ELSE state END
                 WHERE episode_id = (SELECT id FROM podcast_episodes WHERE public_id = :episode) AND state <> 'kept'
                 SQL,
             ['episode' => $episode->toString(), 'now' => $now],
@@ -109,34 +123,31 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     }
 
     #[\Override]
-    public function pause(EpisodeToFetch $turn, #[\SensitiveParameter] array $part, int $bytes, bool $isUndivided, bool $isInVain): bool
+    public function pause(EpisodeToFetch $turn, #[\SensitiveParameter] array $part, int $bytes, bool $isUndivided, bool $isInVain): void
     {
         if ($isInVain) {
-            return $this->end($turn, FileFailure::TooSlow, false, $part, $bytes, $isUndivided);
-        }
+            $this->end($turn, FileFailure::TooSlow, false, $part, $bytes, $isUndivided);
 
-        return $this->connection->executeStatement(
+            return;
+        }
+        $this->connection->executeStatement(
             "UPDATE podcast_enclosures SET state = 'asked', attempts = 0, part = :part, part_bytes = :bytes, is_undivided = is_undivided OR :undivided WHERE " . self::TURN,
             ['part' => $part, 'bytes' => $bytes, 'undivided' => $isUndivided, ...self::of($turn)],
             ['part' => Types::JSON, 'undivided' => Types::BOOLEAN],
-        ) > 0;
+        );
     }
 
     #[\Override]
-    public function fail(EpisodeToFetch $turn, FileFailure $reason, bool $isForGood): bool
+    public function fail(EpisodeToFetch $turn, FileFailure $reason, bool $isForGood): void
     {
-        return $this->end($turn, $reason, $isForGood, $turn->part, $turn->partBytes, false);
+        $this->end($turn, $reason, $isForGood, $turn->part, $turn->partBytes, false);
     }
 
-    /**
-     * @param ?array{url: string, etag: ?string, modified: ?string, total: ?int} $part
-     *
-     * @return bool whether the file is still asked for
-     */
-    private function end(EpisodeToFetch $turn, FileFailure $reason, bool $isForGood, #[\SensitiveParameter] ?array $part, int $bytes, bool $isUndivided): bool
+    /** @param ?array{url: string, etag: ?string, modified: ?string, total: ?int} $part */
+    private function end(EpisodeToFetch $turn, FileFailure $reason, bool $isForGood, #[\SensitiveParameter] ?array $part, int $bytes, bool $isUndivided): void
     {
         $isLast = 'CAST(:final AS boolean) OR attempts + 1 >= :most';
-        $state = $this->connection->fetchOne(
+        $this->connection->executeStatement(
             <<<SQL
                 UPDATE podcast_enclosures SET
                     attempts = attempts + 1,
@@ -145,25 +156,41 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
                     part = CASE WHEN {$isLast} THEN NULL ELSE CAST(:part AS jsonb) END,
                     part_bytes = CASE WHEN {$isLast} THEN 0 ELSE CAST(:bytes AS bigint) END,
                     is_undivided = is_undivided OR :undivided
-                WHERE 
-                SQL . self::TURN . ' RETURNING state',
+                SQL . ' WHERE ' . self::TURN,
             [
                 'final' => $isForGood, 'most' => self::MOST_ATTEMPTS, 'reason' => $reason->value, 'part' => $part, 'bytes' => $bytes, 'undivided' => $isUndivided,
                 ...self::of($turn),
             ],
             ['final' => Types::BOOLEAN, 'most' => Types::INTEGER, 'part' => Types::JSON, 'undivided' => Types::BOOLEAN],
         );
+    }
 
-        return $state === 'asked';
+    #[\Override]
+    public function resize(EpisodeToFetch $turn, int $size): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE podcast_enclosures SET state = 'asked', size = :size, part = NULL, part_bytes = 0 WHERE " . self::TURN,
+            ['size' => $size, ...self::of($turn)],
+            ['size' => Types::BIGINT],
+        );
     }
 
     #[\Override]
     public function askAgain(DateTimeImmutable $now): void
     {
         $this->connection->executeStatement(
-            "UPDATE podcast_enclosures SET state = 'asked', asked_at = :now, attempts = 0, failure = NULL WHERE state = 'failed' AND failure = :reason",
-            ['now' => $now, 'reason' => FileFailure::StorageFull->value],
-            ['now' => Types::DATETIME_IMMUTABLE],
+            // A reading holds the rows of its show in the order of the feed. Those wait for the next run.
+            <<<'SQL'
+                UPDATE podcast_enclosures SET state = 'asked', attempts = 0, failure = NULL WHERE episode_id IN (
+                    SELECT episode_id FROM podcast_enclosures
+                    WHERE state = 'failed' AND (failure = :full OR (
+                        failure IN (:passing) AND turned_at < CAST(:now AS timestamptz) - INTERVAL '1 hour' AND asked_at > CAST(:now AS timestamptz) - INTERVAL '3 days'
+                    ))
+                    FOR NO KEY UPDATE SKIP LOCKED
+                )
+                SQL,
+            ['now' => $now, 'full' => FileFailure::StorageFull->value, 'passing' => array_column(FileFailure::passing(), 'value')],
+            ['now' => Types::DATETIME_IMMUTABLE, 'passing' => ArrayParameterType::STRING],
         );
     }
 
@@ -176,7 +203,7 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     #[\Override]
     public function libraries(): array
     {
-        return array_map(Uuid::fromString(...), $this->connection->fetchFirstColumn('SELECT DISTINCT library_id FROM podcast_feeds'));
+        return array_map(Uuid::fromString(...), $this->connection->fetchFirstColumn('SELECT id FROM libraries WHERE kept'));
     }
 
     #[\Override]
@@ -209,8 +236,10 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     public function bytesHeld(): int
     {
         return (int) $this->connection->fetchOne(
-            'SELECT COALESCE(sum(listed.part_bytes), 0) + COALESCE(sum(episode.size), 0) FROM podcast_enclosures listed JOIN podcast_episodes episode ON episode.id = listed.episode_id'
-            . " WHERE listed.state = 'kept' OR listed.part_bytes > 0",
+            <<<'SQL'
+                SELECT (SELECT COALESCE(sum(episode.size), 0) FROM podcast_enclosures listed JOIN podcast_episodes episode ON episode.id = listed.episode_id WHERE listed.state = 'kept')
+                    + (SELECT COALESCE(sum(part_bytes), 0) FROM podcast_enclosures WHERE state IN ('asked', 'fetching'))
+                SQL,
         );
     }
 
@@ -227,19 +256,16 @@ final readonly class EpisodeQueue implements EpisodeQueueInterface
     }
 
     #[\Override]
+    public function bytesThatMayGo(DateTimeImmutable $now): int
+    {
+        return (int) $this->connection->fetchOne('SELECT COALESCE(sum(episode.size), 0) ' . self::MAY_GO, ['now' => $now], ['now' => Types::DATETIME_IMMUTABLE]);
+    }
+
+    #[\Override]
     public function firstToGo(DateTimeImmutable $now): ?KeptEpisode
     {
         $row = $this->connection->fetchAssociative(
-            <<<'SQL'
-                SELECT episode.id, episode.library_id, episode.size, episode.path
-                FROM podcast_enclosures listed
-                JOIN podcast_episodes episode ON episode.id = listed.episode_id
-                LEFT JOIN LATERAL (SELECT max(observed_at) AS at FROM listening_positions WHERE podcast_episode_id = episode.id) heard ON TRUE
-                WHERE listed.state = 'kept' AND (heard.at IS NULL OR heard.at < CAST(:now AS timestamptz) - INTERVAL '1 day')
-                    AND (NOT listed.is_wanted OR listed.kept_at < CAST(:now AS timestamptz) - INTERVAL '1 hour')
-                ORDER BY GREATEST(heard.at, listed.kept_at), episode.id
-                LIMIT 1
-                SQL,
+            'SELECT episode.id, episode.library_id, episode.size, episode.path ' . self::MAY_GO . ' ORDER BY GREATEST(heard.at, listed.kept_at), episode.id LIMIT 1',
             ['now' => $now],
             ['now' => Types::DATETIME_IMMUTABLE],
         );

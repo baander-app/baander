@@ -21,6 +21,9 @@ final readonly class PublicDownload
     /** How long a host may send nothing. */
     private const float IDLE_SECONDS = 15.0;
 
+    /** What a host can say to tell its versions apart. */
+    private const int VALIDATOR_BYTES = 500;
+
     private const string USER_AGENT = 'Baander/1.0 (https://baander.app; contact@baander.app)';
 
     /** @var \Closure(): float seconds of a clock that only goes on */
@@ -48,14 +51,14 @@ final readonly class PublicDownload
     {
         $deadline = ($this->now)() + $seconds;
         $headers = array_filter(['if-none-match' => $known?->etag, 'if-modified-since' => $known?->etag === null ? $known?->modified : null]);
-        [$response, $version, $moved] = $this->open($url, $headers, $deadline);
+        [$response, $version, $moved, $passed] = $this->open($url, $headers, $deadline);
         if ($known !== null && $response->getStatusCode() === 304) {
             $response->cancel();
 
-            return new DownloadedFile(DownloadEnd::Unchanged, new FileVersion($version->url, $known->etag, $known->modified), 0, moved: $moved);
+            return new DownloadedFile(DownloadEnd::Unchanged, new FileVersion($version->url, $known->etag, $known->modified), 0, moved: $moved, passed: $passed);
         }
 
-        return $this->write($response, $version, $moved, $target, 0, $maxBytes, $deadline, $onProgress);
+        return $this->write($response, $version, $moved, $passed, $target, 0, $maxBytes, $deadline, $onProgress);
     }
 
     /**
@@ -79,18 +82,18 @@ final readonly class PublicDownload
         }
         try {
             // Parts of a compressed answer do not fit together.
-            [$response, $answered, $moved] = $this->open($version->url, ['range' => "bytes={$held}-", 'if-range' => $exactly, 'accept-encoding' => 'identity'], $deadline, [416]);
+            [$response, $answered, $moved, $passed] = $this->open($version->url, ['range' => "bytes={$held}-", 'if-range' => $exactly, 'accept-encoding' => 'identity'], $deadline, [416]);
         } catch (DownloadFailedException $failure) {
             // Many of these addresses are good for some hours only.
             return $failure->reason === DownloadRefusal::Status ? null : throw $failure;
         }
         $status = $response->getStatusCode();
         if ($status === 200) {
-            return $this->write($response, $answered, $moved, $target, 0, $maxBytes, $deadline, $onProgress);
+            return $this->write($response, $answered, $moved, $passed, $target, 0, $maxBytes, $deadline, $onProgress);
         }
         $range = $response->getHeaders(false)['content-range'][0] ?? '';
         if ($status === 206 && preg_match('~^bytes (\d+)-\d+/(\d+|\*)$~D', $range, $parts) === 1 && (int) $parts[1] === $held) {
-            return $this->write($response, $version, null, $target, $held, $maxBytes, $deadline, $onProgress);
+            return $this->write($response, $version, null, $passed, $target, $held, $maxBytes, $deadline, $onProgress);
         }
         $response->cancel();
 
@@ -103,12 +106,13 @@ final readonly class PublicDownload
      * @param array<string, string> $headers
      * @param list<int>             $accepted statuses beside success and 304 that are no failure
      *
-     * @return array{ResponseInterface, FileVersion, ?string} with the address that took the place of the asked one for good
+     * @return array{ResponseInterface, FileVersion, ?string, list<string>} with the address that took the place of the asked one for good, and those on the way
      */
     private function open(#[\SensitiveParameter] string $url, array $headers, float $deadline, array $accepted = []): array
     {
         $url = self::secured($url);
         $moved = null;
+        $passed = [];
         $isForGood = true;
         for ($hop = 0; ; ++$hop) {
             $response = $this->request($url, $headers, $deadline);
@@ -125,7 +129,7 @@ final readonly class PublicDownload
                     throw new DownloadFailedException(DownloadRefusal::Status, $status);
                 }
 
-                return [$response, new FileVersion($url, $answer['etag'][0] ?? null, $answer['last-modified'][0] ?? null), $moved];
+                return [$response, new FileVersion($url, self::validator($answer['etag'][0] ?? null), self::validator($answer['last-modified'][0] ?? null)), $moved, $passed];
             }
             $response->cancel();
             $next = $answer['location'][0] ?? '';
@@ -136,12 +140,14 @@ final readonly class PublicDownload
                 throw new DownloadFailedException(DownloadRefusal::TooManyRedirects);
             }
             try {
-                $url = self::secured((string) UriResolver::resolve(new Uri($url), new Uri($next)));
+                $next = (string) UriResolver::resolve(new Uri($url), new Uri($next));
             } catch (\InvalidArgumentException) {
                 throw new DownloadFailedException(DownloadRefusal::NotPublic);
             }
+            $url = self::secured($next);
             $isForGood = $isForGood && in_array($status, [301, 308], true);
             $moved = $isForGood ? $url : $moved;
+            $passed[] = $url;
         }
     }
 
@@ -177,10 +183,11 @@ final readonly class PublicDownload
     }
 
     /**
+     * @param list<string>               $passed
      * @param int                        $held       the bytes of the target that stay
      * @param ?\Closure(int, ?int): void $onProgress
      */
-    private function write(ResponseInterface $response, FileVersion $version, ?string $moved, string $target, int $held, int $maxBytes, float $deadline, ?\Closure $onProgress): DownloadedFile
+    private function write(ResponseInterface $response, FileVersion $version, ?string $moved, array $passed, string $target, int $held, int $maxBytes, float $deadline, ?\Closure $onProgress): DownloadedFile
     {
         $headers = $response->getHeaders(false);
         $length = ctype_digit($headers['content-length'][0] ?? '') && !isset($headers['content-encoding']) ? (int) $headers['content-length'][0] : null;
@@ -188,7 +195,7 @@ final readonly class PublicDownload
         $file = $total > $maxBytes ? null : fopen($target, $held === 0 ? 'wb' : 'ab');
         if ($file === null) {
             $response->cancel();
-            throw new DownloadFailedException(DownloadRefusal::TooLarge);
+            throw new DownloadFailedException(DownloadRefusal::TooLarge, total: $total);
         }
         if ($file === false) {
             $response->cancel();
@@ -199,7 +206,7 @@ final readonly class PublicDownload
             $told = $onProgress === null ? 0.0 : ($this->now)();
             $isComplete = $this->read($response, $deadline, function (string $part) use ($file, $maxBytes, $total, $onProgress, &$bytes, &$told): void {
                 if ($bytes + strlen($part) > $maxBytes) {
-                    throw new DownloadFailedException(DownloadRefusal::TooLarge);
+                    throw new DownloadFailedException(DownloadRefusal::TooLarge, total: $total);
                 }
                 if (fwrite($file, $part) !== strlen($part)) {
                     throw new \RuntimeException('The file of a download cannot be written.');
@@ -211,7 +218,8 @@ final readonly class PublicDownload
                 }
             });
         } catch (ExceptionInterface) {
-            throw new DownloadFailedException(DownloadRefusal::NoAnswer);
+            // What came before the connection broke stays of use.
+            $isComplete = $bytes > $held ? false : throw new DownloadFailedException(DownloadRefusal::NoAnswer);
         } finally {
             $response->cancel();
             fclose($file);
@@ -219,7 +227,7 @@ final readonly class PublicDownload
 
         $end = $isComplete || $bytes === $total ? DownloadEnd::Complete : DownloadEnd::Paused;
 
-        return new DownloadedFile($end, $version, $bytes, $total, $headers['content-type'][0] ?? null, $moved, $held);
+        return new DownloadedFile($end, $version, $bytes, $total, $headers['content-type'][0] ?? null, $moved, $held, $passed);
     }
 
     /**
@@ -251,9 +259,21 @@ final readonly class PublicDownload
         }
     }
 
-    /** The address over HTTPS, without the part that no server gets. */
+    /** The address over HTTPS, without the part that no server gets, and with spaces and letters beyond ASCII encoded. */
     private static function secured(#[\SensitiveParameter] string $url): string
     {
-        return (string) preg_replace(['~#.*$~sD', '~^http://([^/?:]+)(?::80)?(?=[/?]|$)~iD'], ['', 'https://$1'], trim($url));
+        try {
+            $url = (string) new Uri(trim($url));
+        } catch (\InvalidArgumentException) {
+            throw new DownloadFailedException(DownloadRefusal::NotPublic);
+        }
+
+        return (string) preg_replace(['~#.*$~sD', '~^http://([^/?:]+)(?::80)?(?=[/?]|$)~iD'], ['', 'https://$1'], $url);
+    }
+
+    /** Null for one that is no line of printable ASCII, which is neither stored nor sent back. */
+    private static function validator(?string $value): ?string
+    {
+        return $value !== null && strlen($value) <= self::VALIDATOR_BYTES && preg_match('/^[\x20-\x7E]+$/D', $value) === 1 ? $value : null;
     }
 }

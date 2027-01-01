@@ -78,7 +78,8 @@ final class FeedFileTest extends TestCase
         yield 'notes in markup without quotes' => [$file . '<description>A &amp; B &lt;b&gt;fed&lt;/b&gt;</description>', ['description' => 'A & B fed']];
         yield 'a title whose entities are written twice' => ['<title>Fyret &amp;amp; tågen</title>' . $file, ['title' => 'Fyret & tågen']];
         yield 'a title of iTunes alone' => ['<itunes:title>Molen</itunes:title>' . $file, ['title' => 'Molen']];
-        yield 'no title' => ['<enclosure url="https://media.baander.app/Den%20gamle%20mole.mp3"/>', ['title' => 'Den gamle mole', 'size' => null, 'type' => null]];
+        yield 'no title' => ['<enclosure url="https://media.baander.app/Den%20gamle%20mole.mp3"/>', ['title' => 'Episode', 'size' => null, 'type' => null]];
+        yield 'no title but a date' => [$file . '<pubDate>Thu, 31 Dec 2026 06:00:00 GMT</pubDate>', ['title' => 'Episode 2026-12-31']];
         yield 'a date in another zone' => [$file . '<pubDate>Thu, 31 Dec 2026 23:30:00 -0500</pubDate>', ['day' => '2026-12-31']];
         yield 'a date with the wrong weekday and the name of a zone' => [$file . '<pubDate>Mon, 31 Dec 2026 23:30 GMT</pubDate>', ['day' => '2026-12-31']];
         yield 'a date a few hours ahead' => [$file . '<pubDate>Fri, 01 Jan 2027 20:00:00 GMT</pubDate>', ['day' => '2027-01-01']];

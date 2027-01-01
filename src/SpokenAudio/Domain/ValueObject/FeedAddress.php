@@ -37,7 +37,10 @@ final readonly class FeedAddress
             return FeedRefusal::NotPublic;
         }
 
-        return new self("https://{$host}" . ($parts['path'] ?? '/') . (isset($parts['query']) ? "?{$parts['query']}" : ''));
+        // Letters beyond ASCII are encoded, as browsers do it.
+        $encode = static fn (string $text): string => (string) preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $found): string => rawurlencode($found[0]), $text);
+
+        return new self("https://{$host}" . $encode($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $encode($parts['query']) : ''));
     }
 
     public static function stored(#[\SensitiveParameter] string $url): self

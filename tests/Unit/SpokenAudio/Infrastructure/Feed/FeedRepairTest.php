@@ -18,7 +18,7 @@ final class FeedRepairTest extends TestCase
         for ($shift = 0; $shift <= strlen($broken) + 42; ++$shift) {
             $before = str_repeat('x', 262_144 - $shift);
             file_put_contents($path, $before . $broken . 'y');
-            FeedRepair::mend($path);
+            FeedRepair::mend($path, static function (): void {});
 
             $after = (string) file_get_contents($path);
             self::assertStringEndsWith("x{$mended}y", $after, "{$shift} bytes before the end of a part");
@@ -30,7 +30,7 @@ final class FeedRepairTest extends TestCase
     {
         $path = tempnam(sys_get_temp_dir(), 'feed-') ?: throw new \RuntimeException('No temporary file.');
         FeedRepair::dropLeadingSpace($path);
-        FeedRepair::mend($path);
+        FeedRepair::mend($path, static function (): void {});
 
         self::assertSame('', file_get_contents($path));
         unlink($path);

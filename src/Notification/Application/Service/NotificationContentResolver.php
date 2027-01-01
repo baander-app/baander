@@ -68,7 +68,8 @@ final class NotificationContentResolver
             // Background Jobs
             'library.scan_completed' => [
                 'titleKey' => 'library.scan_completed.title',
-                'bodyKey' => 'library.scan_completed.body',
+                // A scan of a library that the server keeps asks for new episodes, and counts no files.
+                'bodyKey' => ($payload['kept'] ?? false) ? 'library.scan_completed.kept_body' : 'library.scan_completed.body',
                 'parameters' => [
                     'title' => [],
                     'body' => [

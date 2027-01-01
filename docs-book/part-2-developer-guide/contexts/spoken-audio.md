@@ -129,7 +129,7 @@ A new file is no part in this sense: a finished book to which a file is added st
 
 | Model | Purpose |
 |-------|---------|
-| `PodcastShow` | The folder of its episodes: its `ShowFacts` and its cover |
+| `PodcastShow` | The folder of its episodes, or what a [feed](#podcasts-from-feeds) lists: its `ShowFacts` and its cover |
 | `PodcastEpisode` | One audio file with what the import read from it, its `EpisodeFacts` with the source of the date, and its cover. Its public ID also names its file |
 
 | Service | Decides |
@@ -175,13 +175,57 @@ Continue Listening for episodes is a route of its own, because an item of it can
 
 ### The address of a feed
 
-The address of a feed is kept (`feed_url`) for a later import of feeds. Only administrators' routes answer it, because the address of a paid feed can hold the subscriber's key.
+The address that the files of a show name is kept (`feed_url`). Only administrators' routes answer it, because the address of a paid feed can hold the subscriber's key.
 
 Download programs also write it into other tags. `WebAddress::withoutFeed()` therefore takes the address that a file names out of every text of that file, its chapters and the files beside it, whatever scheme stands before it. A comment, description or subtitle that is nothing but web addresses counts as none, because some formats keep the comment and lose the address of the feed. Books follow the same rules.
 
+## Podcasts from Feeds
+
+A show can come from a feed that a member subscribed to. It lives in a [kept library](library.md), has no folder, and its episodes are in the lists before their files are here.
+
+| Model | Purpose |
+|-------|---------|
+| `PodcastFeed` | The address of a show's feed, who added it, when it was read last and is read next, and how long it has not answered |
+| `podcast_enclosures` | One row per episode: the address of its file, how far the server is with it (`FileState`), and the part that it holds. Only SQL in `EpisodeQueue` and `PodcastFeedStore` reads and writes it |
+
+An episode without a file has the condition `awaited`, no path and no digest. Its length is the one that the feed states, 0 in the table and null in the answers when it states none.
+
+### Reading a feed
+
+[`FeedDownload`](../../../src/SpokenAudio/Infrastructure/Feed/FeedDownload.php) fetches through `PublicDownload` of `baander-http-client`: HTTPS alone, each redirect resolved and checked again, 32 MiB after decompression and 15 seconds. An address whose answer is a web page is followed once, to the feed that its first `link rel="alternate"` names.
+
+`FeedFile` reads with `XMLReader`, without a document type and without the network. It reads the dates of up to 20,000 entries first and gives out the newest 5,000, one at a time. [`FeedRepair`](../../../src/SpokenAudio/Infrastructure/Feed/FeedRepair.php) mends what strict XML refuses, such as `&nbsp;`, part by part. Four limits keep a crafted feed from taking a worker:
+
+- **No tree.** `XMLReader::expand()` and `readString()` build one, and libxml takes 75 MiB for each MiB of small elements, outside of the count of `memory_limit`. Texts are put together from the nodes.
+- **A tag has at most 8 KiB.** libxml 2.9, which Debian has, compares each attribute with all others: 40,000 of them take 2 seconds, and 32 MiB would take hours.
+- **A text has at most 50,000 entities, and a feed 1 million tags.** libxml measures a text again for each entity that it adds.
+- **The reading pauses** for a millisecond every 100 elements, so that a web worker answers others while a member subscribes.
+
+`FeedRepair::cutCrafted()` ends the file before the first place that passes a limit, and the feed then breaks off there. `CraftedFeedTest` reads 15 crafted files of 32 MiB, each in a process of its own, because PHP does not see the memory of libxml. Eight feeds of real publishers were read in a trial; the largest has 20 MB and 3,084 episodes and took 1.1 seconds.
+
+[`FeedFiling`](../../../src/SpokenAudio/Application/Service/FeedFiling.php) writes them in batches of 250 with one statement per table. `FeedMatching` decides which entry is which episode: by the ID that the feed gives it, then by the address of its file, then by title and day when the former ID is not in the feed any more. Entries without a date keep the order of the feed. A show keeps at most 10,000 episodes. What the feed does not say stays as the file or an administrator said it.
+
+The address of a feed can hold a key. No message, log entry or exception contains one, and the routes that answer it are first-party routes. Texts go through `withoutFeed()` for every address that led to the feed and for that of the episode's file, also those in the tags of an arrived file. Beside the address itself it removes a word that holds a key from it, which is a value of the query of 16 characters or a long part of the path.
+
+`ReadDueFeedsCommand` runs every 15 minutes and sends one message for each feed whose time has come. [`FeedSchedule`](../../../src/SpokenAudio/Domain/Service/FeedSchedule.php) says when the next time is. A reading writes only when the feed still has the time with which it began, so a message that is delivered twice files once.
+
+### Fetching files
+
+A round is a chain of messages with one token (`WorkRounds`), and one runs at a time on the installation. Each message is a turn on one file: first of those that a member asked for, then of those to have ahead, each time the one whose last turn is longest ago.
+
+- **45 seconds** is the length of a turn. The part stays, and the next turn goes on with it when the publisher still has the same version (`If-Range`). A turn that brings less than 1 MiB was in vain.
+- **A publisher that sends no parts** is known when a turn had to begin anew although a part was there. Its file then gets one turn of 12 minutes.
+- **After three turns in vain** the file has failed with its reason. A refusal, such as status 404, and something that is no audio fail at once. When a member asks again, it begins anew. What failed for a passing reason, such as no answer, is tried again each hour for three days.
+- **Room** is made before each turn. The limit counts kept files and parts. What goes first is the file that nobody has heard for the longest time, and nothing goes when all that may go would not be enough. A file that turns out larger than its feed says gets another turn with more room.
+- **One turn at a time** holds a lock on the file `.turn` beside the folders of the libraries. The token of a round alone does not exclude a second one, and two turns on one file would mix its parts.
+- **An arrived file** is read as an import reads files, gets the episode's public ID as its name, and is filed in one transaction: the state, the file index, the episode and its chapters. The transaction files nothing when the feed has another address for the file by now.
+
+Every statement about a turn names the address with which it began and the state `fetching`. A worker that dies leaves the state; the next round takes the file up again, and files it without a request when it was complete. What is left in the folder without a row goes after a day. Whatever else ends a turn counts as an attempt, so that no file is tried for ever.
+
+`GET /api/spoken-items/{publicId}` answers 409 with the reason `file_awaited` for an episode without a file. A player then asks `POST /api/podcasts/episodes/{publicId}/file`, and `GET` on the same path about once a second. The progress is no live update, because only the one who waits wants to see it.
 ## Members' Reads
 
-[`MemberAudiobookQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php) and [`MemberPodcastQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberPodcastQuery.php) answer members. Each query takes the member's `LibraryReadScope`, leaves out books of which no file is there and plays, and answers no path. Administrators see a book also when all of its files are damaged. Lists do not load the descriptions.
+[`MemberAudiobookQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php) and [`MemberPodcastQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberPodcastQuery.php) answer members. Each query takes the member's `LibraryReadScope`, leaves out books of which no file is there and plays, and answers no path. An episode is listed when its file is there and plays, and also when the server can get it (`PodcastRows::LISTED`). Administrators see a book also when all of its files are damaged. Lists do not load the descriptions.
 
 | Route | Answer |
 |-------|--------|
@@ -196,6 +240,9 @@ Download programs also write it into other tags. `WebAddress::withoutFeed()` the
 | `GET /api/podcasts/episodes` | The episodes of all shows, the newest first; `q` and `library` narrow the list |
 | `GET /api/podcasts/episodes/{publicId}` | One episode with its description and chapters |
 | `PUT /api/podcasts/episodes/{publicId}/position`, `/finished` | The member's state in the episode |
+| `GET`, `POST /api/podcasts/episodes/{publicId}/file` | How far the server is with the file of the episode, and the request to get it |
+| `GET`, `POST /api/podcasts/subscriptions` | The member's subscriptions with the libraries that take another one, and a new one. First-party apps only |
+| `DELETE /api/podcasts/shows/{publicId}/subscription` | Ends a subscription. First-party apps only |
 | `GET /api/user/continue-listening/episodes` | Started episodes, and the next ones of shows with the oldest episode first |
 
 An author or a series has no ID. Its name in any spelling is the filter, because both sides are folded by `NameKey` in Shared, which ignores case, accents, spaces and signs and writes `ø` like `oe`. The repository stores the keys with the book (`search_key`, `author_keys`, `series_key`), so no query folds a row. The general search of an app can ask the first three routes with `q`.
@@ -223,6 +270,8 @@ The list of shows by their newest episode reads the newest one of each show from
 
 A search without words adds no condition: with an empty list of patterns the planner expects few rows.
 
+Episodes of feeds cost less, because nobody has to ask for the file of an awaited one. With 50,000 episodes in 480 shows, of which 48,000 were awaited and the largest show had 3,229, on a machine that did little else: the newest episodes of all shows took 33 ms, three words 31 ms, the largest show 9 ms, the shows 9 to 14 ms and Continue Listening 16 ms. The sums of the storage limit took 5 and 8 ms.
+
 ## Queries
 
 `AudiobookCatalogQuery` answers the administrators' list, one book and the review list. `PodcastCatalogQuery` answers the same for podcasts. With the data of the [query plans](#query-plans) above, the list of books took 204 ms, that of shows 55 ms, the episodes of the largest show 24 ms and the review list of podcasts 36 ms. The queries of an import use the indexes on book, digest, audio digest and import folder. The index on the import folder is ordered by bytes (`text_pattern_ops`), so that the question whether books lie below a folder is a range.
@@ -235,9 +284,13 @@ A search without words adds no condition: with an empty list of patterns the pla
 | Cover | The library's row `FOR KEY SHARE`; the advisory lock; the new image; the book |
 | Correction | The library's row `FOR KEY SHARE`; the advisory lock; the book; a join or a split as an import from the changed books on |
 | Import of podcasts | The same up to the file-index rows; then the shows; the episodes; the chapters; the emptied shows, in the order of their IDs, each with the choices for it |
+| New subscription | The member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the library's row `FOR KEY SHARE`; the advisory lock; the show; the feed; the episodes; their enclosures |
+| Reading a feed | The library's row `FOR KEY SHARE`; the advisory lock; the show; the episodes; their enclosures; the feed |
+| Arrival of a file, or its removal for room | The library's row `FOR KEY SHARE`; the advisory lock; the enclosure and the episode; the file index; the chapters |
+| End of a subscription | The member's row `FOR SHARE`; the library's row `FOR KEY SHARE`; the advisory lock; the episodes `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of episodes and members; the choices for the show; the feed; the file index; the show with its cascade |
 | Position, finished mark, speed | The member's row `FOR SHARE`; the book or the episode `FOR KEY SHARE`; the position |
 | Choice for a show | The member's row `FOR SHARE`; the show `FOR KEY SHARE`; the choice |
-| Account deletion | The member's row; the member's positions, in the order of their books and then of their episodes; the member's choices, in the order of the shows |
+| Account deletion | The member's row; the member's positions, in the order of their books and then of their episodes; the member's choices, in the order of the shows; the feeds that the member added, in the order of the shows |
 
 - `FOR KEY SHARE` on the member would pass the lock that an account deletion holds, and the deletion would then hold positions that the report waits for.
 - An import takes the changed books `FOR UPDATE` before their files and positions. A report holds its book while it waits for a position, and for the row of a file when its foreign key is checked. The import locks that row against the check when it gives the file another path, because the path is part of a unique key.
@@ -245,4 +298,4 @@ A search without words adds no condition: with an empty list of patterns the pla
 - An import of podcasts locks no position, because an episode takes its positions with it. A report holds one episode and then waits for nothing that the import holds.
 - [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions and choices before the cascade does, whose order no plan promises.
 
-`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder. `AccountDeletionPodcastLockTest` does the same for reports in episodes, choices, and imports that rename or remove a show.
+`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder. `AccountDeletionPodcastLockTest` does the same for reports in episodes, choices, and imports that rename or remove a show, and `AccountDeletionSubscriptionLockTest` for a new subscription and the end of one.

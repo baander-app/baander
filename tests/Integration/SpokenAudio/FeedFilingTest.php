@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\SpokenAudio;
 
+use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Application\Port\PodcastFeedStoreInterface;
 use App\SpokenAudio\Application\Service\FeedFiling;
@@ -134,6 +135,13 @@ final class FeedFilingTest extends TestCase
         self::assertSame(['2026-12-05', 'feed'], $this->connection()->fetchNumeric('SELECT published_on, date_source FROM podcast_episodes'));
     }
 
+    public function testEntriesWithoutDatesStandInTheOrderOfTheFeed(): void
+    {
+        $this->readItems(['c' => ['Nyeste', null], 'b' => ['Midt', null], 'a' => ['Ældste', null]]);
+
+        self::assertSame(['c', 'b', 'a'], $this->connection()->fetchFirstColumn('SELECT guid FROM podcast_episodes ORDER BY published_at DESC, id DESC'));
+    }
+
     public function testNoTextNamesAnAddressThatCanHoldAKey(): void
     {
         $notes = 'Hør den på https://media.baander.app/a.mp3 eller i ' . self::ADDRESS . ' eller https://typed.baander.app/feed?me';
@@ -229,7 +237,7 @@ final class FeedFilingTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'feed-') ?: throw new \RuntimeException('No temporary file.');
         file_put_contents($path, $feed);
         $clock = new NativeClock();
-        $read = new FeedReader($clock)->read($path);
+        $read = new FeedReader($clock, $this->createStub(SleeperInterface::class))->read($path);
         $this->connection()->transactional(function () use ($clock, $read, $addresses): void {
             $this->podcasts()->lockLibrary($this->show->getLibraryId());
             new FeedFiling($this->podcasts(), $this->feeds(), $clock)->file($this->show, $this->feed, $read, $addresses);

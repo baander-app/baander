@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Application\Service;
 
+use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
@@ -17,6 +18,7 @@ use App\SpokenAudio\Domain\Repository\PodcastRepositoryInterface;
 use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /** Reads the feed of a show again and files what is new in it. */
 final readonly class FeedReading
@@ -47,7 +49,16 @@ final readonly class FeedReading
 
             return false;
         }
-        $hasFiles = $this->write($feed, fn (PodcastFeed $current): bool => $this->file($current, $fetched));
+        try {
+            $hasFiles = $this->write($feed, fn (PodcastFeed $current): bool => $this->file($current, $fetched));
+        } catch (TransactionDeadlockException $deadlock) {
+            throw $deadlock;
+        } catch (Throwable $failure) {
+            // A feed that breaks the filing would otherwise stay due, and be fetched again at each run.
+            $this->recordFailure($feed, FeedRefusal::NoPodcast);
+
+            throw $failure;
+        }
         $this->pictures->refresh($show, $fetched?->read->facts->picture);
 
         return $hasFiles;

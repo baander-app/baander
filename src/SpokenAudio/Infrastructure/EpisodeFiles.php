@@ -22,6 +22,9 @@ final readonly class EpisodeFiles implements EpisodeFilesInterface
 {
     private const string PART = 'part';
 
+    /** Beside the folders of the libraries, because one turn runs at a time for all of them. */
+    private const string LOCK = '.turn';
+
     private const int OLD_SECONDS = 86400;
 
     public function __construct(
@@ -36,9 +39,31 @@ final readonly class EpisodeFiles implements EpisodeFilesInterface
     }
 
     #[\Override]
-    public function dropPart(Uuid $library, PublicId $episode): void
+    public function drop(Uuid $library, array $episodes): void
     {
-        @unlink($this->partOf($library, $episode));
+        $dropped = array_fill_keys($episodes, true);
+        foreach ($this->files($library) as $file) {
+            if (isset($dropped[self::episodeOf($file)])) {
+                @unlink($file->getPathname());
+            }
+        }
+    }
+
+    #[\Override]
+    public function alone(Uuid $library, callable $turn): mixed
+    {
+        $folder = $this->folder($library);
+        // It is missing after a restore of the database alone.
+        if (!is_dir($folder)) {
+            @mkdir($folder, 0755, true);
+        }
+        // The system gives the lock back when a worker dies.
+        $lock = @fopen(dirname($folder) . '/' . self::LOCK, 'c') ?: throw new RuntimeException('The storage of episodes cannot be written.');
+        try {
+            return flock($lock, LOCK_EX | LOCK_NB) ? $turn() : null;
+        } finally {
+            fclose($lock);
+        }
     }
 
     #[\Override]

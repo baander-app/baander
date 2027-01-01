@@ -52,7 +52,7 @@ final readonly class EndPodcastSubscriptionHandler
 
             return $this->feeds->remove($show->getId());
         });
-        $this->files->remove($show->getLibraryId(), ...$removed->paths);
+        $this->files->drop($show->getLibraryId(), $removed->episodes);
         $this->covers->removeUnused(...$removed->images);
     }
 }

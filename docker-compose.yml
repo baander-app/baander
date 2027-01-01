@@ -142,6 +142,7 @@ services:
             -c log_destination=stderr
             -c log_statement=mod
             -c log_min_duration_statement=1000
+            -c log_parameter_max_length=0
             -c log_line_prefix='%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h '
         healthcheck:
             test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-baander} -d ${DB_DATABASE:-baander}" ]
