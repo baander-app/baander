@@ -1,12 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import type { Point } from '@/features/reader/lib/geometry'
+import { WheelTurns } from '../../../../../../book-view/src/index.ts'
 import type { PageView } from './page-geometry'
 import {
   canMove,
   movePage,
+  pressKey,
   releaseSwipe,
   roomToMove,
+  sideOfTap,
   swipePage,
+  turnPage,
   zoomBy,
   zoomInOrOut,
   zoomTo,
@@ -58,13 +62,15 @@ function middle(a: Point, b: Point): Point {
 
 /**
  * What a hand does on the pages. A finger turns or moves, and selects words after a rest on one; two
- * fingers zoom. A mouse selects from a word on and moves from anywhere else, and the wheel moves and zooms.
+ * fingers zoom. A mouse selects from a word on and moves from anywhere else. The wheel moves a page that is larger
+ * than the stage, turns one that is not, and zooms with Ctrl.
  */
 export function usePageGestures({ stage, state, change, words, onTap }: PageGestures) {
   const fingers = useRef(new Map<number, Point>())
   const gesture = useRef<Gesture>({ kind: 'none' })
   const lastTap = useRef<Moment | null>(null)
   const tapWait = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [wheelTurns] = useState(() => new WheelTurns())
   /** Where a finger rests that has neither moved nor let go. */
   const [restsAt, setRestsAt] = useState<Point | null>(null)
 
@@ -87,37 +93,46 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
     return () => clearTimeout(timer)
   }, [restsAt])
 
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    event.preventDefault()
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1
+    if (event.ctrlKey) {
+      const turned = Math.min(WHEEL_NOTCH, Math.max(-WHEEL_NOTCH, event.deltaY * unit))
+      change(zoomBy(Math.exp(-turned * WHEEL_ZOOM), pointAt(event)))
+    } else if (canMove(state)) {
+      change(movePage({ x: -event.deltaX * unit, y: -event.deltaY * unit }))
+    } else {
+      const step = wheelTurns.stepOf(event, state.rightToLeft)
+      if (step !== null) change(turnPage(step))
+    }
+  })
   // React listens to the wheel and to touches passively, which could not keep them from the browser.
   useEffect(() => {
     const element = stage.current
     if (!element) return
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault()
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1
-      if (event.ctrlKey) {
-        const box = element.getBoundingClientRect()
-        const turned = Math.min(WHEEL_NOTCH, Math.max(-WHEEL_NOTCH, event.deltaY * unit))
-        change(zoomBy(Math.exp(-turned * WHEEL_ZOOM), { x: event.clientX - box.left, y: event.clientY - box.top }))
-      } else {
-        change(movePage({ x: -event.deltaX * unit, y: -event.deltaY * unit }))
-      }
-    }
+    const listenToWheel = (event: WheelEvent) => onWheel(event)
     // A finger that lets go of a selection while it moves is no flick, whose end would swallow the next tap.
     const onTouchMove = (event: TouchEvent) => { if (gesture.current.kind === 'select') event.preventDefault() }
-    element.addEventListener('wheel', onWheel, { passive: false })
+    element.addEventListener('wheel', listenToWheel, { passive: false })
     element.addEventListener('touchmove', onTouchMove, { passive: false })
 
     return () => {
-      element.removeEventListener('wheel', onWheel)
+      element.removeEventListener('wheel', listenToWheel)
       element.removeEventListener('touchmove', onTouchMove)
     }
-  }, [stage, change])
+  }, [stage])
 
   const tap = (at: Point, time: number, byMouse: boolean) => {
     clearTimeout(tapWait.current)
     // What a press opens or ends on the words is no tap for the controls, nor the first one of two.
     if (words.press(at)) {
       lastTap.current = null
+      return
+    }
+    const side = byMouse ? null : sideOfTap(state, at)
+    if (side !== null) {
+      lastTap.current = null
+      change(pressKey(side > 0 ? 'ArrowRight' : 'ArrowLeft'))
       return
     }
     const previous = lastTap.current

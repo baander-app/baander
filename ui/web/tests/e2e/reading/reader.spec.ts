@@ -244,6 +244,37 @@ test('keeps few pictures over 60 turned pages', async ({ page }) => {
   expect(most).toBeLessThanOrEqual(7)
 })
 
+test('turns one page for a notch of the wheel, and moves an enlarged page with it', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await openIssue(page, { readPage: 3 })
+  await page.mouse.move(200, 400)
+  await page.mouse.wheel(0, 120)
+  await expect(announced(page)).toHaveText('Page 4 of 12')
+  await page.waitForTimeout(200)
+  await page.mouse.wheel(0, -120)
+  await expect(announced(page)).toHaveText('Page 3 of 12')
+
+  for (let step = 0; step < 4; step++) await page.keyboard.press('+')
+  const enlarged = await restingBox(picture(page, 3))
+  await page.mouse.wheel(0, 120)
+  await expect.poll(async () => (await box(picture(page, 3))).y).toBeLessThan(enlarged.y - 20)
+  for (let notch = 0; notch < 12; notch++) await page.mouse.wheel(0, 120)
+  await expect(announced(page)).toHaveText('Page 3 of 12')
+})
+
+test('takes a press on the slider well above and below its line', async ({ page }) => {
+  await openIssue(page)
+  const line = await box(page.getByRole('slider', { name: 'Page' }).locator('xpath=ancestor::*[@data-slot="slider"]'))
+  for (const [share, y] of [[0.9, line.y + 2], [0.3, line.y + line.height - 2]]) {
+    await page.mouse.move(700, 400)
+    await page.mouse.move(720, 420)
+    const before = await announced(page).textContent()
+    await page.mouse.click(line.x + line.width * share, y)
+    await expect(announced(page)).not.toHaveText(before!)
+  }
+  expect(line.height).toBeGreaterThanOrEqual(32)
+})
+
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
@@ -258,6 +289,38 @@ test.describe('by touch', () => {
     await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
     await page.touchscreen.tap(200, 380)
     await expect(page.locator('[data-rested]')).toHaveCount(0)
+  })
+
+  test('turns at the edges of the page at once, and shows the controls where nothing follows', async ({ page }) => {
+    await openIssue(page, { readPage: 11 })
+    const rested = page.locator('[data-rested]')
+    await expect(rested).toBeVisible({ timeout: 6000 })
+    await page.touchscreen.tap(370, 420)
+    await expect(announced(page)).toHaveText('Page 12 of 12')
+
+    // The last page brings the controls, and the edge leads nowhere from there.
+    await expect(rested).toHaveCount(0)
+    await page.touchscreen.tap(370, 420)
+    await expect(rested).toBeVisible()
+    await page.touchscreen.tap(370, 420)
+    await expect(rested).toHaveCount(0)
+
+    // Two quick taps are two turns, and no double tap.
+    const fitted = await restingBox(picture(page, 12))
+    await page.touchscreen.tap(20, 420)
+    await page.touchscreen.tap(20, 420)
+    await expect(announced(page)).toHaveText('Page 10 of 12')
+    expect((await restingBox(picture(page, 10))).width).toBeCloseTo(fitted.width, 0)
+  })
+
+  test('moves an enlarged page with a tap at its edge before it turns', async ({ page }) => {
+    await openIssue(page, { readPage: 3 })
+    await page.touchscreen.tap(200, 380)
+    await page.touchscreen.tap(200, 380)
+    const enlarged = await restingBox(picture(page, 3))
+    await page.touchscreen.tap(370, 420)
+    await expect.poll(async () => (await box(picture(page, 3))).x).toBeLessThan(enlarged.x - 50)
+    await expect(announced(page)).toHaveText('Page 3 of 12')
   })
 
   test('follows a finger to the next page, and two fingers into the page', async ({ page, browserName }) => {

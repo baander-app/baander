@@ -1,9 +1,10 @@
 import { Book } from './book.ts'
+import { edgeWidth } from './edge.ts'
 import type { Flow, FlowHost, Goal, Sight } from './flow.ts'
 import { around, distanceTo, middleOf, moved, overlaps, type Point, type Size } from './geometry.ts'
 import { Hands, type HandTasks } from './hands.ts'
 import { noteAt, type Link } from './links.ts'
-import { inksOf } from './look.ts'
+import { inksOf, pageRoom } from './look.ts'
 import type {
   BookCommand,
   BookCommandOf,
@@ -27,10 +28,6 @@ import type { Word } from './words.ts'
 
 /** How far beside a word or a link a finger finds it, in CSS pixels. */
 const FINGER_REACH = 16
-
-/** A tap this near to an edge lies at the edge: in CSS pixels, or as a share of a wide window. */
-const EDGE = 64
-const EDGE_SHARE = 0.125
 
 /** What is kept of the words beside a place. */
 const SURROUNDINGS = 32
@@ -620,7 +617,7 @@ export class BookView implements FlowHost {
       // A press that ends a selection does nothing else.
       if (hadRange) return
     }
-    const edge = Math.max(EDGE, this.size.width * EDGE_SHARE)
+    const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? 'text').shown)
     const zone = at.x < edge ? 'left' : at.x > this.size.width - edge ? 'right' : 'middle'
     this.tell({ type: 'tap', zone, hand })
   }

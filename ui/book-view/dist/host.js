@@ -102,6 +102,13 @@
     }
   };
 
+  // src/edge.ts
+  var SHARE = 0.125;
+  var LEAST = 48;
+  function edgeWidth(width, pagesSideBySide) {
+    return Math.max(LEAST, width / pagesSideBySide * SHARE);
+  }
+
   // src/geometry.ts
   function clamp(value, low, high) {
     return Math.max(low, Math.min(value, high));
@@ -155,6 +162,36 @@
     return lines;
   }
 
+  // src/wheel-turns.ts
+  var TURN = 40;
+  var REST_MS = 140;
+  var NOTCH = 100;
+  var NOTCH_MS = 30;
+  var LINE_PX = 16;
+  var WheelTurns = class {
+    sum = 0;
+    last = 0;
+    hasTurned = false;
+    /** The step that an event completes, or null. Sideways it follows the way that the pages go. */
+    stepOf({ deltaX, deltaY, deltaMode, timeStamp }, rightToLeft) {
+      const isSideways = Math.abs(deltaX) > Math.abs(deltaY);
+      const unit = deltaMode === 1 ? LINE_PX : 1;
+      const delta = (isSideways ? deltaX * (rightToLeft ? -1 : 1) : deltaY) * unit;
+      const pause = timeStamp - this.last;
+      if (pause > REST_MS || Math.sign(delta) !== Math.sign(this.sum)) {
+        this.sum = 0;
+        this.hasTurned = false;
+      }
+      this.sum += delta;
+      this.last = timeStamp;
+      const isNotch = Math.abs(delta) >= NOTCH && pause > NOTCH_MS;
+      if (this.hasTurned && !isNotch || Math.abs(this.sum) < TURN) return null;
+      this.sum = Math.sign(delta);
+      this.hasTurned = true;
+      return delta > 0 ? 1 : -1;
+    }
+  };
+
   // src/hands.ts
   var DRAG_FROM = 10;
   var SELECT_FROM = 4;
@@ -162,11 +199,6 @@
   var TURN_SHARE = 0.2;
   var FLICK_SPEED = 0.3;
   var FLICK_WINDOW_MS = 80;
-  var WHEEL_TURN = 40;
-  var WHEEL_NOTCH = 100;
-  var WHEEL_NOTCH_MS = 30;
-  var WHEEL_REST_MS = 140;
-  var LINE_PX = 16;
   var distance = (one, other) => Math.hypot(one.x - other.x, one.y - other.y);
   var Hands = class {
     element;
@@ -175,7 +207,7 @@
     pointer = null;
     resting;
     hovering = 0;
-    wheel = { sum: 0, last: 0, hasTurned: false };
+    wheel = new WheelTurns();
     listening = new AbortController();
     constructor(element2, tasks) {
       this.element = element2;
@@ -285,23 +317,11 @@
       if (gesture.kind === "swipe") this.tasks.release(false);
       else if (gesture.kind === "select" || gesture.kind === "handle") this.tasks.endSelection();
     }
-    /** One turn for each notch of a mouse wheel, and for each swipe on a touchpad. */
     turnWheel(event) {
       if (event.ctrlKey || !this.tasks.swipes) return;
       event.preventDefault();
-      const isSideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1;
-      const delta = (isSideways ? event.deltaX * (this.tasks.rightToLeft ? -1 : 1) : event.deltaY) * unit;
-      const { wheel } = this;
-      const hasRested = event.timeStamp - wheel.last > WHEEL_REST_MS || Math.sign(delta) !== Math.sign(wheel.sum);
-      const isNotch = Math.abs(delta) >= WHEEL_NOTCH && event.timeStamp - wheel.last > WHEEL_NOTCH_MS;
-      if (hasRested) this.wheel = { sum: 0, last: 0, hasTurned: false };
-      this.wheel.sum += delta;
-      this.wheel.last = event.timeStamp;
-      if (this.wheel.hasTurned && !isNotch) return;
-      if (Math.abs(this.wheel.sum) < WHEEL_TURN) return;
-      this.wheel = { sum: Math.sign(delta), last: event.timeStamp, hasTurned: true };
-      this.tasks.turn(delta > 0 ? 1 : -1);
+      const step = this.wheel.stepOf(event, this.tasks.rightToLeft);
+      if (step !== null) this.tasks.turn(step);
     }
     dispose() {
       this.listening.abort();
@@ -2805,8 +2825,6 @@
 
   // src/book-view.ts
   var FINGER_REACH = 16;
-  var EDGE2 = 64;
-  var EDGE_SHARE = 0.125;
   var SURROUNDINGS = 32;
   var KNOB = 14;
   var HANDLE_REACH = 22;
@@ -3310,7 +3328,7 @@
         this.select(null);
         if (hadRange) return;
       }
-      const edge = Math.max(EDGE2, this.size.width * EDGE_SHARE);
+      const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? "text").shown);
       const zone = at2.x < edge ? "left" : at2.x > this.size.width - edge ? "right" : "middle";
       this.tell({ type: "tap", zone, hand });
     }

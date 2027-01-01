@@ -846,6 +846,12 @@ bar, on Android with the system's media controls. Every client uses the values b
   global shortcuts while the reader is open. The help of shortcuts names the keys `B`, `O`, Enter,
   Backspace and `F`.
 - A swipe follows the finger. It turns after a fifth of the width, or at once when it is quick.
+- A tap at the left or right edge does what the arrow key of that side does, at once and without the wait for a
+  second tap. The edge is an eighth of the width that one page has, and at least 48px. Where nothing follows on
+  that side, a tap there brings or hides the controls as in the middle.
+- The wheel turns one page for each notch, and for each swipe on a touchpad. A page that is larger than the window
+  moves with it and never turns.
+- The slider takes a press over the height of its row, 32px and for a finger 44px.
 - A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
   motion a turn has none either.
 - The controls lie on `card` over the upper and lower edge of the page. They go away after three seconds

@@ -402,6 +402,25 @@ describe('words', () => {
   })
 })
 
+describe('a tap at the edge', () => {
+  const turns = () => engine().sent('turn').map(({ by }) => by)
+  const isRested = () => document.querySelector('[data-paper]')!.hasAttribute('data-rested')
+
+  it('turns to that side, and brings or hides the bars where no page follows', async () => {
+    await open()
+    say(seen('turn', SECOND_PAGE))
+    say({ type: 'tap', zone: 'right', hand: 'finger' })
+    say({ type: 'tap', zone: 'left', hand: 'finger' })
+    expect(turns()).toEqual([1, -1])
+
+    say(seen('turn', { ...SECOND_PAGE, share: [0.9, 1] }))
+    const before = isRested()
+    say({ type: 'tap', zone: 'right', hand: 'finger' })
+    expect(turns()).toEqual([1, -1])
+    expect(isRested()).toBe(!before)
+  })
+})
+
 describe('a press beside a highlight', () => {
   it.each(['mouse', 'finger'] as const)('closes its bar and does nothing else (%s)', async hand => {
     marks = [aHighlight(2, 5, 30, { color: 'green' })]

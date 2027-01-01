@@ -128,6 +128,14 @@ test('keeps its bookmarks at the outer corners', async ({ page }) => {
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
+  test('turns on with a tap at the left edge', async ({ page }) => {
+    await openIssue(page, { ...MANGA, readPage: 3 })
+    await page.touchscreen.tap(20, 420)
+    await expect(announced(page)).toHaveText('Page 4 of 12')
+    await page.touchscreen.tap(370, 420)
+    await expect(announced(page)).toHaveText('Page 3 of 12')
+  })
+
   test('turns on under a finger that goes to the right, also after a rest', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Playwright moves fingers through the DevTools protocol of Chromium alone.')
     await openIssue(page, { ...MANGA, readPage: 3 })

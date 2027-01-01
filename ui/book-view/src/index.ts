@@ -1,3 +1,5 @@
 export { BookView } from './book-view.ts'
 export { Book } from './book.ts'
+export { edgeWidth } from './edge.ts'
+export { WheelTurns } from './wheel-turns.ts'
 export type * from './messages.ts'

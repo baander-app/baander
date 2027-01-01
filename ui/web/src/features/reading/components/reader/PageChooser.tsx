@@ -29,6 +29,9 @@ const Track = styled.div`
   align-items: center;
 
   @media (pointer: coarse) { min-height: 2.75rem; }
+
+  /* A press anywhere above or below the line counts. */
+  > [data-slot='slider'] { align-self: stretch; }
 `
 
 interface PageChooserProps {

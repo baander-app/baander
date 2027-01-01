@@ -1,5 +1,6 @@
 import type { Area, Point, Size } from '@/features/reader/lib/geometry'
 import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { edgeWidth } from '../../../../../../book-view/src/index.ts'
 import {
   FITTED,
   fittedSize,
@@ -251,6 +252,19 @@ export function roomToMove(state: ReaderState): SheetRoom {
 
 export function canMove(state: ReaderState): boolean {
   return hasRoom(roomToMove(state))
+}
+
+/** The side that a tap at the edge leads to, by a move of the page or a turn, or null in the middle and where nothing follows. */
+export function sideOfTap(state: ReaderState, { x }: Point): Side | null {
+  const { width } = state.stage
+  const edge = edgeWidth(width, showsTwoPages(state) ? 2 : 1)
+  if (x >= edge && x <= width - edge) return null
+  const side = x < edge ? -1 : 1
+  const room = roomToMove(state)
+  const { before, after } = spreadsAround(state)
+  const hasMore = side > 0 ? room.right : room.left
+
+  return hasMore || (side === sideOfNext(state) ? after : before) ? side : null
 }
 
 /** The page to remember: the first one shown, or the last page of the issue as soon as it is in view. */

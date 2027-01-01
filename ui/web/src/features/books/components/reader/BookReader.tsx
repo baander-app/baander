@@ -253,12 +253,14 @@ export function BookReader({
     if (note) return setNote(null)
     if (pressed) return setPressed(null)
     if (hand !== 'finger') return
-    if (zone === 'middle' || look.pages === 'scroll') {
+    const isOnward = (zone === 'right') !== rightToLeft
+    const hasPageThere = isOnward ? !isAtEnd : sight !== null && sight.share.start > 0
+    if (zone === 'middle' || look.pages === 'scroll' || !hasPageThere) {
       if (hidden) wake()
       else hide()
       return
     }
-    send({ type: 'turn', by: (zone === 'right') === rightToLeft ? -1 : 1 })
+    send({ type: 'turn', by: isOnward ? 1 : -1 })
   }
 
   function hear(event: BookEvent) {

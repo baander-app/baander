@@ -1,4 +1,5 @@
 import type { Point } from './geometry.ts'
+import { WheelTurns } from './wheel-turns.ts'
 
 /** A press becomes a drag after this many pixels, and a mouse selects sooner, since a short word is hardly wider. */
 const DRAG_FROM = 10
@@ -11,14 +12,6 @@ const LONG_PRESS_MS = 500
 const TURN_SHARE = 0.2
 const FLICK_SPEED = 0.3
 const FLICK_WINDOW_MS = 80
-
-/** The wheel turns one page after this many pixels. A touchpad goes on sending for a while, until it rests this long. */
-const WHEEL_TURN = 40
-/** One event of a mouse wheel is this much, and comes this long after the one before; a touchpad sends more often. */
-const WHEEL_NOTCH = 100
-const WHEEL_NOTCH_MS = 30
-const WHEEL_REST_MS = 140
-const LINE_PX = 16
 
 interface Moment {
   readonly at: Point
@@ -64,7 +57,7 @@ export class Hands {
   private pointer: number | null = null
   private resting: ReturnType<typeof setTimeout> | undefined
   private hovering = 0
-  private wheel = { sum: 0, last: 0, hasTurned: false }
+  private readonly wheel = new WheelTurns()
   private readonly listening = new AbortController()
 
   constructor(element: HTMLElement, tasks: HandTasks) {
@@ -190,23 +183,11 @@ export class Hands {
     else if (gesture.kind === 'select' || gesture.kind === 'handle') this.tasks.endSelection()
   }
 
-  /** One turn for each notch of a mouse wheel, and for each swipe on a touchpad. */
   private turnWheel(event: WheelEvent): void {
     if (event.ctrlKey || !this.tasks.swipes) return
     event.preventDefault()
-    const isSideways = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1
-    const delta = (isSideways ? event.deltaX * (this.tasks.rightToLeft ? -1 : 1) : event.deltaY) * unit
-    const { wheel } = this
-    const hasRested = event.timeStamp - wheel.last > WHEEL_REST_MS || Math.sign(delta) !== Math.sign(wheel.sum)
-    const isNotch = Math.abs(delta) >= WHEEL_NOTCH && event.timeStamp - wheel.last > WHEEL_NOTCH_MS
-    if (hasRested) this.wheel = { sum: 0, last: 0, hasTurned: false }
-    this.wheel.sum += delta
-    this.wheel.last = event.timeStamp
-    if (this.wheel.hasTurned && !isNotch) return
-    if (Math.abs(this.wheel.sum) < WHEEL_TURN) return
-    this.wheel = { sum: Math.sign(delta), last: event.timeStamp, hasTurned: true }
-    this.tasks.turn(delta > 0 ? 1 : -1)
+    const step = this.wheel.stepOf(event, this.tasks.rightToLeft)
+    if (step !== null) this.tasks.turn(step)
   }
 
   dispose(): void {

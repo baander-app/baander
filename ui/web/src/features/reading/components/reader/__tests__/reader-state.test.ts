@@ -21,6 +21,7 @@ import {
   returnPage,
   shiftPairs,
   showsTwoPages,
+  sideOfTap,
   sightOf,
   spreadsAround,
   swipePage,
@@ -217,6 +218,27 @@ describe('the pages side by side', () => {
     const pair = goToPage(5)(reader(DESKTOP, 4))
     expect(shown(pair)).toEqual([4, 5])
     expect(shown(chooseLayout('one')(pair))).toEqual([5])
+  })
+})
+
+describe('a tap at the edge', () => {
+  const side = (x: number, state: ReaderState) => sideOfTap(state, { x, y: 300 })
+
+  it('leads to that side from an eighth of one page on, and nowhere in the middle', () => {
+    const phone = reader(PHONE, 4)
+    expect([side(48, phone), side(49, phone)]).toEqual([-1, null])
+    expect([side(341, phone), side(342, phone)]).toEqual([null, 1])
+    // Two pages of 700 px.
+    const pair = reader(DESKTOP, 4)
+    expect([side(87, pair), side(88, pair), side(1313, pair)]).toEqual([-1, null, 1])
+  })
+
+  it('leads nowhere where no page follows, unless the page itself goes on there', () => {
+    const first = reader(PHONE, 1)
+    expect(side(10, first)).toBeNull()
+    expect(side(380, first)).toBe(1)
+    const enlarged = zoomInOrOut({ x: 200, y: 300 })(first)
+    expect(side(10, enlarged)).toBe(-1)
   })
 })
 
