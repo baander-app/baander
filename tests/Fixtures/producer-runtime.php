@@ -7,6 +7,8 @@ use App\Auth\Application\Command\User\RegisterUserCommand;
 use App\Auth\Application\Command\User\VerifyEmailCommand;
 use App\Auth\Application\Settings\UserManagementSettingDefinitions;
 use App\Kernel;
+use App\Notification\Domain\ValueObject\NotificationCategory;
+use App\Notification\Domain\ValueObject\NotificationChannel;
 use App\Shared\Application\Command\UpdateSystemSettingsCommand;
 use App\Shared\Domain\Model\Email;
 use App\Tests\Support\FinalSchemaBootstrap;
@@ -55,6 +57,8 @@ $rejectEvent = static function (string $eventName) use ($observer): void {
 $allowEvents = static function () use ($observer): void {
     $observer->executeStatement('ALTER TABLE domain_event_outbox DROP CONSTRAINT producer_reject_event');
 };
+// Messages to administrators ask no preference, so a new account has none for them.
+$seededPreferences = (count(NotificationCategory::cases()) - 1) * count(NotificationChannel::cases());
 $assertUserState = static function (string $email, int $users, int $tokens, int $preferences) use ($assertCount): void {
     $assertCount('SELECT COUNT(*) FROM users WHERE email = ?', $users, [$email]);
     $assertCount('SELECT COUNT(*) FROM email_verification_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = ?', $tokens, [$email]);
@@ -74,7 +78,7 @@ try {
     $assertCount('SELECT COUNT(*) FROM domain_event_outbox', 0);
     $allowEvents();
     $bus->dispatch($register);
-    $assertUserState($registerEmail, 1, 1, 16);
+    $assertUserState($registerEmail, 1, 1, $seededPreferences);
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.registered'", 1);
     echo "Registration rolls back user, token, preferences, and outbox; same-bus retry commits all four.\n";
 
@@ -94,7 +98,7 @@ try {
     $allowEvents();
     $bus->dispatch($verify);
     $assertCount('SELECT COUNT(*) FROM users WHERE email = ? AND email_verified_at IS NOT NULL', 1, [$registerEmail]);
-    $assertUserState($registerEmail, 1, 0, 16);
+    $assertUserState($registerEmail, 1, 0, $seededPreferences);
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.email_verified'", 1);
     echo "Verification rollback retains an unused token and unverified user; same-bus retry consumes the token and commits the event.\n";
 
@@ -106,7 +110,7 @@ try {
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.created_by_operator'", 0);
     $allowEvents();
     $bus->dispatch($create);
-    $assertUserState($createEmail, 1, 0, 16);
+    $assertUserState($createEmail, 1, 0, $seededPreferences);
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.created_by_operator'", 1);
     echo "Operator creation rolls back user, preferences, and outbox; same-bus retry commits them.\n";
 
@@ -119,7 +123,7 @@ try {
     $assertCount('SELECT COUNT(*) FROM domain_event_outbox', 3);
     $observer->executeStatement('ALTER TABLE users DROP CONSTRAINT producer_reject_user');
     $bus->dispatch($flushRegister);
-    $assertUserState($flushEmail, 1, 1, 16);
+    $assertUserState($flushEmail, 1, 1, $seededPreferences);
     $assertCount('SELECT COUNT(*) FROM domain_event_outbox', 4);
     echo "ORM flush failure rolls back and same-bus retry recovers a closed manager.\n";
 } finally {
