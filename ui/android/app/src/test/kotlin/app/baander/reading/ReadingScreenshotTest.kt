@@ -175,17 +175,23 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         compose.await(page.shown)
         compose.awaitPictures(app.grethe.covers)
         val isReader = page.name.startsWith("Reader")
-        if (isReader) awaitPages(app.grethe.reader(Page.Reader(page.issue), left = null))
+        if (isReader) awaitPages(app)
         if (page == Sample.ReaderAtRest) compose.mainClock.advanceTimeBy(4_000)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Reading$page-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")
         if (page != Sample.ReaderAtRest) compose.checkAccessibility(withKeys = isDark && textSize == 100)
     }
 
-    /** The decoded pages come through Android's main queue, which a rule leaves alone. */
-    private fun awaitPages(model: ReaderModel) = compose.waitUntil("the pages", 10_000) {
-        shadowOf(Looper.getMainLooper()).idle()
-        model.awaited == 0
+    /**
+     * The decoded pages come through Android's main queue, which a rule leaves alone. Before the first page is asked for,
+     * nothing is awaited either.
+     */
+    private fun awaitPages(app: TestApp) {
+        val model = app.grethe.reader(Page.Reader(page.issue), left = null)
+        compose.waitUntil("the pages", 10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            model.awaited == 0 && (page == Sample.ReaderUnreadable || app.core.last("reading.picture") != null)
+        }
     }
 
     companion object {
