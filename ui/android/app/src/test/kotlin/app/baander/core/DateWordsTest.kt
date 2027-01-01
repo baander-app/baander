@@ -1,6 +1,10 @@
 package app.baander.core
 
+import android.content.Context
 import android.icu.util.ULocale
+import androidx.test.core.app.ApplicationProvider
+import java.time.Instant
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +31,24 @@ class DateWordsTest {
             assertEquals(language, false, 'G' in words.text("day"))
         }
         assertEquals("ژانویهٔ", Item(dateWords(ULocale.forLanguageTag("fa-IR"))).texts("months").first())
+    }
+
+    @Test
+    fun aTimeIsThatOfTheZoneInWhichTheDeviceIsNow() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val before = TimeZone.getDefault()
+        fun timeIn(zone: String): String {
+            TimeZone.setDefault(TimeZone.getTimeZone(zone))
+            return dayAndTime(Instant.parse("2026-12-28T17:03:00Z"), context)
+        }
+        try {
+            for ((zone, time) in listOf("Europe/Copenhagen" to "6:03", "UTC" to "5:03", "Asia/Tokyo" to "2:03")) {
+                val words = timeIn(zone)
+                assertEquals("$zone: $words", true, time in words)
+            }
+        } finally {
+            TimeZone.setDefault(before)
+        }
     }
 
     @Test

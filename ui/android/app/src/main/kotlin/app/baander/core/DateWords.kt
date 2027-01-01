@@ -4,6 +4,7 @@ import android.content.Context
 import android.icu.text.DateFormat
 import android.icu.text.DateFormatSymbols
 import android.icu.text.DateTimePatternGenerator
+import android.icu.util.TimeZone as IcuTimeZone
 import android.icu.util.ULocale
 import android.text.format.DateFormat.is24HourFormat
 import java.time.Instant
@@ -41,7 +42,10 @@ internal fun instantOf(text: String): Instant? = try {
 internal fun dayAndTime(moment: Instant, context: Context): String {
     val locale = ULocale.getDefault(ULocale.Category.FORMAT).gregorian()
     val parts = if (is24HourFormat(context)) "yMMMdHm" else "yMMMdhm"
-    return DateFormat.getInstanceForSkeleton(parts, locale).format(Date.from(moment))
+    val format = DateFormat.getInstanceForSkeleton(parts, locale)
+    // ICU keeps the zone that it met first, and the zone of the device can change.
+    format.timeZone = IcuTimeZone.getTimeZone(TimeZone.getDefault().id)
+    return format.format(Date.from(moment))
 }
 
 private fun ULocale.gregorian() = setKeywordValue("calendar", "gregorian")
