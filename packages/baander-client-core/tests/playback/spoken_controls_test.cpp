@@ -23,6 +23,7 @@ using Strings = std::vector<std::string>;
 
 const std::string kBook = "/api/audiobooks/book-1";
 const std::string kEpisode = "/api/podcasts/episodes/episode-1";
+const std::string kFile = kEpisode + "/file";
 const std::string kShowSpeed = "/api/podcasts/shows/show-1/speed";
 
 /** A book of forty parts of a quarter of an hour, with a chapter of twenty minutes from every multiple of twenty. */
@@ -72,7 +73,7 @@ struct Fixture : test::WholeDevice
                 .status = 200, .body = Json::object({{"data", Json::object({{"title", "The Lighthouse Keeper"}, {"listening", listening}})}})};
         }
         data[kEpisode] = {.status = 200, .body = Json::object({{"data", Json::object({
-            {"title", "The Old Pier"}, {"show", Json::object({{"publicId", "show-1"}, {"title", "Harbour Talk"}})}, {"listening", listening}})}})};
+            {"title", "The Old Pier"}, {"coverUrl", "/api/images/pier/file"}, {"show", Json::object({{"publicId", "show-1"}, {"title", "Harbour Talk"}})}, {"listening", listening}})}})};
     }
 
     void setDefaultSpeed(int percent)
@@ -137,6 +138,30 @@ struct Fixture : test::WholeDevice
         server.position = server.device("Kitchen").position = seconds;
         server.push();
         clock.settle();
+    }
+
+    /** The server has to get the file of the episode first, and says this of it. */
+    void awaitsFile(const std::string &state = "asked", Json percent = {}, Json failure = {})
+    {
+        const Json refusal = Json::object({{"message", "The server has to get this episode first."}, {"code", 409}, {"details", Json::object({{"reason", "file_awaited"}})}});
+        data["/api/spoken-items/episode-1"] = {.status = 409, .body = Json::object({{"error", refusal}})};
+        fileIs(state, std::move(percent), std::move(failure));
+    }
+    void fileIs(const std::string &state, Json percent = {}, Json failure = {})
+    {
+        data[kFile] = {.status = 200, .body = Json::object({{"data", Json::object({
+            {"state", state}, {"percent", std::move(percent)}, {"failure", std::move(failure)}})}})};
+    }
+    void fileComes()
+    {
+        fileIs("kept", 100);
+        data["/api/spoken-items/episode-1"] = {.status = 200, .body = Json::object({{"data", episodeOf("episode-1")}})};
+    }
+    /** How often the server was asked to get the file. */
+    std::size_t fetches() const { return sent(kFile).size(); }
+    bool showsGetting()
+    {
+        return until([&] { return controls.getting().has_value() && now.item().id == "episode-1"; });
     }
 
     /** What was sent to this path. */
@@ -451,6 +476,297 @@ TEST_CASE("music that goes on by itself does not end a start")
     f.controls.setRate(2);
     f.music.setVolume(0.5);
     CHECK(f.until([&] { return f.controls.item() != nullptr; }));
+}
+
+// An episode whose file the server has yet to get
+
+TEST_CASE("an episode without a file is fetched and then plays from the member's place")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.heard(600, 20s, 1.5);
+    f.awaitsFile();
+    REQUIRE(f.start({}, "episode-1"));
+    REQUIRE(f.showsGetting());
+    CHECK(f.now.item() == PlayingItem{.kind = Kind::Spoken, .id = "episode-1", .title = "The Old Pier", .subtitle = "Harbour Talk", .episode = true,
+                                      .artworkUrl = "/api/images/pier/file", .playing = true, .preparing = true, .volume = 1});
+    CHECK(f.now.item().pace() == 0);
+    CHECK(f.now.position() == 0);
+    CHECK(f.controls.getting()->text() == "Getting the episode…");
+    // It has taken the place of the music.
+    CHECK(f.music.isPaused());
+
+    const int looks = f.asked(kFile);
+    f.fileIs("fetching", 42);
+    f.clock.advance(10s);
+    CHECK(f.asked(kFile) == looks + 10);
+    CHECK(f.controls.getting()->text() == "Getting the episode… 42\u00a0%");
+    CHECK(f.controls.getting()->message() == "Getting the episode…");
+    f.fileComes();
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK_FALSE(f.controls.getting());
+    CHECK(f.controls.position() == 600);
+    CHECK(f.controls.rate() == 1.5);
+    CHECK(f.fetches() == 1);
+    CHECK(f.until([&] { return f.now.item().canSeek && !f.now.item().preparing; }));
+}
+
+TEST_CASE("a file that is there when the server is asked makes nobody wait")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.awaitsFile("kept", 100);
+    f.server.intercept = [&](const test::FakePlaybackServer::Request &request) -> std::optional<test::FakePlaybackServer::Reply> {
+        if (request.path == kFile) f.fileComes();
+        return std::nullopt;
+    };
+    const int before = f.changes;
+    REQUIRE(f.start(30, "episode-1"));
+    CHECK(f.spoken.isOpen("episode-1"));
+    CHECK(f.controls.position() == 30);
+    CHECK(f.changes > before);
+    CHECK(f.asked(kFile) == 1);
+}
+
+TEST_CASE("the same press twice asks for a file once")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.awaitsFile();
+    int first = 0;
+    f.controls.start("episode-1", {}, [&first](const std::expected<void, Failure> &started) { first += toldOf(started); });
+    SUBCASE("before the server has answered")
+    {
+        REQUIRE(f.start(900, "episode-1"));
+        CHECK(first == kOvertaken);
+    }
+    SUBCASE("while the file comes")
+    {
+        REQUIRE(f.showsGetting());
+        CHECK(first == 1);
+        REQUIRE(f.start(900, "episode-1"));
+    }
+    f.clock.advance(3s);
+    CHECK(f.fetches() == 1);
+    f.fileComes();
+    REQUIRE(f.until([&] { return f.controls.item() != nullptr; }));
+    CHECK(f.controls.position() == 900);
+}
+
+TEST_CASE("whatever ends a start ends the wait for a file, and nothing plays when it is there")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    REQUIRE(f.until([&] { return f.server.clientIsActive(); }));
+    f.awaitsFile();
+    REQUIRE(f.start({}, "episode-1"));
+    REQUIRE(f.showsGetting());
+    SUBCASE("another song") { f.music.playAt(1); }
+    SUBCASE("a station") { REQUIRE(f.radio.play(f.station())); }
+    SUBCASE("a film") { f.coordinator.playVideo(f.film()); }
+    SUBCASE("another book") { REQUIRE(f.start()); }
+    SUBCASE("the listener, who waits no longer")
+    {
+        f.controls.stopGetting();
+        REQUIRE(f.until([&] { return f.now.item().title == "The s1"; }));
+        CHECK_FALSE(f.now.item().playing);
+        f.now.play();
+        CHECK(f.musicIs(MusicState::Playing));
+    }
+    SUBCASE("the way back to the music")
+    {
+        f.controls.returnToMusic();
+        CHECK(f.until([&] { return f.now.item().title == "The s1"; }));
+    }
+    SUBCASE("a command of another device")
+    {
+        f.commands.execute({.type = "load", .payload = Json::object({{"media", f.server.song("s2")}, {"queue", Json::array({"s1", "s2"})}, {"currentTrackIndex", 1}})},
+                           [](const PlaybackOutcome &) {});
+    }
+    SUBCASE("another device that begins to play")
+    {
+        f.server.addDevice("Kitchen");
+        f.server.playOn("Kitchen", {"song-1"}, 0, 10);
+    }
+    SUBCASE("signing out") { f.coordinator.setAccount({}); }
+    REQUIRE(f.until([&] { return !f.controls.getting(); }));
+    const int looks = f.asked(kFile);
+    f.fileComes();
+    f.clock.advance(10s);
+    CHECK(f.asked(kFile) == looks);
+    CHECK_FALSE(f.spoken.isOpen("episode-1"));
+    CHECK_FALSE(f.controls.isStarting());
+}
+
+TEST_CASE("an answer about a file that comes after the wait has ended starts nothing")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.awaitsFile();
+    REQUIRE(f.start({}, "episode-1"));
+    REQUIRE(f.showsGetting());
+    f.fileComes();
+    f.data[kFile].delay = 5s;
+    f.clock.advance(2s);
+    f.controls.stopGetting();
+    f.clock.advance(1min);
+    CHECK_FALSE(f.spoken.item());
+    CHECK_FALSE(f.controls.getting());
+}
+
+TEST_CASE("the wait for a file ends with the connection, and can be tried again")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.awaitsFile("fetching", 10);
+    REQUIRE(f.start({}, "episode-1"));
+    REQUIRE(f.showsGetting());
+    f.data[kFile] = {.status = 0, .body = {}, .error = HttpError::Interrupted};
+    f.clock.advance(2s);
+    // One lost answer is none yet.
+    CHECK_FALSE(f.controls.getting()->hasFailed());
+    f.clock.advance(5s);
+    REQUIRE(f.controls.getting());
+    CHECK(f.controls.getting()->message() == "The connection to the server was lost.");
+    CHECK_FALSE(f.now.item().playing);
+    CHECK(f.now.item().message == "The connection to the server was lost.");
+    const int looks = f.asked(kFile);
+    f.clock.advance(1min);
+    CHECK(f.asked(kFile) == looks);
+
+    f.fileIs("fetching", 20);
+    SUBCASE("by its name") { CHECK(f.controls.tryAgain()); }
+    SUBCASE("with play") { f.now.play(); }
+    SUBCASE("with the button that toggles") { f.now.togglePause(); }
+    SUBCASE("with another start") { REQUIRE(f.start({}, "episode-1")); }
+    CHECK(f.until([&] { return f.controls.getting()->percent == 20; }));
+    CHECK(f.now.item().playing);
+    CHECK_FALSE(f.controls.tryAgain());
+    CHECK(f.fetches() == 2);
+    f.fileComes();
+    CHECK(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+}
+
+TEST_CASE("a file that does not come says why")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    const auto sentence = [&](const char *reason) {
+        f.controls.stopGetting();
+        f.awaitsFile();
+        REQUIRE(f.start({}, "episode-1"));
+        REQUIRE(f.showsGetting());
+        f.fileIs("failed", {}, reason);
+        REQUIRE(f.until([&] { return f.controls.getting()->hasFailed(); }));
+        CHECK(f.controls.getting()->text() == f.controls.getting()->message());
+        return f.controls.getting()->message();
+    };
+    CHECK(sentence("no_answer") == "The publisher's server did not answer.");
+    CHECK(sentence("refused") == "The publisher's server refused to send this episode.");
+    CHECK(sentence("not_found") == "The publisher no longer has this episode.");
+    CHECK(sentence("not_public") == "The address of this episode leads to no public server.");
+    CHECK(sentence("too_slow") == "The publisher's server is too slow.");
+    CHECK(sentence("too_large") == "This episode is too large for this server.");
+    CHECK(sentence("not_audio") == "What the publisher sent is no audio that Bånder plays.");
+    CHECK(sentence("storage_full") == "There is no room for this episode. An administrator can raise the limit for podcasts.");
+    CHECK(sentence("something_new") == "The server could not get this episode.");
+}
+
+TEST_CASE("a server that gets no file leaves what plays as it is")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.awaitsFile();
+    f.data[kFile] = f.server.refusal(429, "You asked for many episodes in the last hour.");
+    std::string refusal;
+    f.controls.start("episode-1", {}, [&refusal](const std::expected<void, Failure> &started) { refusal = started ? "" : started.error().message; });
+    REQUIRE(f.until([&] { return !refusal.empty(); }));
+    CHECK(refusal == "You asked for many episodes in the last hour.");
+    CHECK_FALSE(f.controls.getting());
+    CHECK(f.music.state() == MusicState::Playing);
+}
+
+TEST_CASE("a file that the server says to have and refuses nevertheless is asked for once")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.awaitsFile("kept", 100);
+    CHECK_FALSE(f.start({}, "episode-1"));
+    f.clock.advance(1min);
+    CHECK(f.asked(kFile) == 1);
+}
+
+TEST_CASE("an episode that is paused while its file comes opens paused")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.awaitsFile();
+    REQUIRE(f.start(300, "episode-1"));
+    REQUIRE(f.showsGetting());
+    f.now.togglePause();
+    REQUIRE(f.until([&] { return !f.now.item().playing; }));
+    CHECK(f.controls.getting()->message() == "Getting the episode…");
+    bool isPaused = true;
+    SUBCASE("and stays so") {}
+    SUBCASE("and plays after another press")
+    {
+        f.now.togglePause();
+        CHECK(f.until([&] { return f.now.item().playing; }));
+        isPaused = false;
+    }
+    f.fileComes();
+    REQUIRE(f.until([&] { return f.spoken.item().has_value(); }));
+    f.clock.advance(3s);
+    CHECK(f.controls.isPlaying() != isPaused);
+    CHECK(f.controls.position() == 300);
+}
+
+TEST_CASE("an episode for another device is fetched before that device hears of it")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen").capabilities = Json::array({"song", "spoken"});
+    REQUIRE(f.join());
+    f.awaitsFile();
+    std::optional<bool> done;
+    f.controls.startOn(f.server.device("Kitchen").incarnationId, "episode-1", 60, [&done](const std::expected<void, Failure> &started) { done = started.has_value(); });
+    REQUIRE(f.showsGetting());
+    CHECK(done == true);
+    f.clock.advance(5s);
+    CHECK(f.server.media.isNull());
+    f.fileComes();
+    REQUIRE(f.until([&] { return f.server.media["publicId"] == Json("episode-1") && f.session.isPlaying(); }));
+    CHECK_FALSE(f.spoken.item());
+    CHECK(f.until([&] { return f.now.item().remote && f.now.item().title == "The Old Pier"; }));
+}
+
+TEST_CASE("play on an open episode whose file the server has let go gets the file again")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.start(300, "episode-1"));
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    f.now.pause();
+    f.clock.advance(36h);
+    f.awaitsFile();
+    f.server.intercept = [&f](const test::FakePlaybackServer::Request &request) -> std::optional<test::FakePlaybackServer::Reply> {
+        if (request.path != "/api/stream/delivery" || f.data["/api/spoken-items/episode-1"].status == 200) return std::nullopt;
+        return test::FakePlaybackServer::Reply{.status = 409, .body = Json::object({{"error", Json::object({
+            {"message", "Playback media is unavailable."}, {"code", 409}, {"details", Json::object({{"reason", "media_unavailable"}})}})}})};
+    };
+    f.now.seek(900);
+    f.now.play();
+    f.clock.advance(1s);
+    f.data["/live"] = {.status = 200, .body = Json::object({{"status", "ok"}})};
+    f.musicPlayer.end(PlayerEnd::Failed);
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Error; }));
+    f.now.play();
+    REQUIRE(f.showsGetting());
+    f.fileComes();
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK(f.controls.position() == 900);
 }
 
 // What is shown

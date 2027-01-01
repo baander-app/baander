@@ -51,6 +51,8 @@ Rectangle {
     readonly property Item spokenTools: spokenTools.item
     /** What the client core says of the book or the episode that is open. */
     property var spoken: spokenWatch.state || ({})
+    /** The episode whose file the server gets, in place of an item that is open. */
+    readonly property var getting: root.spoken.getting || null
 
     signal queueRequested()
     signal lyricsRequested()
@@ -305,8 +307,11 @@ Rectangle {
                             playback: root.playbackState
                             // The menu of a narrow bar has the same entry.
                             canReturnToMusic: root.spoken.canReturnToMusic === true && root.spokenTools !== null && !root.spokenTools.collapsed
+                            getting: root.getting
                             enabled: root.enabled
                             onMusicRequested: actions.call("spoken.returnToMusic")
+                            onTryAgainRequested: actions.call("podcasts.tryAgain")
+                            onCancelRequested: actions.call("spoken.stopGetting")
                         }
                     }
 
@@ -446,7 +451,7 @@ Rectangle {
                 Loader {
                     id: spokenTools
                     anchors.verticalCenter: parent.verticalCenter
-                    active: playback.spoken
+                    active: playback.spoken && root.getting === null
                     visible: active
                     sourceComponent: DesktopSpokenTools {
                         playback: root.playbackState

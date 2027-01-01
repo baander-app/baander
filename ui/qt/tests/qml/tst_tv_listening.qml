@@ -800,6 +800,84 @@ TestCase {
         tryVerify(() => f.page.screen.playButton.activeFocus);
     }
 
+    // ---- An episode whose file the server gets ----
+
+    readonly property var awaitedEpisode: ({
+        kind: "spoken", id: "pier", title: "The Old Pier", subtitle: "Harbour Talk", episode: true, chapter: "", chapterIndex: 0, chapterStart: 0, chapterLength: 0,
+        duration: 0, playing: true, preparing: true, canSkip: false, canSeek: false, message: "", artworkUrl: ""
+    })
+
+    function gettingState(over) {
+        return Object.assign({}, testCase.spokenState, { open: false, chapters: [], getting: Object.assign({
+            item: "pier", title: "The Old Pier", show: "Harbour Talk", coverUrl: "", percent: 42, failed: false,
+            message: "Getting the episode…", text: "Getting the episode… 42\u00a0%"
+        }, over || {}) });
+    }
+
+    function test_the_page_of_what_plays_shows_the_wait_for_an_episode() {
+        screenReader.spoken();
+        const f = openPlaying(testCase.awaitedEpisode, gettingState());
+        const screen = f.screen;
+        compare([screen.titleText.text, screen.subtitleText.text], ["The Old Pier", "Getting the episode… 42\u00a0%"]);
+        verify(screen.playButton.activeFocus);
+        verify(!screen.seekBar.visible && !screen.speedButton.visible && !screen.sleepButton.visible);
+        wait(0);
+        compare(screenReader.spoken(), ["Getting the episode…"]);
+        // The percentage is not read out.
+        f.client.provideState("spoken", gettingState({ percent: 60, text: "Getting the episode… 60\u00a0%" }));
+        tryCompare(screen.subtitleText, "text", "Getting the episode… 60\u00a0%");
+        compare(screenReader.spoken(), []);
+
+        const sentence = "The publisher's server is too slow.";
+        f.controller.nowPlaying = Object.assign({}, testCase.awaitedEpisode, { playing: false, preparing: false, message: sentence });
+        f.client.provideState("spoken", gettingState({ failed: true, percent: null, message: sentence, text: sentence }));
+        tryCompare(screen.problemText, "text", sentence);
+        compare(screen.subtitleText.text, "Harbour Talk");
+        compare(screenReader.read(focused()).name, "Try again");
+        verify(screen.playButton.width >= screen.playButton.implicitWidth);
+        press(Qt.Key_Return);
+        compare(f.controller.calls, ["toggle"]);
+
+        // Its file is there.
+        f.controller.nowPlaying = Object.assign({}, testCase.awaitedEpisode, { preparing: false, duration: 3480, chapterLength: 3480, canSeek: true });
+        f.client.provideState("spoken", Object.assign({}, testCase.spokenState, { chapters: [] }));
+        tryVerify(() => screen.seekBar.visible && screen.speedButton.visible);
+        verify(screen.playButton.activeFocus);
+        compare(screen.playButton.text, "Pause");
+    }
+
+    function test_back_ends_the_wait_for_an_episode_with_the_page_data() {
+        return [{ tag: "Back", key: Qt.Key_Back }, { tag: "Escape", key: Qt.Key_Escape }, { tag: "Backspace", key: Qt.Key_Backspace }];
+    }
+
+    function test_back_ends_the_wait_for_an_episode_with_the_page(data) {
+        const f = connect({
+            "GET /api/user/continue-listening/episodes": paged([episode("next", { isNext: true, hasFile: false })]),
+            "GET /api/podcasts/episodes": paged([episode("pier", { hasFile: false })]), "GET /api/podcasts/shows": paged([show()])
+        });
+        let ended = 0;
+        f.client.provide("spoken.stopGetting", () => { ++ended; return {}; });
+        f.client.provideState("spoken", gettingState());
+        f.controller = createTemporaryObject(controllerComponent, testCase, { memberClient: f.client });
+        const workspace = createTemporaryObject(workspaceComponent, testCase.Window.window.contentItem, { controller: f.controller, width: 1412, height: 972 });
+        verify(workspace.handleRailEntry("podcasts"));
+        workspace.focusInitial();
+        const stack = workspace.listeningStack;
+        tryVerify(() => stack.currentScreen.rowAt(0)?.tileAt(0)?.activeFocus);
+        const tile = focused();
+        f.controller.nowPlaying = testCase.awaitedEpisode;
+        // The next episode of a show: the start has its answer when the wait begins.
+        press(Qt.Key_Return);
+        compare(f.started, [{ item: "next" }]);
+        tryVerify(() => workspace.nowPlayingOpen && stack.currentScreen.screen.activeFocus);
+        press(data.key);
+        compare(ended, 1);
+        compare(stack.depth, 1);
+        verify(tile.activeFocus);
+        press(data.key);
+        compare(ended, 1);
+    }
+
     // ---- The way between the pages ----
 
     function test_backspace_leaves_the_page_of_what_plays_data() {

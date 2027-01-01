@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <utility>
 
 namespace baander::client {
@@ -82,6 +83,51 @@ std::string quoted(std::string_view pattern, std::size_t &place)
     return text;
 }
 
+bool isField(char letter)
+{
+    return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z');
+}
+
+std::size_t endOfField(std::string_view pattern, std::size_t place)
+{
+    return std::min(pattern.find_first_not_of(pattern[place], place), pattern.size());
+}
+
+struct PatternField
+{
+    char letter = 0;
+    std::size_t begin = 0;
+    std::size_t end = 0;
+};
+
+std::vector<PatternField> fieldsOf(std::string_view pattern)
+{
+    std::vector<PatternField> fields;
+    for (std::size_t place = 0; place < pattern.size();) {
+        if (pattern[place] == '\'') {
+            quoted(pattern, place);
+        } else if (isField(pattern[place])) {
+            fields.push_back({.letter = pattern[place], .begin = place, .end = endOfField(pattern, place)});
+            place = fields.back().end;
+        } else {
+            ++place;
+        }
+    }
+    return fields;
+}
+
+/** Drops the year with what parts it from the field beside it: `d MMMM y` leaves `d MMMM`, and `MMMM d, y` leaves `MMMM d`. */
+std::string withoutYear(std::string_view pattern)
+{
+    const std::vector<PatternField> fields = fieldsOf(pattern);
+    const auto year = std::ranges::find(fields, 'y', &PatternField::letter);
+    if (year == fields.end() || fields.size() == 1) return std::string(pattern);
+    const auto next = std::next(year);
+    if (year == fields.begin()) return std::string(pattern.substr(next->begin));
+    const std::size_t rest = next == fields.end() ? pattern.size() : year->end;
+    return std::string(pattern.substr(0, std::prev(year)->end)) + std::string(pattern.substr(rest));
+}
+
 std::string written(std::string_view pattern, const KnownDate &date, const DateWords &words)
 {
     std::string text;
@@ -89,8 +135,8 @@ std::string written(std::string_view pattern, const KnownDate &date, const DateW
         const char letter = pattern[place];
         if (letter == '\'') {
             text += quoted(pattern, place);
-        } else if ((letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z')) {
-            const std::size_t end = std::min(pattern.find_first_not_of(letter, place), pattern.size());
+        } else if (isField(letter)) {
+            const std::size_t end = endOfField(pattern, place);
             text += fieldText(letter, end - place, date, words);
             place = end;
         } else {
@@ -143,6 +189,13 @@ std::string shortDayText(std::string_view day, const DateWords &words)
 {
     DateWords shorter = words;
     shorter.months = words.shortMonths;
+    return dayText(day, shorter);
+}
+
+std::string dayOfYearText(std::string_view day, const DateWords &words)
+{
+    DateWords shorter = words;
+    shorter.day = withoutYear(words.day);
     return dayText(day, shorter);
 }
 

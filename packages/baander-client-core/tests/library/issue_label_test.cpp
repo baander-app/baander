@@ -108,3 +108,22 @@ TEST_CASE("the name of a file has no sign that a file system refuses, and an end
     CHECK(danish.size() == 203);
     CHECK(danish.ends_with("ø.cb7"));
 }
+
+TEST_CASE("a day of the present year goes without the year in any pattern")
+{
+    const auto written = [](const char *pattern) {
+        DateWords words;
+        words.day = pattern;
+        return dayOfYearText("2026-12-24", words);
+    };
+    CHECK(written("d MMMM y") == "24 December");
+    CHECK(written("d. MMMM y") == "24. December");
+    CHECK(written("MMMM d, y") == "December 24");
+    CHECK(written("d 'de' MMMM 'de' y") == "24 de December");
+    CHECK(written("d MMMM y 'г'.") == "24 December");
+    CHECK(written("y. MMMM d.") == "December 24.");
+    CHECK(written("y年M月d日") == "12月24日");
+    CHECK(written("d y MMMM") == "24 December");
+    CHECK(written("y") == "2026");
+    CHECK(dayOfYearText("no day", {}) == "");
+}

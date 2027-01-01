@@ -26,6 +26,9 @@ FocusScope {
     property var orders: []
     property string emptyTitle: "No " + root.things + " yet"
     property string emptyDescription: ""
+    property string emptyActionText: ""
+    /** A button at the top that adds to the list. */
+    property string actionText: ""
     /** The same after a search. */
     property string notFoundTitle: ""
     property string notFoundDescription: ""
@@ -41,6 +44,10 @@ FocusScope {
     readonly property alias searchField: searchField
     readonly property alias orderBox: orderBox
     readonly property alias pager: pager
+    readonly property alias actionButton: actionButton
+
+    signal actionRequested()
+    signal emptyActionRequested()
 
     focus: false
     anchors.fill: parent
@@ -141,6 +148,15 @@ FocusScope {
                         root.show(1);
                     }
                 }
+
+                DesktopButton {
+                    id: actionButton
+                    objectName: "coverListAction"
+                    visible: root.actionText.length > 0
+                    text: root.actionText
+                    variant: "primary"
+                    onClicked: root.actionRequested()
+                }
             }
 
             MediaStateView {
@@ -151,8 +167,10 @@ FocusScope {
                 empty: listRead.empty
                 emptyTitle: root.queryText.length > 0 ? root.notFoundTitle : root.emptyTitle
                 emptyDescription: root.queryText.length > 0 ? root.notFoundDescription : root.emptyDescription
+                emptyActionText: root.queryText.length > 0 ? "" : root.emptyActionText
                 loadingText: "Loading " + root.things + "…"
                 onRetryRequested: listRead.retry()
+                onEmptyActionRequested: root.emptyActionRequested()
             }
 
             Flow {

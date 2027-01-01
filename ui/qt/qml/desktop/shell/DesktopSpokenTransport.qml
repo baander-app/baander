@@ -52,6 +52,7 @@ Row {
         tooltip: "Previous chapter"
         size: "icon"
         variant: "ghost"
+        enabled: root.playback.duration > 0
         onClicked: root.playback.playPrevious()
     }
 

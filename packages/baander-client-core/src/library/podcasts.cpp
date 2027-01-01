@@ -24,6 +24,19 @@ constexpr const char *kNoTitle = "A title cannot be empty.";
 /** The highest season and number that the server takes. */
 constexpr std::int64_t kHighest = 99'999;
 
+/** Why the feed of a show could not be read, by the server's names for the reasons. */
+constexpr auto kFeedFailures = std::to_array<Label>({
+    {"no_address", "This is no address."},
+    {"needs_password", "The address asks for a name and a password."},
+    {"not_public", "No public address was found under this name."},
+    {"no_answer", "Nothing answered at this address."},
+    {"refused", "The publisher refused. The address may hold a key that is no longer valid."},
+    {"not_found", "There is nothing at this address."},
+    {"gone", "The publisher took this podcast away."},
+    {"too_large", "What is at this address is too large for the list of a podcast."},
+    {"no_podcast", "There is no podcast at this address."},
+});
+
 constexpr auto kShowFields = std::to_array<CorrectionField>({{"title"}, {"author"}, {"description"}});
 constexpr auto kEpisodeFields = std::to_array<CorrectionField>({
     {"title"},
@@ -43,6 +56,7 @@ std::string dateDoubt(const Json &episode)
 {
     const std::string source = episode["dateSource"].string();
     if (source == "file") return "Uncertain date: only the time of the file tells it, which a copy changes.";
+    if (source == "seen") return "Uncertain date: the feed states none, so it is the day on which Bånder found the episode.";
     if (source == "year") return "Only the year " + asText(episode["year"]) + " is known.";
     return {};
 }
@@ -70,6 +84,23 @@ bool isDay(const std::string &text)
     if (!year || !month || !day) return false;
     return std::chrono::year_month_day(std::chrono::year(static_cast<int>(*year)), std::chrono::month(static_cast<unsigned>(*month)),
                                        std::chrono::day(static_cast<unsigned>(*day))).ok();
+}
+
+/** When the server read a feed last and when it reads it next, each with the moment for the app to write behind it. */
+Json readingsOf(const Json &feed)
+{
+    Json lines = Json::array();
+    const auto add = [&lines](const char *text, const Json &at) { lines.append(Json::object({{"text", text}, {"at", at}})); };
+    add(feed["readAt"].isNull() ? "Not read yet." : "Read last on", feed["readAt"]);
+    add(feed["nextReadAt"].isNull() ? "Not read any more, unless somebody scans the library." : "Read next on", feed["nextReadAt"]);
+    if (!feed["failingSince"].isNull()) add("Fails since", feed["failingSince"]);
+    return lines;
+}
+
+/** `2026-12-24`, which is the day of the time by this clock. */
+std::string dayOf(WallTime time, std::chrono::minutes utcOffset)
+{
+    return isoTime(time + utcOffset).substr(0, 10);
 }
 
 /** White space of ASCII, and the two spaces of Unicode that stand between words of a line. */
@@ -105,6 +136,65 @@ void describePodcastShow(Json &show)
     describeNotes(show);
 }
 
+void describeFeed(Json &show, const ShowViewer &viewer, WallTime now)
+{
+    const Json &feed = show["feed"];
+    const bool mayEnd = feed.isObject() && (viewer.isAdministrator || feed["isOwn"].boolean());
+    std::string unanswered;
+    if (const auto since = parseIsoTime(feed["unansweredSince"].string())) {
+        const std::string day = dayOf(*since, viewer.utcOffset);
+        const bool isThisYear = day.substr(0, 4) == dayOf(now, viewer.utcOffset).substr(0, 4);
+        unanswered = "Not reached since " + (isThisYear ? dayOfYearText(day, viewer.words) : dayText(day, viewer.words));
+    }
+    show.set("mayEnd", mayEnd);
+    show.set("unansweredText", std::move(unanswered));
+}
+
+void describeAdministeredShow(Json &show)
+{
+    describePodcastShow(show);
+    if (!show["feed"].isObject()) return;
+    Json &feed = show.member("feed");
+    const std::string reason = feed["failure"].string();
+    feed.set("failureText", reason.empty() ? std::string() : labelIn(kFeedFailures, reason, "The feed could not be read."));
+    feed.set("lines", readingsOf(feed));
+}
+
+void describeSubscriptions(Json &subscriptions, bool isAdministrator)
+{
+    const bool may = subscriptions["maySubscribe"].boolean();
+    const bool hasLibrary = !subscriptions["libraries"].items().empty();
+    subscriptions.set("canSubscribe", may && hasLibrary);
+    subscriptions.set("canCreateLibrary", isAdministrator && !hasLibrary);
+    subscriptions.set("emptyText", may && hasLibrary ? "Subscribe to a podcast with its address."
+        : hasLibrary                                 ? "Your account may not subscribe to podcasts."
+        : isAdministrator                            ? "Subscribing needs a podcast library that Bånder keeps itself."
+                                                     : "An administrator can create a podcast library that Bånder keeps itself.");
+    if (!hasLibrary) return;
+    for (Json &library : subscriptions.member("libraries").mutableItems()) {
+        library.set("sharedText", "Everybody who can open " + library["name"].string() + " will see this podcast.");
+    }
+}
+
+std::expected<Json, Failure> newSubscription(const Json &entered)
+{
+    std::string address = enteredText(entered, "address");
+    if (address.empty()) return refused("no_address", "Enter the address of a podcast. It begins with https://.");
+    return Json::object({{"address", std::move(address)}, {"library", entered["library"]}});
+}
+
+Json endQuestion(const Json &show, const Json &libraries)
+{
+    const auto library = std::ranges::find(libraries.items(), show["libraryPublicId"], [](const Json &one) { return one["publicId"]; });
+    const std::string name = library == libraries.items().end() ? "its library" : (*library)["name"].string();
+    return Json::object({
+        {"question", "End the subscription to " + show["title"].string() + "?"},
+        {"text", "The podcast goes for everybody who can open " + name + ", with its episodes, their files and everybody's places in them."},
+        {"confirmText", "End subscription"},
+        {"cancelText", "Keep it"},
+    });
+}
+
 void describePodcastEpisode(Json &episode, const DateWords &words)
 {
     describeListening(episode);
@@ -122,7 +212,7 @@ void describePodcastEpisode(Json &episode, const DateWords &words)
     episode.set("lineText", dotted({shortDate, number}));
     episode.set("showLineText", dotted({show, shortDate}));
     episode.set("factsText", dotted({date, place, episode["lengthText"].string(), episode["leftText"].string()}));
-    if (episode["isNext"].boolean()) episode.set("progressText", "Up next, " + episode["lengthText"].string());
+    if (episode["isNext"].boolean()) episode.set("progressText", joinPresent({"Up next", episode["lengthText"].string()}, ", "));
     describeNotes(episode);
     if (episode["path"].isNull()) return;
     describeSpokenFile(episode);

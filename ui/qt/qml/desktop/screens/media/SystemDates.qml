@@ -6,6 +6,9 @@ QtObject {
     id: root
     readonly property var words: root.wordsOf(Qt.locale())
 
+    /** How many minutes this computer's clock is ahead of UTC now. */
+    function utcOffset() { return -new Date().getTimezoneOffset(); }
+
     /**
      * The only pattern of Qt that writes out the month has the weekday too, which an issue does not name. Unicode's
      * locale data has the patterns without it, and those come out of it here.

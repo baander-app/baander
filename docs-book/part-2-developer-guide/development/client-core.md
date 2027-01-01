@@ -238,6 +238,9 @@ decide between them:
 - `SpokenControls` has what a listener does with a book or an episode besides, here or on another device: it
   starts one where the member stopped, goes back a little after a pause, skips, changes the chapter or the
   speed, and stops at the end of the sleep timer.
+- `EpisodeFile` has the server get the file of a podcast episode and asks once a second how far it is.
+  `SpokenControls` waits for it as a part of the start, so what ends a start ends the wait too.
+  `NowPlaying` shows the episode meanwhile, in place of what played before, which stands paused.
 
 `SpokenPlayer` plays a book or an episode on `MusicPlayback`, beside the queue, and maps the time in the item to
 one of its files and a place in it. The sources of these files differ from those of songs: each has a signed

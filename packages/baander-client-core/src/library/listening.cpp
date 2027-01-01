@@ -62,13 +62,13 @@ void describeListening(Json &item)
     const Json listening = item["listening"];
     const auto time = listening["position"]["timeMs"].maybeInteger();
     const bool isFinished = !listening["finishedAt"].isNull();
-    const std::int64_t duration = item["durationMs"].integer();
-    const std::string length = hoursText(duration);
-    const std::string left = time ? hoursText(duration - *time) + " left" : std::string();
+    const auto duration = item["durationMs"].maybeInteger();
+    const std::string length = duration ? hoursText(*duration) : std::string();
+    const std::string left = time && duration ? hoursText(*duration - *time) + " left" : std::string();
     item.set("lengthText", length);
     item.set("leftText", left);
     item.set("progressText", isFinished ? "Finished" : left.empty() ? length : left);
-    item.set("progress", time && duration > 0 ? std::clamp(static_cast<double>(*time) / static_cast<double>(duration), 0.0, 1.0) : 0.0);
+    item.set("progress", time && duration > 0 ? std::clamp(static_cast<double>(*time) / static_cast<double>(*duration), 0.0, 1.0) : 0.0);
     item.set("isStarted", time.has_value());
     item.set("isFinished", isFinished);
     item.set("playText", time ? "Continue" : "Play");
@@ -84,8 +84,10 @@ void describeSpokenFile(Json &file)
     const std::string condition = file["condition"].string();
     file.set("name", end == std::string::npos ? path : path.substr(end + 1));
     file.set("folder", end == std::string::npos ? std::string() : path.substr(0, end));
-    file.set("sizeText", bytesText(file["size"].number()));
-    file.set("plays", condition == "damaged" ? "Damaged"
+    const bool isAwaited = condition == "awaited";
+    file.set("sizeText", isAwaited ? std::string() : bytesText(file["size"].number()));
+    file.set("plays", isAwaited              ? "Not on the server yet"
+        : condition == "damaged"             ? "Damaged"
         : condition == "unsupported"         ? "No audio that can be played"
         : file["available"].boolean(true)    ? hoursText(file["durationMs"].integer())
                                              : "Not available");

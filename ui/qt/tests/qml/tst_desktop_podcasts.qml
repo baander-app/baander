@@ -210,13 +210,184 @@ TestCase {
         compare(f.router.route, "/podcasts/shows");
     }
 
-    function test_a_home_page_without_episodes_says_how_they_arrive() {
-        const f = open(homeComponent, { "GET /api/user/continue-listening/episodes": paged([]), "GET /api/podcasts/episodes": paged([]), "GET /api/podcasts/shows": paged([]) });
+    // ---- Subscriptions ----
+
+    readonly property var nothing: ({
+        "GET /api/user/continue-listening/episodes": paged([]), "GET /api/podcasts/episodes": paged([]), "GET /api/podcasts/shows": paged([])
+    })
+    readonly property var kept: ({ publicId: "shelf", name: "Podcasts" })
+
+    function subscriptions(maySubscribe, libraries) {
+        return { "GET /api/podcasts/subscriptions": { maySubscribe: maySubscribe, libraries: libraries, subscriptions: [] } };
+    }
+
+    function test_a_home_page_without_episodes_says_how_they_come_data() {
+        return [
+            { tag: "to whom may subscribe", may: true, libraries: [testCase.kept], administers: false, text: "Subscribe to a podcast with its address.", button: "Subscribe" },
+            { tag: "to a guest", may: false, libraries: [testCase.kept], administers: false, text: "Your account may not subscribe to podcasts.", button: "" },
+            { tag: "to an administrator without a library", may: true, libraries: [], administers: true, text: "Subscribing needs a podcast library that Bånder keeps itself.", button: "Create a library" },
+            { tag: "to others without a library", may: true, libraries: [], administers: false, text: "An administrator can create a podcast library that Bånder keeps itself.", button: "" }
+        ];
+    }
+
+    function test_a_home_page_without_episodes_says_how_they_come(data) {
+        const f = open(homeComponent, Object.assign({}, testCase.nothing, subscriptions(data.may, data.libraries)), "/podcasts", data.administers ? {} : { auth: null });
         tryCompare(f.page.newestState.emptyState, "visible", true);
         compare(f.page.newestState.emptyTitle, "No podcasts yet");
-        verify(f.page.newestState.emptyDescription.endsWith("Bånder does not subscribe to podcasts itself."));
+        tryCompare(f.page.newestState, "emptyDescription", data.text);
+        compare(f.page.subscribeButton.visible, data.button === "Subscribe");
+        compare(f.page.newestState.emptyState.actionText, data.button);
+        compare(f.page.newestState.emptyState.actionButton.visible, data.button.length > 0);
         verify(f.page.nothingStarted.visible);
         verify(!f.page.shows.visible);
+        if (data.button.length === 0) return;
+        f.page.newestState.emptyState.actionButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        if (data.button !== "Subscribe") return compare(f.router.route, "/admin/library");
+        tryCompare(f.page.subscribing.dialog, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(f.page.subscribing.dialog, "visible", false);
+        // The focus is back at the button that opened it.
+        tryCompare(f.page.newestState.emptyState.actionButton, "activeFocus", true);
+    }
+
+    function test_a_member_subscribes_with_an_address() {
+        const f = open(homeComponent, Object.assign({}, testCase.home, subscriptions(true, [testCase.kept])), "/podcasts", { auth: null });
+        const button = f.page.subscribeButton, subscribing = f.page.subscribing, dialog = subscribing.dialog;
+        tryCompare(button, "visible", true);
+        compare([screenReader.read(button).name, button.iconName], ["Subscribe", ""]);
+        button.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        compare(screenReader.read(dialog.frame).name, "Subscribe to a podcast");
+        compare(dialog.bodyText.text, "Everybody who can open Podcasts will see this podcast.");
+        const field = subscribing.addressField;
+        tryCompare(field.input, "activeFocus", true);
+        compare(screenReader.read(field.input).name, "Address of the podcast");
+        verify(!subscribing.libraryBox.visible);
+        verify(!dialog.saveButton.enabled);
+
+        // Escape leads back to the button, and the next time the field is empty.
+        type("x");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(button, "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        tryVerify(() => subscribing.addressField !== null && subscribing.addressField.input.activeFocus);
+        compare(subscribing.addressField.text, "");
+
+        // A refusal stands at the field, which keeps what was typed.
+        const path = "/api/podcasts/subscriptions";
+        change(f, { ["POST " + path]: f.server.refusal(422, "There is no podcast at this address. Look for a link named RSS on its page.") });
+        f.server.slow = [path];
+        type("https://baander.app");
+        screenReader.spoken();
+        keyClick(Qt.Key_Return);
+        tryCompare(subscribing, "saving", true);
+        compare(dialog.saveButton.text, "Subscribing…");
+        // A second press asks nothing more.
+        keyClick(Qt.Key_Return);
+        f.server.release();
+        tryCompare(subscribing.addressField, "errorText", "There is no podcast at this address. Look for a link named RSS on its page.");
+        compare(f.server.calls("POST", path).length, 1);
+        compare(subscribing.addressField.text, "https://baander.app");
+        wait(0);
+        verify(screenReader.spoken().includes("There is no podcast at this address. Look for a link named RSS on its page."));
+        verify(subscribing.addressField.input.activeFocus);
+        verify(dialog.opened);
+
+        change(f, { ["POST " + path]: { show: "harbour" } });
+        const reads = f.server.reads("/api/podcasts/shows");
+        type("https://podcasts.baander.app/harbour.xml");
+        dialog.saveButton.activate();
+        tryCompare(dialog, "visible", false);
+        compare(f.server.last("POST", path).body, { address: "https://podcasts.baander.app/harbour.xml", library: "shelf" });
+        compare(f.router.route, "/podcasts/shows/harbour");
+        verify(f.server.reads("/api/podcasts/shows") > reads);
+    }
+
+    function test_a_member_with_several_libraries_chooses_one() {
+        const f = open(showsComponent, Object.assign({}, testCase.home, subscriptions(true, [testCase.kept, { publicId: "kids", name: "Children" }]), {
+            "POST /api/podcasts/subscriptions": { show: "harbour" }
+        }), "/podcasts/shows");
+        tryCompare(f.page.actionButton, "visible", true);
+        compare(f.page.actionButton.text, "Subscribe");
+        f.page.actionButton.activate();
+        const subscribing = f.page.subscribing;
+        tryCompare(subscribing.dialog, "opened", true);
+        tryVerify(() => subscribing.libraryBox.visible);
+        compare(screenReader.read(subscribing.libraryBox).name, "Library");
+        compare(subscribing.libraryBox.currentLabel, "Podcasts");
+        subscribing.libraryBox.optionSelected("kids");
+        compare(subscribing.dialog.bodyText.text, "Everybody who can open Children will see this podcast.");
+        subscribing.addressField.focusInput();
+        type("https://podcasts.baander.app/tales.xml");
+        keyClick(Qt.Key_Return);
+        tryCompare(subscribing.dialog, "visible", false);
+        compare(f.server.last("POST", "/api/podcasts/subscriptions").body.library, "kids");
+    }
+
+    function test_the_page_of_a_show_ends_its_subscription_after_a_question() {
+        const since = new Date().getFullYear() + "-01-01T12:00:00+00:00";
+        const f = openShow({ feed: { isOwn: true, unansweredSince: since } }, subscriptions(true, [testCase.kept]), { auth: null });
+        const page = f.page;
+        verify(page.unansweredText.visible);
+        // The words for the day are those of this computer.
+        verify(/^Not reached since \D*1\D*$/.test(page.unansweredText.text), page.unansweredText.text);
+        page.menuButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryCompare(page.menu, "opened", true);
+        compare(labelsOf(page.menu), ["End subscription"]);
+        keyClick(Qt.Key_Return);
+        const dialog = page.ending.dialog;
+        tryCompare(dialog, "opened", true);
+        compare(dialog.title, "End the subscription to Harbour Talk?");
+        compare(dialog.message, "The podcast goes for everybody who can open Podcasts, with its episodes, their files and everybody's places in them.");
+        compare([dialog.cancelButton.text, dialog.confirmButton.text], ["Keep it", "End subscription"]);
+        // The safe answer has the focus.
+        tryCompare(dialog.cancelButton, "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "visible", false);
+        tryCompare(page.menuButton, "activeFocus", true);
+        const path = "/api/podcasts/shows/talk/subscription";
+        compare(f.server.calls("DELETE", path).length, 0);
+
+        change(f, { ["DELETE " + path]: f.server.refusal(422, "Somebody else subscribed to this podcast. They or an administrator can end it.") });
+        page.ending.start(page.podcast);
+        tryCompare(dialog, "opened", true);
+        dialog.confirmButton.activate();
+        tryVerify(() => f.host.toasts.length === 1);
+        compare(f.host.toasts[0], "Somebody else subscribed to this podcast. They or an administrator can end it.");
+        compare(f.router.path, "/podcasts/shows/talk");
+
+        change(f, { ["DELETE " + path]: null });
+        page.ending.start(page.podcast);
+        tryCompare(dialog, "opened", true);
+        dialog.confirmButton.activate();
+        tryCompare(f.router, "path", "/podcasts");
+    }
+
+    function test_only_who_subscribed_and_administrators_may_end_a_subscription() {
+        const others = { feed: { isOwn: false, unansweredSince: null } };
+        const member = openShow(others, {}, { auth: null });
+        verify(!member.page.menuButton.visible);
+        verify(!member.page.unansweredText.visible);
+        member.page.destroy();
+        const administrator = openShow(others);
+        verify(administrator.page.menuButton.visible);
+        compare(labelsOf(administrator.page.menu), ["Correct details", "Choose cover", "End subscription"]);
+        administrator.page.destroy();
+        // A show from a folder has no subscription.
+        compare(labelsOf(openShow({ feed: null }).page.menu), ["Correct details", "Choose cover"]);
+    }
+
+    function test_an_episode_without_a_known_length_shows_none() {
+        const f = open(homeComponent, Object.assign({}, testCase.home, {
+            "GET /api/podcasts/episodes": paged([episode("pier", { durationMs: null, hasFile: false })])
+        }));
+        tryCompare(f.page.newestList.rows, "count", 1);
+        compare(screenReader.read(f.page.newestList.rows.itemAt(0)).name, "The Old Pier, Harbour Talk · 28 Dec 2026");
     }
 
     function test_the_shows_are_searched_and_ordered_by_the_route() {
@@ -235,12 +406,12 @@ TestCase {
 
     // ---- A show ----
 
-    function openShow(over, routes) {
+    function openShow(over, routes, properties) {
         const f = open(showComponent, Object.assign({
             "GET /api/podcasts/shows/talk": shown("talk", over),
             "GET /api/podcasts/shows/talk/episodes": paged([episode("pier"), episode("bonus", { title: "A Bonus", season: null, number: null }), episode("fog", { title: "Fog", season: 1, number: 12 })], { last_page: 25, total: 1234 }),
             "GET /api/user/settings": [{ key: "spoken_audio.speed_percent", value: 125, choice: 125, default: 100 }]
-        }, routes || {}), "/podcasts/shows/talk", { params: { publicId: "talk" } });
+        }, routes || {}), "/podcasts/shows/talk", Object.assign({ params: { publicId: "talk" } }, properties || {}));
         tryCompare(f.page.seasons, "count", 2);
         return f;
     }
@@ -446,6 +617,38 @@ TestCase {
         tryCompare(view.buttons.markRepeater, "count", 1);
         compare(f.server.last("PUT", "/api/podcasts/episodes/pier/finished").body.finished, true);
         compare(view.buttons.markRepeater.itemAt(0).text, "Mark as not finished");
+    }
+
+    function test_an_administrator_reads_how_the_feed_of_a_show_is_doing() {
+        const feed = { show: "talk", title: "Harbour Talk", library: "shelf", address: "https://podcasts.baander.app/harbour.xml?key=ove",
+            readAt: "2027-01-01T10:00:00+00:00", nextReadAt: "2027-01-01T11:00:00+00:00", failingSince: null, failure: null };
+        const moment = time => new Date(time).toLocaleString(Qt.locale(), Locale.ShortFormat);
+        const f = openDetails(showDetailsComponent, {
+            "GET /api/podcasts/shows/talk": shown("talk"), "GET /api/admin/podcasts/shows/talk": Object.assign(shown("talk"), { folder: null, feedUrl: null, feed: feed, corrected: [] })
+        }, { showId: "talk", isAdmin: true });
+        const box = findChild(f.view, "showFeed");
+        tryCompare(box, "visible", true);
+        compare(findChild(box, "showFeedAddress").text, "https://podcasts.baander.app/harbour.xml?key=ove");
+        const lines = () => [...box.children].filter(line => line.modelData !== undefined).map(line => line.text);
+        compare(lines(), ["Read last on " + moment(feed.readAt) + ".", "Read next on " + moment(feed.nextReadAt) + "."]);
+        verify(!findChild(box, "showFeedFailure").visible);
+        verify(!findChild(f.view, "showFolder").visible);
+
+        change(f, { "GET /api/admin/podcasts/shows/talk": Object.assign(shown("talk"), { folder: null, feed: Object.assign({}, feed, { nextReadAt: null, failure: "gone" }), corrected: [] }) });
+        f.client.change(["catalog"]);
+        tryCompare(findChild(box, "showFeedFailure"), "text", "The publisher took this podcast away.");
+        compare(lines()[1], "Not read any more, unless somebody scans the library.");
+    }
+
+    function test_an_administrator_reads_that_a_file_has_yet_to_come() {
+        const f = openDetails(episodeDetailsComponent, {
+            "GET /api/podcasts/episodes/pier": detail("pier", { hasFile: false }),
+            "GET /api/admin/podcasts/episodes/pier": administered("pier", { hasFile: false, path: "", size: 0, condition: "awaited", available: false, dateSource: "feed" })
+        }, { episodeId: "pier", isAdmin: true });
+        tryCompare(f.view.administered, "loading", false);
+        const file = findChild(f.view, "episodePath");
+        verify(!file.visible);
+        compare([...file.parent.children].filter(line => line.modelData !== undefined).map(line => line.text), ["Not on the server yet"]);
     }
 
     function test_an_administrator_reads_that_a_date_is_uncertain() {

@@ -145,6 +145,57 @@ TestCase {
         compare(unavailablePage.contentLoader.active, false);
     }
 
+    function test_a_podcast_library_that_the_server_keeps_has_no_path() {
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
+        let libraries = [];
+        api.handler = function(method, path, body) {
+            if (method === "GET" && path === "/api/libraries") return ok({ data: libraries });
+            if (method === "POST" && path === "/api/libraries") {
+                libraries = [{ publicId: "pod", name: body.name, slug: "pod", path: "/var/lib/baander/podcasts/pod", type: "podcast", kept: body.kept === true,
+                    sortOrder: 0, lastScan: null, scanStatus: null, createdAt: "2026-12-19T10:00:00Z", updatedAt: "2026-12-19T10:00:00Z" }];
+                return ok({ data: libraries[0] });
+            }
+            return fail(404, "Unhandled " + method + " " + path);
+        };
+        const tab = createPage(api, createFakeAuth(true)).contentLoader.item;
+        tryCompare(tab, "loading", false);
+        tab.addButton.activate();
+        const dialog = tab.createDialog;
+        tryCompare(dialog, "opened", true);
+        const field = name => findChild(dialog.contentItem, "createLibrary" + name + "Field");
+        verify(!field("Source").visible);
+        verify(field("Path").visible);
+        field("Name").text = "Podcasts";
+        field("Type").optionSelected("podcast");
+        tryCompare(field("Source"), "visible", true);
+        compare(field("Source").options.map(option => option.label), ["From a folder on the server", "Bånder gets them from their feeds"]);
+        compare(field("Source").currentLabel, "From a folder on the server");
+        verify(field("Path").visible);
+        verify(!dialog.confirmButton.enabled);
+
+        field("Source").optionSelected("feeds");
+        tryCompare(field("Path"), "visible", false);
+        verify(!findChild(dialog.contentItem, "libraryValidatePathButton").visible);
+        verify(dialog.confirmButton.enabled);
+        // Another type comes from a folder in any case.
+        field("Type").optionSelected("music");
+        tryCompare(field("Path"), "visible", true);
+        verify(!dialog.confirmButton.enabled);
+        field("Type").optionSelected("podcast");
+        dialog.confirmButton.activate();
+        tryCompare(tab, "noticeText", "Library created.");
+        compare(findCall(api, "POST", "/api/libraries").body, { kept: true, name: "Podcasts", type: "podcast" });
+        tryVerify(() => tab.libraries.length === 1);
+        compare(tab.libraries[0].placeText, "Bånder gets the podcasts from their feeds");
+        tab.openDelete(tab.libraries[0]);
+        verify(tab.deleteDialog.message.endsWith("? Its podcasts go with their episodes, their files and everybody's places in them. This action cannot be undone."));
+        tab.deleteDialog.close();
+        tab.openScan(tab.libraries[0]);
+        tryCompare(tab.scanDialog, "opened", true);
+        compare(tab.scanDialog.message, "Start a scan for Podcasts. Bånder looks for new episodes of all its podcasts.");
+        verify(!findChild(tab.scanDialog.contentItem, "scanRescanCheck").visible);
+    }
+
     function test_libraries_list_create_validate_scan_edit_delete_and_scan_all() {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
         const auth = createFakeAuth(true);

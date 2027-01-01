@@ -4,6 +4,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
+import Baander.Test
 
 /** The player bar while a book is open. */
 TestCase {
@@ -66,6 +67,8 @@ TestCase {
     }
 
     Component { id: spyComponent; SignalSpy {} }
+    Component { id: clientComponent; ScriptedClient {} }
+    ScreenReader { id: screenReader }
 
     function stateOf(changes) {
         return Object.assign({
@@ -170,6 +173,69 @@ TestCase {
         bar.controller.musicEngine.state = "error";
         bar.controller.musicEngine.errorMessage = "The file could not be played.";
         compare(findChild(bar, "spokenSubtitle").text, "The file could not be played.");
+    }
+
+    // ---- An episode whose file the server gets ----
+
+    readonly property var awaited: ({ id: "pier", title: "The Old Pier", subtitle: "Harbour Talk", episode: true, chapter: "", chapterIndex: 0, chapterStart: 0,
+        chapterLength: 0, duration: 0, preparing: true, canSeek: false, canSkip: false })
+
+    function getting(over) {
+        return { open: false, chapters: [], getting: Object.assign({
+            item: "pier", title: "The Old Pier", show: "Harbour Talk", coverUrl: "", percent: null, failed: false,
+            message: "Getting the episode…", text: "Getting the episode…"
+        }, over || {}) };
+    }
+
+    function test_the_wait_for_a_file_is_shown_in_place_of_the_position() {
+        const bar = barOf(1280, testCase.awaited, getting({ percent: 42, text: "Getting the episode… 42\u00a0%" }));
+        const wait = findChild(bar, "spokenGetting");
+        verify(wait.visible);
+        compare(wait.text, "Getting the episode… 42\u00a0%");
+        verify(!wait.truncated);
+        compare([findChild(bar, "spokenTitle").text, findChild(bar, "spokenSubtitle").text], ["The Old Pier", "Harbour Talk"]);
+        verify(!findChild(bar, "spokenPosition").visible);
+        for (const name of ["spokenPreviousChapter", "spokenSkipBack", "spokenSkipForward", "spokenNextChapter"]) {
+            verify(!findChild(bar, name).enabled, name);
+        }
+        compare(bar.spokenTools, null);
+        verify(!findChild(bar, "spokenBackToMusic").visible);
+        press(findChild(bar, "spokenPlayPause"));
+        compare(bar.controller.calls, ["toggle"]);
+    }
+
+    function test_a_failed_file_says_why_and_offers_another_try_data() {
+        return [{ tag: "on a wide bar", width: 1280, cut: false }, { tag: "on a narrow bar, as a label of its own", width: 1000, cut: true }];
+    }
+
+    function test_a_failed_file_says_why_and_offers_another_try(data) {
+        const client = createTemporaryObject(clientComponent, testCase);
+        const called = [];
+        for (const name of ["podcasts.tryAgain", "spoken.stopGetting"]) client.provide(name, () => { called.push(name); return {}; });
+        const sentence = "There is no room for this episode. An administrator can raise the limit for podcasts.";
+        const bar = barOf(data.width, testCase.awaited, getting());
+        bar.client = client;
+        bar.spoken = stateOf(getting());
+        screenReader.spoken();
+        press(findChild(bar, "spokenStopGetting"));
+        compare(called, ["spoken.stopGetting"]);
+        bar.controller.musicEngine.state = "error";
+        bar.controller.musicEngine.errorMessage = "What played before has failed.";
+        // Nothing of each percent is read out.
+        bar.spoken = stateOf(getting({ percent: 50, text: "Getting the episode… 50\u00a0%" }));
+        compare(findChild(bar, "spokenSubtitle").text, "Harbour Talk");
+        bar.spoken = stateOf(getting({ failed: true, message: sentence, text: sentence }));
+        tryVerify(() => findChild(bar, "spokenTryAgain").visible);
+        waitForRendering(bar);
+        const line = findChild(bar, "spokenSubtitle");
+        compare(line.text, sentence);
+        compare(line.truncated, data.cut);
+        mouseMove(line, line.width / 2, line.height / 2);
+        tryCompare(findChild(line, "spokenSubtitleTooltip"), "shown", data.cut);
+        compare(screenReader.spoken(), [sentence]);
+        press(findChild(bar, "spokenTryAgain"));
+        press(findChild(bar, "spokenDismiss"));
+        compare(called, ["spoken.stopGetting", "podcasts.tryAgain", "spoken.stopGetting"]);
     }
 
     function test_the_chapters_open_at_the_present_one() {

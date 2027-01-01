@@ -46,9 +46,9 @@ struct PlayingItem
     bool waiting = false;
     /** On this device: it was interrupted and is being connected again. */
     bool reconnecting = false;
-    /** On this device: the server copies or converts it before it can play, which can take minutes. */
+    /** The server gets the file of an episode, or copies or converts it for this device, which can take minutes. */
     bool preparing = false;
-    /** Why the music or the radio of this device stopped, or which songs before it were skipped and why. */
+    /** Why the music or the radio of this device stopped or an episode does not come, or which songs before it were skipped and why. */
     std::string message;
     /** Seconds; 0 when unknown. */
     double duration = 0;
@@ -74,7 +74,8 @@ Json toJson(const PlayingItem &item);
  * The one description of what plays, for every part of a screen and for the system's media controls: first a
  * party that plays here and a radio station, which no other device can take over, then another device that
  * holds the account's playback, then the video player, and last the music, whose queue is there also while
- * nothing plays. The controls go to that same player, which asks the PlaybackAuthority.
+ * nothing plays. An episode whose file the server gets stands before all but a party. The controls go to that same player,
+ * which asks the PlaybackAuthority.
  */
 class NowPlaying
 {
@@ -131,8 +132,12 @@ private:
     /** The item is on the screen of this device's video player. */
     bool isVideoHere() const;
     bool isRemote() const;
-    void pausePresent();
+    /** The episode that the player shows while the server gets its file; null without one. */
+    const AwaitedEpisode *awaited() const;
+    /** Play and a pause are for a start that waits for the server. */
+    bool steersStart() const;
     PlayingItem read() const;
+    PlayingItem readAwaited(const AwaitedEpisode &episode) const;
     /** The song or the station of this device, and how it goes. */
     void readMusic(PlayingItem &item) const;
     void readSong(PlayingItem &item) const;

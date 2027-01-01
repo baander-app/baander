@@ -28,7 +28,7 @@ FocusScope {
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem
-    Accessible.name: [root.episode.title, lineText.text, root.episode.progressText].join(", ")
+    Accessible.name: [root.episode.title, lineText.text, root.episode.progressText].filter(part => part).join(", ")
     Accessible.selectable: true
     Accessible.selected: root.selected
     Accessible.onPressAction: actions.open()

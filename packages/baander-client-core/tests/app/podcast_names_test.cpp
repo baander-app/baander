@@ -74,6 +74,60 @@ TEST_CASE_FIXTURE(Fixture, "a show or an episode that is gone says so")
     CHECK(episode->value()["failure"]["message"] == Json("This episode is no longer in your libraries."));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a subscription has the lists read again")
+{
+    const auto subscriptions = watch("podcasts.subscriptions", R"({"administrator": false})");
+    const std::string own = "GET /api/podcasts/subscriptions";
+    answer(own, R"({"maySubscribe": true, "libraries": [{"publicId": "pod", "name": "Podcasts"}], "subscriptions": []})");
+    CHECK(subscriptions->value()["value"]["canSubscribe"] == Json(true));
+    const auto shows = watch("podcasts.shows");
+    const std::string list = "GET /api/podcasts/shows?limit=50&page=1";
+    answer(list, "[]");
+
+    call("podcasts.subscribe", R"({"address": " ", "library": "pod"})");
+    CHECK(answers.back().error().message == "Enter the address of a podcast. It begins with https://.");
+    CHECK(asking().empty());
+    call("podcasts.subscribe", R"({"address": " https://podcasts.baander.app/harbour.xml ", "library": "pod"})");
+    CHECK(asked("POST /api/podcasts/subscriptions").json() == *Json::parse(R"({"address": "https://podcasts.baander.app/harbour.xml", "library": "pod"})"));
+    SUBCASE("that the server takes")
+    {
+        answer("POST /api/podcasts/subscriptions", R"({"show": "talk"})", 201);
+        REQUIRE(answers.back());
+        CHECK(answers.back()->value["show"] == Json("talk"));
+        answer(list, std::string("[") + kShow + "]");
+        CHECK(shows->value()["rows"].size() == 1);
+        CHECK(asking() == std::vector<std::string>{own});
+    }
+    SUBCASE("or refuses in a sentence of its own")
+    {
+        answer("POST /api/podcasts/subscriptions", R"({"message": "There is no podcast at this address.", "code": 422, "details": {"reason": "no_podcast"}})", 422);
+        CHECK(answers.back().error().message == "There is no podcast at this address.");
+        CHECK(answers.back().error().reason == "no_podcast");
+        CHECK(asking().empty());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a subscription is ended after a question")
+{
+    const auto show = watch("podcasts.show", R"({"showId": "talk", "administrator": true, "utcOffset": 60, "dates": {"day": "d. MMMM y"}})");
+    Json followed = *Json::parse(kShow);
+    followed.set("feed", *Json::parse(R"({"isOwn": false, "unansweredSince": "2020-12-24T10:00:00+00:00"})"));
+    answer("GET /api/podcasts/shows/talk", followed.dump());
+    CHECK(show->value()["value"]["mayEnd"] == Json(true));
+    CHECK(show->value()["value"]["unansweredText"] == Json("Not reached since 24. December 2020"));
+    call("podcasts.endQuestion", R"({"show": {"title": "Harbour Talk", "libraryPublicId": "pod"}, "libraries": [{"publicId": "pod", "name": "Podcasts"}]})");
+    CHECK(answers.back()->value["question"] == Json("End the subscription to Harbour Talk?"));
+    const auto shows = watch("podcasts.shows");
+    const std::string list = "GET /api/podcasts/shows?limit=50&page=1";
+    answer(list, std::string("[") + kShow + "]");
+    call("podcasts.endSubscription", R"({"showId": "talk"})");
+    CHECK(asked("DELETE /api/podcasts/shows/talk/subscription").request.body.empty());
+    answer("DELETE /api/podcasts/shows/talk/subscription", "null", 204);
+    REQUIRE(answers.back());
+    answer(list, "[]");
+    CHECK(shows->value()["rows"].empty());
+}
+
 TEST_CASE_FIXTURE(Fixture, "a finished mark is saved and what shows the episode is read again")
 {
     const auto started = watch("podcasts.continueListening");

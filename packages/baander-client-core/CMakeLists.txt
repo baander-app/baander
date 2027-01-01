@@ -222,6 +222,7 @@ add_library(baander-client STATIC
     src/playback/disc_menu.cpp
     src/playback/encoded_session.cpp
     src/playback/endpoint_client.cpp
+    src/playback/episode_file.cpp
     src/playback/music_playback.cpp
     src/playback/music_queue_store.cpp
     src/playback/now_playing.cpp

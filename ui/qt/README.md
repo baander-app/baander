@@ -898,6 +898,10 @@ A page starts a book or an episode through `SpokenStart`, which calls `spoken.st
 opens over the page; a refusal stands on the page as text. A press on a station plays it and leaves the page open, so that
 the next one is a press away.
 
+An episode whose file the server has yet to get opens Now playing too. `SpokenNowPlayingScreen` shows `getting` of the
+state `spoken` there: how far the file is, or why it did not come, with "Try again" in place of Play. Back ends the wait with
+the page. The TV mode has no way to subscribe to a podcast, and the empty start page says where there is one.
+
 The place bar of `SpokenNowPlayingScreen` spans the chapter, and the time in the whole book stands below it. Chapters,
 speeds and the sleep timer open below its buttons. Where they do not fit there, the text and the buttons move up while the
 focus is among them. Back closes them before it leaves the page. On `NowPlayingPage` Backspace does the same as Back.
@@ -1146,6 +1150,9 @@ with a slider over the chapter (`DesktopSpokenDisplay`), and speed, chapters and
 (`DesktopSpokenTools`), which stand in one menu below 860 px and between 960 and 1060 px. The bar watches `spoken` of the
 client core for them and calls the operations that begin with `spoken.`; `AppController::addSpokenNames()` adds these names to
 `DesktopClient`, because the players belong to the controller. `ui/DESIGN.md` describes the bar under "Books and episodes".
+While the server gets the file of an episode, the bar shows `getting` of that state in place of the slider: the sentence
+with the percentage, and "Cancel". When the file does not come, it says why, with "Try again" and a button that puts the
+message away. A screen reader hears the sentence once, without the percentage.
 `DesktopToastOverlay` shows dismissible toasts in the bottom right corner, above the now-playing bar. An error stays
 until it is closed; no other message pushes it out, only a ninth error. The others leave after four seconds, or eight
 with a button, but wait while the pointer or the focus is on one of them. F6 reaches the toasts, Escape closes the
@@ -1587,6 +1594,12 @@ What both have in common is in `screens/spoken`:
 `AudiobookCorrections` and `PodcastCorrections` hold the dialog of an administrator's corrections. A page has one for its
 menus, and "Audiobook reviews" and "Podcast reviews" in the Metadata tab of the admin library have one each. Joining and
 splitting books take a second step that says what stays.
+
+`PodcastSubscribing` has the dialog with the address of a podcast, for the start page and the page of all shows, and
+`podcasts.subscriptions` says whether they offer it and what they say while there are no podcasts. The server reads the
+feed before it answers, so the dialog stays open until then, and a refusal stands at the field. `PodcastSubscriptionEnd`
+asks before a subscription ends; the menu of the page of a show has the entry for those who may end it. The details of a
+show tell an administrator the address of its feed, when it is read and what went wrong.
 
 `PodcastNotes` shows the text of a feed. It escapes every piece of it before it adds markup, and only the addresses that
 the core names become links. Return or a right click opens a menu with these links, because Qt gives a link in a text no

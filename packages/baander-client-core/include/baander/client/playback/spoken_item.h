@@ -111,6 +111,8 @@ double defaultSpeechSpeed(const Json &settings);
 /** Where play goes on after a pause: 3 seconds earlier after one minute, 10 after an hour and 20 after a day. */
 double timeAfterPause(double seconds, milliseconds paused);
 
+/** Where the server has an episode of a podcast. */
+std::string episodePath(std::string_view publicId);
 /** Where the server keeps what a member heard of a book or an episode. */
 std::string listenedItemPath(const SpokenItem &item);
 /** Where to read the item that playback media of the kind `spoken` names. */

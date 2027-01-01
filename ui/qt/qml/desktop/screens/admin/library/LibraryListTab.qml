@@ -23,6 +23,10 @@ FocusScope {
     property string createPath: ""
     property string createType: "music"
     property string createSlug: ""
+    /** What was chosen for a library of podcasts. */
+    property bool createFromFeeds: false
+    /** The server gets the files itself and keeps them, so the library has no path. */
+    readonly property bool createKept: root.createType === "podcast" && root.createFromFeeds
     property bool createBusy: false
     property string createError: ""
     property bool validatingPath: false
@@ -97,6 +101,7 @@ FocusScope {
         root.createPath = "";
         root.createType = "music";
         root.createSlug = "";
+        root.createFromFeeds = false;
         root.createBusy = false;
         root.createError = "";
         root.pathResult = null;
@@ -119,13 +124,13 @@ FocusScope {
     }
 
     function submitCreate() {
-        if (root.pathResult !== null && !root.pathResult.valid) {
+        if (!root.createKept && root.pathResult !== null && !root.pathResult.valid) {
             root.createError = "Choose a valid library path before creating the library.";
             actions.reopen(createDialog);
             return;
         }
         actions.run(createDialog, "create", "libraries.create", {
-            name: root.createName, path: root.createPath, type: root.createType, slug: root.createSlug
+            name: root.createName, path: root.createPath, type: root.createType, slug: root.createSlug, kept: root.createKept
         }, () => root.succeeded("Library created."));
     }
 
@@ -352,7 +357,7 @@ FocusScope {
 
                                         DesktopText {
                                             width: parent.width
-                                            text: String(library.path || "")
+                                            text: String(library.placeText || "")
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
                                             elide: Text.ElideMiddle
@@ -446,15 +451,16 @@ FocusScope {
         id: createDialog
         objectName: "createLibraryDialog"
         title: "Add Library"
-        message: "Create a new media library by pointing to a filesystem path."
+        message: root.createKept ? "Create a library for the podcasts that people subscribe to. Bånder keeps the episodes in its own storage."
+            : "Create a new media library by pointing to a filesystem path."
         confirmText: root.createBusy ? "Creating..." : "Create"
         danger: false
 
         Binding {
             target: createDialog.confirmButton
             property: "enabled"
-            value: !root.createBusy && root.createName.trim().length > 0 && root.createPath.trim().length > 0
-                && (root.pathResult === null || root.pathResult.valid === true)
+            value: !root.createBusy && root.createName.trim().length > 0
+                && (root.createKept || root.createPath.trim().length > 0 && (root.pathResult === null || root.pathResult.valid === true))
         }
 
         contentComponent: Component {
@@ -477,9 +483,40 @@ FocusScope {
                     onTextChanged: if (text !== root.createName) root.createName = text
                 }
 
+                DesktopComboBox {
+                    objectName: "createLibraryTypeField"
+                    width: parent.width
+                    label: "Type"
+                    options: [
+                        { label: "Music", value: "music" },
+                        { label: "Podcast", value: "podcast" },
+                        { label: "Audiobook", value: "audiobook" },
+                        { label: "Movie", value: "movie" },
+                        { label: "TV Show", value: "tv_show" },
+                        { label: "Magazines, newspapers and comics", value: "publication" },
+                        { label: "Books", value: "book" }
+                    ]
+                    value: root.createType
+                    onOptionSelected: function(optionValue) { root.createType = optionValue }
+                }
+
+                DesktopComboBox {
+                    objectName: "createLibrarySourceField"
+                    width: parent.width
+                    visible: root.createType === "podcast"
+                    label: "Episodes"
+                    options: [
+                        { label: "From a folder on the server", value: "folder" },
+                        { label: "Bånder gets them from their feeds", value: "feeds" }
+                    ]
+                    value: root.createKept ? "feeds" : "folder"
+                    onOptionSelected: function(optionValue) { root.createFromFeeds = optionValue === "feeds" }
+                }
+
                 DesktopTextField {
                     id: createPathField
                     objectName: "createLibraryPathField"
+                    visible: !root.createKept
                     width: parent.width
                     label: "Path"
                     placeholderText: "/mnt/media/music"
@@ -494,6 +531,7 @@ FocusScope {
 
                 Row {
                     width: parent.width
+                    visible: !root.createKept
                     spacing: 8
 
                     DesktopButton {
@@ -520,23 +558,6 @@ FocusScope {
                         wrapMode: Text.WordWrap
                         elide: Text.ElideNone
                     }
-                }
-
-                DesktopComboBox {
-                    objectName: "createLibraryTypeField"
-                    width: parent.width
-                    label: "Type"
-                    options: [
-                        { label: "Music", value: "music" },
-                        { label: "Podcast", value: "podcast" },
-                        { label: "Audiobook", value: "audiobook" },
-                        { label: "Movie", value: "movie" },
-                        { label: "TV Show", value: "tv_show" },
-                        { label: "Magazines, newspapers and comics", value: "publication" },
-                        { label: "Books", value: "book" }
-                    ]
-                    value: root.createType
-                    onOptionSelected: function(optionValue) { root.createType = optionValue }
                 }
 
                 DesktopTextField {
@@ -609,7 +630,7 @@ FocusScope {
                     }
                     DesktopText {
                         width: parent.width
-                        text: "Path: " + String(root.editTarget ? (root.editTarget.path || "") : "")
+                        text: (root.editTarget && root.editTarget.kept ? "" : "Path: ") + String(root.editTarget ? (root.editTarget.placeText || "") : "")
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
                         elide: Text.ElideMiddle
@@ -631,7 +652,7 @@ FocusScope {
         id: scanDialog
         objectName: "scanLibraryDialog"
         title: "Scan Library"
-        message: "Start a scan for " + String(root.scanTarget ? root.scanTarget.name : "") + "."
+        message: String(root.scanTarget ? root.scanTarget.scanText : "")
         confirmText: root.scanBusy ? "Scanning..." : "Start Scan"
         danger: false
 
@@ -655,6 +676,7 @@ FocusScope {
                     id: scanRescanCheck
                     objectName: "scanRescanCheck"
                     width: parent.width
+                    visible: root.scanTarget !== null && !root.scanTarget.kept
                     text: "Rescan all files"
                     checked: root.scanRescan
                     onToggled: function(checked) { root.scanRescan = checked }
@@ -662,6 +684,7 @@ FocusScope {
 
                 DesktopText {
                     width: parent.width
+                    visible: scanRescanCheck.visible
                     text: "Re-read metadata from all files and update existing songs. Use this when new metadata fields have been added."
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
@@ -679,7 +702,7 @@ FocusScope {
         objectName: "deleteLibraryDialog"
         title: "Delete Library"
         message: "Are you sure you want to delete " + String(root.deleteTarget ? root.deleteTarget.name : "")
-            + "? This will also remove all associated albums and songs. This action cannot be undone."
+            + "? " + String(root.deleteTarget ? root.deleteTarget.deletionText : "")
         confirmText: root.deleteBusy ? "Deleting..." : "Delete"
         danger: true
         holdsInput: false

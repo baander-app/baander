@@ -29,6 +29,16 @@ constexpr double kNormalSpeed = 1;
 
 } // namespace
 
+std::string AwaitedEpisode::message() const
+{
+    return hasFailed() ? failure : "Getting the episode…";
+}
+
+std::string AwaitedEpisode::text() const
+{
+    return hasFailed() || !percent ? message() : message() + ' ' + std::to_string(*percent) + "\u00a0%";
+}
+
 SpokenControls::SpokenControls(Loop &loop, const DevicePlayers &players, const PlaybackCoordinator::Parts &parts,
                                const PlaybackCoordinator &coordinator)
     : loop_(loop)
@@ -37,8 +47,10 @@ SpokenControls::SpokenControls(Loop &loop, const DevicePlayers &players, const P
     , coordinator_(coordinator)
     , sleepTimer_(loop, [this] { tickSleep(); })
     , chapterEnd_(loop, [this] { fallAsleep(); })
+    , file_(loop)
 {
     scope_.connect(players_.spoken.changed, [this] { follow(); });
+    scope_.connect(players_.spoken.clientChanged, [this] { dropStart(); });
     scope_.connect(players_.spoken.positionChanged, [this] { followPosition(); });
     scope_.connect(parts_.session.changed, [this] { follow(); });
     scope_.connect(parts_.session.positionChanged, [this] { followPosition(); });
@@ -51,6 +63,9 @@ SpokenControls::SpokenControls(Loop &loop, const DevicePlayers &players, const P
     scope_.connect(players_.authority.ownerChanged, [this] {
         if (players_.authority.owner() == PlaybackOwner::Party) dropStart();
     });
+    // Another device of the account has started something here.
+    scope_.connect(parts_.commands.musicStarted, [this] { stopGetting(); });
+    scope_.connect(parts_.commands.videoStarted, [this](const std::string &) { stopGetting(); });
 }
 
 // What is open
@@ -62,6 +77,7 @@ bool SpokenControls::isRemote() const
 
 const SpokenItem *SpokenControls::item() const
 {
+    if (getting_) return nullptr;
     const std::optional<SpokenItem> &open = isRemote() ? parts_.session.spokenItem() : players_.spoken.item();
     return open ? &*open : nullptr;
 }
@@ -95,12 +111,17 @@ bool SpokenControls::isHeard() const
 
 void SpokenControls::follow()
 {
-    const SpokenItem *open = item();
     const PlaybackSessionClient &session = parts_.session;
+    if (getting_) {
+        const bool playsElsewhere = isRemote() && session.isPlaying();
+        if (playsElsewhere && isQuietElsewhere_) return dropStart();
+        isQuietElsewhere_ = !playsElsewhere;
+    }
+    const SpokenItem *open = item();
     // Another device plays already, or the listener has moved the playback, and nothing is left to begin.
     if (resumes_ && (!session.awaitsPlayback() || (isRemote() && session.isPlaying()))) endResuming();
     // It moves between two devices, or the other one has yet to say what it is called.
-    if (open == nullptr && (!session.transferState().empty() || (isRemote() && session.remoteKind() == "spoken"))) return;
+    if (open == nullptr && !getting_ && (!session.transferState().empty() || (isRemote() && session.remoteKind() == "spoken"))) return;
     const std::string id = open == nullptr ? std::string() : open->publicId;
     if (std::exchange(shown_, id) != id) {
         heardAt_.reset();
@@ -131,11 +152,17 @@ void SpokenControls::followPosition()
 
 void SpokenControls::readHeard(const SpokenItem &item, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done)
 {
+    readHeard(item.publicId, listenedItemPath(item), patience, std::move(done));
+}
+
+void SpokenControls::readHeard(const std::string &publicId, std::string path, milliseconds patience,
+                               std::function<void(const std::expected<Heard, Failure> &)> done)
+{
     ApiClient *api = coordinator_.account().api;
     if (api == nullptr) return done(refused("no_client", kNoClient));
-    ApiRequest request = getRequest(listenedItemPath(item));
+    ApiRequest request = getRequest(std::move(path));
     request.inactivityTimeout = patience;
-    auto note = scope_.callback([this, id = item.publicId](const Heard &heard) { show_ = {.episodeId = id, .showId = heard.showId}; });
+    auto note = scope_.callback([this, id = publicId](const Heard &heard) { show_ = {.episodeId = id, .showId = heard.showId}; });
     fetch(loop_, *api, std::move(request), [](const Json &answer) -> std::optional<Heard> {
         const Json &data = answer["data"];
         const Json &listening = data["listening"];
@@ -143,7 +170,9 @@ void SpokenControls::readHeard(const SpokenItem &item, milliseconds patience, st
         const auto time = listening["position"]["timeMs"].maybeNumber();
         return Heard{
             .title = data["title"].string(),
+            .coverUrl = data["coverUrl"].string(),
             .showId = data["show"]["publicId"].string(),
+            .showTitle = data["show"]["title"].string(),
             .seconds = time ? std::optional(*time / 1000) : std::nullopt,
             .at = parseIsoTime(listening["updatedAt"].string()),
             .speed = listening["speed"].maybeNumber(),
@@ -172,8 +201,13 @@ double SpokenControls::resumeTime(const Heard &heard) const
 void SpokenControls::dropStart()
 {
     starting_.restart();
+    file_.stop();
     placed_.clear();
+    auto tell = scope_.callback([this, waited = std::exchange(getting_, std::nullopt).has_value()] {
+        if (waited) follow();
+    });
     endStart(overtaken());
+    tell();
 }
 
 void SpokenControls::endStart(const std::expected<void, Failure> &outcome)
@@ -181,70 +215,193 @@ void SpokenControls::endStart(const std::expected<void, Failure> &outcome)
     if (const auto start = std::exchange(waiting_, std::nullopt); start && start->done) start->done(outcome);
 }
 
-void SpokenControls::pauseStart(const std::function<void()> &pausePresent)
+void SpokenControls::failStart(const Failure &failure)
+{
+    if (!getting_) return endStart(std::unexpected(failure));
+    getting_->failure = withFallback(failure, "Playback could not be started.").message;
+    changed();
+}
+
+void SpokenControls::playStart()
+{
+    waiting_->paused = false;
+    if (getting_) changed();
+}
+
+void SpokenControls::pauseStart()
 {
     waiting_->paused = true;
+    auto tell = scope_.callback([this, before = std::exchange(keepsStart_, true)] {
+        keepsStart_ = before;
+        if (getting_) changed();
+    });
+    pausePresent();
+    tell();
+}
+
+void SpokenControls::pausePresent()
+{
+    if (coordinator_.isVideoOpen() && !isRemote()) players_.video.pause();
+    else if (item() != nullptr) pause();
+    else players_.music.pause();
+}
+
+void SpokenControls::silencePresent()
+{
+    if (parts_.party.playsHere() || (isRemote() && !parts_.session.isPlaying())) return;
     auto end = scope_.callback([this, before = std::exchange(keepsStart_, true)] { keepsStart_ = before; });
     pausePresent();
     end();
 }
 
-void SpokenControls::prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start)
+void SpokenControls::prepareStart(WaitingStart start)
 {
+    if (waiting_ && waiting_->publicId == start.publicId && waiting_->device == start.device) {
+        // A second press on the same thing. The server is asked once.
+        if (start.seconds) waiting_->seconds = start.seconds;
+        if (!getting_) {
+            if (const Done before = std::exchange(waiting_->done, std::move(start.done))) before(overtaken());
+            return;
+        }
+        if (!tryAgain()) playStart();
+        if (start.done) start.done({});
+        return;
+    }
     players_.authority.steer();
     dropStart();
     if (endResuming()) changed();
-    waiting_ = WaitingStart{.done = std::move(done)};
-    const auto go = [this, start = std::move(start)](PlaybackIntent intent) {
-        const auto waited = std::exchange(waiting_, std::nullopt);
-        intent.paused = waited->paused;
-        start(intent, waited->done);
-    };
-    const auto fail = [this](const Failure &failure) { endStart(std::unexpected(failure)); };
-    const auto resume = [this, publicId, seconds, go, fail](const std::expected<Heard, Failure> &heard) {
-        // Play from the beginning would overwrite a position that the server could not tell.
-        if (!heard) return fail(heard.error());
-        PlaybackIntent intent;
-        intent.action = PlaybackIntent::Action::Load;
-        intent.media = spokenMedia(publicId);
-        intent.title = heard->title;
-        intent.value = seconds.value_or(resumeTime(*heard));
-        intent.rate = heard->speed;
-        if (seconds) placed_ = publicId;
-        if (intent.rate) return go(intent);
-        readDefaultSpeed(starting_.callback([intent, go](double speed) mutable {
-            intent.rate = speechSpeed(speed);
-            go(intent);
-        }));
-    };
+    waiting_ = std::move(start);
+    readStart();
+}
+
+void SpokenControls::readStart()
+{
     // Only the item tells whether it is a book or an episode, for which the server keeps the places apart.
-    players_.spoken.read(publicId, starting_.callback([this, resume, fail](const std::expected<SpokenItem, Failure> &item) {
-        if (!item) return fail(item.error());
-        readHeard(*item, {}, starting_.callback(resume));
+    players_.spoken.read(waiting_->publicId, starting_.callback([this](const std::expected<SpokenItem, Failure> &item) {
+        if (!item) return item.error().reason == kFileAwaited && !waiting_->hasFile ? awaitFile() : failStart(item.error());
+        readHeard(*item, {}, starting_.callback([this](const std::expected<Heard, Failure> &heard) {
+            // Play from the beginning would overwrite a position that the server could not tell.
+            if (heard) placeStart(*heard);
+            else failStart(heard.error());
+        }));
     }));
+}
+
+void SpokenControls::placeStart(const Heard &heard)
+{
+    PlaybackIntent intent;
+    intent.action = PlaybackIntent::Action::Load;
+    intent.media = spokenMedia(waiting_->publicId);
+    intent.title = heard.title;
+    intent.value = waiting_->seconds.value_or(resumeTime(heard));
+    intent.rate = heard.speed;
+    if (waiting_->seconds) placed_ = waiting_->publicId;
+    if (intent.rate) return openStart(std::move(intent));
+    readDefaultSpeed(starting_.callback([this, intent](double speed) mutable {
+        intent.rate = speechSpeed(speed);
+        openStart(std::move(intent));
+    }));
+}
+
+void SpokenControls::openStart(PlaybackIntent intent)
+{
+    const auto start = std::exchange(waiting_, std::nullopt);
+    intent.paused = start->paused;
+    auto tell = scope_.callback([this, waited = std::exchange(getting_, std::nullopt).has_value()] {
+        if (waited) follow();
+    });
+    loadOn(start->device, intent, start->done);
+    tell();
+}
+
+void SpokenControls::awaitFile()
+{
+    const std::string &episode = waiting_->publicId;
+    readHeard(episode, episodePath(episode), {}, starting_.callback([this](const std::expected<Heard, Failure> &heard) {
+        if (!heard) return failStart(heard.error());
+        getFile({.publicId = waiting_->publicId, .title = heard->title, .show = heard->showTitle, .coverUrl = heard->coverUrl, .percent = {}, .failure = {}});
+    }));
+}
+
+void SpokenControls::getFile(AwaitedEpisode episode)
+{
+    ApiClient *api = coordinator_.account().api;
+    if (api == nullptr) return failStart(failure("no_client", kNoClient));
+    const std::string publicId = episode.publicId;
+    file_.get(*api, publicId, starting_.callback([this, episode = std::move(episode)](const std::expected<EpisodeFile::Progress, Failure> &progress) mutable {
+        if (!progress) return failStart(progress.error());
+        if (progress->isHere) {
+            waiting_->hasFile = true;
+            return readStart();
+        }
+        if (!getting_) {
+            episode.percent = progress->percent;
+            return showGetting(std::move(episode));
+        }
+        if (std::exchange(getting_->percent, progress->percent) != progress->percent) changed();
+    }));
+}
+
+void SpokenControls::showGetting(AwaitedEpisode episode)
+{
+    silencePresent();
+    getting_ = std::move(episode);
+    isQuietElsewhere_ = false;
+    auto tell = scope_.callback([this] { follow(); });
+    if (const Done done = std::exchange(waiting_->done, {})) done({});
+    tell();
+}
+
+bool SpokenControls::tryAgain()
+{
+    if (!getting_ || !getting_->hasFailed()) return false;
+    getting_->failure.clear();
+    getting_->percent.reset();
+    waiting_->paused = false;
+    waiting_->hasFile = false;
+    auto tell = scope_.callback([this] { changed(); });
+    getFile(*getting_);
+    tell();
+    return true;
+}
+
+void SpokenControls::stopGetting()
+{
+    if (getting_) dropStart();
+}
+
+bool SpokenControls::hasLostFile() const
+{
+    const SpokenItem *open = item();
+    return open != nullptr && open->isEpisode() && !isRemote() && players_.spoken.state() == MusicState::Error
+           && players_.music.errorReason() == "media_unavailable";
 }
 
 void SpokenControls::start(const std::string &publicId, std::optional<double> seconds, Done done)
 {
     const SpokenItem *open = item();
-    if (open != nullptr && open->publicId == publicId && !(isRemote() && parts_.session.playsChoicesHere())) {
+    if (open != nullptr && open->publicId == publicId && !(isRemote() && parts_.session.playsChoicesHere()) && !hasLostFile()) {
         players_.authority.steer();
         if (seconds) playAt(std::clamp(*seconds, 0.0, open->duration));
         else if (!isPlaying()) play();
         if (done) done({});
         return;
     }
-    prepareStart(publicId, seconds, std::move(done), [this](const PlaybackIntent &start, const Done &loaded) { load(start, loaded); });
+    prepareStart({.publicId = publicId, .seconds = seconds, .device = {}, .done = std::move(done)});
 }
 
 void SpokenControls::startOn(const std::string &incarnationId, const std::string &publicId, std::optional<double> seconds, Done done)
 {
-    prepareStart(publicId, seconds, std::move(done), [this, incarnationId](const PlaybackIntent &start, const Done &loaded) {
-        PlaybackSessionClient &session = parts_.session;
-        if (session.isThisDevice(incarnationId)) return session.startHere([&] { load(start, loaded); });
-        session.startOn(incarnationId, start);
-        if (loaded) loaded({});
-    });
+    prepareStart({.publicId = publicId, .seconds = seconds, .device = incarnationId, .done = std::move(done)});
+}
+
+void SpokenControls::loadOn(const std::string &device, const PlaybackIntent &start, const Done &done)
+{
+    PlaybackSessionClient &session = parts_.session;
+    if (device.empty()) return load(start, done);
+    if (session.isThisDevice(device)) return session.startHere([&] { load(start, done); });
+    session.startOn(device, start);
+    if (done) done({});
 }
 
 void SpokenControls::load(const PlaybackIntent &start, const Done &done)
@@ -271,6 +428,7 @@ void SpokenControls::play()
     const SpokenItem *open = item();
     if (open == nullptr || resumes_) return;
     const double time = position();
+    if (hasLostFile()) return prepareStart({.publicId = open->publicId, .seconds = time, .device = {}, .done = {}});
     const auto pause = heardAt_.transform([this](WallTime heard) { return loop_.wallNow() - heard; });
     // One that has ended begins again by itself.
     if (time >= open->duration || (pause && *pause < kShortPause)) return playFrom(time);

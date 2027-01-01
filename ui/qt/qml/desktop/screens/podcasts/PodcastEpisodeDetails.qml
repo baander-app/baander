@@ -73,13 +73,14 @@ DetailsPane {
             DesktopText {
                 objectName: "episodePath"
                 width: parent.width
+                visible: text.length > 0
                 text: String(root.file.path || "")
                 typeRole: DesktopTheme.text.monoSm
                 fit: "wrap"
             }
 
             Repeater {
-                model: [root.file.sizeText, root.file.dateDoubt].filter(line => line)
+                model: [root.file.condition === "awaited" ? root.file.plays : root.file.sizeText, root.file.dateDoubt].filter(line => line)
                 delegate: DetailsLine {
                     required property string modelData
                     quiet: true

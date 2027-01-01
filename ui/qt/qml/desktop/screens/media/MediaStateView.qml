@@ -12,6 +12,8 @@ Item {
     property string errorTitle: "Something went wrong"
     property string emptyTitle: "Nothing here yet"
     property string emptyDescription: ""
+    /** The button that fills an empty page. */
+    property string emptyActionText: ""
     property string retryText: "Try again"
 
     readonly property bool hasError: errorMessage.length > 0
@@ -23,6 +25,7 @@ Item {
     readonly property alias retryButton: errorState.retryButton
 
     signal retryRequested()
+    signal emptyActionRequested()
 
     visible: active
     implicitHeight: active ? 220 : 0
@@ -66,5 +69,7 @@ Item {
         visible: !root.loading && !root.hasError && root.empty
         title: root.emptyTitle
         description: root.emptyDescription
+        actionText: root.emptyActionText
+        onActionActivated: root.emptyActionRequested()
     }
 }

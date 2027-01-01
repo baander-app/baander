@@ -29,6 +29,10 @@ FocusScope {
     readonly property alias episodes: episodesRead
     readonly property alias header: header
     readonly property alias detailsButton: detailsButton
+    readonly property alias menuButton: menuButton
+    readonly property alias menu: menu
+    readonly property alias unansweredText: unansweredText
+    readonly property alias ending: ending
     readonly property alias searchField: searchField
     readonly property alias orderBox: orderBox
     readonly property alias speed: speed
@@ -80,7 +84,7 @@ FocusScope {
         id: showRead
         client: root.client
         name: root.showId.length > 0 ? "podcasts.show" : ""
-        parameters: ({ showId: root.showId })
+        parameters: ({ showId: root.showId, administrator: root.auth !== null && root.auth.isAdmin === true, dates: SystemDates.words, utcOffset: SystemDates.utcOffset() })
         onChanged: if (!changing.busy) root.chosenSpeed = undefined
     }
 
@@ -103,6 +107,33 @@ FocusScope {
         id: podcastCorrections
         client: root.client
         auth: root.auth
+    }
+
+    PodcastSubscriptionEnd {
+        id: ending
+        client: root.client
+        // The page of the show is gone with it.
+        onEnded: root.router.replace(PodcastRoutes.home)
+    }
+
+    DesktopMenu {
+        id: menu
+        objectName: "podcastShowPageMenu"
+        accessibleName: root.title
+        model: {
+            const corrections = podcastCorrections.offered ? podcastCorrections.showChoices : [];
+            const end = root.podcast.mayEnd === true ? [{ id: "end", label: "End subscription", danger: true }] : [];
+            return corrections.concat(corrections.length > 0 && end.length > 0 ? [{ separator: true }] : [], end);
+        }
+        onTriggered: id => {
+            if (id === "end") ending.start(root.podcast);
+            else podcastCorrections.start(id, root.podcast);
+        }
+    }
+
+    function openMenu(source, x, y) {
+        const at = root.mapFromItem(source, x, y);
+        if (menu.itemCount > 0) menu.showAt(at.x, at.y);
     }
 
     Connections {
@@ -138,6 +169,7 @@ FocusScope {
                 title: String(root.podcast.title || "")
                 subtitle: [root.podcast.author, root.podcast.episodesText].filter(part => part).join(" · ")
                 onBackRequested: root.goBack()
+                onMenuRequested: (x, y) => root.openMenu(header, x, y)
 
                 DesktopButton {
                     id: detailsButton
@@ -147,6 +179,29 @@ FocusScope {
                     variant: "ghost"
                     onClicked: DesktopSelection.select("podcastShow", root.showId)
                 }
+
+                DesktopButton {
+                    id: menuButton
+                    objectName: "showMenu"
+                    visible: menu.itemCount > 0
+                    text: "More"
+                    size: "sm"
+                    variant: "ghost"
+                    Accessible.expandable: true
+                    Accessible.expanded: menu.opened
+                    onClicked: root.openMenu(menuButton, 0, menuButton.height + 4)
+                }
+            }
+
+            DesktopText {
+                id: unansweredText
+                objectName: "showUnanswered"
+                width: parent.width
+                visible: text.length > 0
+                text: String(root.podcast.unansweredText || "")
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.mutedForeground
+                fit: "wrap"
             }
 
             Flow {

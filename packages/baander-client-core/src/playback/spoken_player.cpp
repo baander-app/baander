@@ -58,7 +58,9 @@ void SpokenPlayer::setApiClient(ApiClient *api)
     if (std::exchange(api_, api) == api) return;
     asking_.restart();
     read_.reset();
+    auto tell = scope_.callback([this] { clientChanged(); });
     dropStart();
+    tell();
 }
 
 void SpokenPlayer::setReports(OfflineReportQueue *reports)

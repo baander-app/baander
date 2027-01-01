@@ -1324,6 +1324,58 @@ private slots:
         QVERIFY(controller.memberClientObject() != nullptr);
     }
 
+    void anEpisodeIsFetchedByTheServerBeforeItPlays()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Ghita"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        bool isHere = false;
+        QStringList asked;
+        server.extraHandler = [&isHere, &asked](const LocalHttpServer::Request &request) {
+            const auto data = [](int status, const QJsonValue &value) { return jsonResponse(status, QJsonObject{{u"data"_s, value}}); };
+            if (request.path == u"/api/spoken-items/pier"_s) {
+                if (!isHere) {
+                    return jsonResponse(409, QJsonObject{{u"error"_s, QJsonObject{{u"message"_s, u"The server has to get this episode first."_s}, {u"code"_s, 409},
+                                                                                  {u"details"_s, QJsonObject{{u"reason"_s, u"file_awaited"_s}}}}}});
+                }
+                return data(200, QJsonObject{
+                    {u"publicId"_s, u"pier"_s}, {u"title"_s, u"The Old Pier"_s}, {u"byline"_s, u"Harbour Talk"_s}, {u"duration"_s, 3480},
+                    {u"files"_s, QJsonArray{QJsonObject{{u"publicId"_s, u"pier"_s}, {u"start"_s, 0}, {u"duration"_s, 3480}}}}, {u"chapters"_s, QJsonArray{}}});
+            }
+            if (request.path == u"/api/podcasts/episodes/pier"_s) {
+                return data(200, QJsonObject{
+                    {u"title"_s, u"The Old Pier"_s}, {u"coverUrl"_s, QJsonValue::Null}, {u"show"_s, QJsonObject{{u"publicId"_s, u"talk"_s}, {u"title"_s, u"Harbour Talk"_s}}},
+                    {u"listening"_s, QJsonObject{{u"position"_s, QJsonObject{{u"timeMs"_s, 600000}}}, {u"finishedAt"_s, QJsonValue::Null}, {u"speed"_s, 1},
+                                                 {u"updatedAt"_s, QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}}}});
+            }
+            if (request.path == u"/api/podcasts/episodes/pier/file"_s) {
+                asked.append(QString::fromLatin1(request.method));
+                return data(isHere ? 200 : 202, QJsonObject{{u"state"_s, isHere ? u"kept"_s : u"fetching"_s}, {u"percent"_s, 42}, {u"failure"_s, QJsonValue::Null}});
+            }
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.musicEngine().setBackend(std::make_unique<FakeMusicBackend>());
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.memberClientObject() != nullptr, 5000);
+        const auto &names = qobject_cast<MemberClient *>(controller.memberClientObject())->registry();
+        bool hasBegun = false;
+        const auto started = names.call("spoken.start", {.parameters = baander::client::Json::object({{"item", "pier"}})},
+                                        [&hasBegun](const baander::client::NamedOutcome &outcome) { hasBegun = outcome.has_value(); });
+        QTRY_VERIFY_WITH_TIMEOUT(hasBegun, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.nowPlaying().value(u"title"_s).toString(), u"The Old Pier"_s, 5000);
+        QVERIFY(controller.nowPlaying().value(u"preparing"_s).toBool());
+        QCOMPARE(controller.nowPlaying().value(u"duration"_s).toDouble(), 0);
+        QCOMPARE(asked.constFirst(), u"POST"_s);
+        isHere = true;
+        QTRY_COMPARE_WITH_TIMEOUT(controller.musicEngine().state(), u"playing"_s, 8000);
+        QCOMPARE(qRound(controller.playingPosition()), 600);
+        QVERIFY(!controller.nowPlaying().value(u"preparing"_s).toBool());
+        QCOMPARE(asked.count(u"POST"_s), 1);
+    }
+
     void theServerAddressIsAnnouncedWhereTheRouteStays()
     {
         QTemporaryDir directory;

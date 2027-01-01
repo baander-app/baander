@@ -101,9 +101,14 @@ double timeAfterPause(double seconds, milliseconds paused)
     return std::max(0.0, seconds - back);
 }
 
+std::string episodePath(std::string_view publicId)
+{
+    return "/api/podcasts/episodes/" + percentEncoded(publicId);
+}
+
 std::string listenedItemPath(const SpokenItem &item)
 {
-    return (item.isEpisode() ? "/api/podcasts/episodes/" : "/api/audiobooks/") + percentEncoded(item.publicId);
+    return item.isEpisode() ? episodePath(item.publicId) : "/api/audiobooks/" + percentEncoded(item.publicId);
 }
 
 std::string spokenItemPath(std::string_view publicId)

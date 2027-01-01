@@ -274,7 +274,7 @@ TEST_CASE("a book is started and steered by its names")
     CHECK(app.get("playback.controls")["position"] == Json(3700));
     CHECK(app.get("spoken") == Json::object({
         {"open", true}, {"chapters", Json::array()}, {"rate", 1}, {"slowest", 0.5}, {"fastest", 3}, {"skipBack", 15}, {"skipForward", 30},
-        {"sleep", nullptr}, {"sleepMinutes", Json::array({15, 30, 45, 60})}, {"canReturnToMusic", true}}));
+        {"sleep", nullptr}, {"sleepMinutes", Json::array({15, 30, 45, 60})}, {"canReturnToMusic", true}, {"getting", nullptr}}));
 
     app.call("spoken.skipForward");
     CHECK(app.get("playback.position")["position"] == Json(3730));
@@ -301,6 +301,35 @@ TEST_CASE("a book is started and steered by its names")
 
     app.data["/api/audiobooks/book-1"].status = 404;
     CHECK(app.call("spoken.start", Json::object({{"item", "book-1"}})).empty());
+}
+
+TEST_CASE("the wait for the file of an episode is a state")
+{
+    App app(true, "jam", "mobile");
+    const std::string episode = "/api/podcasts/episodes/pier";
+    const auto file = [&](const char *state, Json percent, Json failure) {
+        app.data[episode + "/file"] = {.status = 200, .body = Json::object({{"data", Json::object({
+            {"state", state}, {"percent", std::move(percent)}, {"failure", std::move(failure)}})}})};
+    };
+    app.data["/api/spoken-items/pier"] = {.status = 409, .body = *Json::parse(R"({"error": {"message": "First", "code": 409, "details": {"reason": "file_awaited"}}})")};
+    app.data[episode] = {.status = 200, .body = *Json::parse(R"({"data": {"title": "The Old Pier", "coverUrl": null, "show": {"publicId": "talk", "title": "Harbour Talk"},
+        "listening": {"position": null, "finishedAt": null, "speed": null, "updatedAt": null}}})")};
+    file("fetching", 7, {});
+    CHECK(app.call("podcasts.tryAgain") == "not_possible");
+    CHECK(app.call("spoken.start", Json::object({{"item", "pier"}})).empty());
+    REQUIRE(app.plays("The Old Pier"));
+    CHECK(app.get("spoken")["open"] == Json(false));
+    CHECK(app.get("spoken")["getting"] == Json::object({{"item", "pier"}, {"title", "The Old Pier"}, {"show", "Harbour Talk"}, {"coverUrl", ""},
+        {"percent", 7}, {"failed", false}, {"message", "Getting the episode…"}, {"text", "Getting the episode… 7\u00a0%"}}));
+    file("failed", {}, "not_found");
+    REQUIRE(app.clock.advanceUntil([&] { return app.get("spoken")["getting"]["failed"].boolean(); }));
+    CHECK(app.get("spoken")["getting"]["text"] == Json("The publisher no longer has this episode."));
+    file("asked", {}, {});
+    CHECK(app.call("podcasts.tryAgain").empty());
+    CHECK(app.get("spoken")["getting"]["failed"] == Json(false));
+    app.call("spoken.stopGetting");
+    CHECK(app.get("spoken")["getting"].isNull());
+    CHECK(app.reaches("playback", "kind", ""));
 }
 
 TEST_CASE("signing out tells the server first what was heard of a book")

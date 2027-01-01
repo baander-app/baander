@@ -31,7 +31,7 @@ StartPage {
     loading: !root.settled
     errorMessage: starts.refusal || root.reads.map(read => read.errorMessage).find(message => message.length > 0) || ""
     emptyHeading: "There are no podcasts yet"
-    emptyMessage: "Bånder does not subscribe to podcasts itself. Episodes appear here when somebody puts them into the folder of a podcast library, by hand or with a download program, and the library is scanned."
+    emptyMessage: "Subscribe to a podcast in the web app, or in Bånder on a computer, a telephone or a tablet. Episodes in the folder of a podcast library appear after a scan of the library."
     rows: !root.settled ? [] : [
         { id: "begun", title: "Continue listening", shape: "square", items: begun.rows.map(ListeningTiles.episode) },
         { id: "newest", title: "Newest episodes", shape: "square", items: newest.rows.map(ListeningTiles.episode) },

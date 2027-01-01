@@ -11,6 +11,8 @@ DetailsPane {
     property bool active: true
 
     readonly property var show: showRead.value
+    /** What the server knows of the feed, for an administrator; null for a show from a folder. */
+    readonly property var feed: administeredRead.value ? administeredRead.value.feed || null : null
     readonly property alias administered: administeredRead
     readonly property alias pageLink: pageLink
     readonly property alias notes: notes
@@ -30,7 +32,7 @@ DetailsPane {
             client: root.client
             active: root.active
             name: root.showId.length > 0 ? "podcasts.show" : ""
-            parameters: ({ showId: root.showId })
+            parameters: ({ showId: root.showId, dates: SystemDates.words, utcOffset: SystemDates.utcOffset() })
         },
         ClientRead {
             id: administeredRead
@@ -52,6 +54,36 @@ DetailsPane {
             width: parent.width
             failed: administeredRead.errorMessage.length > 0
             text: administeredRead.loading ? "Loading the folder…" : administeredRead.errorMessage
+        },
+        Column {
+            objectName: "showFeed"
+            width: parent.width
+            visible: root.feed !== null
+            spacing: 4
+
+            DesktopText {
+                objectName: "showFeedAddress"
+                width: parent.width
+                text: root.feed ? String(root.feed.address || "") : ""
+                typeRole: DesktopTheme.text.monoSm
+                fit: "wrap"
+            }
+
+            Repeater {
+                model: (root.feed ? root.feed.lines : [])
+                    .map(line => line.at ? line.text + " " + new Date(line.at).toLocaleString(Qt.locale(), Locale.ShortFormat) + "." : line.text)
+                delegate: DetailsLine {
+                    required property string modelData
+                    quiet: true
+                    text: modelData
+                }
+            }
+
+            DesktopErrorText {
+                objectName: "showFeedFailure"
+                width: parent.width
+                text: root.feed ? String(root.feed.failureText || "") : ""
+            }
         },
         DesktopText {
             objectName: "showFolder"
@@ -80,6 +112,12 @@ DetailsPane {
         DetailsLine {
             quiet: true
             text: String(root.item.episodesText || "")
+        }
+
+        DetailsLine {
+            objectName: "showUnanswered"
+            quiet: true
+            text: String(root.item.unansweredText || "")
         }
     }
 

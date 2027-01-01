@@ -15,6 +15,7 @@ DesktopPopup {
     property string text: ""
     property string saveText: ""
     property string cancelText: "Cancel"
+    property string savingText: "Saving…"
     property bool ready: false
     property bool saving: false
     property string refusal: ""
@@ -138,7 +139,7 @@ DesktopPopup {
 
                 DesktopButton {
                     id: saveButton
-                    text: root.saving ? "Saving…" : root.saveText
+                    text: root.saving ? root.savingText : root.saveText
                     variant: "primary"
                     enabled: !root.saving && root.ready
                     onClicked: root.save()

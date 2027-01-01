@@ -118,8 +118,20 @@ bool NowPlaying::isVideoHere() const
     return coordinator_.isVideoOpen() && !isRemote();
 }
 
+const AwaitedEpisode *NowPlaying::awaited() const
+{
+    const std::optional<AwaitedEpisode> &episode = spoken_.getting();
+    return episode && !parts_.party.playsHere() ? &*episode : nullptr;
+}
+
+bool NowPlaying::steersStart() const
+{
+    return spoken_.isStarting() && (!spoken_.getting() || awaited() != nullptr);
+}
+
 double NowPlaying::position() const
 {
+    if (awaited() != nullptr) return 0;
     if (isRemote()) return std::max(0.0, parts_.session.position());
     if (isVideoHere()) return std::max(0.0, players_.video.position());
     return std::max(0.0, players_.spoken.item() ? players_.spoken.position() : players_.music.position());
@@ -145,8 +157,26 @@ void NowPlaying::seekControls(double seconds)
     if (std::isfinite(seconds)) seek(item_.chapter.empty() ? seconds : item_.chapterStart + std::clamp(seconds, 0.0, item_.chapterLength));
 }
 
+PlayingItem NowPlaying::readAwaited(const AwaitedEpisode &episode) const
+{
+    PlayingItem item;
+    item.kind = PlayingItem::Kind::Spoken;
+    item.id = episode.publicId;
+    item.title = episode.title;
+    item.subtitle = episode.show;
+    item.episode = true;
+    item.artworkUrl = episode.coverUrl;
+    item.remote = isRemote();
+    item.playing = !episode.hasFailed() && !spoken_.isStartPaused();
+    item.preparing = !episode.hasFailed();
+    item.message = episode.failure;
+    item.volume = item.remote ? parts_.session.volume().value_or(1) : players_.music.volume();
+    return item;
+}
+
 PlayingItem NowPlaying::read() const
 {
+    if (const AwaitedEpisode *episode = awaited()) return readAwaited(*episode);
     PlayingItem item;
     if (isRemote()) readRemote(item);
     else if (isVideoHere()) readVideo(item);
@@ -329,7 +359,8 @@ void NowPlaying::followPosition()
 
 void NowPlaying::play()
 {
-    if (spoken_.isStarting()) spoken_.playStart();
+    if (awaited() != nullptr && spoken_.tryAgain()) return;
+    if (steersStart()) spoken_.playStart();
     else if (isVideoHere()) players_.video.resume();
     else if (spoken_.item() != nullptr) spoken_.play();
     else if (players_.radio.state() == RadioPlayer::State::Failed) togglePause();
@@ -338,20 +369,14 @@ void NowPlaying::play()
 
 void NowPlaying::pause()
 {
-    if (spoken_.isStarting()) spoken_.pauseStart([this] { pausePresent(); });
-    else pausePresent();
-}
-
-void NowPlaying::pausePresent()
-{
-    if (isVideoHere()) players_.video.pause();
-    else if (spoken_.item() != nullptr) spoken_.pause();
-    else players_.music.pause();
+    if (steersStart()) spoken_.pauseStart();
+    else spoken_.pausePresent();
 }
 
 void NowPlaying::togglePause()
 {
-    if (spoken_.isStarting()) return spoken_.isStartPaused() ? play() : pause();
+    if (awaited() != nullptr && spoken_.tryAgain()) return;
+    if (steersStart()) return spoken_.isStartPaused() ? play() : pause();
     if (isVideoHere()) return players_.video.togglePause();
     if (spoken_.item() != nullptr) return spoken_.togglePause();
     // A station whose streams have all failed has nothing to resume.
@@ -436,7 +461,7 @@ void NowPlaying::followRefusal()
 
 bool NowPlaying::isMusicWaiting() const
 {
-    if (parts_.party.playsHere() || players_.music.radio()) return true;
+    if (parts_.party.playsHere() || players_.music.radio() || awaited() != nullptr) return true;
     if (!isRemote() && players_.spoken.item()) return true;
     if (isRemote()) return !parts_.session.isStopped() && (parts_.session.remoteKind() == "video" || parts_.session.remoteKind() == "spoken");
     return isVideoHere();

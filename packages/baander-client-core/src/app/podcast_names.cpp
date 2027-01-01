@@ -6,6 +6,7 @@
 #include "baander/client/library/podcasts.h"
 #include "baander/client/library/search.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -17,6 +18,7 @@ namespace {
 
 constexpr const char *kShow = "/api/podcasts/shows/{showId}";
 constexpr const char *kEpisode = "/api/podcasts/episodes/{episodeId}";
+constexpr const char *kSubscriptions = "/api/podcasts/subscriptions";
 constexpr const char *kAdministeredShow = "/api/admin/podcasts/shows/{showId}";
 constexpr const char *kAdministeredEpisode = "/api/admin/podcasts/episodes/{episodeId}";
 
@@ -26,7 +28,17 @@ std::function<void(Json &)> describingWith(Json &parameters, void (*describe)(Js
     return [describe, words = dateWordsOf(parameters.take("dates"))](Json &row) { describe(row, words); };
 }
 
-void addReads(NamedRoutes &routes, const SpokenLibrary::Shared &podcasts)
+/** Takes who looks at a show out of the parameters. */
+ShowViewer showViewerOf(Json &parameters)
+{
+    return {
+        .isAdministrator = parameters.take("administrator").boolean(),
+        .words = dateWordsOf(parameters.take("dates")),
+        .utcOffset = std::chrono::minutes(parameters.take("utcOffset").integer()),
+    };
+}
+
+void addReads(NamedRoutes &routes, Loop &loop, const SpokenLibrary::Shared &podcasts)
 {
     // The episodes have the member's place and mark, and a show their choice. A change of the catalog reaches this family too.
     const auto episodes = [&](const char *name, std::string path, const char *failure, std::function<Json::Array(const Json::Array &)> arrange = {}) {
@@ -46,12 +58,18 @@ void addReads(NamedRoutes &routes, const SpokenLibrary::Shared &podcasts)
         return spokenList("/api/podcasts/shows", "catalog", describePodcastShow, "Shows could not be loaded.");
     }, SpokenLibrary::rules(podcasts));
 
-    const auto show = [&](const char *name, const char *path, const char *family) {
-        routes.read(name, {.path = path, .families = {family}, .describeValue = describePodcastShow, .failure = "The show could not be loaded."},
-                    SpokenLibrary::rules(podcasts, "This show is no longer in your libraries."));
+    const auto show = [&](const char *name, const char *path, const char *family, std::function<std::function<void(Json &)>(Json &parameters)> describing) {
+        routes.read(name, [path, family, describing = std::move(describing)](Json &parameters) -> ResourceRequest {
+            return {.path = path, .families = {family}, .describeValue = describing(parameters), .failure = "The show could not be loaded."};
+        }, SpokenLibrary::rules(podcasts, "This show is no longer in your libraries."));
     };
-    show("podcasts.show", kShow, "activity");
-    show("podcasts.administeredShow", kAdministeredShow, "catalog");
+    show("podcasts.show", kShow, "activity", [&loop](Json &parameters) {
+        return [&loop, viewer = showViewerOf(parameters)](Json &value) {
+            describePodcastShow(value);
+            describeFeed(value, viewer, loop.wallNow());
+        };
+    });
+    show("podcasts.administeredShow", kAdministeredShow, "catalog", [](Json &) { return describeAdministeredShow; });
     const auto episode = [&](const char *name, const char *path, const char *family) {
         routes.read(name, [path, family](Json &parameters) -> ResourceRequest {
             return {.path = path, .families = {family}, .describeValue = describingWith(parameters, describePodcastEpisode), .failure = "The episode could not be loaded."};
@@ -62,6 +80,23 @@ void addReads(NamedRoutes &routes, const SpokenLibrary::Shared &podcasts)
     routes.read("podcasts.review", [](Json &parameters) {
         return spokenList("/api/admin/podcasts/review", "catalog", describingWith(parameters, describePodcastReview), "Podcast reviews could not be loaded.");
     }, SpokenLibrary::rules(podcasts));
+}
+
+void addSubscriptions(Registry &names, NamedRoutes &routes, const SpokenLibrary::Shared &podcasts)
+{
+    routes.read("podcasts.subscriptions", [](Json &parameters) -> ResourceRequest {
+        const bool isAdministrator = parameters.take("administrator").boolean();
+        return {.path = kSubscriptions, .families = {"catalog", "libraries"}, .describeValue = [isAdministrator](Json &value) { describeSubscriptions(value, isAdministrator); },
+                .failure = "Your subscriptions could not be loaded."};
+    }, SpokenLibrary::rules(podcasts));
+    // The server reads the feed before it answers, and says itself what is wrong with an address.
+    SpokenLibrary::addChange(names, podcasts, "podcasts.subscribe", {"library"}, "POST", kSubscriptions, newSubscription,
+                             [](const Json &) { return "The podcast could not be added. Try again."; });
+    SpokenLibrary::addChange(names, podcasts, "podcasts.endSubscription", {"showId"}, "DELETE", std::string(kShow) + "/subscription",
+                             [](const Json &) { return Json::object(); }, [](const Json &) { return "The subscription could not be ended. Try again."; });
+    names.addAction("podcasts.endQuestion", [](const NamedCall &call) {
+        return NamedReply{.value = endQuestion(call.parameters["show"], call.parameters["libraries"])};
+    });
 }
 
 void addListening(Registry &names, const SpokenLibrary::Shared &podcasts)
@@ -101,7 +136,8 @@ void addPodcastNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &l
 {
     const auto podcasts = std::make_shared<SpokenLibrary>(loop, api);
     NamedRoutes routes(names, loop, api, live);
-    addReads(routes, podcasts);
+    addReads(routes, loop, podcasts);
+    addSubscriptions(names, routes, podcasts);
     addSearch(names, loop, api, live, "search.podcasts", {
         .lists = podcastSearch,
         .follow = SpokenLibrary::rules(podcasts).follow,

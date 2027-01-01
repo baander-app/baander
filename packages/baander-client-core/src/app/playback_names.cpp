@@ -112,6 +112,21 @@ Json openVideoOf(const DevicePlayers &players, const PlaybackCoordinator &coordi
     });
 }
 
+Json gettingOf(const std::optional<AwaitedEpisode> &episode)
+{
+    if (!episode) return {};
+    return Json::object({
+        {"item", episode->publicId},
+        {"title", episode->title},
+        {"show", episode->show},
+        {"coverUrl", episode->coverUrl},
+        {"percent", episode->percent},
+        {"failed", episode->hasFailed()},
+        {"message", episode->message()},
+        {"text", episode->text()},
+    });
+}
+
 Json spokenOf(const SpokenControls &spoken)
 {
     Json chapters = Json::array();
@@ -136,6 +151,7 @@ Json spokenOf(const SpokenControls &spoken)
         {"sleep", std::move(sleep)},
         {"sleepMinutes", Json::Array(SpokenControls::kSleepMinutes.begin(), SpokenControls::kSleepMinutes.end())},
         {"canReturnToMusic", spoken.canReturnToMusic()},
+        {"getting", gettingOf(spoken.getting())},
     });
 }
 
@@ -315,6 +331,8 @@ void addSpoken(const Wishes &wishes, Loop &loop, NowPlaying &playing, PlaybackQu
     wishes.add("spoken.sleepAtChapterEnd", [&spoken] { spoken.sleepAtChapterEnd(); });
     wishes.add("spoken.stayAwake", [&spoken] { spoken.stayAwake(); });
     wishes.add("spoken.returnToMusic", [&spoken] { spoken.returnToMusic(); });
+    wishes.add("spoken.stopGetting", [&spoken] { spoken.stopGetting(); });
+    wishes.addRefusable("podcasts.tryAgain", "No episode waits for another try.", [&spoken](const Json &) { return spoken.tryAgain(); });
 }
 
 void addVideo(const Wishes &wishes, DevicePlayer &player, const VideoDoor &door)

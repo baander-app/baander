@@ -6,6 +6,9 @@ import Baander.Desktop.Components
 /**
  * What plays beside the music queue: a book or an episode, with the place in its chapter, the chapters, the speed and the
  * sleep timer, or a radio station. Chapters, speeds and times open below the buttons, and Back closes them first.
+ *
+ * An episode whose file the server has yet to get says how far that is, with a button that pauses or tries again.
+ * Back ends the wait with the page.
  */
 FocusScope {
     id: root
@@ -24,16 +27,19 @@ FocusScope {
     readonly property real position: root.controller?.playingPosition ?? 0
     readonly property var spoken: spokenWatch.state || ({})
     readonly property var sleep: root.spoken.sleep || null
+    /** The episode whose file the server gets, or could not get; null for what is open. */
+    readonly property var getting: root.isStation ? null : root.spoken.getting || null
+    readonly property bool isOpen: root.getting === null
     readonly property string rateText: root.textOf(root.spoken.rate || 1)
     readonly property string sleepText: root.sleep === null ? "Sleep timer" : root.sleep.minutes === null ? "Sleep timer: end of chapter"
         : "Sleep timer: " + root.sleep.minutesLeft + (root.sleep.minutesLeft === 1 ? " minute left" : " minutes left")
     readonly property string stationId: root.isStation ? String(root.item.id || "").replace(/^radio:/, "") : ""
     readonly property bool starred: starsRead.rows.some(station => station.publicId === root.stationId)
     /** What a listener should know before the name of the author or the station's country. */
-    readonly property string status: root.item.preparing ? "Preparing…" : root.item.reconnecting ? "Waiting for the network…"
+    readonly property string status: !root.isOpen ? (root.getting.failed ? "" : root.getting.text) : root.item.preparing ? "Preparing…" : root.item.reconnecting ? "Waiting for the network…"
         : root.item.waiting && late.passed ? "Loading…" : ""
     property string refusal: ""
-    readonly property string problem: root.refusal || root.item.message || ""
+    readonly property string problem: root.refusal || (root.isOpen ? root.item.message || "" : root.getting.failed ? root.getting.message : "")
 
     /** What stands below the buttons: `chapters`, `speed`, `sleep`, or nothing. */
     property string part: ""
@@ -106,11 +112,12 @@ FocusScope {
 
     /** A control can go with another item, such as the chapters of a book. */
     function keepFocus() {
-        if (root.part === "chapters" && !root.hasChapters || root.part.length > 0 && root.isStation) root.part = "";
+        if (root.part === "chapters" && !root.hasChapters || root.part.length > 0 && (root.isStation || !root.isOpen)) root.part = "";
         if (root.visible && root.activeFocus && !chapterList.hasFocus && !root.controls().some(control => control.visible && control.activeFocus)) root.focusInitial();
     }
 
     onItemChanged: Qt.callLater(root.keepFocus)
+    onIsOpenChanged: Qt.callLater(root.keepFocus)
 
     ClientWatch {
         id: spokenWatch
@@ -127,6 +134,12 @@ FocusScope {
     ClientActions {
         id: actions
         client: root.client
+    }
+
+    // Without the percentage, which would have it spoken again and again.
+    DesktopAnnouncement {
+        item: titleLabel
+        text: root.getting?.message ?? ""
     }
 
     Timer {
@@ -211,7 +224,7 @@ FocusScope {
                     id: seekBar
                     objectName: "spokenSeekBar"
                     width: parent.width
-                    visible: !root.isStation
+                    visible: !root.isStation && root.isOpen
                     label: root.hasChapters ? "Position in the chapter" : "Position"
                     position: Math.max(0, root.position - (root.item.chapterStart || 0))
                     duration: root.item.chapterLength || root.item.duration || 0
@@ -256,12 +269,12 @@ FocusScope {
                     FocusButton {
                         id: playButton
                         objectName: "spokenPlayPause"
-                        text: root.item.playing ? "Pause" : "Play"
+                        text: root.item.playing ? "Pause" : root.getting?.failed ? "Try again" : "Play"
                         icon: root.item.playing ? "pause" : "play"
                         variant: "primary"
                         spaceActivates: false
                         iconOnly: column.width < 200 + 4 * (Theme.row.listHeight + Theme.space.sm)
-                        width: iconOnly ? Theme.row.listHeight : 200
+                        width: iconOnly ? Theme.row.listHeight : Math.max(200, implicitWidth)
                         onActivated: root.controller.togglePlaying()
                     }
 
@@ -313,7 +326,7 @@ FocusScope {
                     Tool {
                         id: speedButton
                         part: "speed"
-                        visible: !root.isStation
+                        visible: !root.isStation && root.isOpen
                         text: root.rateText
                         icon: "speed"
                         Accessible.name: "Speed: " + root.rateText
@@ -322,7 +335,7 @@ FocusScope {
                     Tool {
                         id: sleepButton
                         part: "sleep"
-                        visible: !root.isStation
+                        visible: !root.isStation && root.isOpen
                         text: root.sleep === null ? "Off" : root.sleep.minutes === null ? "Chapter" : root.sleep.minutesLeft + " min"
                         icon: "sleep"
                         variant: root.sleep === null ? "secondary" : "primary"
@@ -423,11 +436,14 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if ([Qt.Key_Escape, Qt.Key_Back, Qt.Key_Backspace].includes(event.key) && root.part.length > 0) {
+        const isBack = [Qt.Key_Escape, Qt.Key_Back, Qt.Key_Backspace].includes(event.key);
+        if (isBack && root.part.length > 0) {
             root.closePart();
             event.accepted = true;
             return;
         }
+        // The key goes on, and the page with it.
+        if (isBack && !root.isOpen && !event.isAutoRepeat) actions.call("spoken.stopGetting");
         const louder = [Qt.Key_VolumeUp, Qt.Key_Plus].includes(event.key);
         if (louder || event.key === Qt.Key_VolumeDown || event.key === Qt.Key_Minus) {
             volumeButton.change(louder ? 0.05 : -0.05);
@@ -471,7 +487,7 @@ FocusScope {
         id: skip
         property int seconds: 0
         property string arrow: ""
-        visible: !root.isStation
+        visible: !root.isStation && root.isOpen
 
         Icon {
             anchors.centerIn: parent

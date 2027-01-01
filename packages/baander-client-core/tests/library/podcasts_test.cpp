@@ -84,6 +84,99 @@ TEST_CASE("the next episode of a show says that it is up next")
     CHECK(described(R"({"isNext": false, "durationMs": 3480000})")["progressText"] == Json("58 min"));
 }
 
+TEST_CASE("an episode whose length nobody states shows none")
+{
+    const Json fresh = described(R"({"durationMs": null})");
+    CHECK(fresh["lengthText"] == Json(""));
+    CHECK(fresh["progressText"] == Json(""));
+    CHECK(fresh["factsText"] == Json("28 December 2026 · Season 2, episode 7"));
+    CHECK(described(R"({"durationMs": null, "isNext": true})")["progressText"] == Json("Up next"));
+    const Json started = described(R"({"durationMs": null, "listening": {"position": {"timeMs": 1800000}, "finishedAt": null}})");
+    CHECK(started["leftText"] == Json(""));
+    CHECK(started["progress"] == Json(0.0));
+    CHECK(started["playText"] == Json("Continue"));
+}
+
+TEST_CASE("a show says since when its feed has not answered, and who may end the subscription")
+{
+    const WallTime now = *parseIsoTime("2027-03-01T12:00:00Z");
+    const auto feed = [&](const char *feed, const ShowViewer &viewer = {}) {
+        Json show = Json::object({{"feed", json(feed)}});
+        describeFeed(show, viewer, now);
+        return show;
+    };
+    CHECK(feed("null") == json(R"({"feed": null, "mayEnd": false, "unansweredText": ""})"));
+    CHECK(feed("null", {.isAdministrator = true, .words = {}})["mayEnd"] == Json(false));
+    const char *others = R"({"isOwn": false, "unansweredSince": null})";
+    CHECK(feed(others)["mayEnd"] == Json(false));
+    CHECK(feed(others)["unansweredText"] == Json(""));
+    CHECK(feed(others, {.isAdministrator = true, .words = {}})["mayEnd"] == Json(true));
+    CHECK(feed(R"({"isOwn": true, "unansweredSince": null})")["mayEnd"] == Json(true));
+
+    CHECK(feed(R"({"isOwn": true, "unansweredSince": "2027-02-24T10:00:00+00:00"})")["unansweredText"] == Json("Not reached since 24 February"));
+    CHECK(feed(R"({"isOwn": true, "unansweredSince": "2026-12-24T10:00:00+00:00"})")["unansweredText"] == Json("Not reached since 24 December 2026"));
+    // The day is that of the member's clock.
+    const char *lateInYear = R"({"isOwn": true, "unansweredSince": "2026-12-31T23:30:00+00:00"})";
+    CHECK(feed(lateInYear, {.words = {}, .utcOffset = std::chrono::minutes(60)})["unansweredText"] == Json("Not reached since 1 January"));
+}
+
+TEST_CASE("the page without podcasts says what is missing")
+{
+    const auto of = [](const char *subscriptions, bool isAdministrator = false) {
+        Json all = json(subscriptions);
+        describeSubscriptions(all, isAdministrator);
+        return all;
+    };
+    const char *none = R"({"maySubscribe": true, "libraries": [], "subscriptions": []})";
+    const char *allowed = R"({"maySubscribe": true, "libraries": [{"publicId": "pod", "name": "Podcasts"}], "subscriptions": []})";
+    const char *guest = R"({"maySubscribe": false, "libraries": [{"publicId": "pod", "name": "Podcasts"}], "subscriptions": []})";
+    CHECK(of(allowed)["canSubscribe"] == Json(true));
+    CHECK(of(allowed)["emptyText"] == Json("Subscribe to a podcast with its address."));
+    CHECK(of(allowed)["libraries"].at(0)["sharedText"] == Json("Everybody who can open Podcasts will see this podcast."));
+    CHECK(of(none)["canSubscribe"] == Json(false));
+    CHECK(of(none)["canCreateLibrary"] == Json(false));
+    CHECK(of(none)["emptyText"] == Json("An administrator can create a podcast library that Bånder keeps itself."));
+    CHECK(of(none, true)["canCreateLibrary"] == Json(true));
+    CHECK(of(none, true)["emptyText"] == Json("Subscribing needs a podcast library that Bånder keeps itself."));
+    CHECK(of(allowed, true)["canCreateLibrary"] == Json(false));
+    CHECK(of(guest)["canSubscribe"] == Json(false));
+    CHECK(of(guest)["emptyText"] == Json("Your account may not subscribe to podcasts."));
+}
+
+TEST_CASE("the end of a subscription names what goes")
+{
+    const Json show = json(R"({"title": "Harbour Talk", "libraryPublicId": "pod"})");
+    const Json question = endQuestion(show, json(R"([{"publicId": "other", "name": "Others"}, {"publicId": "pod", "name": "Podcasts"}])"));
+    CHECK(question["question"] == Json("End the subscription to Harbour Talk?"));
+    CHECK(question["text"] == Json("The podcast goes for everybody who can open Podcasts, with its episodes, their files and everybody's places in them."));
+    CHECK(question["confirmText"] == Json("End subscription"));
+    CHECK(question["cancelText"] == Json("Keep it"));
+    CHECK(endQuestion(show, {})["text"].string().starts_with("The podcast goes for everybody who can open its library, with"));
+}
+
+TEST_CASE("an administrator reads what is wrong with a feed, and that a file has yet to come")
+{
+    Json show = json(R"({"episodeCount": 1, "feed": {"address": "https://podcasts.baander.app/harbour.xml", "failure": "no_answer"}})");
+    describeAdministeredShow(show);
+    CHECK(show["feed"]["failureText"] == Json("Nothing answered at this address."));
+    CHECK(show["feed"]["lines"] == json(R"([{"text": "Not read yet.", "at": null}, {"text": "Not read any more, unless somebody scans the library.", "at": null}])"));
+    show = json(R"({"episodeCount": 1, "feed": {"failure": null, "readAt": "2027-01-01T10:00:00+00:00", "nextReadAt": "2027-01-01T11:00:00+00:00", "failingSince": "2026-12-31T10:00:00+00:00"}})");
+    describeAdministeredShow(show);
+    CHECK(show["feed"]["failureText"] == Json(""));
+    CHECK(show["feed"]["lines"] == json(R"([{"text": "Read last on", "at": "2027-01-01T10:00:00+00:00"}, {"text": "Read next on", "at": "2027-01-01T11:00:00+00:00"},
+        {"text": "Fails since", "at": "2026-12-31T10:00:00+00:00"}])"));
+    show = json(R"({"episodeCount": 1, "feed": null})");
+    describeAdministeredShow(show);
+    CHECK(show["feed"].isNull());
+    CHECK(show["episodesText"] == Json("1 episode"));
+
+    CHECK(described(R"({"path": "a.mp3", "dateSource": "seen"})")["dateDoubt"] == Json("Uncertain date: the feed states none, so it is the day on which Bånder found the episode."));
+    const Json awaited = described(R"({"path": "", "size": 0, "condition": "awaited", "available": false, "dateSource": "feed", "durationMs": null})");
+    CHECK(awaited["plays"] == Json("Not on the server yet"));
+    CHECK(awaited["sizeText"] == Json(""));
+    CHECK(awaited["name"] == Json(""));
+}
+
 TEST_CASE("an administrator reads where an episode lies and what is doubtful about its date")
 {
     const auto lies = [](const char *more) { return described(more); };

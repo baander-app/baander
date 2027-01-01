@@ -152,6 +152,8 @@ qt_add_qml_module(desktop_screens
         podcasts/PodcastShowPage.qml
         podcasts/PodcastShowSpeed.qml
         podcasts/PodcastShowsPage.qml
+        podcasts/PodcastSubscribing.qml
+        podcasts/PodcastSubscriptionEnd.qml
         spoken/ChapterList.qml
         spoken/ChapterRow.qml
         spoken/CorrectionButtons.qml

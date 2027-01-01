@@ -22,6 +22,8 @@ FocusScope {
     readonly property alias newestList: newestList
     readonly property alias newestState: newestState
     readonly property alias shows: showsShelf
+    readonly property alias subscribeButton: subscribeButton
+    readonly property alias subscribing: subscribing
 
     focus: false
     anchors.fill: parent
@@ -49,6 +51,13 @@ FocusScope {
         parameters: ({ limit: 24, sort: "latest_desc" })
     }
 
+    PodcastSubscribing {
+        id: subscribing
+        client: root.client
+        auth: root.auth
+        router: root.router
+    }
+
     PodcastCorrections {
         id: podcastCorrections
         client: root.client
@@ -74,6 +83,16 @@ FocusScope {
             DesktopPageHeader {
                 width: parent.width
                 title: root.title
+
+                DesktopButton {
+                    id: subscribeButton
+                    objectName: "podcastSubscribe"
+                    visible: subscribing.offered
+                    text: "Subscribe"
+                    size: "sm"
+                    variant: "primary"
+                    onClicked: subscribing.start()
+                }
             }
 
             Column {
@@ -126,9 +145,11 @@ FocusScope {
                     errorMessage: newestRead.errorMessage
                     empty: newestRead.empty
                     emptyTitle: "No podcasts yet"
-                    emptyDescription: PodcastRoutes.howEpisodesArrive
+                    emptyDescription: subscribing.emptyText
+                    emptyActionText: subscribing.emptyActionText
                     loadingText: "Loading episodes…"
                     onRetryRequested: newestRead.retry()
+                    onEmptyActionRequested: subscribing.leadOn()
                 }
 
                 PodcastEpisodeList {

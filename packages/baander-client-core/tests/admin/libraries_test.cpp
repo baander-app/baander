@@ -41,6 +41,19 @@ TEST_CASE("a new library needs a name and a path")
     CHECK(newLibrary(json(R"({"name": "Films", "path": "films"})")).error().message == "Library path must be absolute.");
 }
 
+TEST_CASE("a podcast library that the server keeps itself has no path, and every other one needs it")
+{
+    CHECK(newLibrary(json(R"({"name": " Podcasts ", "type": "podcast", "kept": true, "path": "/srv/left/from/before"})"))
+          == json(R"({"name": "Podcasts", "type": "podcast", "kept": true})"));
+    CHECK((*newLibrary(json(R"({"name": "Podcasts", "type": "podcast", "kept": true, "slug": "p"})")))["slug"] == Json("p"));
+    CHECK(newLibrary(json(R"({"name": " ", "type": "podcast", "kept": true})")).error().message == "Name is required.");
+    const char *refusal = "Name and path are required.";
+    CHECK(newLibrary(json(R"({"name": "Podcasts", "type": "podcast", "kept": false})")).error().message == refusal);
+    CHECK(newLibrary(json(R"({"name": "Films", "type": "movie", "kept": true})")).error().message == refusal);
+    CHECK(newLibrary(json(R"({"name": "Podcasts", "type": "podcast", "kept": false, "path": "/srv/podcasts"})"))
+          == json(R"({"name": "Podcasts", "type": "podcast", "path": "/srv/podcasts"})"));
+}
+
 TEST_CASE("a library is sorted by a whole number")
 {
     const auto order = [](Json entered) { return changedLibrary(Json::object({{"name", " Films "}, {"sortOrder", std::move(entered)}})); };
@@ -75,12 +88,23 @@ TEST_CASE("a library says what it holds and how its last scan went")
         return library;
     };
     CHECK(described("tv_show", "scanning") == json(R"({"type": "tv_show", "scanStatus": "scanning", "typeLabel": "tv show",
-        "scanLabel": "Scanning", "scanning": true, "matched": true, "hasIntros": true})"));
+        "scanLabel": "Scanning", "scanning": true, "matched": true, "hasIntros": true, "placeText": "", "scanText": "Start a scan for .", "deletionText": "This will also remove all associated albums and songs. This action cannot be undone."})"));
     CHECK(described("movie", "failed")["scanLabel"] == Json("Failed"));
     CHECK(described("movie", "failed")["matched"] == Json(true));
     CHECK(described("movie", "failed")["hasIntros"] == Json(false));
     CHECK(described("music", "completed")["scanLabel"] == Json("Completed"));
     CHECK(described("music", "completed")["matched"] == Json(false));
+    const auto place = [](const char *library) {
+        Json one = json(library);
+        describeLibrary(one);
+        return one["placeText"].string();
+    };
+    CHECK(place(R"({"type": "podcast", "kept": false, "path": "/srv/podcasts"})") == "/srv/podcasts");
+    CHECK(place(R"({"type": "podcast", "kept": true, "path": "/var/lib/baander/podcasts/x"})") == "Bånder gets the podcasts from their feeds");
+    Json kept = json(R"({"name": "Podcasts", "type": "podcast", "kept": true})");
+    describeLibrary(kept);
+    CHECK(kept["scanText"] == Json("Start a scan for Podcasts. Bånder looks for new episodes of all its podcasts."));
+    CHECK(kept["deletionText"] == Json("Its podcasts go with their episodes, their files and everybody's places in them. This action cannot be undone."));
     Json missing;
     describeLibrary(missing);
     CHECK(missing.isNull());

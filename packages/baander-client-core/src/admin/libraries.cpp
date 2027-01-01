@@ -13,6 +13,9 @@ namespace baander::client {
 
 namespace {
 
+/** The only type whose files the server can get by itself. */
+constexpr const char *kPodcast = "podcast";
+
 std::unexpected<Failure> refused(std::string message)
 {
     return client::refused("invalid_input", std::move(message));
@@ -46,13 +49,14 @@ std::expected<Json, Failure> checkedPath(const Json &check)
 std::expected<Json, Failure> newLibrary(const Json &form)
 {
     const std::string name = enteredText(form, "name");
+    Json library = Json::object({{"name", name}, {"type", form["type"]}});
+    if (std::string slug = enteredText(form, "slug"); !slug.empty()) library.set("slug", std::move(slug));
+    if (form["kept"].boolean() && form["type"].string() == kPodcast) {
+        if (name.empty()) return refused("Name is required.");
+        return library.set("kept", true);
+    }
     if (name.empty() || enteredText(form, "path").empty()) return refused("Name and path are required.");
-    auto library = libraryPath(form);
-    if (!library) return library;
-    library->set("name", name);
-    library->set("type", form["type"]);
-    if (std::string slug = enteredText(form, "slug"); !slug.empty()) library->set("slug", std::move(slug));
-    return library;
+    return libraryPath(form).transform([&library](const Json &checked) { return library.set("path", checked["path"]); });
 }
 
 std::expected<Json, Failure> changedLibrary(const Json &form)
@@ -89,6 +93,11 @@ void describeLibrary(Json &library)
     library.set("scanning", scan == "scanning");
     library.set("matched", type == "movie" || type == "tv_show");
     library.set("hasIntros", type == "tv_show");
+    const bool isKept = library["kept"].boolean();
+    library.set("placeText", isKept ? "Bånder gets the podcasts from their feeds" : library["path"].string());
+    library.set("scanText", "Start a scan for " + library["name"].string() + "." + (isKept ? " Bånder looks for new episodes of all its podcasts." : ""));
+    library.set("deletionText", std::string(isKept ? "Its podcasts go with their episodes, their files and everybody's places in them."
+                                                   : "This will also remove all associated albums and songs.") + " This action cannot be undone.");
 }
 
 void describeLibraryStats(Json &stats)

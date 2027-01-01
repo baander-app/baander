@@ -83,6 +83,8 @@ public:
 
     /** The item, its state or its rate. */
     Signal<> changed;
+    /** Another client asks the server from now on, or none, and the one before answers nothing any more. */
+    Signal<> clientChanged;
     Signal<> positionChanged;
 
 private:

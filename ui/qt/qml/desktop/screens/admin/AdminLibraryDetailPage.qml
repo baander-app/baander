@@ -196,7 +196,7 @@ FocusScope {
 
                         DesktopText {
                             width: parent.width
-                            text: root.library ? String(root.library.path || "") : ""
+                            text: root.library ? String(root.library.placeText || "") : ""
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             elide: Text.ElideMiddle
@@ -492,7 +492,7 @@ FocusScope {
         id: scanDialog
         objectName: "libraryDetailScanDialog"
         title: "Scan Library"
-        message: "Start a scan for " + String(root.library ? root.library.name : "") + "."
+        message: String(root.library ? root.library.scanText : "")
         confirmText: root.scanBusy ? "Scanning..." : "Start Scan"
         danger: false
 
@@ -513,8 +513,10 @@ FocusScope {
                 }
 
                 DesktopCheckBox {
+                    id: rescanCheck
                     objectName: "libraryDetailScanRescanCheck"
                     width: parent.width
+                    visible: root.library !== null && !root.library.kept
                     text: "Rescan all files"
                     checked: root.scanRescan
                     onToggled: function(checked) { root.scanRescan = checked }
@@ -522,6 +524,7 @@ FocusScope {
 
                 DesktopText {
                     width: parent.width
+                    visible: rescanCheck.visible
                     text: "Re-read metadata from all files and update existing songs. Use this when new metadata fields have been added."
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
@@ -539,7 +542,7 @@ FocusScope {
         objectName: "libraryDetailDeleteDialog"
         title: "Delete Library"
         message: "Are you sure you want to delete " + String(root.library ? root.library.name : "")
-            + "? This will also remove all associated albums and songs. This action cannot be undone."
+            + "? " + String(root.library ? root.library.deletionText : "")
         confirmText: root.deleteBusy ? "Deleting..." : "Delete"
         danger: true
         holdsInput: false

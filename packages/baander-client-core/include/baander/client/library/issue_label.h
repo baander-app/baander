@@ -39,6 +39,8 @@ DateWords dateWordsOf(const Json &given);
 std::string dayText(std::string_view day, const DateWords &words);
 /** The same with the short form of the month, such as "17 Dec 2026". */
 std::string shortDayText(std::string_view day, const DateWords &words);
+/** The day without its year, such as "17 December", for one of the present year. */
+std::string dayOfYearText(std::string_view day, const DateWords &words);
 
 /** A comic is told apart from the others of its title by its number, and any other issue by its date. */
 enum class IssueKind { Magazine, Comic };
