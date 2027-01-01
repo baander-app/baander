@@ -10,11 +10,12 @@ import { PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
 import { ContentText } from '@/shared/typography'
 import { useAdministeredShow, useShow } from '../api/hooks'
-import type { ShowDetail } from '../api/types'
+import type { Feed, ShowDetail } from '../api/types'
 import { useStartPodcastCorrection } from '../hooks/podcast-correction-context'
 import { episodeCountText } from '../lib/episode-text'
 import { SHOW_CORRECTIONS } from '../lib/podcast-corrections'
 import { showRoute } from '../lib/podcast-routes'
+import { feedFacts } from '../lib/podcast-text'
 import { FilePath } from './FilePath'
 import { PodcastCover } from './PodcastCover'
 import { PodcastNotes } from './PodcastNotes'
@@ -23,15 +24,26 @@ const Cover = styled(PodcastCover)`
   border-radius: var(--radius-lg);
 `
 
+function FeedState({ feed }: { feed: Feed }) {
+  return (
+    <Names>
+      <FilePath>{feed.address}</FilePath>
+      {feedFacts(feed).map(fact => <Facts key={fact}>{fact}</Facts>)}
+    </Names>
+  )
+}
+
 function AdministrationOf({ show }: { show: ShowDetail }) {
   const start = useStartPodcastCorrection()
   const administered = useAdministeredShow(show.publicId)
-  const folder = administered.data?.data.folder
+  const { folder, feed } = administered.data?.data ?? {}
+  const source = show.feed === null ? 'Folder' : 'Feed'
 
   return (
-    <Administration aria-label="Folder and corrections">
-      {administered.isLoadingError && <RetryNotice message="The folder could not be loaded." retry={administered.refetch} />}
+    <Administration aria-label={`${source} and corrections`}>
+      {administered.isLoadingError && <RetryNotice message={`${source} could not be loaded.`} retry={administered.refetch} />}
       {folder && <FilePath>{folder}</FilePath>}
+      {feed && <FeedState feed={feed} />}
       <Actions>
         {start && SHOW_CORRECTIONS.map(({ kind, label }) => (
           <Button

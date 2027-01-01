@@ -2,24 +2,16 @@ import { X } from 'lucide-react'
 import { useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import styled, { css } from 'styled-components'
+import { consoleLine } from '@/shared/components/console-line'
 import { Button } from '@/shared/components/ui/button'
-import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { usePlaybackSession } from '../hooks/use-playback-session'
 import { canOverrideHold, isAnotherDeviceLost } from '../services/playback-status'
 
 const Notice = styled.div<{ $isShown: boolean; $canClose: boolean }>`
   ${({ $isShown, $canClose }) => $isShown && css`
-    display: flex;
+    ${consoleLine}
     flex-wrap: ${$canClose ? 'nowrap' : 'wrap'};
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-xs) var(--space-md);
-    padding: var(--space-xs) var(--space-lg);
-    border-top: 1px solid var(--color-border);
-    background-color: var(--color-card);
-    color: var(--color-foreground);
-    ${textRole('body-sm')}
   `}
 `
 

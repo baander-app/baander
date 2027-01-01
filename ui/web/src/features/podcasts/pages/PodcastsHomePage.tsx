@@ -9,9 +9,10 @@ import { ContinueEpisodeCard } from '../components/ContinueEpisodeCard'
 import { EpisodeList } from '../components/EpisodeList'
 import { EpisodeRow } from '../components/EpisodeRow'
 import { LoadingEpisodes } from '../components/LoadingEpisodes'
+import { NoPodcasts } from '../components/NoPodcasts'
 import { ShowCard } from '../components/ShowCard'
+import { SubscribeButton } from '../components/SubscribeButton'
 import { SHOWS_ROUTE } from '../lib/podcast-routes'
-import { HOW_EPISODES_ARRIVE } from '../lib/podcast-text'
 
 const STARTED = { page: 1, limit: 50 }
 const NEWEST = { page: 1, limit: 20 }
@@ -42,7 +43,7 @@ function NewestEpisodes() {
 
   if (isPending) return <LoadingEpisodes label="Loading episodes" />
   if (isLoadingError) return <RetryNotice message="Episodes could not be loaded." retry={refetch} />
-  if (data.data.length === 0) return <PageMessage>{HOW_EPISODES_ARRIVE}</PageMessage>
+  if (data.data.length === 0) return <NoPodcasts />
 
   return (
     <EpisodeList aria-label="Newest episodes">
@@ -62,9 +63,16 @@ function Shows() {
 }
 
 export function PodcastsHomePage() {
+  const newest = useEpisodes(NEWEST)
+  // Without episodes the button stands beside the sentence that asks for the first podcast.
+  const isSubscribingBelow = newest.isPending || newest.data?.data.length === 0
+
   return (
     <Page>
-      <PageTitle>Podcasts</PageTitle>
+      <PageHeader>
+        <PageTitle>Podcasts</PageTitle>
+        {!isSubscribingBelow && <SubscribeButton />}
+      </PageHeader>
       <Section aria-labelledby="continue-listening">
         <SectionTitle id="continue-listening">Continue Listening</SectionTitle>
         <ContinueListening />

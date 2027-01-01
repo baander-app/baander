@@ -87,6 +87,7 @@ export function EpisodeRow({ episode, namesShow = false }: EpisodeRowProps) {
   const play = useEpisodePlayAction(episode)
   const select = useSelectionStore(state => state.select)
   const selected = useSelectionStore(state => state.selectedType === 'podcast-episode' && state.selectedId === publicId)
+  const length = leftText(episode) ?? lengthText(durationMs)
 
   function preview(event: MouseEvent<HTMLElement>) {
     if (!(event.target as Element).closest('a, button')) select(publicId, 'podcast-episode')
@@ -118,7 +119,7 @@ export function EpisodeRow({ episode, namesShow = false }: EpisodeRowProps) {
           </Facts>
         </Texts>
         <State>
-          {isFinished(listening) ? <FinishedMark /> : <CardLine>{leftText(episode) ?? lengthText(durationMs)}</CardLine>}
+          {isFinished(listening) ? <FinishedMark /> : length !== null && <CardLine>{length}</CardLine>}
         </State>
       </Row>
     </VideoContextActions>

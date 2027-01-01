@@ -1,5 +1,6 @@
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
+import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { BackButton } from '@/features/spoken-audio/components/BackButton'
 import { Fact, Header, Names, Title } from '@/features/spoken-audio/components/header-styles'
@@ -20,9 +21,12 @@ import { EpisodeList } from '../components/EpisodeList'
 import { EpisodeRow } from '../components/EpisodeRow'
 import { LoadingEpisodes } from '../components/LoadingEpisodes'
 import { PodcastCover } from '../components/PodcastCover'
+import { ShowMenu } from '../components/ShowMenu'
 import { ShowSpeed } from '../components/ShowSpeed'
 import { bySeason, episodeCountText } from '../lib/episode-text'
 import { SHOWS_ROUTE } from '../lib/podcast-routes'
+import { unansweredText } from '../lib/podcast-text'
+import { canEndSubscription } from '../lib/subscriptions'
 
 const EPISODES_PER_PAGE = 50
 
@@ -32,6 +36,22 @@ const ORDERS = [
   { value: NEWEST, label: 'Newest first' },
   { value: OLDEST, label: 'Oldest first' },
 ]
+
+const ShowHeader = styled(Header)`
+  @media (max-width: 32rem) {
+    flex-wrap: wrap;
+  }
+`
+
+/** On a phone the buttons stand below the names, which need the line. */
+const Buttons = styled.div`
+  display: flex;
+  gap: var(--space-sm);
+
+  @media (max-width: 32rem) {
+    flex-basis: 100%;
+  }
+`
 
 const Cover = styled(PodcastCover)`
   flex-shrink: 0;
@@ -72,7 +92,11 @@ function Episodes({ show, query }: { show: ShowDetail; query: string }) {
   const outside = beyond(episodes.data.meta)
   if (outside) return <Navigate to={outside} replace />
   if (episodes.data.data.length === 0) {
-    return <PageMessage role="status">No episode of this show has these words in its title.</PageMessage>
+    return (
+      <PageMessage role="status">
+        {query === '' ? 'This show has no episodes yet.' : 'No episode of this show has these words in its title.'}
+      </PageMessage>
+    )
   }
 
   return (
@@ -94,7 +118,8 @@ function Episodes({ show, query }: { show: ShowDetail; query: string }) {
 }
 
 function OpenedShow({ show }: { show: ShowDetail }) {
-  const { publicId, title, author, episodeCount, coverUrl } = show
+  const { publicId, title, author, episodeCount, coverUrl, feed } = show
+  const isAdmin = useIsAdmin()
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
@@ -106,16 +131,20 @@ function OpenedShow({ show }: { show: ShowDetail }) {
 
   return (
     <>
-      <Header>
+      <ShowHeader>
         <BackButton home={SHOWS_ROUTE} />
         <Cover source={coverUrl} />
         <Names>
           <Title text={title} textRole="title" element="h1" />
           {author && <Fact><ContentText text={author} textRole="caption" /></Fact>}
           <Fact>{episodeCountText(episodeCount)}</Fact>
+          {feed?.unansweredSince && <Fact>{unansweredText(feed.unansweredSince)}</Fact>}
         </Names>
-        <Button variant="ghost" onClick={() => showDetails({ type: 'podcast-show', publicId })}>Details</Button>
-      </Header>
+        <Buttons>
+          <Button variant="ghost" onClick={() => showDetails({ type: 'podcast-show', publicId })}>Details</Button>
+          {canEndSubscription(show, isAdmin) && <ShowMenu show={show} />}
+        </Buttons>
+      </ShowHeader>
       <Tools>
         <SearchForm
           label="Search this show"

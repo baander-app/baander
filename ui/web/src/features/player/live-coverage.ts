@@ -111,6 +111,25 @@ export const playerLiveCoverage = [
     behaviorVerification: { unitProofs: ["src/features/player/hooks/__tests__/use-spoken-session.test.tsx"] },
   },
   {
+    id: "player.episode-file",
+    family: "catalog",
+    policy: {
+      kind: "demand",
+      reason: "How far the server is with the file of an episode matters to the one who waits for it, whose player asks about once a second until it plays.",
+    },
+    audiences: ["library"],
+    sourceTables: ["podcast_episodes"],
+    deploymentTables: [],
+    sources: ["apiPath`/api/podcasts/episodes/${episodeId}/file`"],
+    keyVariants: [],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ["authoritative-read"],
+    consumers: ["src/features/player/services/episode-files.ts#AXIOS_INSTANCE.get:apiPath`/api/podcasts/episodes/${episodeId}/file`"],
+    coverageVerification: ["tests/live-updates/coverage.test.ts"],
+    behaviorVerification: { unitProofs: ["src/features/player/services/__tests__/episode-files.test.ts"] },
+  },
+  {
     id: "player.listening-position",
     family: "activity",
     policy: {

@@ -32,6 +32,7 @@ export function episodeCountText(count: number): string {
 /** Why the date of an episode is no fact, or null where something states it. */
 export function dateDoubt({ dateSource, year }: Pick<AdministeredEpisode, 'dateSource' | 'year'>): string | null {
   if (dateSource === 'file') return 'Uncertain date: only the time of the file tells it, which a copy changes.'
+  if (dateSource === 'seen') return 'Uncertain date: the feed states none, so it is the day on which Bånder found the episode.'
 
   return dateSource === 'year' ? `Only the year ${year} is known.` : null
 }

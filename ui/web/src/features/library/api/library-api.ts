@@ -21,6 +21,8 @@ export interface Library {
   /** Filesystem path of the library root; only administrators receive it. */
   path?: string
   type: LibraryType
+  /** Whether the server gets the files itself, as those of podcasts from their feeds, and keeps them in a folder of its own. */
+  kept: boolean
   sortOrder: number
   lastScan: string | null
   scanStatus: 'scanning' | 'completed' | 'failed' | null
@@ -30,8 +32,11 @@ export interface Library {
 
 export interface CreateLibraryPayload {
   name: string
-  path: string
+  /** Required, except for a library that the server keeps, which takes none. */
+  path?: string
   type: string
+  /** Only for podcasts. */
+  kept?: boolean
   sortOrder?: number
   slug?: string | null
 }

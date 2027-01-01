@@ -10,8 +10,8 @@ import { SortSelect } from '@/shared/components/ui/sort-select'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { useShows } from '../api/hooks'
 import type { ShowOrder } from '../api/types'
+import { NoPodcasts } from '../components/NoPodcasts'
 import { ShowCard } from '../components/ShowCard'
-import { HOW_EPISODES_ARRIVE } from '../lib/podcast-text'
 
 const ORDERS: { value: ShowOrder; label: string }[] = [
   { value: 'title_asc', label: 'Title' },
@@ -48,11 +48,9 @@ export function ShowsPage() {
     if (shows.isPending) return <LoadingCovers label="Loading shows" />
     if (shows.isLoadingError) return <RetryNotice message="Shows could not be loaded." retry={shows.refetch} />
     if (shows.data.data.length === 0) {
-      return (
-        <PageMessage role="status">
-          {query === '' ? HOW_EPISODES_ARRIVE : 'No show has these words in its title or the name of its author.'}
-        </PageMessage>
-      )
+      return query === ''
+        ? <NoPodcasts />
+        : <PageMessage role="status">No show has these words in its title or the name of its author.</PageMessage>
     }
 
     return (

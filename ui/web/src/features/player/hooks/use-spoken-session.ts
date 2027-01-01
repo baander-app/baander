@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { playbackClock } from '@/features/session/services/playback-clock'
 import { playbackRate, projectedPosition } from '@/features/session/services/playback-protocol'
 import { chapterAt, hasMovedElsewhere } from '@/features/session/services/spoken-item'
 import { getGetSpokenItemShowQueryOptions, useGetSpokenItemShow, type SpokenItemResource } from '@/shared/api-client/gen/endpoints'
-import { fallAsleep } from '../services/spoken-controls'
+import { endUnsentStart, fallAsleep } from '../services/spoken-controls'
 import { spokenTime } from '../stores/player-time-tracker'
 import { useSpokenStore } from '../stores/spoken-store'
 
@@ -35,10 +35,26 @@ export function useSpokenSession(): void {
   const expected = useRef<(() => number) | null>(null)
   const { snapshot, endpoint, connected } = usePlaybackSession()
   const itemId = snapshot?.media?.kind === 'spoken' ? snapshot.media.publicId : null
-  const { data } = useGetSpokenItemShow(itemId ?? '', {
+  const { data, isError, refetch } = useGetSpokenItemShow(itemId ?? '', {
     query: { enabled: itemId !== null, staleTime: FRESH_FOR_MS, refetchOnWindowFocus: isMissing, refetchOnReconnect: isMissing },
   })
   const item = itemId === null ? null : data?.data ?? null
+  const isToPlay = snapshot?.desiredState === 'playing'
+  const playsElsewhere = isToPlay && snapshot.activeIncarnationId !== null && snapshot.activeIncarnationId !== endpoint?.incarnationId
+  const kind = snapshot?.media?.kind
+
+  /** An episode whose file the server did not have could not be read. Once it plays, the file is there. */
+  const readMissingItem = useEffectEvent(() => {
+    if (isError) refetch().catch(() => undefined)
+  })
+
+  useEffect(() => {
+    if (isToPlay) readMissingItem()
+  }, [isToPlay, itemId])
+
+  useEffect(() => {
+    if (playsElsewhere) endUnsentStart()
+  }, [playsElsewhere, kind])
 
   useEffect(() => {
     const { show, close } = useSpokenStore.getState()

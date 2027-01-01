@@ -9,6 +9,7 @@ import { useContextPanelStore } from '@/features/layout/stores/context-panel-sto
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { RadioPlayerBar } from '@/features/radio/components/RadioPlayerBar'
 import { useSpokenStore } from '@/features/player/stores/spoken-store'
+import { EpisodeWait, EpisodeWaitAnnouncer } from './EpisodeWait'
 import { ProgressBar } from './ProgressBar'
 import { PlaybackRecoveryAnnouncer } from './PlaybackRecoveryStatus'
 import { RepeatButton, ShuffleButton } from './QueueModeButtons'
@@ -61,6 +62,7 @@ export function NowPlayingBar() {
       <PartyStartPrompt />
       <PartyEntryPrompts />
       {mode === 'idle' && !activeRadioStation && !isFilmOpen && <UnansweredDevice playButton={playButton} />}
+      {isRoomTaken ? <EpisodeWaitAnnouncer /> : <EpisodeWait playButton={playButton} />}
       {isRoomTaken
         // The bar is away, and what it says of the playback is still heard.
         ? spokenItem ? <SpokenStatusAnnouncer /> : <PlaybackRecoveryAnnouncer />

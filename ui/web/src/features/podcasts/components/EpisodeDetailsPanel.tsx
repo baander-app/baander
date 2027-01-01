@@ -39,8 +39,14 @@ function AdministrationOf({ episode }: { episode: EpisodeDetail }) {
       {administered.isLoadingError && <RetryNotice message="The file could not be loaded." retry={administered.refetch} />}
       {file && (
         <Names>
-          <FilePath>{file.path}</FilePath>
-          <Facts>{formatFileSize(file.size)}</Facts>
+          {file.condition === 'awaited' ? (
+            <Facts>The file is not on the server, which gets it when somebody plays the episode.</Facts>
+          ) : (
+            <>
+              <FilePath>{file.path}</FilePath>
+              <Facts>{formatFileSize(file.size)}</Facts>
+            </>
+          )}
           {doubt && <Facts>{doubt}</Facts>}
         </Names>
       )}

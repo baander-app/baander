@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { anEpisode, aShow, episodeDetails, FINISHED, showDetails, stoppedAt } from '@/features/podcasts/__tests__/fixtures'
+import { anEpisode, aShow, episodeDetails, FINISHED, showDetails, stoppedAt, subscriptionsOf } from '@/features/podcasts/__tests__/fixtures'
 import {
   useContinueListening,
   useEpisode,
@@ -10,6 +10,7 @@ import {
   useEpisodesOf,
   useShow,
   useShows,
+  useSubscriptions,
 } from '@/features/podcasts/api/hooks'
 import { podcastKeys } from '@/features/podcasts/query-keys'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
@@ -44,6 +45,7 @@ describe('live updates of the podcasts', () => {
     ]) expect(familiesOf(key), JSON.stringify(key)).toEqual(['activity'])
     for (const key of [
       podcastKeys.shows({ q: 'harbour', sort: 'latest_desc' }),
+      podcastKeys.subscriptions(),
       podcastKeys.administeredShow('harbour-talk'),
       podcastKeys.administeredEpisode('old-pier'),
       podcastKeys.review(FIRST_PAGE),
@@ -60,6 +62,7 @@ describe('live updates of the podcasts', () => {
     let choice = { oldestFirst: false, speed: null }
     get.mockImplementation(async (url) => {
       if (url === '/api/podcasts/shows/harbour-talk') return { data: { data: showDetails({ choice }) } }
+      if (url === '/api/podcasts/subscriptions') return { data: { data: subscriptionsOf() } }
       if (url === '/api/podcasts/episodes/old-pier') return { data: { data: episodeDetails(episode) } }
       return { data: pageOf<unknown>(url === '/api/podcasts/shows' ? [aShow()] : [episode]) }
     })
@@ -70,6 +73,7 @@ describe('live updates of the podcasts', () => {
       episode: useEpisode('old-pier'),
       started: useContinueListening(FIRST_PAGE),
       shows: useShows(FIRST_PAGE),
+      subscriptions: useSubscriptions(),
       review: useEpisodeReviews(FIRST_PAGE),
     }), {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
@@ -92,6 +96,7 @@ describe('live updates of the podcasts', () => {
     }
     const wasRead = (path: string) => get.mock.calls.some(([url]) => url === path)
     expect(wasRead('/api/podcasts/shows')).toBe(changesTheCatalog)
+    expect(wasRead('/api/podcasts/subscriptions')).toBe(changesTheCatalog)
     expect(wasRead('/api/admin/podcasts/review')).toBe(changesTheCatalog)
   })
 })

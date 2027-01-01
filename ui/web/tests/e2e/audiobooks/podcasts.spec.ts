@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { reachLoopback } from './loopback'
-import { EPISODE, serveSamplePodcasts, SHOW } from './sample-podcasts'
+import { CROWDED_OUT, EPISODE, FEED, OLD_EPISODE, serveSamplePodcasts, SHOW } from './sample-podcasts'
 
 const SHOW_PATH = `/podcasts/shows/${SHOW}`
 const EPISODE_PATH = `/podcasts/episodes/${EPISODE}`
@@ -11,6 +11,9 @@ test.beforeEach(async ({ context, baseURL }, testInfo) => {
 })
 
 const played = (page: Page) => page.evaluate(() => document.documentElement.dataset.played)
+/** What the playback session would have been asked to load. */
+const sent = (page: Page) => page.evaluate(() => document.documentElement.dataset.sent)
+const wait = (page: Page) => page.getByRole('group', { name: 'Episode on its way' })
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 
 test('goes through a show of 3,000 episodes by page, and back', async ({ page }) => {
@@ -91,4 +94,82 @@ test('gives an episode the date that its file could not tell', async ({ page }) 
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
   expect(writes).toEqual([{ path: `/api/admin${EPISODE_PATH}`, body: { date: '2026-02-22' } }])
+})
+
+test('subscribes by keyboard, and plays the newest episode and an old one', async ({ page }) => {
+  const writes = await serveSamplePodcasts(page)
+  await page.goto('/podcasts')
+  await page.getByRole('button', { name: 'Subscribe' }).focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Subscribe to a podcast' })
+  const field = dialog.getByRole('textbox', { name: 'Address of the podcast' })
+  await expect(field).toBeFocused()
+  await expect(dialog).toContainText('Everybody who can open Family podcasts will see this podcast.')
+
+  await field.fill('https://baander.app')
+  await field.press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveText('There is no podcast at this address.')
+  await expect(field).toHaveValue('https://baander.app')
+  await field.fill(FEED)
+  await field.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(SHOW_PATH)
+  await expect(page.getByRole('heading', { name: 'Harbour Talk' })).toBeFocused()
+  expect(writes.map(({ body }) => (body as { address: string }).address)).toEqual(['https://baander.app', FEED])
+
+  await page.getByRole('button', { name: /^Play The old pier/ }).click()
+  await expect.poll(() => sent(page)).toBe(`${EPISODE} from 0`)
+  await expect(wait(page)).toBeHidden()
+
+  await page.getByRole('button', { name: 'Newest first' }).click()
+  await page.getByRole('menuitemradio', { name: 'Oldest first' }).click()
+  await page.getByRole('button', { name: 'Play Walk 1', exact: true }).dblclick()
+  await expect(wait(page)).toContainText('Getting the episode…')
+  await expect(wait(page)).toContainText('40%')
+  await expect(page.getByRole('button', { name: 'Pause Walk 1', exact: true })).toBeVisible()
+  await expect.poll(() => sent(page)).toBe(`${OLD_EPISODE} from 0`)
+  await expect(wait(page)).toBeHidden()
+})
+
+test('gives the wait up, and tries again after the storage was full, on a phone', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await serveSamplePodcasts(page)
+  await page.goto(SHOW_PATH)
+  await page.getByRole('button', { name: 'Newest first' }).click()
+  await page.getByRole('menuitemradio', { name: 'Oldest first' }).click()
+  await page.getByRole('button', { name: 'Play Walk 2', exact: true }).click()
+  await expect(wait(page)).toContainText('There is no room for this episode. An administrator can raise the limit for podcasts.')
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => sent(page)).toBe(`${CROWDED_OUT} from 0`)
+
+  await page.getByRole('button', { name: 'Play Walk 1', exact: true }).click()
+  await expect(wait(page)).toContainText('40%')
+  await wait(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(wait(page)).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Play Walk 1', exact: true })).toBeVisible()
+  await page.waitForTimeout(3_000)
+  expect(await sent(page)).toBe(`${CROWDED_OUT} from 0`)
+})
+
+test('ends a subscription only after the question', async ({ page }) => {
+  const writes = await serveSamplePodcasts(page)
+  await page.goto(SHOW_PATH)
+  const more = page.getByRole('button', { name: 'More' })
+  const askToEnd = async () => {
+    await more.click()
+    await page.getByRole('menuitem', { name: 'End subscription' }).click()
+  }
+  const question = page.getByRole('dialog', { name: 'End the subscription to Harbour Talk?' })
+  await askToEnd()
+  await expect(question).toContainText('The podcast goes for everybody who can open Family podcasts')
+  await question.getByRole('button', { name: 'Keep it' }).click()
+  await expect(question).toBeHidden()
+  await expect(more).toBeFocused()
+  expect(writes).toEqual([])
+
+  await askToEnd()
+  await question.getByRole('button', { name: 'End subscription' }).click()
+  await expect(page).toHaveURL('/podcasts')
+  expect(writes).toEqual([{ path: `/api${SHOW_PATH}/subscription`, body: null }])
 })

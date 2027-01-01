@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import styled, { css } from 'styled-components'
 import {
   Dialog,
@@ -10,7 +10,7 @@ import {
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/shared/components/ui/select'
-import { LIBRARY_TYPE_LABELS, LIBRARY_TYPES, type Library } from '../api/library-api'
+import { LIBRARY_TYPE_LABELS, LIBRARY_TYPES, type CreateLibraryPayload, type Library } from '../api/library-api'
 import { useDraft } from '@/shared/drafts/use-draft'
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { usePathValidation } from '../hooks/use-path-validation'
@@ -132,10 +132,39 @@ const CheckboxLabel = styled.label`
   }
 `
 
+const Choice = styled.fieldset`
+  min-width: 0;
+  margin: 0;
+  border: none;
+  padding: 0;
+
+  legend {
+    margin-bottom: 0.25rem;
+    padding: 0;
+    ${textRole('body')}
+    font-weight: 500;
+  }
+
+  label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding-block: 0.25rem;
+    ${textRole('body')}
+    cursor: pointer;
+  }
+
+  input {
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--color-accent-text);
+  }
+`
+
 interface CreateLibraryDialogProps {
   open: boolean
   onClose: () => void
-  onSubmit: (data: { name: string; path: string; type: string; slug?: string }) => void
+  onSubmit: (data: CreateLibraryPayload) => void
   isPending: boolean
 }
 
@@ -149,12 +178,17 @@ function CreateLibraryForm({ open, onClose, onSubmit, isPending }: CreateLibrary
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
   const [type, setType] = useState('music')
+  const [followsFeeds, setFollowsFeeds] = useState(false)
   const [slug, setSlug] = useState('')
   const { result: pathResult, isValidating, validate } = usePathValidation()
+  const id = useId()
+  const isPodcast = type === 'podcast'
+  const isKept = isPodcast && followsFeeds
+  const isPathMissing = !isKept && (!path || (pathResult !== null && !pathResult.valid))
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
-    onSubmit({ name, path, type, slug: slug || undefined })
+    onSubmit({ name, type, ...(isKept ? { kept: true } : { path }), slug: slug || undefined })
   }
 
   return (
@@ -163,14 +197,17 @@ function CreateLibraryForm({ open, onClose, onSubmit, isPending }: CreateLibrary
         <DialogHeader>
           <DialogTitle>Add Library</DialogTitle>
           <DialogDescription>
-            Create a new media library by pointing to a filesystem path.
+            {isKept
+              ? 'Create a library for the podcasts that people subscribe to. Bånder keeps the episodes in its own storage.'
+              : 'Create a new media library by pointing to a filesystem path.'}
           </DialogDescription>
         </DialogHeader>
 
         <Form onSubmit={handleSubmit}>
           <FieldGroup>
-            <Label>Name</Label>
+            <Label htmlFor={`${id}-name`}>Name</Label>
             <Input
+              id={`${id}-name`}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="My Music"
@@ -179,35 +216,9 @@ function CreateLibraryForm({ open, onClose, onSubmit, isPending }: CreateLibrary
           </FieldGroup>
 
           <FieldGroup>
-            <Label>Path</Label>
-            <InputWrapper>
-              <Input
-                value={path}
-                onChange={(e) => {
-                  setPath(e.target.value)
-                  validate(e.target.value)
-                }}
-                placeholder="/mnt/media/music"
-                required
-                style={pathResult ? (pathResult.valid ? { borderColor: 'var(--color-success)' } : { borderColor: 'var(--color-destructive)' }) : {}}
-              />
-              {isValidating && (
-                <ValidatingHint>Checking...</ValidatingHint>
-              )}
-            </InputWrapper>
-            {pathResult && !isValidating && (
-              <PathHint $valid={pathResult.valid}>
-                {pathResult.valid
-                  ? <>Resolved: <ContentText textRole="mono-sm" text={pathResult.resolvedPath ?? ''} /></>
-                  : pathResult.error}
-              </PathHint>
-            )}
-          </FieldGroup>
-
-          <FieldGroup>
-            <Label>Type</Label>
+            <Label htmlFor={`${id}-type`}>Type</Label>
             <Select value={type} onValueChange={setType}>
-              <SelectTrigger>
+              <SelectTrigger id={`${id}-type`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -220,9 +231,53 @@ function CreateLibraryForm({ open, onClose, onSubmit, isPending }: CreateLibrary
             </Select>
           </FieldGroup>
 
+          {isPodcast && (
+            <Choice>
+              <legend>Episodes</legend>
+              <label>
+                <input type="radio" name={`${id}-source`} checked={!followsFeeds} onChange={() => setFollowsFeeds(false)} />
+                From a folder on the server
+              </label>
+              <label>
+                <input type="radio" name={`${id}-source`} checked={followsFeeds} onChange={() => setFollowsFeeds(true)} />
+                Bånder gets them from their feeds
+              </label>
+            </Choice>
+          )}
+
+          {!isKept && (
+            <FieldGroup>
+              <Label htmlFor={`${id}-path`}>Path</Label>
+              <InputWrapper>
+                <Input
+                  id={`${id}-path`}
+                  value={path}
+                  onChange={(e) => {
+                    setPath(e.target.value)
+                    validate(e.target.value)
+                  }}
+                  placeholder="/mnt/media/music"
+                  required
+                  style={pathResult ? (pathResult.valid ? { borderColor: 'var(--color-success)' } : { borderColor: 'var(--color-destructive)' }) : {}}
+                />
+                {isValidating && (
+                  <ValidatingHint>Checking...</ValidatingHint>
+                )}
+              </InputWrapper>
+              {pathResult && !isValidating && (
+                <PathHint $valid={pathResult.valid}>
+                  {pathResult.valid
+                    ? <>Resolved: <ContentText textRole="mono-sm" text={pathResult.resolvedPath ?? ''} /></>
+                    : pathResult.error}
+                </PathHint>
+              )}
+            </FieldGroup>
+          )}
+
           <FieldGroup>
-            <Label>Slug (optional)</Label>
+            <Label htmlFor={`${id}-slug`}>Slug (optional)</Label>
             <Input
+              id={`${id}-slug`}
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               placeholder="auto-generated from name"
@@ -235,7 +290,7 @@ function CreateLibraryForm({ open, onClose, onSubmit, isPending }: CreateLibrary
             </Button>
             <Button
               type="submit"
-              disabled={isPending || !name || !path || (pathResult !== null && !pathResult.valid)}
+              disabled={isPending || !name || isPathMissing}
             >
               {isPending ? 'Creating...' : 'Create'}
             </Button>
@@ -374,7 +429,9 @@ export function DeleteLibraryDialog({ library, onClose, onConfirm, isPending }: 
           <DialogTitle>Delete Library</DialogTitle>
           <DialogDescription>
             Are you sure you want to delete <NameInDescription textRole="body" text={library.name} />?
-            This will also remove all associated albums and songs. This action cannot be undone.
+            {library.kept
+              ? " Its podcasts go with their episodes, their files and everybody's places in them."
+              : ' This will also remove all associated albums and songs.'} This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
 
@@ -424,23 +481,26 @@ function ScanLibraryForm({ library, onClose, onConfirm, isPending }: ScanLibrary
           <DialogTitle>Scan Library</DialogTitle>
           <DialogDescription>
             Start a scan for <NameInDescription textRole="body" text={library.name} />.
+            {library.kept && ' Bånder looks for new episodes of all its podcasts.'}
           </DialogDescription>
         </DialogHeader>
 
         <DialogBody>
-          <CheckboxLabel>
-            <input
-              type="checkbox"
-              checked={rescan}
-              onChange={(e) => setRescan(e.target.checked)}
-            />
-            <div>
-              <p>Rescan all files</p>
-              <p>
-                Re-read metadata from all files and update existing songs. Use this when new metadata fields have been added.
-              </p>
-            </div>
-          </CheckboxLabel>
+          {!library.kept && (
+            <CheckboxLabel>
+              <input
+                type="checkbox"
+                checked={rescan}
+                onChange={(e) => setRescan(e.target.checked)}
+              />
+              <div>
+                <p>Rescan all files</p>
+                <p>
+                  Re-read metadata from all files and update existing songs. Use this when new metadata fields have been added.
+                </p>
+              </div>
+            </CheckboxLabel>
+          )}
 
           <Actions style={{ marginTop: '1rem' }}>
             <Button variant="outline" onClick={onClose} disabled={isPending}>

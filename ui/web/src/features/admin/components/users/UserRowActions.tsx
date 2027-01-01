@@ -21,6 +21,7 @@ import { DownloadMaxActiveItem } from './DownloadMaxActiveItem'
 import { DownloadMaxQualityItem } from './DownloadMaxQualityItem'
 import { DownloadPermissionItem } from './DownloadPermissionItem'
 import { HostingPermissionItem } from './HostingPermissionItem'
+import { PodcastPermissionItem } from './PodcastPermissionItem'
 
 const GUEST_EXTENSIONS = Object.values(AdminExtendGuestRequestExpiry)
 
@@ -101,6 +102,7 @@ export function UserRowActions({
             ) : (
               <>
                 <HostingPermissionItem userId={user.publicId} />
+                <PodcastPermissionItem userId={user.publicId} />
                 <DownloadPermissionItem userId={user.publicId} />
                 <DownloadMaxQualityItem userId={user.publicId} />
                 <DownloadMaxActiveItem userId={user.publicId} />

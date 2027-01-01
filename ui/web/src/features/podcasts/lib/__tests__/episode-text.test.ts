@@ -11,6 +11,7 @@ describe('the date of an episode', () => {
 
   it('is doubted where only the file or a year tells it', () => {
     expect(dateDoubt(administeredEpisode({ dateSource: 'file' }))).toMatch(/^Uncertain date/)
+    expect(dateDoubt(administeredEpisode({ dateSource: 'seen' }))).toMatch(/^Uncertain date: the feed states none/)
     expect(dateDoubt(administeredEpisode({ dateSource: 'year', year: 2019 }))).toBe('Only the year 2019 is known.')
     expect(dateDoubt(administeredEpisode({ dateSource: 'corrected' }))).toBeNull()
   })

@@ -1,5 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import type { ListeningState } from '@/features/spoken-audio/types'
 import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-client/answers'
 import { apiPath } from '@/shared/api-client/api-path'
@@ -14,10 +15,12 @@ import type {
   EpisodeCorrection,
   EpisodeDetail,
   EpisodeReview,
+  NewSubscription,
   Show,
   ShowChoice,
   ShowCorrection,
   ShowDetail,
+  Subscriptions,
 } from './types'
 
 export function useShows(params: ShowListParams, enabled = true) {
@@ -32,14 +35,58 @@ export function useShows(params: ShowListParams, enabled = true) {
   })
 }
 
-export function useShow(showId: string) {
-  return useQuery({
+function showQuery(showId: string) {
+  return queryOptions({
     queryKey: podcastKeys.show(showId),
     queryFn: async ({ signal }) => {
       const response = await AXIOS_INSTANCE.get<ItemResponse<ShowDetail>>(apiPath`/api/podcasts/shows/${showId}`, { signal })
       return response.data
     },
     retry: retryRead,
+  })
+}
+
+export function useShow(showId: string) {
+  return useQuery(showQuery(showId))
+}
+
+/** Whether the member may subscribe to podcasts, into which libraries, and to what they subscribed. */
+export function useSubscriptions(enabled = true) {
+  return useQuery({
+    queryKey: podcastKeys.subscriptions(),
+    queryFn: async ({ signal }) => {
+      const response = await AXIOS_INSTANCE.get<ItemResponse<Subscriptions>>('/api/podcasts/subscriptions', { signal })
+      return response.data
+    },
+    enabled,
+    retry: retryRead,
+  })
+}
+
+/** Subscribes, and answers the ID of the show once that is read, so that its page opens with it. */
+export function useSubscribe() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (subscription: NewSubscription) => {
+      const response = await AXIOS_INSTANCE.post<ItemResponse<{ show: string }>>('/api/podcasts/subscriptions', subscription)
+      return response.data.data.show
+    },
+    onSuccess: show => Promise.all([invalidatePodcasts(client), client.prefetchQuery(showQuery(show))]),
+  })
+}
+
+/** Ends the subscription to a show, which goes with it; `onEnded` runs before the lists are read again. */
+export function useEndSubscription(showId: string, onEnded: () => void) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => AXIOS_INSTANCE.delete(apiPath`/api/podcasts/shows/${showId}/subscription`),
+    onSuccess: () => {
+      onEnded()
+      return invalidatePodcasts(client)
+    },
+    onError: (error) => {
+      toast.error('Could not end the subscription.', { description: parseApiError(error, 'Try again.').message })
+    },
   })
 }
 

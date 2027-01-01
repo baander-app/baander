@@ -286,6 +286,26 @@
       "timeOf": "{{time}} of {{length}}",
       "wholeTime": "Time from the beginning",
       "preparing": "Preparing…",
+      "file": {
+        "label": "Episode on its way",
+        "getting": "Getting the episode…",
+        "here": "The episode is here.",
+        "cancel": "Cancel",
+        "tryAgain": "Try again",
+        "dismiss": "Dismiss",
+        "failure": {
+          "no_answer": "The publisher's server did not answer.",
+          "refused": "The publisher's server refused to send this episode.",
+          "not_found": "The publisher no longer has this episode.",
+          "not_public": "The address of this episode leads to no public server.",
+          "too_slow": "The publisher's server is too slow.",
+          "too_large": "This episode is too large for this server.",
+          "not_audio": "What the publisher sent is no audio that Bånder plays.",
+          "storage_full": "There is no room for this episode. An administrator can raise the limit for podcasts.",
+          "gone": "This episode is no longer in your libraries.",
+          "unanswered": "Bånder does not answer."
+        }
+      },
       "speed": {
         "title": "Speed",
         "value": "{{rate}}×",
@@ -523,6 +543,9 @@
         "mayHost": "May host parties",
         "hostingLoadFailed": "Could not load the hosting permission. Try again",
         "hostingFailed": "The hosting permission was not changed: {{reason}}",
+        "maySubscribe": "May subscribe to podcasts",
+        "subscribingLoadFailed": "Could not load the permission to subscribe to podcasts. Try again",
+        "subscribingFailed": "The permission to subscribe to podcasts was not changed: {{reason}}",
         "mayDownload": "May download; files on devices stay",
         "maxDownloadQuality": "Highest download resolution",
         "maxActiveDownloads": "Downloads at once",

@@ -20,6 +20,11 @@ describe('the length of a book', () => {
     expect(leftText({ durationMs, listening: NOT_BEGUN })).toBeNull()
     expect(leftText({ durationMs, listening: FINISHED })).toBeNull()
   })
+
+  it('is not told where nobody knows it', () => {
+    expect(lengthText(null)).toBeNull()
+    expect(leftText({ durationMs: null, listening: stoppedAt(18 * MINUTE) })).toBeNull()
+  })
 })
 
 describe('the chapter that a member stopped in', () => {

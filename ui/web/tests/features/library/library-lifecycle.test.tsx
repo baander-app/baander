@@ -34,6 +34,7 @@ const library: Library = {
   slug: 'music',
   path: '/music',
   type: 'music',
+  kept: false,
   sortOrder: 2,
   lastScan: null,
   scanStatus: null,

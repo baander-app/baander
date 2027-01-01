@@ -15,6 +15,9 @@ export function ContinueEpisodeCard({ episode }: { episode: ContinuedEpisode }) 
   const cover = useRef<HTMLButtonElement>(null)
   const actions = useEpisodeActions(episode, cover)
   const play = useEpisodePlayAction(episode)
+  const extent = episode.isNext
+    ? ['Up next', lengthText(episode.durationMs)].filter(part => part !== null).join(', ')
+    : leftText(episode)
 
   return (
     <VideoContextActions actions={actions}>
@@ -27,7 +30,7 @@ export function ContinueEpisodeCard({ episode }: { episode: ContinuedEpisode }) 
             <ContentText text={episode.title} textRole="body-sm" />
           </CardLink>
           <NamesLine><ContentText text={episode.show.title} textRole="caption" /></NamesLine>
-          <CardLine>{leftText(episode) ?? `Up next, ${lengthText(episode.durationMs)}`}</CardLine>
+          {extent !== null && <CardLine>{extent}</CardLine>}
         </CardText>
       </Card>
     </VideoContextActions>

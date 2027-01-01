@@ -29,7 +29,8 @@ export const podcastLiveCoverage = [
     mirrors: [],
     responseCaches: ['authoritative-read'],
     consumers: [
-      'src/features/podcasts/api/hooks.ts#useQuery:podcastKeys.show(showId)',
+      'src/features/podcasts/api/hooks.ts#useQuery:showQuery(showId)',
+      'src/features/podcasts/api/hooks.ts#prefetchQuery:showQuery(show)',
       'src/features/podcasts/api/hooks.ts#AXIOS_INSTANCE.get:apiPath`/api/podcasts/shows/${showId}`',
       'src/features/podcasts/api/hooks.ts#useQuery:podcastKeys.episodesOf(showId,params)',
       'src/features/podcasts/api/hooks.ts#AXIOS_INSTANCE.get:apiPath`/api/podcasts/shows/${showId}/episodes`',
@@ -61,6 +62,28 @@ export const podcastLiveCoverage = [
     consumers: [
       'src/features/podcasts/api/hooks.ts#useQuery:podcastKeys.shows(params)',
       "src/features/podcasts/api/hooks.ts#AXIOS_INSTANCE.get:'/api/podcasts/shows'",
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: { unitProofs: ['tests/live-updates/podcast-consumers.test.tsx'] },
+  },
+  {
+    id: 'podcasts.subscriptions',
+    family: 'catalog',
+    policy: {
+      kind: 'stored',
+      reason: 'A subscription adds a show and its end removes one, and a library that the server keeps can take another podcast. Both are catalog changes.',
+    },
+    audiences: ['library', 'user'],
+    sourceTables: ['podcast_shows', 'libraries', 'user_library_access'],
+    deploymentTables: [],
+    sources: ['/api/podcasts/subscriptions'],
+    keyVariants: ['podcastKeys.subscriptions()'],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      'src/features/podcasts/api/hooks.ts#useQuery:podcastKeys.subscriptions()',
+      "src/features/podcasts/api/hooks.ts#AXIOS_INSTANCE.get:'/api/podcasts/subscriptions'",
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: { unitProofs: ['tests/live-updates/podcast-consumers.test.tsx'] },

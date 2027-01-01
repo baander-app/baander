@@ -4,8 +4,10 @@ import type {
   AdministeredShow,
   Episode,
   EpisodeDetail,
+  Feed,
   Show,
   ShowDetail,
+  Subscriptions,
 } from '../api/types'
 
 export * from '@/features/spoken-audio/__tests__/fixtures'
@@ -25,11 +27,31 @@ export function aShow(changes: Partial<Show> = {}): Show {
 }
 
 export function showDetails(changes: Partial<ShowDetail> = {}): ShowDetail {
-  return { ...aShow(), description: null, choice: { oldestFirst: false, speed: null }, ...changes }
+  return { ...aShow(), description: null, choice: { oldestFirst: false, speed: null }, feed: null, ...changes }
 }
 
 export function administeredShow(changes: Partial<AdministeredShow> = {}): AdministeredShow {
-  return { ...aShow(), description: null, feedUrl: null, folder: 'Harbour Talk', corrected: [], ...changes }
+  return { ...aShow(), description: null, feedUrl: null, folder: 'Harbour Talk', feed: null, corrected: [], ...changes }
+}
+
+/** The feed of the show as it was read last, without a failure. */
+export function aFeed(changes: Partial<Feed> = {}): Feed {
+  return {
+    show: 'harbour-talk',
+    title: 'Harbour Talk',
+    library: 'shelf',
+    address: 'https://media.baander.app/harbour-talk.xml?key=kept',
+    readAt: '2026-12-30T05:00:00Z',
+    nextReadAt: '2026-12-30T06:00:00Z',
+    failingSince: null,
+    failure: null,
+    ...changes,
+  }
+}
+
+/** What a member reads who may subscribe into one library and has not yet. */
+export function subscriptionsOf(changes: Partial<Subscriptions> = {}): Subscriptions {
+  return { maySubscribe: true, libraries: [{ publicId: 'shelf', name: 'Family podcasts' }], subscriptions: [], ...changes }
 }
 
 /** An episode of 58 minutes. */
@@ -43,6 +65,7 @@ export function anEpisode(changes: Partial<Episode> = {}): Episode {
     season: null,
     number: null,
     durationMs: 58 * MINUTE,
+    hasFile: true,
     coverUrl: null,
     libraryPublicId: 'shelf',
     listening: NOT_BEGUN,

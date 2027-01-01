@@ -7,6 +7,7 @@ export type ListeningState = ListeningStateResource
 
 export interface ListenedItem {
   publicId: string
-  durationMs: number
+  /** Null for an episode whose length nobody has stated or measured. */
+  durationMs: number | null
   listening: ListeningState
 }

@@ -18,11 +18,13 @@ import {
 } from '@/features/session/services/spoken-item'
 import type { PlaybackMediaResource, SpokenItemResource } from '@/shared/api-client/gen/endpoints'
 import { createLogger } from '@/shared/lib/logger'
+import { capturePrincipal, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { leftPosition } from '../stores/left-song'
 import { usePlayerStore } from '../stores/player-store'
 import { getCurrentTime, spokenTime } from '../stores/player-time-tracker'
 import { useSpokenStore, type SleepChoice } from '../stores/spoken-store'
 import { audiobookPositions } from './audiobook-positions'
+import { awaitEpisodeFile, EpisodeFileError } from './episode-files'
 import { episodePositions } from './episode-positions'
 import type { ListeningPositions, ListeningState } from './listening-positions'
 
@@ -64,51 +66,126 @@ function notify(error: unknown): void {
 
 const submit = (intent: PlaybackIntent) => requestPlayback(intent).catch(notify)
 
+/** An episode can be on its way for minutes, and the second press of a double one must not end that unnoticed. */
+const DOUBLE_PRESS_MS = 500
+
+interface Start {
+  isSent: boolean
+  kind: SpokenKind
+  pressedAt: number
+  end: () => void
+}
+
 /** The start or resume that is under way. */
-let start: { isSent: boolean } | null = null
+let start: Start | null = null
+
+/** The start that failed because the server could not get the file. It can be tried again until something else plays. */
+let failed: { again: () => Promise<void>; forget: () => void } | null = null
+
+/** Tells once the listener has signed out, or somebody else has signed in. */
+function onSignOut(listener: () => void): () => void {
+  const listening = capturePrincipal()
+
+  return subscribeOwnership(() => { if (!isCurrentOwnership(listening)) listener() })
+}
+
+function closeFailure(): void {
+  if (failed === null) return
+  const { forget } = failed
+  failed = null
+  forget()
+  useSpokenStore.getState().showWait(null)
+}
+
+function showFailure({ message }: EpisodeFileError, again: () => Promise<void>): void {
+  const stopWatching = [
+    onListenerAction((action) => { if (action === 'load' || action === 'play') closeFailure() }),
+    onSignOut(closeFailure),
+  ]
+  failed = { again, forget: () => stopWatching.forEach(stop => stop()) }
+  useSpokenStore.getState().showWait({ state: 'failed', message })
+}
+
+interface Beginning {
+  itemId: string
+  kind: SpokenKind
+  /** What to ask the session for. The signal aborts when the start ends before that. */
+  intent: (signal: AbortSignal) => Promise<PlaybackIntent>
+  /** The same start once more. */
+  again: () => Promise<void>
+}
 
 /**
  * Starts an item, or goes on with it, once the server has told where. Whatever the listener does
  * before the answer is there ends the start. Afterwards a seek follows it, and everything else ends it.
  * Tells whether the start was carried out.
  */
-async function begin(itemId: string, ask: () => Promise<PlaybackIntent>): Promise<boolean> {
+async function begin({ itemId, kind, intent: ask, again }: Beginning): Promise<boolean> {
   // Ends the start before this one.
   announceListenerAction('play')
-  const { markStarting } = useSpokenStore.getState()
-  const own = { isSent: false }
-  const end = () => {
-    if (start !== own) return
-    start = null
-    markStarting(null)
+  const { markStarting, showWait } = useSpokenStore.getState()
+  const ended = new AbortController()
+  const own: Start = {
+    isSent: false,
+    kind,
+    pressedAt: performance.now(),
+    end: () => {
+      if (start !== own) return
+      start = null
+      ended.abort()
+      markStarting(null)
+      showWait(null)
+    },
   }
   const stopWatching = [
-    onListenerAction((action) => { if (action !== 'seek' || !own.isSent) end() }),
-    subscribePartyPlaybackHold(end),
+    onListenerAction((action) => { if (action !== 'seek' || !own.isSent) own.end() }),
+    subscribePartyPlaybackHold(own.end),
+    onSignOut(own.end),
   ]
   start = own
   markStarting(itemId)
   try {
-    const intent = await ask()
+    const intent = await ask(ended.signal)
     if (start !== own) return false
     own.isSent = true
     await sendPlaybackIntent(intent)
 
     return true
   } catch (error) {
-    if (start === own) notify(error)
+    if (start !== own) return false
+    own.end()
+    if (error instanceof EpisodeFileError) showFailure(error, again)
+    else notify(error)
 
     return false
   } finally {
     stopWatching.forEach(stop => stop())
-    end()
+    own.end()
   }
+}
+
+/** Has the server get the file that an episode may lack, and tells the listener while that takes time. */
+async function haveFile(itemId: string, kind: SpokenKind, signal: AbortSignal): Promise<void> {
+  if (kind !== 'episode') return
+  const { showWait } = useSpokenStore.getState()
+  let hasWaited = false
+  await awaitEpisodeFile(itemId, signal, (percent) => {
+    hasWaited = true
+    showWait({ state: 'getting', percent })
+  })
+  if (hasWaited) showWait({ state: 'here' })
 }
 
 /** Ends the start that is under way. One that was sent is followed by a pause. */
 async function endStart(): Promise<void> {
+  if (start?.kind === 'episode' && performance.now() - start.pressedAt < DOUBLE_PRESS_MS) return
   if (start?.isSent) await submit({ action: 'pause' })
   else announceListenerAction('pause')
+}
+
+/** For play that began on another device, which a file that arrives later must not take away. */
+export function endUnsentStart(): void {
+  if (start?.isSent === false) start.end()
 }
 
 /** Play goes on at the place that the listener chose, also when no device has heard it. */
@@ -134,16 +211,23 @@ function resumeTime({ position, updatedAt }: ListeningState): number {
  */
 export async function playSpokenItem(itemId: string, time?: number, kind: SpokenKind = 'book'): Promise<void> {
   const positions = listeningPositions(kind)
-  const isCarriedOut = await begin(itemId, async () => {
-    const [kept, defaultSpeed] = await Promise.all([positions.state(itemId), positions.defaultSpeed()])
+  const isCarriedOut = await begin({
+    itemId,
+    kind,
+    intent: async (signal) => {
+      // Before the place, which another device can move while the file is on its way.
+      await haveFile(itemId, kind, signal)
+      const [kept, defaultSpeed] = await Promise.all([positions.state(itemId), positions.defaultSpeed()])
 
-    return {
-      action: 'load',
-      media: spokenMedia(itemId),
-      position: time ?? resumeTime(kept),
-      rate: kept.speed ?? defaultSpeed,
-      desiredState: 'playing',
-    }
+      return {
+        action: 'load',
+        media: spokenMedia(itemId),
+        position: time ?? resumeTime(kept),
+        rate: kept.speed ?? defaultSpeed,
+        desiredState: 'playing',
+      }
+    },
+    again: () => playSpokenItem(itemId, time, kind),
   })
   if (!isCarriedOut || time === undefined) return
   choosePlace(itemId)
@@ -181,22 +265,32 @@ function placeKnownAt({ publicId }: SpokenItemResource): number | null {
 
 /** Goes on where the newest listening was, here or in another app, and back a little after a pause. */
 async function resume(item: SpokenItemResource): Promise<void> {
+  const { publicId } = item
+  const kind = kindOf(item)
   const knownAt = placeKnownAt(item)
   const time = shownTime()
   const hasEnded = time >= item.duration
-  await begin(item.publicId, async () => {
-    if (hasEnded || (knownAt !== null && now() - knownAt < SHORT_PAUSE_MS)) return { action: 'play' }
-    const kept = await listeningPositions(kindOf(item)).state(item.publicId).catch((error: unknown) => {
-      logger.warn('The listening position could not be read:', error)
-      return null
-    })
-    const keptAt = kept?.updatedAt ? Date.parse(kept.updatedAt) : null
-    const isKeptNewer = kept !== null && keptAt !== null && (knownAt === null || keptAt > knownAt + SAME_MOMENT_MS)
-    const from = isKeptNewer ? resumeTime(kept) : knownAt === null ? time : timeAfterPause(time, now() - knownAt)
+  const isShortPause = knownAt !== null && now() - knownAt < SHORT_PAUSE_MS
+  await begin({
+    itemId: publicId,
+    kind,
+    intent: async (signal) => {
+      if (isShortPause) return { action: 'play' }
+      await haveFile(publicId, kind, signal)
+      if (hasEnded) return { action: 'play' }
+      const kept = await listeningPositions(kind).state(publicId).catch((error: unknown) => {
+        logger.warn('The listening position could not be read:', error)
+        return null
+      })
+      const keptAt = kept?.updatedAt ? Date.parse(kept.updatedAt) : null
+      const isKeptNewer = kept !== null && keptAt !== null && (knownAt === null || keptAt > knownAt + SAME_MOMENT_MS)
+      const from = isKeptNewer ? resumeTime(kept) : knownAt === null ? time : timeAfterPause(time, now() - knownAt)
 
-    return from === time
-      ? { action: 'play' }
-      : { action: 'load', media: spokenMedia(item.publicId), position: from, desiredState: 'playing' }
+      return from === time
+        ? { action: 'play' }
+        : { action: 'load', media: spokenMedia(publicId), position: from, desiredState: 'playing' }
+    },
+    again: () => resume(item),
   })
 }
 
@@ -228,6 +322,9 @@ export const spokenControls = {
     else await submit({ action: 'pause' })
   },
   endStart,
+  /** Starts the episode again whose file did not come. */
+  tryAgain: async (): Promise<void> => failed?.again(),
+  closeFailure,
   seek,
   skip: (seconds: number) => seek(shownTime() + seconds),
   previousChapter: () => withItem(item => seek(previousChapterStart(item, shownTime()))),

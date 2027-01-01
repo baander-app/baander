@@ -85,6 +85,7 @@ function OpenedEpisode({ episode }: { episode: EpisodeDetail }) {
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
   const play = useEpisodePlayAction(episode)
   const currentChapter = useCurrentChapter(episode)
+  const length = leftText(episode) ?? lengthText(durationMs)
 
   return (
     <>
@@ -95,7 +96,7 @@ function OpenedEpisode({ episode }: { episode: EpisodeDetail }) {
           <Title text={title} textRole="title" element="h1" />
           <TextLink to={showRoute(show.publicId)}><ContentText text={show.title} textRole="body-sm" /></TextLink>
           <Fact>{dateText(episode, 'long')}</Fact>
-          {isFinished(listening) ? <FinishedMark /> : <Fact>{leftText(episode) ?? lengthText(durationMs)}</Fact>}
+          {isFinished(listening) ? <FinishedMark /> : length !== null && <Fact>{length}</Fact>}
         </Names>
         <HeaderActions>
           <Button variant="ghost" onClick={() => showDetails({ type: 'podcast-episode', publicId })}>Details</Button>

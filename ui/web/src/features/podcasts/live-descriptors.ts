@@ -10,8 +10,10 @@ export const podcastLiveDescriptors: readonly LiveQueryDescriptor[] = [
       || keyStartsWith(key, '/api/user/continue-listening/episodes'),
   },
   {
-    // The list of shows holds nothing of the member, so listening does not read it again.
+    // The list of shows and the subscriptions hold nothing of what the member hears, so listening does not read them again.
     family: 'catalog',
-    matches: key => keyStartsWith(key, '/api/podcasts/shows') || firstKeyMatches(key, /^\/api\/admin\/podcasts\//),
+    matches: key => keyStartsWith(key, '/api/podcasts/shows')
+      || keyStartsWith(key, '/api/podcasts/subscriptions')
+      || firstKeyMatches(key, /^\/api\/admin\/podcasts\//),
   },
 ]

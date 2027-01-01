@@ -2,7 +2,14 @@ import type { Page, Route } from '@playwright/test'
 
 export const SHOW = 'samplePodcast00000001'
 export const EPISODE = 'sampleEpisode00000001'
+/** Plays once the server has its file, which takes three looks. */
+export const OLD_EPISODE = 'sampleEpisode-1'
+/** Finds no room at the first request for its file. */
+export const CROWDED_OUT = 'sampleEpisode-2'
+/** Everything else that a member enters leads to no podcast. */
+export const FEED = 'https://media.baander.app/harbour-talk.xml'
 
+const LIBRARY = 'sampleLibrary00000002'
 const MINUTE = 60_000
 const EPISODES = 3_000
 const PER_PAGE = 50
@@ -14,6 +21,11 @@ const NOTES = [
   ...Array.from({ length: 40 }, (_, index) => `Line ${index + 1} of the notes.`),
 ].join('\n')
 
+const pageOf = (data: unknown[]) => ({
+  data,
+  meta: { current_page: 1, last_page: 1, per_page: PER_PAGE, total: data.length },
+})
+
 function episode(number: number) {
   return {
     publicId: number === EPISODES ? EPISODE : `sampleEpisode-${number}`,
@@ -23,9 +35,11 @@ function episode(number: number) {
     year: 2026,
     season: null,
     number,
-    durationMs: 60 * MINUTE,
+    // The feed states no length for its first episodes, whose files are not here either.
+    durationMs: number > 2 ? 60 * MINUTE : null,
+    hasFile: number > 2,
     coverUrl: null,
-    libraryPublicId: 'sampleLibrary00000002',
+    libraryPublicId: LIBRARY,
     listening: NOT_BEGUN,
   }
 }
@@ -36,17 +50,44 @@ const show = {
   author: 'Coast Radio',
   episodeCount: EPISODES,
   latestOn: null,
+  latestYear: 2026,
   coverUrl: null,
-  libraryPublicId: 'sampleLibrary00000002',
+  libraryPublicId: LIBRARY,
   description: null,
+  feed: { isOwn: true, unansweredSince: null },
   corrected: [],
+}
+
+const SUBSCRIPTIONS = {
+  maySubscribe: true,
+  libraries: [{ publicId: LIBRARY, name: 'Family podcasts' }],
+  subscriptions: [],
+}
+
+const file = (state: string, percent: number | null = null, failure: string | null = null) => ({ state, percent, failure })
+const FULL = file('failed', null, 'storage_full')
+const HERE = file('kept')
+
+/** What the server says about the files of episodes, one answer after the other; the last one stays. */
+function fileAnswers() {
+  const answers: Record<string, ReturnType<typeof file>[]> = {
+    [OLD_EPISODE]: [file('asked'), file('fetching', 40), file('fetching', 80), HERE],
+    [CROWDED_OUT]: [file('asked'), FULL, file('asked'), HERE],
+  }
+
+  return (episodeId: string) => {
+    const waiting = answers[episodeId] ?? [HERE]
+
+    return waiting.length > 1 ? waiting.shift()! : waiting[0]
+  }
 }
 
 /** Answers the podcast routes from one show of 3,000 episodes, and notes what it was asked to change. */
 export async function serveSamplePodcasts(page: Page): Promise<{ path: string; body: unknown }[]> {
   const writes: { path: string; body: unknown }[] = []
   let choice = { oldestFirst: false, speed: null }
-  const answer = (route: Route, data: unknown) => route.fulfill({ json: { data } })
+  const answer = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: { data } })
+  const nextFile = fileAnswers()
   const details = {
     ...episode(EPISODES),
     description: NOTES,
@@ -61,9 +102,19 @@ export async function serveSamplePodcasts(page: Page): Promise<{ path: string; b
     const request = route.request()
     const url = new URL(request.url())
     const path = url.pathname
+    const [, awaited] = /^\/api\/podcasts\/episodes\/([^/]+)\/file$/.exec(path) ?? []
+    if (awaited !== undefined) return answer(route, nextFile(awaited))
     if (request.method() !== 'GET') {
       const body = request.postDataJSON()
       writes.push({ path, body })
+      if (request.method() === 'DELETE') return route.fulfill({ status: 204 })
+      if (path === '/api/podcasts/subscriptions') {
+        if (body.address === FEED) return answer(route, { show: SHOW }, 201)
+        return route.fulfill({
+          status: 422,
+          json: { error: { code: 422, message: 'There is no podcast at this address.', details: { reason: 'no_podcast' } } },
+        })
+      }
       if (/\/(order|speed)$/.test(path)) choice = { ...choice, ...body }
       return answer(route, choice)
     }
@@ -79,8 +130,13 @@ export async function serveSamplePodcasts(page: Page): Promise<{ path: string; b
         },
       })
     }
+    if (path === '/api/podcasts/subscriptions') return answer(route, SUBSCRIPTIONS)
+    if (path === '/api/podcasts/shows') return route.fulfill({ json: pageOf([show]) })
+    if (path === '/api/podcasts/episodes') return route.fulfill({ json: pageOf([episode(EPISODES)]) })
+    if (path === '/api/user/continue-listening/episodes') return route.fulfill({ json: pageOf([]) })
     if (path === `/api/podcasts/shows/${SHOW}`) return answer(route, { ...show, choice })
     if (path === `/api/podcasts/episodes/${EPISODE}`) return answer(route, details)
+    if (path.startsWith('/api/podcasts/episodes/')) return answer(route, { ...details, publicId: path.split('/').at(-1) })
     if (path === `/api/admin/podcasts/episodes/${EPISODE}`) {
       return answer(route, {
         ...details,

@@ -3,6 +3,7 @@ import { isAxiosError } from 'axios'
 import { useLibrary } from '../hooks/use-library'
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { useNavigate } from 'react-router-dom'
+import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { toast } from 'sonner'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
@@ -243,8 +244,8 @@ export function LibrariesPage() {
               setCreateOpen(false)
               toast.success('Library created')
             },
-            onError: () => {
-              toast.error('Failed to create library')
+            onError: (error) => {
+              toast.error('Failed to create library', { description: parseApiError(error, 'Try again.').message })
             },
           })
         }}

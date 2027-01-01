@@ -19,6 +19,7 @@ import {
   MINUTE,
   showDetails,
   stoppedAt,
+  subscriptionsOf,
 } from '../../__tests__/fixtures'
 import type { ContinuedEpisode, Episode, EpisodeDetail, Show, ShowDetail } from '../../api/types'
 import { EpisodePage } from '../EpisodePage'
@@ -57,6 +58,7 @@ const PAGES = [
 
 async function answer(url: string) {
   if (url === '/api/user/continue-listening/episodes') return pageOf(server.continued)
+  if (url === '/api/podcasts/subscriptions') return { data: subscriptionsOf({ maySubscribe: false, libraries: [] }) }
   if (url === '/api/podcasts/shows') return pageOf(server.shows)
   if (url.endsWith('/episodes')) return pageOf(server.episodes)
   const found = url.startsWith('/api/podcasts/shows/') ? server.show : server.episode
@@ -146,11 +148,18 @@ describe('the home of Podcasts', () => {
     expect(put).toHaveBeenCalledWith('/api/podcasts/episodes/old-pier/finished', { finished: true })
   })
 
-  it('says how episodes get there when there are none', async () => {
-    Object.assign(server, { episodes: [], shows: [] })
+  it('tells no length of an episode that has none, whether it is next, started or new', async () => {
+    server.continued = [
+      { ...anEpisode({ publicId: 'ropes', title: 'Ropes', durationMs: null }), isNext: true },
+      { ...anEpisode({ durationMs: null, listening: stoppedAt(18 * MINUTE) }), isNext: false },
+    ]
+    server.episodes = [anEpisode({ durationMs: null, hasFile: false })]
     renderAt('/podcasts', PAGES)
 
-    expect(await screen.findByText(/^No podcasts yet\. Put episodes into the folder .* does not subscribe/)).toBeInTheDocument()
+    expect(await screen.findByText('Up next')).toBeInTheDocument()
+    expect(await screen.findByRole('listitem')).toHaveTextContent(new RegExp(`^The old pierHarbour Talk${dayText('2026-03-01')}$`))
+    expect(screen.getByRole('article', { name: 'The old pier, Harbour Talk' })).toHaveTextContent(/^The old pierHarbour Talk$/)
+    expect(screen.queryByText(/\bmin\b/)).toBeNull()
   })
 })
 
@@ -383,6 +392,14 @@ describe('the page of an episode', () => {
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(play).toHaveBeenLastCalledWith('old-pier', undefined, 'episode')
+  })
+
+  it('tells no length where nobody knows one', async () => {
+    server.episode = episodeDetails(anEpisode({ durationMs: null, hasFile: false }))
+    renderAt('/podcasts/episodes/old-pier', PAGES)
+
+    expect(await screen.findByText(dayText('2026-03-01', 'long'))).toBeInTheDocument()
+    expect(screen.queryByText(/\bmin\b/)).toBeNull()
   })
 
   it('leads to its show', async () => {

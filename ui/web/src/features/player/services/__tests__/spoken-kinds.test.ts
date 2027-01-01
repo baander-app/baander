@@ -5,8 +5,8 @@ import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
 import { useSpokenStore } from '../../stores/spoken-store'
 import { playSpokenItem, spokenControls } from '../spoken-controls'
 
-const { get, put, settings } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), settings: vi.fn() }))
-vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { get, put }, customInstance: settings }))
+const { get, post, put, settings } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), settings: vi.fn() }))
+vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { get, post, put }, customInstance: settings }))
 
 const listening = { position: null, finishedAt: null, speed: 1.5, updatedAt: null }
 const book = spokenItem([600, 600])
@@ -22,6 +22,7 @@ beforeEach(() => {
   intents = []
   stop = registerPlaybackIntentHandler(async (intent) => { intents.push(intent) })
   get.mockReset().mockResolvedValue({ data: { data: { show: { publicId: 'harbour-talk' }, listening } } })
+  post.mockReset().mockResolvedValue({ data: { data: { state: 'kept', percent: null, failure: null } } })
   put.mockReset().mockResolvedValue({ data: {} })
   settings.mockReset().mockResolvedValue({ data: [] })
   useSpokenStore.getState().close()
@@ -29,11 +30,12 @@ beforeEach(() => {
 
 afterEach(() => stop())
 
-it('asks for the place of an episode among the podcasts, and of a book among the audiobooks', async () => {
+it('asks for the file and the place of an episode among the podcasts, and for the place of a book among the audiobooks', async () => {
   await playSpokenItem('old-pier', undefined, 'episode')
   await playSpokenItem(book.publicId)
 
   expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/podcasts/episodes/old-pier', `/api/audiobooks/${book.publicId}`])
+  expect(post.mock.calls.map(([url]) => url)).toEqual(['/api/podcasts/episodes/old-pier/file'])
   expect(intents).toMatchObject([{ action: 'load', rate: 1.5 }, { action: 'load', rate: 1.5 }])
 })
 

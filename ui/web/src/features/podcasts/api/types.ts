@@ -13,6 +13,9 @@ import type {
   PodcastShowDetailResource,
   PodcastShowIndexSort,
   PodcastShowResource,
+  PodcastSubscriptionResource,
+  PodcastSubscriptionsResource,
+  SubscribeToPodcastRequest,
 } from '@/shared/api-client/gen/endpoints'
 
 export type Show = PodcastShowResource
@@ -20,6 +23,11 @@ export type Show = PodcastShowResource
 export type ShowDetail = PodcastShowDetailResource
 export type ShowChoice = PodcastShowChoiceResource
 export type ShowOrder = PodcastShowIndexSort
+/** The feed of a show with its address, which only administrators and the member who subscribed get. */
+export type Feed = PodcastSubscriptionResource
+/** What the member subscribed to, and the libraries that take another podcast. */
+export type Subscriptions = PodcastSubscriptionsResource
+export type NewSubscription = SubscribeToPodcastRequest
 export type AdministeredShow = AdministeredPodcastShowResource
 export type EpisodeSummary = PodcastEpisodeSummaryResource
 /** An episode with the member's place in it. */

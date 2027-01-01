@@ -7,6 +7,7 @@ import { pageOf, renderAt } from '../../../../../tests/pages'
 import {
   administeredEpisode,
   administeredShow,
+  aFeed,
   anEpisode,
   aShow,
   dayText,
@@ -15,7 +16,8 @@ import {
   showDetails,
   stoppedAt,
 } from '../../__tests__/fixtures'
-import type { AdministeredEpisode, EpisodeDetail, Show, ShowDetail } from '../../api/types'
+import type { AdministeredEpisode, AdministeredShow, EpisodeDetail, Show, ShowDetail } from '../../api/types'
+import { momentText } from '../../lib/podcast-text'
 import { ShowsPage } from '../../pages/ShowsPage'
 import { PodcastCorrectionProvider } from '../corrections/PodcastCorrectionProvider'
 import { EpisodeDetailsPanel } from '../EpisodeDetailsPanel'
@@ -30,9 +32,16 @@ const patch = vi.mocked(AXIOS_INSTANCE.patch)
 const post = vi.mocked(AXIOS_INSTANCE.post)
 const initialAuth = useAuthStore.getState()
 
-const server: { shows: Show[]; show: ShowDetail; episode: EpisodeDetail; file: AdministeredEpisode } = {
+const server: {
+  shows: Show[]
+  show: ShowDetail
+  administered: AdministeredShow
+  episode: EpisodeDetail
+  file: AdministeredEpisode
+} = {
   shows: [],
   show: showDetails(),
+  administered: administeredShow(),
   episode: episodeDetails(anEpisode()),
   file: administeredEpisode(),
 }
@@ -42,7 +51,7 @@ async function answer(url: string) {
     case '/api/podcasts/shows': return pageOf(server.shows)
     case '/api/podcasts/shows/harbour-talk': return { data: server.show }
     case '/api/podcasts/episodes/old-pier': return { data: server.episode }
-    case '/api/admin/podcasts/shows/harbour-talk': return { data: administeredShow({ folder: 'Podcasts/Harbour Talk' }) }
+    case '/api/admin/podcasts/shows/harbour-talk': return { data: server.administered }
     default: return { data: server.file }
   }
 }
@@ -87,6 +96,7 @@ beforeEach(() => {
   Object.assign(server, {
     shows: [aShow()],
     show: showDetails(),
+    administered: administeredShow({ folder: 'Podcasts/Harbour Talk' }),
     episode: episodeDetails(anEpisode()),
     file: administeredEpisode(),
   })
@@ -122,6 +132,30 @@ describe('the details of a show and of an episode', () => {
     expect(await episode.findByText('Harbour Talk/2026-03-01 - The old pier.mp3')).toBeInTheDocument()
     expect(episode.getByText(/^Uncertain date/)).toBeInTheDocument()
     expect(episode.getByText('2026 · 58 min')).toBeInTheDocument()
+  })
+
+  it('show an administrator the address of the feed, its readings and what went wrong', async () => {
+    const feed = aFeed({ failingSince: '2026-12-24T05:00:00Z', failure: 'refused' })
+    server.show = showDetails({ feed: { isOwn: false, unansweredSince: '2026-12-24T05:00:00Z' } })
+    server.administered = administeredShow({ folder: null, feed })
+    const { show } = await renderPanels()
+
+    const administration = within(show.getByRole('region', { name: 'Feed and corrections' }))
+    expect(await administration.findByText(feed.address)).toBeInTheDocument()
+    expect(administration.getByText(`Read last on ${momentText(feed.readAt!)}.`)).toBeInTheDocument()
+    expect(administration.getByText(`Read next on ${momentText(feed.nextReadAt!)}.`)).toBeInTheDocument()
+    expect(administration.getByText(`Fails since ${momentText(feed.failingSince!)}.`)).toBeInTheDocument()
+    expect(administration.getByText(/^The publisher refused\./)).toBeInTheDocument()
+  })
+
+  it('tell an administrator that the file of an episode is not on the server', async () => {
+    server.episode = episodeDetails(anEpisode({ durationMs: null, hasFile: false }))
+    server.file = administeredEpisode({ condition: 'awaited', path: '', size: 0 })
+    const { episode } = await renderPanels()
+
+    expect(await episode.findByText(/^The file is not on the server/)).toBeInTheDocument()
+    expect(episode.queryByText(/^0/)).toBeNull()
+    expect(episode.getByText(dayText('2026-03-01', 'long'))).toBeInTheDocument()
   })
 
   it('show a member neither files nor corrections, and ask for none', async () => {

@@ -22,6 +22,16 @@ export interface SleepTimer {
   chapterEnd: number | null
 }
 
+/**
+ * What the listener hears about an episode whose file the server has to get before it plays: how far
+ * it is, that it is here, or why it does not come.
+ */
+export type EpisodeWait =
+  /** `percent` is null while nobody knows the size of the file. */
+  | { state: 'getting'; percent: number | null }
+  | { state: 'here' }
+  | { state: 'failed'; message: string }
+
 interface SpokenObservation {
   isPlaying: boolean
   status: SpokenStatus
@@ -38,6 +48,8 @@ export interface SpokenState extends SpokenObservation {
   sleep: SleepTimer | null
   /** The item that is on its way to be played, which may be another one than `item`. */
   startingId: string | null
+  /** Of the episode that is on its way, or of the last one that did not come. */
+  wait: EpisodeWait | null
   /** The place that the listener chose last, by the playback clock, which no device needs to have heard. */
   chosen: { itemId: string; at: number } | null
   show: (item: SpokenItemResource) => void
@@ -48,6 +60,7 @@ export interface SpokenState extends SpokenObservation {
   /** Lets a timer for the end of the chapter wait for the end of another one, where play was moved to. */
   renewSleep: (chapterEnd: number) => void
   markStarting: (itemId: string | null) => void
+  showWait: (wait: EpisodeWait | null) => void
   choosePlace: (itemId: string, at: number) => void
 }
 
@@ -64,6 +77,7 @@ const CLOSED = {
 export const useSpokenStore = create<SpokenState>()(withStoreDebug('player.spoken', withNoopGuard((set, get) => ({
   ...CLOSED,
   startingId: null,
+  wait: null,
   chosen: null,
   show: (item) => {
     if (get().item?.publicId !== item.publicId) set({ sleep: null, requestedRate: null, heardAt: null })
@@ -81,6 +95,7 @@ export const useSpokenStore = create<SpokenState>()(withStoreDebug('player.spoke
     if (sleep?.choice === 'chapter') set({ sleep: { ...sleep, chapterEnd } })
   },
   markStarting: startingId => set({ startingId }),
+  showWait: wait => set({ wait }),
   choosePlace: (itemId, at) => set({ chosen: { itemId, at } }),
 }))))
 

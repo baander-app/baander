@@ -38,6 +38,7 @@ const CLEO: AdminUser = {
 
 const SETTINGS_URL = `/api/admin/users/${ALICE.publicId}/settings`
 const HOSTING_URL = `${SETTINGS_URL}/party.may_host`
+const SUBSCRIBE_URL = `${SETTINGS_URL}/podcast.subscribe`
 const DOWNLOAD_ALLOWED_URL = `${SETTINGS_URL}/download.allowed`
 const DOWNLOAD_QUALITY_URL = `${SETTINGS_URL}/download.max_quality`
 const DOWNLOAD_ACTIVE_URL = `${SETTINGS_URL}/download.max_active`
@@ -55,6 +56,10 @@ function mayHost(value: boolean): AdminUserSetting {
     resetValue: true,
     source: value ? 'default' : 'user',
   }
+}
+
+function maySubscribe(value: boolean): AdminUserSetting {
+  return { ...mayHost(value), key: 'podcast.subscribe', label: 'May subscribe to podcasts' }
 }
 
 function downloadAllowed(value: boolean): AdminUserSetting {
@@ -106,8 +111,9 @@ function maxActive(value: number): AdminUserSetting {
   }
 }
 
-/** Whether the fake server lets Alice host and download, and her download caps. */
+/** Whether the fake server lets Alice host, subscribe to podcasts and download, and her download caps. */
 let hosting: boolean
+let subscribing: boolean
 let downloadPermission: boolean
 let quality: string
 let active: number
@@ -116,12 +122,19 @@ function serve() {
   mockRequest.mockImplementation(async (url: string, options: { method?: string; body?: unknown }) => {
     const method = options.method ?? 'GET'
     if (method === 'GET' && url === SETTINGS_URL) {
-      return { data: [mayHost(hosting), downloadAllowed(downloadPermission), maxQuality(quality), maxActive(active)] }
+      return {
+        data: [mayHost(hosting), maySubscribe(subscribing), downloadAllowed(downloadPermission), maxQuality(quality), maxActive(active)],
+      }
     }
     if (method === 'PUT' && url === HOSTING_URL) {
       hosting = JSON.parse(String(options.body)).value
 
       return { data: mayHost(hosting) }
+    }
+    if (method === 'PUT' && url === SUBSCRIBE_URL) {
+      subscribing = JSON.parse(String(options.body)).value
+
+      return { data: maySubscribe(subscribing) }
     }
     if (method === 'PUT' && url === DOWNLOAD_ALLOWED_URL) {
       downloadPermission = JSON.parse(String(options.body)).value
@@ -186,6 +199,7 @@ describe('UserRowActions', () => {
 
   beforeEach(() => {
     hosting = true
+    subscribing = true
     downloadPermission = true
     quality = 'unlimited'
     active = 0
@@ -246,6 +260,22 @@ describe('UserRowActions', () => {
       .toHaveAttribute('aria-checked', 'false'))
     expect(settingRequests().filter((request) => request.method === 'PUT')).toEqual([
       { method: 'PUT', url: HOSTING_URL, body: { value: false } },
+    ])
+  })
+
+  it('takes the right to subscribe to podcasts from a user', async () => {
+    const user = userEvent.setup()
+    renderActions(ALICE, true)
+
+    await user.click(screen.getByRole('button', { name: 'Actions for alice@baander.app' }))
+    const toggle = await screen.findByRole('menuitemcheckbox', { name: 'May subscribe to podcasts' })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+    await user.click(toggle)
+
+    await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'May subscribe to podcasts' }))
+      .toHaveAttribute('aria-checked', 'false'))
+    expect(settingRequests().filter((request) => request.method === 'PUT')).toEqual([
+      { method: 'PUT', url: SUBSCRIBE_URL, body: { value: false } },
     ])
   })
 

@@ -1,14 +1,15 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
+import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { invalidateCorrectedAudiobooks } from '@/features/audiobooks/api/audiobook-cache'
 import { spokenItemWithChapters } from '@/features/session/__tests__/spoken-item-fixture'
 import { registerPlaybackIntentHandler, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY } from '@/features/session/services/playback-session-coordinator'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { getGetSpokenItemShowQueryKey, type PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
+import { playSpokenItem } from '../../services/spoken-controls'
 import { spokenTime } from '../../stores/player-time-tracker'
 import { useSpokenStore } from '../../stores/spoken-store'
 import { loadSpokenItem, useSpokenSession } from '../use-spoken-session'
@@ -157,4 +158,49 @@ it('closes the book when the session holds something else', async () => {
   await tell({ media: { kind: 'song', publicId: 'song' } })
 
   expect(useSpokenStore.getState().item).toBeNull()
+})
+
+describe('an episode whose file the server has to get', () => {
+  const answerOf = (config: InternalAxiosRequestConfig, status: number, data: unknown) => (
+    { config, data, status, statusText: '', headers: new AxiosHeaders() }
+  )
+
+  it('is read again once another device plays it', async () => {
+    const episode = { ...book, publicId: 'old-pier' }
+    let isHere = false
+    const request = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      if (isHere) return answerOf(config, 200, { data: episode })
+      const refusal = answerOf(config, 409, { error: { code: 409, message: 'No file', details: { reason: 'file_awaited' } } })
+      throw new AxiosError('Conflict', AxiosError.ERR_BAD_REQUEST, config, null, refusal)
+    })
+    AXIOS_INSTANCE.defaults.adapter = request
+    const media = { kind: 'spoken', publicId: 'old-pier' } as const
+    await tell({ media, desiredState: 'paused', observedState: 'paused' })
+    await pass(1_000)
+    expect(request).toHaveBeenCalledOnce()
+    expect(useSpokenStore.getState().item).toBeNull()
+
+    isHere = true
+    await tell({ media })
+    await pass(1_000)
+    expect(useSpokenStore.getState()).toMatchObject({ item: episode, isPlaying: true })
+  })
+
+  it('does not take play away from another device that began meanwhile', async () => {
+    const samples: string[] = []
+    AXIOS_INSTANCE.defaults.adapter = async (config) => {
+      samples.push(config.method ?? '')
+      return answerOf(config, 200, { data: { state: 'asked', percent: null, failure: null } })
+    }
+    await tell({ desiredState: 'paused', observedState: 'paused' })
+    playSpokenItem('old-pier', undefined, 'episode')
+    await pass(1_500)
+    expect(useSpokenStore.getState().wait).toEqual({ state: 'getting', percent: null })
+
+    await tell({ media: { kind: 'song', publicId: 'song' } })
+    await pass(5_000)
+    expect(useSpokenStore.getState()).toMatchObject({ startingId: null, wait: null })
+    expect(samples).toEqual(['post', 'get'])
+    expect(intents).toEqual([])
+  })
 })
