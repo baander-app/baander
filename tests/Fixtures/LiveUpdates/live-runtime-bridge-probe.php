@@ -37,6 +37,9 @@ use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolCo
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Event\WorkerStartedEvent;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Event\WorkerStoppedEvent;
 
+/** Ends a wait for what never comes. A busy machine needs several times as long for the same. */
+const PATIENCE_SECONDS = 30;
+
 function bridgeFail(string $message): never
 {
     global $bridgeStage;
@@ -92,7 +95,7 @@ function bridgeConnect(int $port): array
     global $bridgeStage;
     $connectionStage = $bridgeStage;
     $bridgeStage = $connectionStage . ' handshake';
-    $deadline = microtime(true) + 5;
+    $deadline = microtime(true) + PATIENCE_SECONDS;
     do {
         $socket = @stream_socket_client('tcp://127.0.0.1:' . $port, $errno, $error, .2);
         if ($socket !== false) {
@@ -103,7 +106,7 @@ function bridgeConnect(int $port): array
     if ($socket === false) {
         bridgeFail('Server did not start.');
     }
-    stream_set_timeout($socket, 5);
+    stream_set_timeout($socket, PATIENCE_SECONDS);
     $key = base64_encode(random_bytes(16));
     fwrite($socket, "GET / HTTP/1.1\r\nHost: runtime.baander.app\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {$key}\r\nSec-WebSocket-Version: 13\r\n\r\n");
     $header = '';
@@ -126,10 +129,26 @@ function bridgeConnect(int $port): array
     return ['socket' => $socket, 'worker' => $greeting['worker'], 'subscription' => $ready['subscriptionId']];
 }
 
+/**
+ * The next change. A projection that a busy machine keeps beyond its statement_timeout is reported as the health of the
+ * live updates first, and runs again.
+ *
+ * @param resource $socket
+ * @return array<string, mixed>
+ */
+function bridgeChange($socket): array
+{
+    do {
+        $frame = bridgeFrame($socket);
+    } while (($frame['type'] ?? null) === 'live.health');
+
+    return $frame;
+}
+
 /** @param callable(): bool $condition */
 function bridgeAwait(callable $condition, string $failure): void
 {
-    $deadline = microtime(true) + 8;
+    $deadline = microtime(true) + PATIENCE_SECONDS;
     while (!$condition()) {
         if (microtime(true) > $deadline) {
             bridgeFail($failure);
@@ -247,7 +266,7 @@ if ($child === 0) {
         $database->commit();
         foreach ($clients as $client) {
             $bridgeStage = 'committed change on worker ' . $client['worker'];
-            $changed = bridgeFrame($client['socket']);
+            $changed = bridgeChange($client['socket']);
             if (($changed['type'] ?? null) !== 'live.changed' || $changed['families'] !== ['catalog']) {
                 bridgeFail('A committed console write did not reach both worker-owned subscriptions.');
             }
@@ -289,7 +308,7 @@ if ($child === 0) {
         $database->executeStatement("INSERT INTO query_change_inbox(family, scope_kind, scope_id) VALUES ('catalog', 'library', 'runtime.baander.app')");
         foreach ($clients as $client) {
             $bridgeStage = 'committed change after recovery on worker ' . $client['worker'];
-            $changed = bridgeFrame($client['socket']);
+            $changed = bridgeChange($client['socket']);
             if (($changed['type'] ?? null) !== 'live.changed' || $changed['families'] !== ['catalog']) {
                 bridgeFail('Recovered revision reads did not deliver the subsequent committed change.');
             }

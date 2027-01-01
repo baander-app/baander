@@ -12,6 +12,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\PersonIdentityRepository;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Tests\Fixtures\Catalog\ArtistSyncRace;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
+use App\Tests\Fixtures\Shared\CommittedRows;
 use App\Tests\Fixtures\Shared\JobKernel;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -28,6 +29,7 @@ final class PersonArtistLinkRaceTest extends TestCase
     private string $directory;
     private JobKernel $kernel;
     private Connection $observer;
+    private CommittedRows $committedRows;
     private Connection $gate;
 
     /** @var array{id: string, public_id: string} */
@@ -46,6 +48,7 @@ final class PersonArtistLinkRaceTest extends TestCase
         $parameters = new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url);
         $this->observer = DriverManager::getConnection($parameters);
         $this->gate = DriverManager::getConnection($parameters);
+        $this->committedRows = CommittedRows::watch($this->observer);
         $this->directory = sys_get_temp_dir() . '/baander-person-link-' . bin2hex(random_bytes(8));
         // The children boot the container that this compiles.
         $this->kernel = JobKernel::start($this->directory, [PersonAdministrationPortInterface::class, PersonArtistLinkPortInterface::class, TransactionPortInterface::class]);
@@ -75,6 +78,9 @@ final class PersonArtistLinkRaceTest extends TestCase
         if (isset($this->kernel)) {
             $this->kernel->shutdown();
             new Filesystem()->remove($this->directory);
+        }
+        if (isset($this->committedRows)) {
+            $this->committedRows->end();
         }
     }
 

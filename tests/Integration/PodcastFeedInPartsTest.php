@@ -10,6 +10,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Podcasts\FollowedPodcast;
 use App\Tests\Fixtures\Podcasts\PodcastPublisher;
 use App\Tests\Fixtures\QuickPassword;
+use App\Tests\Fixtures\Shared\CommittedRows;
 use App\Tests\Fixtures\Shared\JobKernel;
 use Baander\HttpClient\PublicDownload;
 use Doctrine\DBAL\Connection;
@@ -30,6 +31,7 @@ final class PodcastFeedInPartsTest extends TestCase
     private JobKernel $worker;
     private PodcastPublisher $publisher;
     private Connection $observer;
+    private CommittedRows $committedRows;
     private FollowedPodcast $podcast;
     private string $member;
 
@@ -50,6 +52,7 @@ final class PodcastFeedInPartsTest extends TestCase
             self::markTestSkipped('Disposable PostgreSQL and Redis services are required.');
         }
         $this->observer = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
+        $this->committedRows = CommittedRows::watch($this->observer);
         $this->publisher = new PodcastPublisher();
         $this->worker = $this->worker();
         $this->podcast = FollowedPodcast::insert($this->observer);
@@ -68,11 +71,13 @@ final class PodcastFeedInPartsTest extends TestCase
             $this->podcast->delete();
         }
         if (isset($this->member)) {
-            $this->observer->executeStatement('DELETE FROM domain_event_outbox WHERE payload::text LIKE ?', ["%{$this->member}%"]);
             $this->observer->executeStatement('DELETE FROM users WHERE id = ?', [$this->member]);
         }
         if (isset($this->worker)) {
             $this->worker->shutdown();
+        }
+        if (isset($this->committedRows)) {
+            $this->committedRows->end();
         }
     }
 

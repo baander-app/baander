@@ -14,6 +14,7 @@ use App\Catalog\Application\Service\VideoMatch\VideoMatchRequester;
 use App\Catalog\Domain\Repository\TvCatalogRepositoryInterface;
 use App\Catalog\Domain\Repository\VideoMatchStateRepositoryInterface;
 use App\Tests\Fixtures\Catalog\SeriesOnDisk;
+use App\Tests\Fixtures\Shared\CommittedRows;
 use App\Tests\Fixtures\Shared\JobKernel;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -37,6 +38,7 @@ final class EpisodeCreditsTest extends TestCase
 
     private JobKernel $worker;
     private Connection $observer;
+    private CommittedRows $committedRows;
     private SeriesOnDisk $series;
 
     public static function setUpBeforeClass(): void
@@ -56,6 +58,7 @@ final class EpisodeCreditsTest extends TestCase
             self::markTestSkipped('Disposable PostgreSQL and Redis services are required.');
         }
         $this->observer = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
+        $this->committedRows = CommittedRows::watch($this->observer);
         $this->worker = JobKernel::start(self::$directory, [...SeriesOnDisk::SERVICES, VideoMatchRefreshStoreInterface::class, VideoMatchRequester::class, VideoMatchAdminWriteInterface::class, TvCatalogRepositoryInterface::class]);
         $this->series = SeriesOnDisk::insert($this->observer);
         for ($number = 1; $number <= self::EPISODES; ++$number) {
@@ -70,6 +73,9 @@ final class EpisodeCreditsTest extends TestCase
         }
         if (isset($this->worker)) {
             $this->worker->shutdown();
+        }
+        if (isset($this->committedRows)) {
+            $this->committedRows->end();
         }
     }
 

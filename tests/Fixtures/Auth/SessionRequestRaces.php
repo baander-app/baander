@@ -8,6 +8,7 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
+use App\Tests\Fixtures\Shared\CommittedRows;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -40,6 +41,7 @@ trait SessionRequestRaces
     /** The client IP of this test's requests, so the per-IP limits count them apart. */
     private string $ip;
     private Connection $observer;
+    private CommittedRows $committedRows;
 
     private static function removeRaceDirectory(): void
     {
@@ -78,14 +80,22 @@ trait SessionRequestRaces
             ));
             $this->entityManager()->flush();
         }
+        $this->committedRows = CommittedRows::watch($this->observer());
     }
 
+    /** Once the test has deleted what it created. */
     private function shutDownRaceKernel(): void
     {
-        if (isset($this->observer)) {
-            $this->observer->close();
+        try {
+            if (isset($this->committedRows)) {
+                $this->committedRows->end();
+            }
+        } finally {
+            if (isset($this->observer)) {
+                $this->observer->close();
+            }
+            $this->kernel->shutdown();
         }
-        $this->kernel->shutdown();
     }
 
     private function entityManager(): EntityManagerInterface

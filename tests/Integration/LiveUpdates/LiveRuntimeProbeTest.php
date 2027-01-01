@@ -16,7 +16,7 @@ final class LiveRuntimeProbeTest extends TestCase
         }
         $probe = new Process([PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/LiveUpdates/live-runtime-bridge-probe.php']);
         $probe->setEnv(['XDEBUG_MODE' => 'off']);
-        $probe->setTimeout(40);
+        $probe->setTimeout(180);
         $probe->run();
 
         self::assertTrue($probe->isSuccessful(), $probe->getOutput() . $probe->getErrorOutput());
