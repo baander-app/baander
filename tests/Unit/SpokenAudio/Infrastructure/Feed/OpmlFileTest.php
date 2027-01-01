@@ -82,43 +82,6 @@ final class OpmlFileTest extends TestCase
         yield 'too large a file' => ['list_too_large', str_pad($list(self::MOLE), 4_194_305)];
     }
 
-    /** A web worker reads a list while others wait for it. */
-    #[DataProvider('craftedLists')]
-    public function testACraftedListIsReadAtOnce(string $file): void
-    {
-        $worked = static fn (): float => getrusage() |> (static fn (array $use): float => $use['ru_utime.tv_sec'] + $use['ru_utime.tv_usec'] / 1e6);
-        $begun = $worked();
-        try {
-            self::assertCount(1, new OpmlFile()->read($file));
-        } catch (SubscriptionRefusedException $refused) {
-            self::assertSame('no_list', $refused->reason->value);
-        }
-
-        self::assertLessThan(10.0, $worked() - $begun);
-    }
-
-    /** @return iterable<string, array{string}> */
-    public static function craftedLists(): iterable
-    {
-        $filled = static function (string $part, string $head = '<opml><body>', string $tail = ''): array {
-            $times = intdiv(4_194_304 - strlen($head . $tail), strlen($part));
-
-            return [$head . str_repeat($part, $times) . $tail];
-        };
-        yield 'brackets' => $filled('<');
-        yield 'tags without an end' => $filled('<a "');
-        yield 'small tags' => $filled('</>');
-        yield 'declarations' => $filled('<!>');
-        yield 'nested groups' => $filled('<outline a="">');
-        yield 'a long name' => $filled('a:', '<opml><');
-        yield 'attributes' => $filled(' a=""', '<opml><outline xmlUrl="a"', '/>');
-        yield 'attributes without an end' => $filled(' a=""', '<opml><outline xmlUrl="a"');
-        yield 'attributes without a value' => $filled(' xmlurl ', '<opml><outline', '>');
-        yield 'brackets in a text' => $filled('>', '<opml><outline xmlUrl="a" text="', '"/>');
-        yield 'entities' => $filled('&amp;', '<opml><outline xmlUrl="a" text="', '"/>');
-        yield 'addresses in a text' => $filled('a:b@', '<opml><outline xmlUrl="a" text="', '"/>');
-    }
-
     public function testWhatIsWrittenIsReadAgain(): void
     {
         $podcasts = [

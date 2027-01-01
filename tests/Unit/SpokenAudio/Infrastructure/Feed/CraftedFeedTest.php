@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
-/** A publisher, or whoever a member names, can send anything up to 32 MiB. */
+/** A publisher, or whoever a member names, can send anything up to 32 MiB, and a member a list of up to 4 MiB. */
 final class CraftedFeedTest extends TestCase
 {
     /** What PHP and the text of the document itself take; a tree of it would take 2.5 GB. */
@@ -55,6 +55,18 @@ final class CraftedFeedTest extends TestCase
             'nested namespaces' => '1 read',
             'namespaces in as many levels as there may be' => '1 read',
             'links of a page' => 'none',
+            'list of brackets' => 'none',
+            'list of tags without an end' => 'none',
+            'list of small tags' => 'none',
+            'list of declarations' => 'none',
+            'list of nested groups' => 'none',
+            'list with a long name' => 'none',
+            'list with attributes' => 'none',
+            'list with attributes without an end' => 'none',
+            'list with attributes without a value' => 'none',
+            'list with brackets in a text' => '1 read',
+            'list with entities' => '1 read',
+            'list with addresses in a text' => '1 read',
         ] as $kind => $outcome) {
             yield $kind => [$kind, $outcome];
         }

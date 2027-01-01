@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Child process of CraftedFeedTest: reads a crafted feed or page with the production readers. What libxml takes is in no
+ * Child process of CraftedFeedTest: reads a crafted feed, page or list with the production readers. What libxml takes is in no
  * count of PHP, so the process tells its own size.
  *
  * Arguments: the kind of the file.
@@ -11,12 +11,15 @@ declare(strict_types=1);
  */
 
 use App\SpokenAudio\Application\Exception\NoPodcastException;
+use App\SpokenAudio\Application\Exception\SubscriptionRefusedException;
 use App\SpokenAudio\Infrastructure\Feed\FeedFile;
 use App\SpokenAudio\Infrastructure\Feed\FeedLink;
+use App\SpokenAudio\Infrastructure\Feed\OpmlFile;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
 const BYTES = 33_554_432;
+const LIST_BYTES = 4_194_304;
 
 $item = '<item><title>Molen</title><guid>a</guid><enclosure url="https://media.baander.app/a.mp3"/></item>';
 $repeated = static function (string $head, string $part, string $tail): string {
@@ -45,7 +48,13 @@ $namespaces = static function (int $levels, int $each) use ($channel, $repeated)
 
     return $repeated($head, "<b{$named}/>", '</channel></rss>');
 };
-$document = match ($_SERVER['argv'][1]) {
+$list = static function (string $part, string $head = '<opml><body>', string $tail = ''): string {
+    $times = intdiv(LIST_BYTES - strlen($head . $tail), strlen($part));
+
+    return $head . str_repeat($part, $times) . $tail;
+};
+$kind = $_SERVER['argv'][1];
+$document = match ($kind) {
     'elements in an unknown one' => $repeated("{$channel}<x>", '<a/>', '</x></channel></rss>'),
     'elements in an entry' => $repeated("{$channel}<item>", '<a/>', '</item></channel></rss>'),
     'elements in a title' => $repeated("{$channel}<item><title>", '<a/>', '</title></item></channel></rss>'),
@@ -72,6 +81,18 @@ $document = match ($_SERVER['argv'][1]) {
     'namespaces in as many levels as there may be' => $namespaces(37, 5),
     'nested elements' => $repeated($channel, '<a>', ''),
     'links of a page' => $repeated('<html><head>', '<link a=', '</head></html>'),
+    'list of brackets' => $list('<'),
+    'list of tags without an end' => $list('<a "'),
+    'list of small tags' => $list('</>'),
+    'list of declarations' => $list('<!>'),
+    'list of nested groups' => $list('<outline a="">'),
+    'list with a long name' => $list('a:', '<opml><'),
+    'list with attributes' => $list(' a=""', '<opml><outline xmlUrl="a"', '/>'),
+    'list with attributes without an end' => $list(' a=""', '<opml><outline xmlUrl="a"'),
+    'list with attributes without a value' => $list(' xmlurl ', '<opml><outline', '>'),
+    'list with brackets in a text' => $list('>', '<opml><outline xmlUrl="a" text="', '"/>'),
+    'list with entities' => $list('&amp;', '<opml><outline xmlUrl="a" text="', '"/>'),
+    'list with addresses in a text' => $list('a:b@', '<opml><outline xmlUrl="a" text="', '"/>'),
     default => throw new InvalidArgumentException('Such a file is not known.'),
 };
 $path = (string) tempnam(sys_get_temp_dir(), 'crafted-');
@@ -80,13 +101,12 @@ unset($document);
 $worked = static fn (): float => getrusage() |> (static fn (array $use): float => $use['ru_utime.tv_sec'] + $use['ru_stime.tv_sec'] + ($use['ru_utime.tv_usec'] + $use['ru_stime.tv_usec']) / 1e6);
 $begun = $worked();
 try {
-    $read = 0;
-    foreach (FeedFile::open($path)->entries() as $ignored) {
-        ++$read;
-    }
-    $outcome = "{$read} read";
+    $entries = str_starts_with($kind, 'list ') ? new OpmlFile()->read((string) file_get_contents($path)) : iterator_to_array(FeedFile::open($path)->entries(), false);
+    $outcome = count($entries) . ' read';
 } catch (NoPodcastException) {
     $outcome = FeedLink::in($path) ?? 'none';
+} catch (SubscriptionRefusedException) {
+    $outcome = 'none';
 }
 $seconds = $worked() - $begun;
 unlink($path);
