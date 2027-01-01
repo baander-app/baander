@@ -213,6 +213,12 @@ for native counts/results, cursor reads, shared artists, and related metadata;
 [compatibility coverage](../../../../tests/Integration/PgroongaSearchCompatibilityTest.php)
 verified explicit prefix matching, indexed tuple scores, and pagination.
 Both files passed again on 2026-11-16 on a 4.1.0 build (PostgreSQL 18.7).
+The scored SQL counts and ranks in one scan (`COUNT(*) OVER ()`) and reads whole
+rows only for the page. The planner expects one row in 1,000 for `&@~`, however
+common the word is. With a word in all of 60,000 songs, the library scope as a semi
+join became 60,000 index lookups in `albums`. For songs the scope is therefore
+`(s.album_id IN (SELECT …)) IS TRUE`, which stays a subplan with a hash table.
+Observed on 2027-01-01 with PostgreSQL 18.7 and PGroonga 4.1.0.
 The scope fixture also runs EXPLAIN with existing indexes; its small dataset is
 not a performance benchmark. Review both consumers, result hydration, empty
 queries, pagination and ranking.

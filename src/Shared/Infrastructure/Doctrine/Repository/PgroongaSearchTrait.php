@@ -60,31 +60,29 @@ trait PgroongaSearchTrait
 
         $parameters['search_query'] = $options->getQuery();
 
-        // COUNT query
-        $countSql = sprintf(
-            'SELECT COUNT(*) FROM %s s WHERE %s &@~ :search_query AND (%s)',
-            $tableName,
-            $searchColumn,
-            $predicate,
-        );
-        $total = (int) $em->getConnection()->executeQuery($countSql, $parameters, $types)->fetchOne();
-
-        if ($total === 0) {
-            return ['entities' => [], 'total' => 0, 'highestScore' => 0.0];
-        }
-
-        // Scored SELECT query
+        $matching = sprintf('FROM %s s WHERE %s &@~ :search_query AND (%s)', $tableName, $searchColumn, $predicate);
         $rsm = new ResultSetMappingBuilder($em);
         $rsm->addRootEntityFromClassMetadata($entityClass, 's');
         $rsm->addScalarResult('score', 'score', 'float');
+        $rsm->addScalarResult('total', 'total', 'integer');
 
+        // A word can match every row: one scan counts and ranks them, and only the rows of the page are read whole.
         $sql = sprintf(
-            'SELECT s.*, pgroonga_score(s.tableoid, s.ctid) AS score FROM %s s WHERE %s &@~ :search_query AND (%s) ORDER BY score DESC, s.id ASC LIMIT %d OFFSET %d',
-            $tableName,
-            $searchColumn,
-            $predicate,
+            <<<'SQL'
+                SELECT s.*, page.score, page.total
+                FROM (
+                    SELECT s.id, pgroonga_score(s.tableoid, s.ctid) AS score, COUNT(*) OVER () AS total
+                    %s
+                    ORDER BY score DESC, s.id ASC
+                    LIMIT %d OFFSET %d
+                ) page
+                INNER JOIN %s s ON s.id = page.id
+                ORDER BY page.score DESC, s.id ASC
+                SQL,
+            $matching,
             $options->getLimit(),
             $options->getOffset(),
+            $tableName,
         );
 
         $stmt = $em->createNativeQuery($sql, $rsm);
@@ -92,8 +90,14 @@ trait PgroongaSearchTrait
             $stmt->setParameter($name, $value, $types[$name] ?? null);
         }
         $rows = $stmt->getResult();
+        if ($rows === []) {
+            // A page behind the last one holds no row with the total.
+            $total = $options->getOffset() === 0 ? 0 : (int) $em->getConnection()->executeQuery("SELECT COUNT(*) {$matching}", $parameters, $types)->fetchOne();
 
-        // Doctrine returns each row as: [0 => entity, 'score' => float]
+            return ['entities' => [], 'total' => $total, 'highestScore' => 0.0];
+        }
+
+        // Doctrine returns each row as: [0 => entity, 'score' => float, 'total' => int]
         $entities = [];
         $highestScore = 0.0;
         foreach ($rows as $row) {
@@ -107,7 +111,7 @@ trait PgroongaSearchTrait
             }
         }
 
-        return ['entities' => $entities, 'total' => $total, 'highestScore' => $highestScore];
+        return ['entities' => $entities, 'total' => (int) $rows[0]['total'], 'highestScore' => $highestScore];
     }
 
     /**

@@ -93,13 +93,16 @@ final class CatalogReadScopeQuery
                 $types['visible_libraries'] = ArrayParameterType::STRING;
                 $predicate = match ($kind) {
                     'album', 'movie' => 's.library_id IN (:visible_libraries)',
+                    // IS TRUE keeps it a subplan with a hash table of the albums. As a join, the planner looks up the album
+                    // of each song, because it expects far fewer matches of a word than a common word has.
                     'song' => <<<'SQL'
-                        EXISTS (
-                            SELECT 1
-                            FROM albums visible_a
-                            WHERE visible_a.id = s.album_id
-                                AND visible_a.library_id IN (:visible_libraries)
-                        )
+                        (
+                            s.album_id IN (
+                                SELECT visible_a.id
+                                FROM albums visible_a
+                                WHERE visible_a.library_id IN (:visible_libraries)
+                            )
+                        ) IS TRUE
                         SQL,
                     'artist' => <<<'SQL'
                         EXISTS (

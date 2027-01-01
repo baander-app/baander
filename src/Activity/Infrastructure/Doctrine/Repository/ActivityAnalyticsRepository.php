@@ -16,24 +16,31 @@ final class ActivityAnalyticsRepository implements ActivityAnalyticsPortInterfac
 
     public function getSummary(\DateTimeInterface $from, \DateTimeInterface $to): array
     {
+        // Most songs have several rows, one for each member, and so a song is looked up once.
         $sql = <<<SQL
+            WITH played AS MATERIALIZED (
+                SELECT m.song_id, SUM(m.play_count) AS plays
+                FROM media_activities m
+                WHERE m.last_played_at >= :from
+                  AND m.last_played_at < :to
+                  AND m.play_count > 0
+                GROUP BY m.song_id
+            )
             SELECT
-                COALESCE(SUM(m.play_count), 0) AS total_plays,
-                COUNT(DISTINCT m.song_id) AS unique_tracks,
+                COALESCE(SUM(played.plays), 0) AS total_plays,
+                COUNT(played.song_id) AS unique_tracks,
                 (
-                    SELECT COUNT(DISTINCT credit.artist_id)
-                    FROM media_activities played
-                    INNER JOIN artist_song credit ON credit.song_id = played.song_id AND credit.role = 'primary'
-                    WHERE played.last_played_at >= :from
-                      AND played.last_played_at < :to
-                      AND played.play_count > 0
+                    SELECT COUNT(*)
+                    FROM (
+                        SELECT credit.artist_id
+                        FROM artist_song credit
+                        WHERE credit.role = 'primary' AND credit.song_id IN (SELECT song_id FROM played)
+                        GROUP BY credit.artist_id
+                    ) heard
                 ) AS unique_artists,
-                COALESCE(SUM(m.play_count * COALESCE(s.length, 0)), 0) AS total_listening_time
-            FROM media_activities m
-            LEFT JOIN songs s ON s.id = m.song_id
-            WHERE m.last_played_at >= :from
-              AND m.last_played_at < :to
-              AND m.play_count > 0
+                COALESCE(SUM(played.plays * COALESCE(s.length, 0)), 0) AS total_listening_time
+            FROM played
+            LEFT JOIN songs s ON s.id = played.song_id
         SQL;
 
         $row = $this->connection->executeQuery($sql, [
@@ -51,26 +58,37 @@ final class ActivityAnalyticsRepository implements ActivityAnalyticsPortInterfac
 
     public function getTopTracks(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 10): array
     {
+        // The songs as often played as the last place join for the order of their titles, and the names only for the result.
         $sql = <<<SQL
+            WITH played AS (
+                SELECT m.song_id, SUM(m.play_count) AS play_count
+                FROM media_activities m
+                WHERE m.last_played_at >= :from
+                  AND m.last_played_at < :to
+                  AND m.play_count > 0
+                  AND m.song_id IS NOT NULL
+                GROUP BY m.song_id
+                ORDER BY play_count DESC
+                FETCH FIRST :limit ROWS WITH TIES
+            ), top AS (
+                SELECT s.id, s.title, s.album_id, played.play_count
+                FROM played
+                INNER JOIN songs s ON s.id = played.song_id
+                ORDER BY played.play_count DESC, s.title, s.id
+                LIMIT :limit
+            )
             SELECT
-                s.title AS track_name,
-                credits.names AS artist_name,
+                top.title AS track_name,
+                (
+                    SELECT string_agg(credit.credited_name, ', ' ORDER BY credit.credited_name, credit.artist_id)
+                    FROM artist_song credit
+                    WHERE credit.song_id = top.id AND credit.role = 'primary'
+                ) AS artist_name,
                 al.title AS album_name,
-                SUM(m.play_count) AS play_count
-            FROM media_activities m
-            INNER JOIN songs s ON s.id = m.song_id
-            LEFT JOIN albums al ON al.id = s.album_id
-            LEFT JOIN LATERAL (
-                SELECT string_agg(credit.credited_name, ', ' ORDER BY credit.credited_name, credit.artist_id) AS names
-                FROM artist_song credit
-                WHERE credit.song_id = s.id AND credit.role = 'primary'
-            ) credits ON TRUE
-            WHERE m.last_played_at >= :from
-              AND m.last_played_at < :to
-              AND m.play_count > 0
-            GROUP BY s.id, credits.names, al.title
-            ORDER BY play_count DESC, s.title, s.id
-            LIMIT :limit
+                top.play_count
+            FROM top
+            LEFT JOIN albums al ON al.id = top.album_id
+            ORDER BY top.play_count DESC, top.title, top.id
         SQL;
 
         $rows = $this->connection->executeQuery($sql, [
@@ -90,17 +108,23 @@ final class ActivityAnalyticsRepository implements ActivityAnalyticsPortInterfac
     public function getTopArtists(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 10): array
     {
         $sql = <<<SQL
-            SELECT
-                ar.name AS artist_name,
-                SUM(m.play_count) AS play_count
-            FROM media_activities m
-            INNER JOIN artist_song credit ON credit.song_id = m.song_id AND credit.role = 'primary'
-            INNER JOIN artists ar ON ar.id = credit.artist_id
-            WHERE m.last_played_at >= :from
-              AND m.last_played_at < :to
-              AND m.play_count > 0
-            GROUP BY ar.id
-            ORDER BY play_count DESC, ar.name, ar.id
+            WITH played AS (
+                SELECT m.song_id, SUM(m.play_count) AS plays
+                FROM media_activities m
+                WHERE m.last_played_at >= :from
+                  AND m.last_played_at < :to
+                  AND m.play_count > 0
+                GROUP BY m.song_id
+            ), heard AS (
+                SELECT credit.artist_id, SUM(played.plays) AS play_count
+                FROM played
+                INNER JOIN artist_song credit ON credit.song_id = played.song_id AND credit.role = 'primary'
+                GROUP BY credit.artist_id
+            )
+            SELECT ar.name AS artist_name, heard.play_count
+            FROM heard
+            INNER JOIN artists ar ON ar.id = heard.artist_id
+            ORDER BY heard.play_count DESC, ar.name, ar.id
             LIMIT :limit
         SQL;
 
@@ -118,16 +142,21 @@ final class ActivityAnalyticsRepository implements ActivityAnalyticsPortInterfac
 
     public function getEngagement(\DateTimeInterface $from, \DateTimeInterface $to): array
     {
+        // One row for each member needs no sort, as counting the distinct ones among all rows does.
         $sql = <<<SQL
             SELECT
-                COUNT(DISTINCT m.user_id) AS active_users,
-                COALESCE(SUM(m.play_count), 0) AS total_plays,
-                COALESCE(SUM(m.play_count * COALESCE(s.length, 0)), 0) AS total_listening_time
-            FROM media_activities m
-            LEFT JOIN songs s ON s.id = m.song_id
-            WHERE m.last_played_at >= :from
-              AND m.last_played_at < :to
-              AND m.play_count > 0
+                COUNT(*) AS active_users,
+                COALESCE(SUM(member.plays), 0) AS total_plays,
+                COALESCE(SUM(member.seconds), 0) AS total_listening_time
+            FROM (
+                SELECT SUM(m.play_count) AS plays, SUM(m.play_count * COALESCE(s.length, 0)) AS seconds
+                FROM media_activities m
+                LEFT JOIN songs s ON s.id = m.song_id
+                WHERE m.last_played_at >= :from
+                  AND m.last_played_at < :to
+                  AND m.play_count > 0
+                GROUP BY m.user_id
+            ) member
         SQL;
 
         $row = $this->connection->executeQuery($sql, [

@@ -156,7 +156,11 @@ final class PgroongaSearchCompatibilityTest extends TestCase
         self::assertSame(2, $page['total']);
         self::assertCount(1, $page['entities']);
         self::assertGreaterThan(0.0, $page['highestScore']);
-        self::assertSame(['entities' => [], 'total' => 0, 'highestScore' => 0.0], $this->probe->scored(SearchOptions::create('')));
+        $behind = $this->probe->scored(SearchOptions::create('Jaz*', limit: 1, offset: 2));
+        self::assertSame(['entities' => [], 'total' => 2, 'highestScore' => 0.0], $behind, 'The total stays behind the last page.');
+        foreach (['', 'polka'] as $query) {
+            self::assertSame(['entities' => [], 'total' => 0, 'highestScore' => 0.0], $this->probe->scored(SearchOptions::create($query)));
+        }
     }
 
     /** @param list<GenreEntity> $entities
