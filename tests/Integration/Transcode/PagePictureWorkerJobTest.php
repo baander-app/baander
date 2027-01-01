@@ -90,7 +90,7 @@ final class PagePictureWorkerJobTest extends TestCase
     public function testAJobGivesWayToAReaderOfOtherPagesOnceItsOwnReaderHasThePage(): void
     {
         $texts = array_map(static fn (int $page): string => 'page ' . $page, range(1, 70));
-        $pdf = SamplePdf::document($texts) |> $this->pdf(...);
+        $pdf = SamplePdf::slowBehindTheFirst($texts) |> $this->pdf(...);
         $opened = PagePictureBatch::around($pdf, 70, 1, 1600);
         $jumped = PagePictureBatch::around($pdf, 70, 61, 1600);
         $readers = [new PagePictureRequest($opened, 1, 'reader of 1'), new PagePictureRequest($jumped, 61, 'reader of 61')];

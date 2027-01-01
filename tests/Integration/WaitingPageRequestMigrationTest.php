@@ -46,7 +46,11 @@ final class WaitingPageRequestMigrationTest extends KernelTestCase
 
         $this->migrate('up');
 
-        self::assertSame([1, 9, 17], array_map(static fn (PagePictureWork $work): int => $work->batch->firstPage, $this->batches->pending(10)));
+        self::assertSame(
+            [1, 17, 9],
+            array_map(static fn (PagePictureWork $work): int => $work->batch->firstPage, $this->batches->pending(10)),
+            'Who asked a minute ago has left, and counts after what is drawn ahead.',
+        );
         $claim = new PagePictureClaim(new PagePictureWork(self::batch(25), 1), $token);
         self::assertTrue($this->batches->renew($claim));
         self::assertEquals([[30], true], [$this->batches->demand($claim)->pages, $this->batches->demand($claim)->elsewhere]);

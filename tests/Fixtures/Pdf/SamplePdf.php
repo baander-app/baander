@@ -35,6 +35,21 @@ final class SamplePdf
     }
 
     /**
+     * The same pages, of which those behind the first take a program seconds each: a test can then see that it ends before
+     * the last one, also on a busy computer.
+     *
+     * @param non-empty-list<string> $texts
+     */
+    public static function slowBehindTheFirst(array $texts): string
+    {
+        $work = str_repeat("0.9 g 0 0 595 842 re f\n", 50);
+        $contents = array_map(self::text(...), $texts);
+        $slow = array_map(static fn (string $content): string => $work . '0 g ' . $content, array_slice($contents, 1));
+
+        return self::write([$contents[0], ...$slow], '', null);
+    }
+
+    /**
      * One such page whose words stand where they are told to, each in a color of its own.
      *
      * @param list<array{string, int, int, array{float, float, float}}> $words       the text, the left end of its
