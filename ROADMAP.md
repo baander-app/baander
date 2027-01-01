@@ -976,9 +976,9 @@ plays music, radio, films and series online. Open:
 - **Audiobooks and podcasts.** Subscriptions to feeds leave out a list from another program
   (OPML), a search in a directory of podcasts (it would tell another company what the household
   looks for, so the owner decides), chapters and transcripts that a feed links to, messages
-  about new episodes, listening offline, and following the feed of a show on the disk. Eight
-  feeds of real publishers were read in a trial, and no episode has been fetched from one yet.
-  Subsonic clients see neither kind, and Android TV leaves both out. The
+  about new episodes, listening offline, and following the feed of a show on the disk. Two
+  podcasts of real publishers were tried on a trial server, in the web app and the desktop app,
+  and eight feeds were read. Subsonic clients see neither kind, and Android TV leaves both out. The
   Android app has played them on emulators only, never on a real phone or tablet or with a
   screen reader. Safari has not been tried; WebKit plays at normal speed while the server
   still converts a file. A new show is made when a folder is renamed, all of its files are

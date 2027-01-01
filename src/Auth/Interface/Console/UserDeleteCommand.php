@@ -43,7 +43,7 @@ final class UserDeleteCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $identifier = (string) $input->getArgument('identifier');
 
-        $notConfirmed = AdminCommandSupport::confirm($input, $io, sprintf('Delete the user "%s"? This cannot be undone.', $identifier));
+        $notConfirmed = AdminCommandSupport::confirm($input, $io, sprintf('Delete the user "%s"? This cannot be undone. Podcasts that the account subscribed to stay for everybody else.', $identifier));
         if ($notConfirmed !== null) {
             return $notConfirmed;
         }

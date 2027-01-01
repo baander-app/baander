@@ -1500,7 +1500,7 @@ FocusScope {
         objectName: "deleteUserDialog"
         title: "Delete User"
         message: "Permanently delete " + String(root.deleteTarget ? root.deleteTarget.label : "")
-            + "? This cannot be undone."
+            + "? This cannot be undone. Podcasts that this account subscribed to stay for everybody else."
         confirmText: root.deleteBusy ? "Deleting..." : "Delete"
         danger: true
         holdsInput: false

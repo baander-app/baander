@@ -152,7 +152,7 @@ disabling the owner refuses its next request. Read [Disabled accounts](sessions-
 dc exec web php bin/console app:user:delete alice@baander.app
 ```
 
-Deletion cannot be undone. Once it is saved, the web server closes the user's open WebSocket connections; run the command in the web container so it can reach that server. To stop someone from signing in while keeping their account, disable it instead.
+Deletion cannot be undone. The podcasts that the user subscribed to stay, because others hear them, and an administrator can [end them](../media/podcasts.md#subscribe-to-a-podcast). Once the deletion is saved, the web server closes the user's open WebSocket connections; run the command in the web container so it can reach that server. To stop someone from signing in while keeping their account, disable it instead.
 
 ## Administrator actions
 

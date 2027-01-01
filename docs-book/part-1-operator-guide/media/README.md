@@ -12,7 +12,7 @@ configured separately.
 | [Reading](reading.md) | Magazines, newspapers and other PDF files: file names, copies of an issue, corrections, the review list and reading positions |
 | [Books](books.md) | EPUB books: what is read from them, copies of a book, corrections, the review list, reading and search |
 | [Audiobooks](audiobooks.md) | Folder layouts, where titles, narrators, series and chapters come from, corrections, and moving books out of a music library |
-| [Podcasts](podcasts.md) | Folder layouts, where titles, dates and pictures come from, the order of the episodes, and corrections |
+| [Podcasts](podcasts.md) | Subscriptions to feeds and how their files are kept, folder layouts, where titles, dates and pictures come from, the order of the episodes, and corrections |
 | [External APIs](external-apis.md) | Configure providers and understand enrichment failures |
 | [MusicBrainz Matching](musicbrainz-matching.md) | Compare candidates, apply matches and follow queued matching work |
 | [Transcoding](transcoding.md) | Identify original or converted delivery, worker capacity and troubleshooting steps |

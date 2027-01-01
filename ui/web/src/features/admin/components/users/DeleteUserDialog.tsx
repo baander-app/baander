@@ -32,7 +32,7 @@ export function DeleteUserDialog({ user, open, onOpenChange }: { user: AdminUser
           <DialogDescription>
             Permanently delete {user.email === null
               ? <ContentText textRole="body-sm" text={user.name} />
-              : <MonoText>{user.email}</MonoText>}? This cannot be undone.
+              : <MonoText>{user.email}</MonoText>}? This cannot be undone. Podcasts that this account subscribed to stay for everybody else.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
