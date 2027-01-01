@@ -108,13 +108,17 @@ fun BookmarksSection(ways: Ways) {
     val choice = @Composable {
         if (library.hasIssues && library.hasBooks) IssuesOrBooks(inBooks, { showsBooks = it }, Modifier.outdented(Space.Sm))
     }
-    if (inBooks) AllMarks(ways.personal.books.bookmarks, choice) { MarkInBook(it, ways) } else AllMarks(ways.personal.reading.bookmarks, choice) { MarkInIssue(it, ways) }
+    // What Android keeps of each stands under this name, which has to be the same after a new start.
+    key(inBooks) {
+        if (inBooks) AllMarks(ways.personal.books.bookmarks, choice) { MarkInBook(it, ways) } else AllMarks(ways.personal.reading.bookmarks, choice) { MarkInIssue(it, ways) }
+    }
 }
 
 @Composable
-private fun AllMarks(bookmarks: Browsed, choice: @Composable () -> Unit, row: @Composable (Item) -> Unit) = key(bookmarks) {
-    val list = bookmarks.list
+private fun AllMarks(bookmarks: Browsed, choice: @Composable () -> Unit, row: @Composable (Item) -> Unit) {
+    // It puts the words back that Android has kept, and with them another list in place of the first.
     Browsing(bookmarks)
+    val list = bookmarks.list
     LongRows(list, {}, head = {
         val isEmpty = list.total == 0
         // Nobody needs a field for a list that has nothing.

@@ -2,6 +2,7 @@ package app.baander.core
 
 import app.baander.client.BaanderClient
 import app.baander.client.Bytes
+import app.baander.client.FileReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
@@ -29,6 +30,9 @@ interface ClientCore {
 
     /** Reads bytes, such as a picture. */
     suspend fun take(name: String, parameters: JsonObject): ByteArray
+
+    /** Reads a file. The [file] takes its bytes as they arrive, on another thread, and has all of them when this returns. */
+    suspend fun receive(name: String, parameters: JsonObject, file: FileReceiver)
 
     /** Follows a state. Whoever is slow gets its newest value only. */
     fun <Value> watch(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Watched<Value>
@@ -83,6 +87,7 @@ class RunningCore(private val client: BaanderClient) : ClientCore {
     }
 
     override suspend fun take(name: String, parameters: JsonObject): ByteArray = client.bytes(name, parameters).data
+    override suspend fun receive(name: String, parameters: JsonObject, file: FileReceiver) = client.receive(name, parameters, file)
 
     override fun <Value> watch(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Watched<Value> {
         val watch = client.watch<JsonElement, JsonObject>(name, parameters)

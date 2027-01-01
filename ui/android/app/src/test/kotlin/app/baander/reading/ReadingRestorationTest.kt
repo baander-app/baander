@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -60,6 +61,17 @@ class ReadingRestorationTest {
 
     private fun awaitPages(shown: String) =
         compose.waitUntil(shown, 10_000) { compose.onAllNodesWithContentDescription(shown).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun theWordsInTheListOfBookmarksComeBack() {
+        openReading()
+        compose.pressTab("Bookmarks")
+        compose.onNode(hasSetTextAction()).performTextInput("ferry")
+        compose.waitUntil("the search", 10_000) { app.core.following.any { it.startsWith("reading.allMarks ") && "ferry" in it } }
+        returnInANewProcess()
+        compose.onNode(hasSetTextAction()).assertTextContains("ferry")
+        compose.waitUntil("the search again", 10_000) { app.core.following.any { it.startsWith("reading.allMarks ") && "ferry" in it } }
+    }
 
     private fun readToPage14() {
         openReading()

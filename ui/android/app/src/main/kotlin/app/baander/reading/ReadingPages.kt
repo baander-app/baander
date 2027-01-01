@@ -68,7 +68,6 @@ import app.baander.listening.ChoiceButton
 import app.baander.listening.Order
 import app.baander.start.outdented
 import java.time.Instant
-import java.time.format.DateTimeParseException
 
 /**
  * The issues and books that somebody has begun, the books that came last, and the titles. The words of the field lead to the
@@ -112,11 +111,7 @@ fun ReadingHome(ways: Ways, onSection: (Section) -> Unit) {
 }
 
 /** When somebody last stood somewhere in it. */
-private fun Item.readAt(): Instant? = try {
-    Instant.parse(item("reading")?.text("updatedAt").orEmpty())
-} catch (_: DateTimeParseException) {
-    null
-}
+private fun Item.readAt(): Instant? = instantOf(item("reading")?.text("updatedAt").orEmpty())
 
 @Composable
 fun TitlesSection(ways: Ways) =

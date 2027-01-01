@@ -70,9 +70,10 @@ class Browsed(
         return LongList(core, name, "q" to words, "sort" to order?.key, "dates" to dates, *narrowed, size = 48)
     }
 
+    /** The whole list, whatever somebody has looked for in it or chosen of it. */
     fun showAllBy(order: Order) {
         field.setTextAndPlaceCursorAtEnd("")
-        show("", order)
+        show("", order, isNarrowed = false)
     }
 
     fun sortBy(order: Order) = show(words, order)

@@ -463,7 +463,16 @@ no sections for those: `LibraryModel.sectionsOf` says which ones it has.
 - **Files.** `BookFiles` answers every request of the browser view: the engine from the assets, and a file of the book from
   `books.fileHead` and `books.file`, with the headers that the core names. It refuses anything else. The address ends in
   `.invalid`, a name that nobody can register, so a request that got past `BookFiles` would reach nothing. A thread of the
-  browser view waits for the head of a file, for ten seconds at most. The bytes follow while they are read, for up to a minute.
+  browser view waits for the head of a file, for ten seconds at most. The bytes follow through an `ArrivingFile`, which keeps no
+  more than 256 KiB of a picture that is read slower than it comes. A section or a style sheet is read whole. When it cannot be
+  loaded it is empty, because the engine sees that at once and offers to load it again. An error it would hear of after 45
+  seconds. The client core ends a file that makes no progress for a minute.
+- **Pictures that take their time.** The browser view reads all files on a few threads, as few as six, and asks for the next
+  section on the same ones. `PictureLine` therefore lets three pictures wait for their bytes for as long as it takes.
+  Once they have for a second, every other one without bytes is given up. The page asks for it again when there is room, and
+  leaves its place empty until then. The engine lays a section out for the last time when nothing of it is on its way any more,
+  so a section with pictures in line always has one that waits. When the page no longer has the section of a picture, that one
+  ends too. The pictures of a style sheet cannot be asked for again, and always wait.
 - **What the browser view cannot do.** It opens no other page, window or download, reads no file of the device, gets no
   permission, keeps no cookies and no storage, and looks up no address with Google. The scripts of the engine run in the page
   around a book. The book stands in a frame where no script runs, because the headers of its files and the engine's sandbox
@@ -477,21 +486,26 @@ no sections for those: `LibraryModel.sectionsOf` says which ones it has.
 - **Focus and keys.** The browser view takes neither. The page around it has the focus, as with an issue, and sends the keys
   with `books.press`. A new key belongs in `ReaderFrame`.
 - **Screen readers.** The browser view is hidden from them. `WordsOfPage` lays the text of each page in sight over it, in the
-  language of the book. A note that opens is read by itself, first its title and then what it says.
+  language of the book. A note that opens is read by itself, first its title and then what it says. After a turn the place is read
+  also when it has the same words as before: `shownCount` of the core grows, and `asNews` makes another text of them.
 - **Remove animations.** The browser view learns of this setting of Android only when the app starts. The page tells the core of
   it with `books.setStill`, once the watch of `books.reader` has begun and at each change.
+- **The edges.** With narrow margins the handles of selected words stand where a finger from the edge goes back. `RoomForHandles`
+  keeps that gesture away from them.
 - **Boxes.** The core gives them in dp from the corner of the browser view, which keeps clear of the camera. `inStage` turns
   them into pixels of the window.
 - **Text size.** Android would have the browser view enlarge text by the person's own size, on top of what the engine does, so
-  `textZoom` is 100. The core gets the person's size as `systemTextSize` instead. It counts until they choose a size for books.
+  `textZoom` is 100. The core gets the person's size as `systemTextSize` instead, and with `books.setSystemTextSize` when it
+  changes while a book is open. It counts until they choose a size for books.
 - **Old browser views.** The engine needs Chromium 133 or later. Before a book opens, `browserProblem` compares the version and
   asks for the features that `BrowserView` uses. If something is missing, a page names the app that needs an update and leads
   to the app store. Whoever comes back finds the book.
 - **Engines that end.** Android can end the process of a browser view to get memory. `BookReaderModel.lost` counts that, a new
   engine takes its place, and the core tells it where the member was. After three in a row without a turn between them the
-  page stops and offers "Try again", because the book itself may be what ends them.
+  page stops and offers "Try again", because the book itself may be what ends them. One that ends while nobody sees the pages
+  says nothing of the book and does not count.
 - **After a restart.** The page keeps whether the member has read on. If not, the book opens again at the place that a bookmark
-  or a find has named, and otherwise where the server says.
+  or a find has named. Otherwise the client core says where, which also keeps a place that the server has not heard of.
 - **Tests.** `LocalBookDrawing` is what draws the pages. Robolectric has no browser view, so `SampleBooks` draws them in the
   tests on this computer. `BookOnDeviceTest` has the real engine, and tries the walls around it with scripts and addresses
   that the server never lets through.

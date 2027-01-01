@@ -69,6 +69,7 @@ class BookReaderModel(
     var lost by mutableIntStateOf(0)
         private set
     private var lostInTurn by mutableIntStateOf(0)
+    private var isSeen = false
 
     /** Several engines have ended one after the other without a turn between them, so the next one would too. */
     val hasGivenUp get() = lostInTurn >= PATIENCE
@@ -120,16 +121,19 @@ class BookReaderModel(
     /** Android has ended the [engine], or it has failed. */
     fun lose(engine: PageEngine) {
         if (this.engine === engine) this.engine = null
-        lostInTurn++
+        // Android takes the memory of what nobody sees, which says nothing of the book.
+        if (isSeen) lostInTurn++
         lost++
     }
 
     /** Runs while the pages can be seen. The core reports where the member stands as soon as they cannot. */
     suspend fun beSeen() {
         watched.show()
+        isSeen = true
         try {
             awaitCancellation()
         } finally {
+            isSeen = false
             watched.hide()
         }
     }
@@ -157,6 +161,9 @@ class BookReaderModel(
 
     /** Chooses how the pages look. The core keeps it for all books on this device. */
     fun setView(name: String, value: Any) = act("setView", name to value)
+
+    /** The size of text on the device, in percent, once that has changed. */
+    fun followTextSize(percent: Int) = act("setSystemTextSize", "size" to percent)
 
     /** Whether the pages turn without a movement. */
     suspend fun keepStill(still: Boolean) {

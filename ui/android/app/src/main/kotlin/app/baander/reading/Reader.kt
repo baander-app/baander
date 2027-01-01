@@ -15,6 +15,7 @@ import app.baander.core.perform
 import app.baander.core.shown
 import app.baander.core.watch
 import java.io.IOException
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import kotlinx.coroutines.CoroutineScope
@@ -214,6 +215,13 @@ data class ReaderSearch(
     val pages: List<Item> = emptyList(),
 )
 
+/** A time of the server. Before Android 14 `Instant` itself reads no offset such as `+00:00`. */
+internal fun instantOf(text: String): Instant? = try {
+    OffsetDateTime.parse(text).toInstant()
+} catch (_: DateTimeParseException) {
+    null
+}
+
 /** The page that somebody has turned to before they left the app, or has only [looked at][isLook], and when. Android keeps it. */
 data class LeftPage(val page: Int, val at: Long, val isLook: Boolean = false) : java.io.Serializable
 
@@ -280,13 +288,7 @@ class ReaderModel(
         val left = left ?: return null
         this.left = null
         val saved = opened.issue?.item("reading")?.text("updatedAt").orEmpty()
-        return left.takeIf { it.page != opened.page && (timeOf(saved) ?: 0) <= left.at }
-    }
-
-    private fun timeOf(text: String): Long? = try {
-        OffsetDateTime.parse(text).toInstant().toEpochMilli()
-    } catch (_: DateTimeParseException) {
-        null
+        return left.takeIf { it.page != opened.page && (instantOf(saved)?.toEpochMilli() ?: 0) <= left.at }
     }
 
     /** Runs while the page can be seen. The core reports where the member stands as soon as it cannot. */

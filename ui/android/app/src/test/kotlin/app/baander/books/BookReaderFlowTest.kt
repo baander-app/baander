@@ -2,7 +2,10 @@ package app.baander.books
 
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Rect
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -41,6 +44,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.core.view.children
+import androidx.lifecycle.Lifecycle
 import app.baander.Page
 import app.baander.TestApp
 import app.baander.await
@@ -78,8 +83,10 @@ class BookReaderFlowTest {
     private val core = app.core
     private val books = SampleBooks(core).also { it.into(app) }
 
+    private var textSize by mutableFloatStateOf(1f)
+
     /** The controls stay while a screen reader is on. */
-    private fun open(shown: String = HERE, textSize: Float = 1f, withControls: Boolean = true, title: String = "The Lighthouse Keeper") {
+    private fun open(shown: String = HERE, withControls: Boolean = true, title: String = "The Lighthouse Keeper") {
         if (withControls) compose.activity.turnOnScreenReader()
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) { books.Content(app) }
@@ -112,10 +119,48 @@ class BookReaderFlowTest {
     }
 
     @Test
-    fun theFirstTextSizeFollowsThatOfTheDevice() {
-        open(textSize = 1.3f)
+    fun theTextFollowsTheSizeOfTheDeviceAlsoInAnOpenBook() {
+        textSize = 1.3f
+        open()
         assertTrue(opened(), """"systemTextSize":130""" in opened())
+        val opened = core.following.count { it.startsWith("books.reader ") }
+        compose.runOnUiThread { textSize = 1.8f }
+        compose.waitForIdle()
+        assertEquals("""{"size":180}""", core.last("books.setSystemTextSize"))
+        assertEquals("The book stays open.", opened, core.following.count { it.startsWith("books.reader ") })
     }
+
+    @Test
+    fun aScreenReaderHearsOfATurnThatKeepsTheChapterAndThePercent() {
+        open()
+        fun said() = compose.onNode(hasContentDescription(HERE, substring = true) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+            .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        val said = mutableListOf(said())
+        repeat(3) {
+            books.turnWithinAPercent()
+            compose.waitForIdle()
+            said += said()
+        }
+        assertTrue("$said", said.zipWithNext().all { (one, next) -> one != next })
+        assertEquals("What it hears is the same each time.", setOf(HERE), said.map { it.trimEnd('\u200B') }.toSet())
+    }
+
+    @Test
+    fun aFingerOnAHandleAtTheEdgeDoesNotGoBack() {
+        open()
+        fun kept() = compose.activity.window.decorView.gesturesKeptFromAndroid()
+        assertEquals(emptyList<Rect>(), kept())
+        books.select("Nobody on the quay")
+        compose.waitUntil(10_000) { isThere("Copy") }
+        val kept = kept()
+        assertEquals(setOf(0 to compose.activity.window.decorView.width), kept.map { it.left to it.right }.toSet())
+        assertTrue("Android takes 200 dp at most: $kept", kept.sumOf { it.height() } <= 200 * compose.activity.resources.displayMetrics.density)
+        back()
+        compose.waitUntil(10_000) { kept().isEmpty() }
+    }
+
+    private fun View.gesturesKeptFromAndroid(): List<Rect> =
+        systemGestureExclusionRects + ((this as? ViewGroup)?.children?.toList()?.flatMap { it.gesturesKeptFromAndroid() }.orEmpty())
 
     @Test
     fun pagesStandStillWhileAndroidHasNoAnimations() {
@@ -390,6 +435,16 @@ class BookReaderFlowTest {
         compose.press("Try again")
         awaitPages(HERE)
         assertEquals(6, ready())
+    }
+
+    @Test
+    fun enginesThatEndWhileNobodySeesThePagesSayNothingOfTheBook() {
+        open()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        repeat(4) { compose.runOnUiThread { model().lose(books.engine) } }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        awaitPages(HERE)
+        assertFalse(compose.onAllNodes(hasText("Try again")).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

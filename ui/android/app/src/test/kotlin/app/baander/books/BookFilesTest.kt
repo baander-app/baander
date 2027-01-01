@@ -5,14 +5,24 @@ import android.webkit.WebResourceResponse
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.baander.FakeCore
+import app.baander.client.FileReceiver
 import app.baander.core.ClientCore
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +36,7 @@ class BookFilesTest {
     private val assets = ApplicationProvider.getApplicationContext<Context>().assets
     private val font = byteArrayOf(0, 1, 0, 0)
 
-    private fun files(core: ClientCore = this.core) = BookFiles(core, assets, font::inputStream, headLimit = 200.milliseconds, fileLimit = 200.milliseconds)
+    private fun files(core: ClientCore = this.core) = BookFiles(core, assets, font::inputStream, headLimit = 200.milliseconds)
     private fun ask(address: String, method: String = "GET", core: ClientCore = this.core): WebResourceResponse = files(core).answer(address.toUri(), method)
     private fun text(answer: WebResourceResponse) = answer.data.readBytes().decodeToString()
 
@@ -82,33 +92,87 @@ class BookFilesTest {
     }
 
     @Test
-    fun aFileThatTheServerRefusesCannotBeRead() {
+    fun aPictureThatTheServerRefusesCannotBeRead() {
         core.answer("books.fileHead") { """{"type":"image/png","headers":{}}""" }
         val answer = ask("${BookFiles.ADDRESS}keeper/r1/r/9.png")
         assertThrows(IOException::class.java) { answer.data.read() }
     }
 
-    /** One that never answers, or only for the head of a file. */
+    /** The engine sees at once that a section without anything in it has failed. An error of its stream it hears of after 45 seconds. */
+    @Test
+    fun aSectionThatTheServerRefusesIsEmpty() {
+        core.answer("books.fileHead") { """{"type":"application/xhtml+xml","headers":{}}""" }
+        assertEquals("", text(ask("${BookFiles.ADDRESS}keeper/r1/9.xhtml")))
+    }
+
+    /** One that never answers, or only for the head of a file. [given] has the files that somebody reads, and what became of them. */
     private class SilentCore(private val known: ClientCore, private val hasHeads: Boolean) : ClientCore by known {
+        val given = LinkedBlockingQueue<Pair<FileReceiver, Job>>()
+
         override suspend fun <Value> call(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Value =
             if (hasHeads) known.call(name, parameters, value) else awaitCancellation()
 
-        override suspend fun take(name: String, parameters: JsonObject): ByteArray = awaitCancellation()
+        override suspend fun receive(name: String, parameters: JsonObject, file: FileReceiver) {
+            given += file to currentCoroutineContext().job
+            awaitCancellation()
+        }
     }
 
     @Test
     fun aCoreThatDoesNotAnswerHoldsTheBrowserViewForALimitedTime() {
         assertEquals(404, ask("${BookFiles.ADDRESS}keeper/r1/2.xhtml", core = SilentCore(core, hasHeads = false)).statusCode)
-        core.answer("books.fileHead") { """{"type":"text/css","headers":{}}""" }
-        val answer = ask("${BookFiles.ADDRESS}keeper/r1/s/1.css", core = SilentCore(core, hasHeads = true))
-        assertThrows(IOException::class.java) { answer.data.read() }
+    }
+
+    @Test
+    fun aPictureIsReadWhileItArrives() {
+        core.answer("books.fileHead") { """{"type":"image/png","headers":{}}""" }
+        val slow = SilentCore(core, hasHeads = true)
+        val files = files(slow)
+        val section = "${BookFiles.ADDRESS}keeper/r1/2.xhtml"
+        val answers = (1..5).map { files.answer("${BookFiles.ADDRESS}keeper/r1/r/$it.png".toUri(), "GET", section) }
+        assertNull("Nobody reads it yet.", slow.given.poll(50, MILLISECONDS))
+        val reading = answers.take(3).map { CompletableFuture.supplyAsync { it.data.read(ByteArray(10)) } }
+        val given = List(3) { slow.given.poll(5, SECONDS)!!.first }
+        given.first().take(ByteBuffer.wrap(byteArrayOf(1, 2, 3)))
+        assertEquals(3, CompletableFuture.anyOf(*reading.toTypedArray()).get(5, SECONDS))
+
+        // Three wait for theirs, so the others make way: one after a while, and the next at once, which the core never hears of.
+        assertThrows(IOException::class.java) { answers[3].data.read() }
+        slow.given.clear()
+        assertThrows(IOException::class.java) { answers[4].data.read() }
+        assertNull(slow.given.poll(50, MILLISECONDS))
+        assertEquals(setOf(4, 5).map { SectionPicture("${BookFiles.ADDRESS}keeper/r1/r/$it.png", section) }, files.pictures.next()!!.line)
+        files.close()
+    }
+
+    @Test
+    fun aPictureOfAStyleSheetNeverMakesWay() {
+        core.answer("books.fileHead") { """{"type":"image/png","headers":{}}""" }
+        val slow = SilentCore(core, hasHeads = true)
+        val files = files(slow)
+        repeat(5) { files.answer("${BookFiles.ADDRESS}keeper/r1/r/$it.png".toUri(), "GET", "${BookFiles.ADDRESS}keeper/r1/s/1.css") }
+        val first = slow.given.poll(5, SECONDS)!!.first
+        first.take(ByteBuffer.wrap(byteArrayOf(1)))
+        assertEquals(4, List(4) { slow.given.poll(5, SECONDS) }.filterNotNull().size)
+        files.close()
+    }
+
+    @Test
+    fun aFileThatNobodyReadsAnyMoreIsNotAskedForAnyLonger() {
+        core.answer("books.fileHead") { """{"type":"image/png","headers":{}}""" }
+        val slow = SilentCore(core, hasHeads = true)
+        val answer = ask("${BookFiles.ADDRESS}keeper/r1/r/1.png", core = slow)
+        val (file, job) = slow.given.poll(5, SECONDS)!!
+        answer.data.close()
+        assertTrue(job.isCancelled)
+        assertThrows(IOException::class.java) { file.take(ByteBuffer.wrap(byteArrayOf(1))) }
     }
 
     @Test
     fun theFilesThatAreOnTheirWayEndWithTheView() {
-        core.answer("books.fileHead") { """{"type":"text/css","headers":{}}""" }
+        core.answer("books.fileHead") { """{"type":"image/png","headers":{}}""" }
         val files = BookFiles(SilentCore(core, hasHeads = true), assets, font::inputStream)
-        val answer = files.answer("${BookFiles.ADDRESS}keeper/r1/s/1.css".toUri(), "GET")
+        val answer = files.answer("${BookFiles.ADDRESS}keeper/r1/r/1.png".toUri(), "GET")
         files.close()
         assertThrows(IOException::class.java) { answer.data.read() }
     }

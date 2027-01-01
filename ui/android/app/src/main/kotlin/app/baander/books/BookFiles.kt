@@ -9,17 +9,15 @@ import app.baander.core.Item
 import app.baander.core.call
 import app.baander.core.parametersOf
 import java.io.ByteArrayInputStream
-import java.io.IOException
 import java.io.InputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -32,16 +30,20 @@ internal class BookFiles(
     private val assets: AssetManager,
     private val font: () -> InputStream,
     private val headLimit: Duration = 10.seconds,
-    private val fileLimit: Duration = 60.seconds,
+    val pictures: PictureLine = PictureLine(),
 ) : AutoCloseable {
-    private val reading = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // A failure has ended its file, and there is nobody else to tell.
+    private val reading = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
 
-    /** A thread of the browser view calls it and waits. It must not be the one that the client core works on, whose answers it needs. */
-    fun answer(address: Uri, method: String): WebResourceResponse {
+    /**
+     * A thread of the browser view calls it and waits. It must not be the one that the client core works on, whose answers it
+     * needs. The page that wants the file is its [referrer].
+     */
+    fun answer(address: Uri, method: String, referrer: String? = null): WebResourceResponse {
         val asked = "$address"
         return when {
             method != "GET" -> refused()
-            asked.startsWith(ADDRESS) -> fileOfBook(asked.removePrefix(ADDRESS))
+            asked.startsWith(ADDRESS) -> fileOfBook(asked, referrer.orEmpty())
             asked == PAGE -> found("text/html", assets.open("host.html"))
             asked == "$ORIGIN/host.js" -> found("text/javascript", assets.open("host.js"))
             asked == "$ORIGIN/fonts.css" -> found("text/css", FONTS.byteInputStream())
@@ -50,11 +52,37 @@ internal class BookFiles(
         }
     }
 
-    /** Its head is there at once. The bytes follow while the browser view reads them. */
-    private fun fileOfBook(path: String): WebResourceResponse {
+    /**
+     * Its head is there at once, and the bytes follow while the browser view reads them. The client core ends a file that makes no
+     * progress.
+     */
+    private fun fileOfBook(address: String, referrer: String): WebResourceResponse {
+        val path = address.removePrefix(ADDRESS)
         val head = runBlocking { withTimeoutOrNull(headLimit) { headOf(path) } } ?: return refused(404)
-        val headers = head.item("headers")?.run { json.keys.associateWith(::text) }.orEmpty()
-        return found(head.text("type"), AwaitedFile(reading.async { read(path) }), headers)
+        val type = head.text("type")
+        // A style sheet cannot ask for its pictures again.
+        val isPicture = type.startsWith("image/") && referrer.endsWith(".xhtml")
+        val file = if (isPicture) picture(path, SectionPicture(address, referrer)) else ArrivingFile(isText(type)).also { arrive(path, it) }
+        return found(type, file, head.item("headers")?.run { json.keys.associateWith(::text) }.orEmpty())
+    }
+
+    /** It is asked for once the browser view begins to read it, unless it has to make way at once. */
+    private fun picture(path: String, picture: SectionPicture): ArrivingFile {
+        var hasBegun = false
+        val patience = { file: ArrivingFile ->
+            pictures.patienceOf(file, picture).also {
+                if (it <= Duration.ZERO || hasBegun) return@also
+                hasBegun = true
+                arrive(path, file) { pictures.leave(file) }
+            }
+        }
+        return ArrivingFile(isText = false, patience, pictures::holds)
+    }
+
+    private fun arrive(path: String, file: ArrivingFile, onEnd: () -> Unit = {}) {
+        val arriving = reading.launch { core.receive("books.file", parametersOf("path" to path), file) }
+        arriving.invokeOnCompletion { file.end(hasFailed = it != null, onEnd) }
+        file.onClose(arriving::cancel)
     }
 
     private suspend fun headOf(path: String): Item? = try {
@@ -63,18 +91,10 @@ internal class BookFiles(
         null
     }
 
-    private suspend fun read(path: String): ByteArray? = withTimeoutOrNull(fileLimit) {
-        try {
-            core.take("books.file", parametersOf("path" to path))
-        } catch (_: ClientFailure) {
-            null
-        }
-    }
+    private fun isText(type: String) = type.startsWith("text/") || type == "application/xhtml+xml"
 
-    private fun found(type: String, body: InputStream, headers: Map<String, String> = emptyMap()): WebResourceResponse {
-        val isText = type.startsWith("text/") || type.endsWith("xml")
-        return WebResourceResponse(type, if (isText) "utf-8" else null, 200, "OK", headers, body)
-    }
+    private fun found(type: String, body: InputStream, headers: Map<String, String> = emptyMap()) =
+        WebResourceResponse(type, if (isText(type)) "utf-8" else null, 200, "OK", headers, body)
 
     private fun refused(status: Int = 403) =
         WebResourceResponse("text/plain", "utf-8", status, "Refused", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -91,20 +111,4 @@ internal class BookFiles(
         const val SIMPLE_FONT = "Geist, sans-serif"
         private const val FONTS = "@font-face { font-family: Geist; src: url(geist.ttf); font-weight: 100 900 }"
     }
-}
-
-/** The bytes of a file that are still on their way. Whoever reads them waits, and a file that does not come cannot be read. */
-private class AwaitedFile(private val bytes: Deferred<ByteArray?>) : InputStream() {
-    private val file by lazy {
-        val read = try {
-            runBlocking { bytes.await() }
-        } catch (_: CancellationException) {
-            null
-        }
-        ByteArrayInputStream(read ?: throw IOException("The file of the book did not come."))
-    }
-
-    override fun read(): Int = file.read()
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = file.read(buffer, offset, length)
-    override fun close() = bytes.cancel()
 }

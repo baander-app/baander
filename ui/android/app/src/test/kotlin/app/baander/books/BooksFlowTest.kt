@@ -214,6 +214,19 @@ class BooksFlowTest {
     }
 
     @Test
+    fun theNewBooksAreAllOfThemWhateverSomebodyHasChosenOfTheList() {
+        openReading()
+        compose.pressTab("Books")
+        scrollTo("Order: Title")
+        compose.press("Favorites")
+        compose.waitUntil("the favorites", 10_000) { "loved" in asked() }
+        compose.pressTab("Home")
+        compose.press("Recently added books")
+        compose.waitUntil("the new ones", 10_000) { "added_desc" in asked() }
+        assertTrue(asked(), "loved" !in asked())
+    }
+
+    @Test
     fun wordsThatAreTooCommonGetAnAnswerAndNoButtonThatAsksForThemAgain() {
         openReading()
         compose.onNodeWithContentDescription("Words on the pages").performTextInput("the")

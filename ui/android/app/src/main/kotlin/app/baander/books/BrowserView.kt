@@ -28,6 +28,7 @@ import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.baander.core.ClientCore
+import app.baander.core.json
 import app.baander.design.R
 
 /**
@@ -42,8 +43,10 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
     private val files = BookFiles(core, context.assets, { resources.openRawResource(R.font.geist) })
     private var replies: JavaScriptReplyProxy? = null
     private var hasEnded = false
+    private val askAgain = Runnable(::askForPictures)
 
     init {
+        files.pictures.onChange = { post(askAgain) }
         setWebContentsDebuggingEnabled(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
         settings.run {
             javaScriptEnabled = true
@@ -93,16 +96,28 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
         replies?.postMessage(command)
     }
 
+    /** The pictures that had to make way are asked for again. While some are left it looks after them, whatever becomes of the others. */
+    private fun askForPictures() {
+        removeCallbacks(askAgain)
+        if (hasEnded) return
+        val turn = files.pictures.next() ?: return
+        evaluateJavascript(turn.script) { answer ->
+            files.pictures.settle(turn, json.decodeFromString<PictureLine.Turn.Answer?>(answer))
+            postDelayed(askAgain, LOOK_AFTER)
+        }
+    }
+
     /** It is gone from the page. */
     fun end() {
         hasEnded = true
+        removeCallbacks(askAgain)
         replies = null
         files.close()
         destroy()
     }
 
     private inner class Guard : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse = files.answer(request.url, request.method)
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse = files.answer(request.url, request.method, request.requestHeaders["Referer"])
 
         // The engine's page is loaded by the app, and leads nowhere.
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
@@ -113,6 +128,9 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
         }
     }
 }
+
+/** How long the pictures in line wait at most until somebody looks after them, in milliseconds. */
+private const val LOOK_AFTER = 1_000L
 
 private val needed = listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.PROXY_OVERRIDE, WebViewFeature.DOCUMENT_START_SCRIPT)
 

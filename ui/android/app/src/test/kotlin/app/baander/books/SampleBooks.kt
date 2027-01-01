@@ -92,6 +92,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     private var link: String? = null
     private var taps = 0
     private var hasCursor = false
+    private var shownCount = 0
 
     /** Whether the pages turn without a movement, once the app has said so. */
     var isStill: Boolean? = null
@@ -231,6 +232,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     fun select(words: String) = change { selected = words }
     fun pressMark(key: String) = change { opened = key }
     fun pressNote() = change { hasNote = true }
+
+    /** Another page comes into sight whose place has the same words. */
+    fun turnWithinAPercent() = change { shownCount++ }
     fun pressLink(address: String) = change { link = address }
     fun fail(text: String) = change { failedText = text }
 
@@ -284,6 +288,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             if (this@SampleBooks.asked == null) throw ClientFailure("No book is open.", "no_book")
             isStill = it.words("still").toBoolean()
         }
+        act("setSystemTextSize") {}
         act("press") { press(it.words("key")) }
         act("find") { words = it.words("q") }
         act("closeNote") { hasNote = false }
@@ -388,7 +393,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         val box = """{"left":60,"top":${height * 0.4f},"width":${wide * 0.6f},"height":26}"""
         val question = link?.let { """{"title":"Open ${it.substringAfter("//").substringBefore('/')} in the browser?","address":"$it","confirm":"Open"}""" }
         return """{$facts,"chapterText":"${titleAt(page)}","shareText":"${percent(seen.last)}","timeLeftText":"12 minutes left in this chapter",
-            "share":${page / COUNT.toFloat()},"placeText":"${nameOf(page)}","shownText":"${nameOf(page)}${if (isMarked) ", bookmarked" else ""}",
+            "share":${page / COUNT.toFloat()},"placeText":"${nameOf(page)}","shownText":"${nameOf(page)}${if (isMarked) ", bookmarked" else ""}","shownCount":$shownCount,
             "pages":[${if (width > 0) sheets else ""}],"rightToLeft":$isMirrored,"leftTurn":${turn(goesOn = isMirrored)},"rightTurn":${turn(goesOn = !isMirrored)},
             "bookmark":{"set":$isMarked,"label":"${if (isMarked) "Remove the bookmark" else "Bookmark this page"}"},
             "returnLabel":"${jumps.lastOrNull()?.let { "Back to ${nameOf(it)}" }.orEmpty()}","turned":$turned,"fixed":$isFixed,"failedText":"$failedText",

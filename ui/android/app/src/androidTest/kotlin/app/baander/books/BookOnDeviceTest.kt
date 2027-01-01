@@ -41,7 +41,9 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
 import okio.Buffer
@@ -72,6 +74,9 @@ class BookOnDeviceTest {
     /** The bodies of the places that the server was told, and what became of its bookmarks. */
     private val places = CopyOnWriteArrayList<String>()
     private val bookmarks = CopyOnWriteArrayList<String>()
+
+    /** What the server sends for some of the files, in place of what it has. */
+    private val files = mutableMapOf<String, () -> MockResponse>()
 
     /** A server that a book names and that nobody should connect to. */
     private val outside = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
@@ -172,6 +177,49 @@ class BookOnDeviceTest {
     }
 
     @Test
+    fun aPartThatCannotBeLoadedSaysSoAtOnce() {
+        files["3.xhtml"] = { MockResponse(code = 500) }
+        open {
+            press("Contents and bookmarks")
+            press("Tredje aften")
+            compose.waitUntil("the sentence", 10_000) { words("could not be loaded") }
+        }
+    }
+
+    /** They stand in the section before the one that opens, which the engine prepares with it. */
+    @Test
+    fun picturesThatDoNotComeKeepNobodyElseWaiting() {
+        files["1.xhtml"] = { page((1..40).joinToString("") { """<p><img src="r/$it.png"/></p>""" }) }
+        files["3.xhtml"] = { page("<p>Her er intet at se.</p>") }
+        for (number in 1..40) files["r/$number.png"] = { MockResponse.Builder().addHeader("Content-Type", "image/png").headersDelay(1, TimeUnit.MINUTES).build() }
+        open {
+            compose.waitUntil("some of the pictures", 10_000) { server.requests.any { "/r/" in it.url.encodedPath } }
+            runBlocking { withTimeout(10.seconds) { app.core.perform("books.setRead", "bookId" to "other", "read" to true) } }
+            press("Contents and bookmarks")
+            press("Tredje aften")
+            awaitWords("Her er intet at se.")
+        }
+    }
+
+    /** More than the browser view has threads, and each slower than it waits for one. In the end the page has them all. */
+    @Test
+    fun slowPicturesComeOneAfterTheOther() {
+        val picture = ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        files["3.xhtml"] = { page("<p>Her er intet at se.</p>") }
+        files["1.xhtml"] = {
+            page((1..8).joinToString("") { """<p><img src="r/$it.png"/></p>""" } + """<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="r/9.png" width="9" height="9"/></svg>""")
+        }
+        for (number in 1..9) files["r/$number.png"] = { MockResponse.Builder().addHeader("Content-Type", "image/png").headersDelay(3, TimeUnit.SECONDS).body(Buffer().write(picture)).build() }
+        open { scenario ->
+            val shown = """[...document.querySelector('iframe[src$="/1.xhtml"]')?.contentDocument.images ?? []]
+                .filter(one => one.naturalWidth > 0 && !one.style.visibility).length"""
+            compose.waitUntil("all pictures", 40_000) { evaluate(scenario, shown) == "8" }
+            val asked = server.requests.map { it.url.encodedPath }.filter { "/r/" in it }.toSet()
+            assertEquals("The one in the drawing too: $asked", 9, asked.size)
+        }
+    }
+
+    @Test
     fun aLongPressSelectsAWordAndALinkAsks() = open { scenario ->
         compose.waitUntil("the color of the page", 20_000) { shareOf(PAPER) > 0.3f }
         touch { down(Offset(width * 0.3f, height * 0.4f)) }
@@ -227,6 +275,7 @@ class BookOnDeviceTest {
             path == "/api/books/fyr/marks" -> json("""{"data":[]}""")
             path == "/api/books/fyr/search" ->
                 json("""{"data":[{"section":3,"words":[[7,12]],"chapter":"Tredje aften","progress":0.9,"line":[{"text":"Her er ","match":false},{"text":"intet","match":true}]}],"meta":{"total":1,"last_page":1}}""")
+            path == "/api/books/other/read" -> json("""{"data":{"progress":null,"readAt":"2026-12-31T18:00:00+00:00"}}""")
             path == "/api/books/fyr/position" -> {
                 val body = request.body?.utf8().orEmpty()
                 places += body
@@ -243,7 +292,7 @@ class BookOnDeviceTest {
         }
     }
 
-    private fun fileOf(name: String): MockResponse? = when (name) {
+    private fun fileOf(name: String): MockResponse? = files[name]?.invoke() ?: when (name) {
         "1.xhtml" -> page("""<p><a data-outside="https://quay.baander.app/tavle">$LINK</a></p>""")
         "2.xhtml" -> page("<p>$LONG</p>")
         // What the server would never let through, to try the walls behind it.

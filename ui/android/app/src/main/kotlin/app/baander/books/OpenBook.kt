@@ -27,6 +27,8 @@ data class OpenBook(
     val placeText: String = "",
     /** What a screen reader hears at a turn. */
     val shownText: String = "",
+    /** Grows with each turn. */
+    val shownCount: Int = 0,
     val pages: List<Page> = emptyList(),
     val rightToLeft: Boolean = false,
     override val leftTurn: Reader.Turn = Reader.Turn(),

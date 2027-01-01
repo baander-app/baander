@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,6 +46,7 @@ import app.baander.BaanderApplication
 import app.baander.design.BaanderTheme
 import app.baander.design.drawRibbon
 import app.baander.reading.PagesPlace
+import app.baander.reading.asNews
 import app.baander.reading.readAsPart
 import app.baander.reading.ribbonOf
 import kotlin.math.roundToInt
@@ -84,7 +88,7 @@ internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPl
             // A screen reader says the place after each turn.
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                if (book.shownText.isNotEmpty()) contentDescription = book.shownText
+                if (book.shownText.isNotEmpty()) contentDescription = book.shownText.asNews(book.shownCount)
             }
             .drawWithContent {
                 drawContent()
@@ -100,11 +104,22 @@ internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPl
         key(model, model.lost) {
             LocalBookDrawing.current.Pages(model, Modifier.fillMaxSize().padding(inset.left, inset.top, inset.right, inset.bottom))
         }
+        book.selection?.let { if (!it.isHighlight) RoomForHandles(it.box, inset) }
         val language = book.book?.text("language").orEmpty()
         for ((index, page) in book.pages.withIndex()) {
             if (page.text.isNotEmpty()) key(index) { WordsOfPage(page, language, inset, Modifier.readAsPart(index)) }
         }
     }
+}
+
+/**
+ * With narrow margins the handles of selected words stand where a finger from the edge goes back. The gesture leaves them the
+ * place beside the first and the last line of the [box]. Android gives an app no more than 200 dp at an edge.
+ */
+@Composable
+private fun RoomForHandles(box: OpenBook.Box, inset: StageInset) {
+    val top = inset.top + box.top.dp
+    for (from in listOf(top - 8.dp, top + box.height.dp - 40.dp)) Box(Modifier.offset(y = from).fillMaxWidth().height(88.dp).systemGestureExclusion())
 }
 
 /** A screen reader reads these [words] in the voice of their [language], if that is known. */

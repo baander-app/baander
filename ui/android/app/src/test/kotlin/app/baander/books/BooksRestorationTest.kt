@@ -2,7 +2,9 @@ package app.baander.books
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -78,6 +80,17 @@ class BooksRestorationTest {
         returnInANewProcess()
         awaitPages("The Road North, 25\u00a0%")
         assertTrue(opened(), """"place":""" !in opened())
+    }
+
+    @Test
+    fun theWordsInTheListOfBookmarksComeBack() {
+        openReading()
+        compose.pressTab("Bookmarks")
+        compose.onNode(hasSetTextAction()).performTextInput("timetable")
+        compose.waitUntil("the search", 10_000) { app.core.following.any { it.startsWith("books.allMarks ") && "timetable" in it } }
+        returnInANewProcess()
+        compose.waitUntil("the search again", 10_000) { app.core.following.any { it.startsWith("books.allMarks ") && "timetable" in it } }
+        compose.onNode(hasSetTextAction()).assertTextContains("timetable")
     }
 
     @Test

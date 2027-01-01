@@ -109,17 +109,17 @@ internal fun ReaderStage(
     }
 }
 
-/**
- * Says a sentence that nobody sees. The same one twice in a row counts as another only with something that is not heard, and
- * nothing is said of a place that lies under something else.
- */
+/** Says a sentence that nobody sees. Nothing is said of a place that lies under something else. */
 @Composable
 internal fun Spoken(told: Reader.Told, modifier: Modifier) = Box(
     modifier.size(1.dp).semantics {
         liveRegion = LiveRegionMode.Polite
-        text = AnnotatedString(if (told.count % 2 == 0) told.text else told.text + "\u200B")
+        text = AnnotatedString(told.text.asNews(told.count))
     },
 )
+
+/** The same sentence twice in a row counts as another for a screen reader only with something that is not heard. [count] grows each time. */
+internal fun String.asNews(count: Int) = if (isEmpty() || count % 2 == 0) this else this + "\u200B"
 
 /** Where a shown page is now, or null for one that is out of sight. */
 internal fun Density.placeOf(page: Int, reader: Reader): Rect? {

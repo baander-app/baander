@@ -96,6 +96,7 @@ fun BookReaderPage(page: Page.BookReader, personal: Personal, onBack: () -> Unit
     val model = remember(page) { personal.bookReader(page, hasReadOn, textSize) }
     val book = model.book
     WhileSeen(model, model::beSeen)
+    LaunchedEffect(model, textSize) { model.followTextSize(textSize) }
     // The browser view learns of Android's "Remove animations" only when the app starts.
     LaunchedEffect(model) {
         val motion = currentCoroutineContext()[MotionDurationScale] ?: return@LaunchedEffect

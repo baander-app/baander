@@ -1,9 +1,11 @@
 package app.baander
 
 import app.baander.client.ClientFailure
+import app.baander.client.FileReceiver
 import app.baander.core.ClientCore
 import app.baander.core.Watched
 import app.baander.core.json
+import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -111,6 +113,8 @@ class FakeCore : ClientCore {
     override suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray) {
         calls += "$name $parameters"
     }
+
+    override suspend fun receive(name: String, parameters: JsonObject, file: FileReceiver) = file.take(ByteBuffer.wrap(take(name, parameters)))
 
     override suspend fun take(name: String, parameters: JsonObject): ByteArray {
         calls += "$name $parameters"
