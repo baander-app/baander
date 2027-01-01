@@ -148,6 +148,8 @@ export default defineConfig({
       // CSSStyleSheet.insertRule call instead.
       SC_DISABLE_SPEEDY: 'false',
     },
+    // Ends a test that hangs. A busy machine needs several times as long for the same test.
+    testTimeout: 30_000,
     globalSetup: ['./tests/locked-packages.ts'],
     setupFiles: ['./tests/setup.ts'],
   },

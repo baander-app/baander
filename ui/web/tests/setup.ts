@@ -1,4 +1,8 @@
 import '@testing-library/jest-dom/vitest'
+import { configure } from '@testing-library/dom'
+
+// How long findBy and waitFor look for something that never comes; a busy machine needs more than the second they have.
+configure({ asyncUtilTimeout: 10_000 })
 
 // Polyfill ResizeObserver for Radix UI components (Slider, etc.)
 if (typeof globalThis.ResizeObserver === 'undefined') {

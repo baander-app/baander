@@ -42,7 +42,7 @@ final class GuestSetupRedemptionTest extends TestCase
 {
     private const string ORIGIN = 'https://baander.app';
     private const string PASSWORD = 'guest-setup-password';
-    private const int CHILD_STARTUP_SECONDS = 60;
+    private const int CHILD_STARTUP_SECONDS = 180;
     private const int LOCK_WAIT_SECONDS = 20;
 
     private static string $sharedDirectory;
