@@ -564,15 +564,16 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - Recheck stream-copy pacing at the next FFmpeg major version, and the unverified claim
   that FFmpeg 8's `-shortest` buffers ten seconds
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
-- **MP3 in Chromium 161.** The Chromium of Playwright 1.66.1 (161.0.8219.4, the version in
-  Chrome's beta channel on 2026-12-30) plays an MP3 only once all of it has arrived, whether
-  the server sends it in ranges, with a length or while it still converts: 1.4 MB at 120 kB/s
-  started after 12.5 s, where Chromium 156 and Brave 159 needed one. Opus, AAC, FLAC and MP4
-  start at once. A search on that day found no report of it. Check Chrome's next stable
-  versions. If it reaches them, long MP3 files on slow connections need another form there,
-  such as MP3 frames in fragmented MP4, which has not been tried.
-- Playwright stays at 1.64.1 until then, because the media interruption tests fail with that
-  Chromium. The browser image in `tooling-defaults.json` moves with it.
+- **Playwright waits for a later Chromium.** The Chromium of Playwright 1.66.1
+  (161.0.8219.4) starts an MP3 only after about 1.5 MB of it, because its FFmpeg looked for
+  the frame size that long
+  ([fix](https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/0a5289952dad3211a7b537859c65bb05668101cb)).
+  Measured on 2027-01-01 with a track sent at 120 kB/s: 12.6 s in 161.0.8219.4 and in
+  162.0.8231.0, 0.7 s in 160.0.8195.19 and from 162.0.8232.0 on. Chrome's branch for 161
+  names the corrected FFmpeg at 161.0.8219.25, a build that could not be downloaded and
+  measured that day; 161 is due for everybody on 2027-01-19. Playwright stays at 1.64.1 until a
+  release brings a Chromium with the fix, because the media interruption tests fail without
+  it. The browser image in `tooling-defaults.json` moves with it.
 
 ### Offline downloads
 
