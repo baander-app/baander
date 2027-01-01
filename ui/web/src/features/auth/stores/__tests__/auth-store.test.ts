@@ -274,13 +274,83 @@ describe('useAuthStore', () => {
       ])
     })
 
-    it('writes through the auth lock and tells the other tabs', async () => {
+    it('is signed in only once the sign-in is stored, so that a page loaded again keeps it', async () => {
+      let store!: () => void
+      const original = mockSaveStoredAuth.getMockImplementation()!
+      mockSaveStoredAuth.mockImplementationOnce(async (data, expected) => {
+        await new Promise<void>((yes) => { store = yes })
+        return original(data, expected)
+      })
+      mockAxios.post.mockResolvedValue(validLoginResponse())
+      const signedIn: boolean[] = []
+      const unsubscribe = useAuthStore.subscribe((state) => {
+        if (state.isAuthenticated) signedIn.push(storage.record !== null)
+      })
+
+      const login = useAuthStore.getState().login('test@baander.app', 'secret')
+      await vi.waitFor(() => expect(mockSaveStoredAuth).toHaveBeenCalledOnce())
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, accessToken: null, isLoading: true })
+      store()
+      await login
+
+      unsubscribe()
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, isLoading: false })
+      expect(signedIn[0]).toBe(true)
+    })
+
+    it('does not wait for the auth lock, which another tab or the delivery of a logout can hold for long', async () => {
+      const release = locks.hold(AUTH_LOCK_NAME)
       mockAxios.post.mockResolvedValue(validLoginResponse())
 
       await useAuthStore.getState().login('test@baander.app', 'secret')
 
-      expect(locks.requests).toEqual([{ name: AUTH_LOCK_NAME, outcome: 'granted' }])
+      expect(storage.record).toMatchObject({ epoch: 1, accessToken: 'access-token-123' })
+      expect(useAuthStore.getState().isAuthenticated).toBe(true)
       expect(postedEvents()).toEqual([{ type: 'rotated', epoch: 1 }])
+      release()
+    })
+
+    it('writes over a rotation of the earlier session that another tab stores at the same time', async () => {
+      storage.record = liveRecord(5, 'earlier')
+      const original = mockSaveStoredAuth.getMockImplementation()!
+      mockSaveStoredAuth.mockImplementationOnce(async (data, expected) => {
+        storage.record = liveRecord(6, 'earlier-rotated')
+        return original(data, expected)
+      })
+      mockAxios.post.mockResolvedValue(validLoginResponse())
+
+      await useAuthStore.getState().login('test@baander.app', 'secret')
+
+      expect(mockSaveStoredAuth.mock.calls.map(([, expected]) => expected)).toEqual([5, 6])
+      expect(storage.record).toMatchObject({ epoch: 7, accessToken: 'access-token-123' })
+      expect(useAuthStore.getState().accessToken).toBe('access-token-123')
+      expect(postedEvents()).toEqual([{ type: 'rotated', epoch: 7 }])
+    })
+
+    it('gives way to a sign-out in another tab that comes between its answer and its write', async () => {
+      storage.record = liveRecord(5, 'earlier')
+      const original = mockSaveStoredAuth.getMockImplementation()!
+      mockSaveStoredAuth.mockImplementationOnce(async (data, expected) => {
+        storage.record = { epoch: 6, cleared: true }
+        return original(data, expected)
+      })
+      mockAxios.post.mockResolvedValue(validLoginResponse())
+
+      await expect(useAuthStore.getState().login('test@baander.app', 'secret')).rejects.toThrow('Signed out in another tab')
+
+      expect(storage.record).toEqual({ epoch: 6, cleared: true })
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, accessToken: null, isLoading: false })
+      expect(mockPostTokenToWorker).not.toHaveBeenCalledWith('access-token-123')
+    })
+
+    it('lasts until the page is loaded again in a browser that cannot store it', async () => {
+      mockSaveStoredAuth.mockRejectedValueOnce(new Error('No storage'))
+      mockAxios.post.mockResolvedValue(validLoginResponse())
+
+      await useAuthStore.getState().login('test@baander.app', 'secret')
+
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, accessToken: 'access-token-123' })
+      expect(mockPostTokenToWorker).toHaveBeenCalledWith('access-token-123')
     })
 
     it('writes over the tombstone a logout left, at its epoch plus one', async () => {

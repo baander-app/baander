@@ -78,6 +78,8 @@ export interface Harness {
   stopWorker(page: Page): Promise<void>
   /** How many credential pulls the worker made from `page`. */
   pulls(page: Page): Promise<number>
+  /** Real store: starts a sign-in on `page`, and returns as soon as the page has its token. */
+  startLogin(page: Page, email: string): Promise<void>
   /** Real store: signs `page` in and waits until its worker serves a protected image. */
   login(page: Page, email: string): Promise<void>
   /** Real store: ends the session as the account page does; resolves once the page is on the login route. */
@@ -158,6 +160,15 @@ async function fixtureLogin(page: Page, email: string): Promise<void> {
     await fixture.ready
     await fixture.login(email, password)
   }, [email, FIXTURE_PASSWORD] as const)
+}
+
+async function fixtureStartLogin(page: Page, email: string): Promise<void> {
+  await page.evaluate(async ([email, password]) => {
+    const fixture = Reflect.get(window, 'fixture') as BrowserFixture
+    await fixture.ready
+    fixture.login(email, password).catch(error => { console.error('The sign-in failed', error) })
+  }, [email, FIXTURE_PASSWORD] as const)
+  await expect.poll(() => fixtureToken(page)).not.toBeNull()
 }
 
 async function fixtureLogout(page: Page): Promise<void> {
@@ -354,6 +365,7 @@ export const test = base.extend<TestOptions & TestFixtures, WorkerFixtures>({
       setServerMode: mode => { localServer.mode = mode },
       stopWorker: stopServiceWorker,
       pulls: fixturePulls,
+      startLogin: fixtureStartLogin,
       login: async (target, email) => {
         await fixtureLogin(target, email)
         await waitForSignedFetch(target, localServer.apiOrigin)

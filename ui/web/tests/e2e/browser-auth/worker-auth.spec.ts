@@ -262,6 +262,20 @@ test('foreign-origin exclusion holds after a worker stop: no credentials and no 
 test.describe('two pages of one account on the real auth store', () => {
   test.use({ store: 'real' })
 
+  // A suspended page, a refresh or the delivery of an earlier logout can hold the lock for longer than anybody waits.
+  test('a sign-in outlives a reload that comes at once, while another page holds the auth lock', async ({ harness, page }) => {
+    const other = await harness.openPage()
+    await other.evaluate(() => {
+      navigator.locks.request('baander-auth-refresh', () => new Promise(() => {})).catch(() => {})
+    })
+    await harness.startLogin(page, 'listener@baander.app')
+
+    await page.reload()
+
+    expect(await harness.token(page)).toBe('listener')
+    await expect.poll(() => harness.token(other)).toBe('listener')
+  })
+
   // The second page waits for the lock, reads the rotation the first page wrote, and adopts it.
   test('the second page adopts the first page\'s rotation and never calls the refresh endpoint', async ({ harness, page }) => {
     await harness.login(page, 'listener@baander.app')

@@ -235,6 +235,31 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
     })
   }
 
+  /**
+   * Stores a sign-in over whatever the origin holds, a tombstone included, at its epoch plus one. It takes no lock,
+   * because a refresh, a suspended tab or the delivery of a logout can hold that for long. The epoch decides instead:
+   * a rotation of the earlier session that comes in between is written over, and one that comes later fails. Only a
+   * sign-out in between wins; the promise then resolves false.
+   */
+  const storeSignIn = async (owner: number, data: LegacyStoredAuthData): Promise<boolean> => {
+    let current = await loadStoredAuth()
+    while (owner === generation) {
+      const result = await saveStoredAuth(data, current?.epoch ?? null)
+      if (result.ok) {
+        if (owner !== generation) return true
+        heldEpoch = result.epoch
+        publishAuthEvent({ type: 'rotated', epoch: result.epoch })
+        return true
+      }
+      current = result.current
+      if (current !== null && isClearedRecord(current)) {
+        adoptRecord(current)
+        return false
+      }
+    }
+    return true
+  }
+
   const onAuthEvent = async (event: AuthEvent) => {
     if (event.type === 'cleared' && !holdsSession()) return
     const owner = generation
@@ -251,7 +276,9 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
   /**
    * Posts a request that signs in, signed with a new DPoP key that the issued tokens are bound to,
    * and takes the session it answers with as this tab's own. `owner` is the generation the caller
-   * claimed; a later sign-in or sign-out drops this one.
+   * claimed; a later sign-in or sign-out drops this one. The tab is signed in only once the session
+   * is stored, so that the page which then opens can be loaded again. A browser that cannot store it
+   * has it until then.
    */
   const startSession = async (owner: number, path: string, request: object) => {
     const keyPair = await generateDpopKeyPair()
@@ -265,21 +292,19 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
     if (!tokens?.accessToken || !tokens?.refreshToken) throw new Error('Login response missing required token fields')
     // A guest account set up without an address has none; the store holds an empty one.
     const user: User = { ...tokens.user, email: tokens.user.email ?? '' }
-    set({ principalSessionId: newPrincipalSession(), accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, user, isAuthenticated: true })
-    // A sign-in writes over whatever the origin holds, a tombstone included, at its epoch plus one.
     // Use this request's key rather than relying on a later global key read.
-    const accepted = await withAuthLock(REFRESH_BUDGET_MS, async () => {
-      if (owner !== generation) return true
-      const current = await loadStoredAuth()
-      if (owner !== generation) return true
-      return writeRecord(current?.epoch ?? null, {
-        cryptoKeyPair: { publicKey: keyPair.publicKey, privateKey: keyPair.privateKey },
-        publicJwk: keyPair.jwk, jkt: keyPair.jkt, accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken, user, nonce: getDpopNonce(),
-      })
+    const accepted = await storeSignIn(owner, {
+      cryptoKeyPair: { publicKey: keyPair.publicKey, privateKey: keyPair.privateKey },
+      publicJwk: keyPair.jwk, jkt: keyPair.jkt, accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken, user, nonce: getDpopNonce(),
+    }).catch((error) => {
+      logger.warn('Failed to store the sign-in; it lasts until the page is loaded again:', error)
+      return true
     })
     if (!accepted) throw new Error('Signed out in another tab while logging in')
-    if (owner === generation) pushToken(tokens.accessToken)
+    if (owner !== generation) return
+    set({ principalSessionId: newPrincipalSession(), accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, user, isAuthenticated: true })
+    pushToken(tokens.accessToken)
   }
 
   /** Claims the generation for one sign-in request and starts the session it answers with. */
