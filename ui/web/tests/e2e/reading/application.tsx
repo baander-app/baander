@@ -19,7 +19,7 @@ import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'
 import { ThemeProvider } from '@/shared/theme'
 import { Frame } from './Frame'
 
-const LIVE_FAMILIES: LiveFamily[] = ['catalog', 'activity']
+const LIVE_FAMILIES: LiveFamily[] = ['catalog', 'activity', 'marks']
 
 /** Refreshes as the live updates do. The spec calls `announceChange` in the place of the server's message. */
 function startLiveUpdates(): OwnedQueryClient {
@@ -39,7 +39,7 @@ function startLiveUpdates(): OwnedQueryClient {
   }, LIVE_QUERY_DESCRIPTORS)
   client.setCoordinator(coordinator)
   coordinator.start()
-  Object.assign(window, { announceChange: () => coordinator.hint(['activity']) })
+  Object.assign(window, { announceChange: () => coordinator.hint(['marks']) })
 
   return client
 }
