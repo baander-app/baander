@@ -31,6 +31,7 @@ const ProfileImage = styled.div`
 `
 const Prose = styled.p`
   ${textRole('body')}
+  margin-bottom: var(--space-md);
   white-space: pre-line;
   overflow-wrap: anywhere;
 `

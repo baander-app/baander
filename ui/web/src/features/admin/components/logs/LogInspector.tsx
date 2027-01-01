@@ -19,7 +19,8 @@ const Inspector = styled.section<{ $height: number }>`
   ${textRole('body-sm')}
   header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
   h2 { ${textRole('subtitle')} margin: 0 auto 0 0; }
-  pre { ${textRole('mono-sm')} white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  pre { ${textRole('mono-sm')} white-space: pre-wrap; overflow-wrap: anywhere; }
+  p { margin-top: 8px; }
   details { margin-top: 12px; }
   summary { cursor: pointer; color: var(--color-muted-foreground); ${textRole('caption')} }
   dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; }

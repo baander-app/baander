@@ -14,7 +14,7 @@ const PageContainer = styled.div`
 
 const PageHeader = styled.div`
   border-bottom: 1px solid var(--color-border);
-  padding: 1rem 1.5rem;
+  padding: 1.5rem;
 `
 
 const PageTitle = styled.h1`

@@ -17,6 +17,8 @@ import { PersonPortrait } from './PersonPortrait'
 import { DirectorBrowseError, DirectorBrowseLoading } from './DirectorBrowseLayout'
 
 const Section = styled.section`
+  display: grid;
+  gap: var(--space-md);
   padding: var(--space-lg);
 `
 const Credits = styled.ul`

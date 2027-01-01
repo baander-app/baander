@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import styled from 'styled-components'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { assertCurrentOwnership, captureOwnership } from '@/shared/live/ownership'
 import { invalidateMovieViews } from '../movie-queries'
@@ -9,6 +10,10 @@ import { Input } from '@/shared/components/ui/input'
 import { useMovieRead, type MovieFranchiseGroup, type MoviePageResponse, type PersonalMovieCollection, type PersonalMovieCollectionDetail } from '../api/movies-api'
 import { MovieGroupCard, MoviePage, MoviePagination, MovieReadState } from '../components/MoviePage'
 import { MovieActions, MovieDescription, MovieGroupGrid, MovieSectionTitle } from '../components/movie-page-styles'
+
+const CreateForm = styled.form`
+  margin-top: var(--space-md);
+`
 
 export function MoviesCollectionsPage() {
   const [name, setName] = useState('')
@@ -71,7 +76,7 @@ export function MoviesCollectionsPage() {
       <section>
         <MovieSectionTitle>Your collections</MovieSectionTitle>
         <MovieDescription>Keep movies together for a mood, a theme, or your next movie night.</MovieDescription>
-        <form onSubmit={submit}>
+        <CreateForm onSubmit={submit}>
           <MovieActions>
             <Input
               aria-label="Collection name"
@@ -83,7 +88,7 @@ export function MoviesCollectionsPage() {
             />
             <Button type="submit" disabled={!name.trim() || create.isPending}>Create collection</Button>
           </MovieActions>
-        </form>
+        </CreateForm>
         {create.isError ? <MovieDescription role="alert">Could not create the collection. Try again.</MovieDescription> : null}
       </section>
       <MovieReadState

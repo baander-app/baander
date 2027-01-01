@@ -23,7 +23,7 @@ const PageHeader = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem 1.5rem;
+  padding: 1.5rem;
 `
 
 const PageTitle = styled.h1`

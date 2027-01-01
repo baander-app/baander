@@ -335,6 +335,8 @@ switch for each way in which it can come. A choice without an effect has no swit
 - Header height: `48px`
 - Context panel width: `360px` max
 - Do not invent gap values. Use 16px, 24px, or 32px, except for the footer's mobile row gap defined above.
+- Headings, paragraphs and lists have no margin of their own in the web app: the global styles remove the
+  browser's. A component spaces its texts with `gap` or sets their margins.
 
 ---
 

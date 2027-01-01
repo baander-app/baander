@@ -16,6 +16,7 @@ const Container = styled.div`
   padding: 16px;
   color: var(--color-foreground);
   ${textRole('caption')}
+  h2, h3, p, pre { margin: 8px 0; }
   input { width: 100%; background: var(--color-background); color: inherit; border: 1px solid var(--color-border); padding: 8px; }
   textarea { width: 100%; background: var(--color-background); color: inherit; border: 1px solid var(--color-border); }
   details { border-bottom: 1px solid var(--color-border); padding: 8px 0; }

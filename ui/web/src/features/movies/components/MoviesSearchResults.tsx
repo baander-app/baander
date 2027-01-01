@@ -2,9 +2,9 @@ import type { MouseEvent, RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { MovieGridItem } from '@/features/catalog/components/MovieGridItem'
-import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { ContentText } from '@/shared/typography'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import { useMoviesSearch } from '../api/browse-api'
 import { useMovieBrowseOrigin } from '../hooks/use-movie-browse-origin'
@@ -73,12 +73,7 @@ export function MoviesSearchResults({ query, containerRef }: MoviesSearchResults
     return <div role="status" aria-label="Searching movies"><Skeleton style={{ width: '100%', height: '12rem' }} /></div>
   }
   if (result.isLoadingError) {
-    return (
-      <div role="alert">
-        <Message>Could not search movies.</Message>
-        <Button variant="secondary" onClick={() => result.refetch()}>Retry</Button>
-      </div>
-    )
+    return <LoadFailure message="Could not search movies." onRetry={() => result.refetch()} />
   }
   if (!data || Object.values(data).every(items => items.length === 0)) {
     return <Message role="status">No movie results for “<ContentText text={query} textRole="body" />”.</Message>

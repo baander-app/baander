@@ -20,7 +20,7 @@ const List = styled.ul`
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin: 0;
+  margin-top: 0.5rem;
   padding-left: 1.25rem;
   ${textRole('body')}
   color: var(--color-foreground);

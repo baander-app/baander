@@ -16,7 +16,7 @@ interface ProfileExchangeControlsProps {
 const Controls = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-sm);
   align-items: center;
 `
 

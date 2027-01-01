@@ -43,6 +43,18 @@ const Row = styled.div`
   align-items: center;
 `
 
+const Assignments = styled.ul`
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    gap: 0.5rem;
+  }
+`
+
 export function OutputAssignmentsPanel() {
   const principal = useAuthStore(state => state.principalSessionId)
   return <OutputAssignmentsForm key={principal} />
@@ -164,7 +176,7 @@ function OutputAssignmentsForm() {
         Assign profile
       </Button>
       <div role="status" aria-live="polite"><Text>{status}</Text></div>
-      <ul aria-label="Account output assignments">
+      <Assignments aria-label="Account output assignments">
         {assignments.map(assignment => {
           const device = devices.find(item => item.publicId === assignment.devicePublicId)
           const profile = profiles.find(item => item.publicId === assignment.profilePublicId)
@@ -191,7 +203,7 @@ function OutputAssignmentsForm() {
             </li>
           )
         })}
-      </ul>
+      </Assignments>
     </Section>
   )
 }

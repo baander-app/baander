@@ -157,6 +157,10 @@ const SkeletonStack = styled.div`
 `
 
 const EmptyState = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
   padding: 3rem 0;
   text-align: center;
   ${textRole('body')}

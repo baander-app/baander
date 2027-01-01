@@ -43,6 +43,13 @@ describe('GlobalStyles', () => {
     expect(declaration(body, 'letter-spacing')).toBe('calc(var(--text-body-tracking) * var(--tracking-scale, 1))');
   });
 
+  it('takes the browser\'s margins off text and lists, and lets any class set one', () => {
+    const rule = rules.find(candidate => candidate.selector.startsWith(':where(h1'));
+
+    expect(rule?.selector.replace(/\s/g, '')).toBe(':where(h1,h2,h3,h4,h5,h6,p,ul,ol,dl,dd,figure,blockquote,pre)');
+    expect(declaration(rule!, 'margin')).toBe('0');
+  });
+
   it('lets no click put a text cursor into a title', () => {
     const rule = rules.find(candidate => candidate.selector.includes('[data-slot="card-title"]')
       && declaration(candidate, 'user-select') !== undefined);

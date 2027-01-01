@@ -17,6 +17,7 @@ const Title = styled.h3`
 
 const List = styled.ul`
   margin-top: 0.25rem;
+  padding: 0;
   list-style: none;
 `
 

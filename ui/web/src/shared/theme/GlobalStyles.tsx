@@ -8,6 +8,11 @@ export const GlobalStyles = createGlobalStyle`
     box-sizing: border-box;
   }
 
+  /* Spacing comes from the component or its parent. Zero specificity lets every class override it. */
+  :where(h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, figure, blockquote, pre) {
+    margin: 0;
+  }
+
   button, input, select, textarea {
     font: inherit;
     color: inherit;

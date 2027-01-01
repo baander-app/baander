@@ -36,7 +36,7 @@ const PageHeader = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem;
+  padding: 1.5rem;
 `
 
 const PageTitle = styled.h1`
@@ -45,7 +45,7 @@ const PageTitle = styled.h1`
 
 const CreateForm = styled.div`
   border-bottom: 1px solid var(--color-border);
-  padding: 0 0.75rem 0.75rem;
+  padding: 0 1.5rem 0.75rem;
 `
 
 const CreateFormInner = styled.div`
@@ -83,7 +83,7 @@ const ItemsArea = styled.div`
   flex: 1;
   position: relative;
   overflow-y: auto;
-  padding: 0 0.5rem;
+  padding: 0 0.75rem;
 `
 
 const SkeletonList = styled.div`

@@ -63,6 +63,16 @@ const ErrorText = styled.p`
   color: var(--color-muted-foreground);
 `
 
+const Conflict = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  & > ${ErrorText} {
+    flex-basis: 100%;
+  }
+`
+
 const SectionLabel = styled.span`
   ${textRole('label')}
   color: color-mix(in srgb, var(--color-muted-foreground) 60%, transparent);
@@ -237,11 +247,11 @@ function InfoPanelContent({ entityType, publicId }: InfoPanelProps) {
   return (
     <Container>
       {status === 'conflict' && (
-        <div role="alert">
+        <Conflict role="alert">
           <ErrorText>This {entityType} changed elsewhere. Your edits are kept. Choose which version to use before saving.</ErrorText>
           <Button variant="outline" size="sm" disabled={isSaving} onClick={() => resolveConflict('local')}>Keep my edits</Button>
           <Button variant="ghost" size="sm" disabled={isSaving} onClick={() => resolveConflict('server')}>Use server version</Button>
-        </div>
+        </Conflict>
       )}
       {status === 'unavailable' && (
         <ErrorText role="alert">This {entityType} is unavailable. Your edits are kept; saving is disabled.</ErrorText>

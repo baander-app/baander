@@ -16,6 +16,7 @@ const Panel = styled.section`
   overflow: auto;
   ${textRole('body-sm')}
   form { display: flex; flex-direction: column; gap: 10px; }
+  & > p { margin: 10px 0; }
   textarea { ${textRole('mono-sm')} }
   label { display: flex; gap: 8px; align-items: center; }
   table { border-collapse: collapse; width: 100%; ${textRole('mono-sm')} }

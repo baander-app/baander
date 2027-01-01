@@ -31,6 +31,7 @@ const HeaderText = styled.div`
   display: flex;
   min-width: 0;
   flex-direction: column;
+  gap: 0.25rem;
 `
 
 const Kind = styled.h2`
@@ -90,6 +91,9 @@ const MemberList = styled.ul`
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin-top: 0.5rem;
+  padding: 0;
+  list-style: none;
 `
 
 const MemberRow = styled.li`

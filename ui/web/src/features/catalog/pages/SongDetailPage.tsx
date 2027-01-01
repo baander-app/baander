@@ -12,8 +12,26 @@ const Page = styled.section`
   position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
-  p { ${textRole('body')} }
 `
+
+const Song = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+`
+
+const Names = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+`
+
+const Unavailable = styled.p`
+  ${textRole('body')}
+`
+
 export function SongDetailPage() {
   const { publicId = '' } = useParams<{ publicId: string }>()
   const song = useGetSongShow(publicId)
@@ -23,30 +41,30 @@ export function SongDetailPage() {
     <Page>
       <Link to="/music/songs">Back to Songs</Link>
       {song.isLoadingError ? <DirectorBrowseError retry={song.refetch} /> : song.isPending || !track ? <DirectorBrowseLoading /> : (
-        <>
-          <ContentText text={track.title} language={track.albumLanguage} textRole="title-lg" element="h1" />
-          {track.artistName ? <ContentText text={track.artistName} textRole="body" element="p" /> : null}
-          <Link to={`/music/albums/${track.albumId}`}>
-            <ContentText text={track.albumName || 'View album'} language={track.albumLanguage} textRole="body" element="span" />
-          </Link>
-          <p>
-            <Button
-              disabled={!track.available}
-              onClick={() => playTrack({
-                publicId: track.publicId,
-                title: track.title,
-                available: track.available,
-                artistName: track.artistName ?? undefined,
-                albumPublicId: track.albumId,
-                albumName: track.albumName ?? undefined,
-                duration: track.length ?? undefined,
-              })}
-            >
-              Play
-            </Button>
-          </p>
-          {!track.available ? <p>This song is unavailable.</p> : null}
-        </>
+        <Song>
+          <Names>
+            <ContentText text={track.title} language={track.albumLanguage} textRole="title-lg" element="h1" />
+            {track.artistName ? <ContentText text={track.artistName} textRole="body" element="p" /> : null}
+            <Link to={`/music/albums/${track.albumId}`}>
+              <ContentText text={track.albumName || 'View album'} language={track.albumLanguage} textRole="body" element="span" />
+            </Link>
+          </Names>
+          <Button
+            disabled={!track.available}
+            onClick={() => playTrack({
+              publicId: track.publicId,
+              title: track.title,
+              available: track.available,
+              artistName: track.artistName ?? undefined,
+              albumPublicId: track.albumId,
+              albumName: track.albumName ?? undefined,
+              duration: track.length ?? undefined,
+            })}
+          >
+            Play
+          </Button>
+          {!track.available ? <Unavailable>This song is unavailable.</Unavailable> : null}
+        </Song>
       )}
     </Page>
   )

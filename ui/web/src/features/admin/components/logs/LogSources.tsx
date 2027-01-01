@@ -20,7 +20,7 @@ const Sources = styled.details`
   label > span { min-width: 0; flex: 1; }
   label > span > span, label small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   small { color: var(--color-muted-foreground); ${textRole('caption')} }
-  & > p { padding: 0 12px; overflow-wrap: anywhere; }
+  & > p { padding: 0 12px 12px; overflow-wrap: anywhere; }
   @media (max-width: 900px) { width: 100%; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--color-border); }
 `
 const Group = styled.details`

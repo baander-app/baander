@@ -71,6 +71,16 @@ const Actions = styled.div`
   padding-top: 0.5rem;
 `
 
+const Conflict = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  p {
+    flex-basis: 100%;
+  }
+`
+
 const InfoBox = styled.div`
   border-radius: var(--radius-md);
   background-color: var(--color-secondary);
@@ -367,11 +377,11 @@ function EditLibraryForm({ library, onClose, onSubmit, isPending, unavailable, u
 
         <Form onSubmit={handleSubmit}>
           {draft.status === 'conflict' && (
-            <div role="alert">
+            <Conflict role="alert">
               <p>This library changed while you were editing.</p>
               <Button type="button" onClick={() => draft.resolveConflict('local')}>Keep my changes</Button>
               <Button type="button" onClick={() => draft.resolveConflict('server')}>Use server values</Button>
-            </div>
+            </Conflict>
           )}
           {draft.status === 'unavailable' && <p role="alert">This library is unavailable. Your edits are retained.</p>}
           <FieldGroup>

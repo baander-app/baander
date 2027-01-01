@@ -3,6 +3,7 @@ import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { ContentText } from '@/shared/typography'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import { useMovieGenres } from '../api/browse-api'
 
@@ -61,10 +62,7 @@ export function MovieGenresPage() {
       {genres.isPending ? (
         <div role="status" aria-label="Loading movie genres"><Skeleton style={{ width: '100%', height: '12rem' }} /></div>
       ) : genres.isLoadingError ? (
-        <div role="alert">
-          <Message>Could not load movie genres.</Message>
-          <Button onClick={() => genres.refetch()}>Retry</Button>
-        </div>
+        <LoadFailure message="Could not load movie genres." onRetry={() => genres.refetch()} />
       ) : genres.data?.data.length ? (
         <>
           <Grid>
