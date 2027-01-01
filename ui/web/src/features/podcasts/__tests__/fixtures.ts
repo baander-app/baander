@@ -5,6 +5,7 @@ import type {
   Episode,
   EpisodeDetail,
   Feed,
+  RefusedPodcast,
   Show,
   ShowDetail,
   Subscriptions,
@@ -51,7 +52,23 @@ export function aFeed(changes: Partial<Feed> = {}): Feed {
 
 /** What a member reads who may subscribe into one library and has not yet. */
 export function subscriptionsOf(changes: Partial<Subscriptions> = {}): Subscriptions {
-  return { maySubscribe: true, libraries: [{ publicId: 'shelf', name: 'Family podcasts' }], subscriptions: [], ...changes }
+  return {
+    maySubscribe: true,
+    libraries: [{ publicId: 'shelf', name: 'Family podcasts' }],
+    subscriptions: [],
+    list: { waiting: 0, refused: [] },
+    ...changes,
+  }
+}
+
+/** A podcast of a list that nothing answered for. */
+export function aRefusedPodcast(changes: Partial<RefusedPodcast> = {}): RefusedPodcast {
+  return {
+    name: 'Tea with Ghita Nørby',
+    address: 'https://media.baander.app/tea.xml?key=kept',
+    message: 'Nothing answered at this address.',
+    ...changes,
+  }
 }
 
 /** An episode of 58 minutes. */

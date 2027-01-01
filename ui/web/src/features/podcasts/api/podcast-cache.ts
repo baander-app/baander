@@ -4,8 +4,17 @@ import { isStarted } from '@/features/spoken-audio/lib/listening'
 import type { ListeningState } from '@/features/spoken-audio/types'
 import type { ItemResponse, PageResponse } from '@/shared/api-client/answers'
 import { podcastKeys } from '../query-keys'
-import type { ContinuedEpisode, Episode, EpisodeDetail, ShowChoice, ShowDetail } from './types'
+import type {
+  ContinuedEpisode,
+  Episode,
+  EpisodeDetail,
+  ListPart,
+  ShowChoice,
+  ShowDetail,
+  Subscriptions,
+} from './types'
 
+const NOTHING_LEFT: Subscriptions['list'] = { waiting: 0, refused: [] }
 const EPISODE_LISTS = /^\/api\/podcasts\/(?:shows\/[^/]+\/)?episodes$/
 
 function pathOf(queryKey: readonly unknown[]): string {
@@ -40,6 +49,20 @@ export function applyShowChoice(client: QueryClient, showId: string, choice: Sho
     { queryKey: podcastKeys.show(showId), exact: true },
     answer => answer && { ...answer, data: { ...answer.data, choice } },
   )
+}
+
+export function applyEndedList(client: QueryClient, part: ListPart): void {
+  client.setQueryData<ItemResponse<Subscriptions>>(
+    podcastKeys.subscriptions(),
+    answer => answer && {
+      ...answer,
+      data: { ...answer.data, list: { ...answer.data.list, [part]: NOTHING_LEFT[part] } },
+    },
+  )
+}
+
+export function invalidateSubscriptions(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: podcastKeys.subscriptions(), exact: true })
 }
 
 export function invalidatePodcasts(client: QueryClient): Promise<void> {

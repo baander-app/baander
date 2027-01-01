@@ -164,15 +164,16 @@ describe('subscribing', () => {
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/podcasts/subscriptions', { address: ADDRESS, library: 'shelf' })
   })
 
-  it('opens the first show also when the empty page fills before the answer', async () => {
+  it('stays open when the empty page fills, and opens the show once the server has answered', async () => {
     Object.assign(server, { episodes: [], shows: [] })
     let resolve: (response: unknown) => void = () => undefined
     post.mockReturnValue(new Promise((done) => { resolve = done }))
-    const { user, client, router } = await openDialog()
+    const { user, client, router, field } = await openDialog()
     await user.keyboard(`${ADDRESS}{Enter}`)
     Object.assign(server, { episodes: [anEpisode()], shows: [aShow()] })
     await act(() => client.invalidateQueries())
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await screen.findByText('The old pier')).toBeInTheDocument()
+    expect(field).toHaveValue(ADDRESS)
     resolve({ status: 201, data: { data: { show: 'harbour-talk' } } })
 
     await screen.findByRole('heading', { name: 'Harbour Talk' })

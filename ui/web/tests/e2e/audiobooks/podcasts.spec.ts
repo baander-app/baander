@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { reachLoopback } from './loopback'
-import { CROWDED_OUT, EPISODE, FEED, OLD_EPISODE, serveSamplePodcasts, SHOW } from './sample-podcasts'
+import { CROWDED_OUT, EPISODE, FEED, OLD_EPISODE, SAVED_LIST, serveSamplePodcasts, SHOW } from './sample-podcasts'
 
 const SHOW_PATH = `/podcasts/shows/${SHOW}`
 const EPISODE_PATH = `/podcasts/episodes/${EPISODE}`
@@ -172,4 +172,89 @@ test('ends a subscription only after the question', async ({ page }) => {
   await question.getByRole('button', { name: 'End subscription' }).click()
   await expect(page).toHaveURL('/podcasts')
   expect(writes).toEqual([{ path: `/api${SHOW_PATH}/subscription`, body: null }])
+})
+
+test('brings a list by keyboard, stops it and removes the note about what could not be added', async ({ page }) => {
+  const writes = await serveSamplePodcasts(page)
+  await page.goto('/podcasts')
+  const opener = page.getByRole('button', { name: 'Subscribe' })
+  const heading = page.getByRole('heading', { name: 'Podcasts', exact: true })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Subscribe to a podcast' })
+  await expect(dialog.getByRole('textbox', { name: 'Address of the podcast' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  const bring = dialog.getByRole('button', { name: 'Bring a list' })
+  await expect(bring).toBeFocused()
+  const choose = async (name: string, contents: string) => {
+    const chooser = page.waitForEvent('filechooser')
+    await page.keyboard.press('Enter')
+    await (await chooser).setFiles({ name, mimeType: 'text/xml', buffer: Buffer.from(contents) })
+  }
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await choose('page.xml', '<html/>')
+    await expect.poll(() => writes.length).toBe(attempt)
+    await expect(dialog.getByRole('alert')).toHaveText('This is no list of podcasts. Look for an export as OPML in the other app.')
+    await expect(bring).toBeFocused()
+  }
+  await choose('podcasts.opml', SAVED_LIST)
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+  await expect(page.getByText('Bånder adds 34 podcasts, which takes about 4 minutes. You need not wait here.')).toBeVisible()
+
+  await expect(page.getByText('32 podcasts of your list are still to come.')).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden()
+  await expect(heading).toBeFocused()
+
+  await page.getByRole('button', { name: 'Show them' }).focus()
+  await page.keyboard.press('Enter')
+  const refused = page.getByRole('dialog', { name: 'Podcasts that could not be added' })
+  await expect(refused.getByRole('listitem')).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Show them' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await refused.getByRole('button', { name: 'Remove this note' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(refused).toBeHidden()
+  await expect(heading).toBeFocused()
+  await expect(page.getByText(/of your list could not be added/)).toBeHidden()
+
+  const path = '/api/podcasts/subscriptions/list'
+  const sent = { path: `${path}?library=sampleLibrary00000002`, type: 'application/octet-stream' }
+  expect(writes).toEqual([
+    { ...sent, body: '<html/>' },
+    { ...sent, body: '<html/>' },
+    { ...sent, body: SAVED_LIST },
+    { path: `${path}/waiting`, body: null },
+    { path: `${path}/refused`, body: null },
+  ])
+})
+
+test('saves the subscriptions as a file, and fits all about lists on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await serveSamplePodcasts(page)
+  await page.goto('/podcasts/shows')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save my subscriptions' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('podcasts.opml')
+  const contents = await file.createReadStream()
+  expect(Buffer.concat(await contents.toArray()).toString()).toBe(SAVED_LIST)
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+
+  await page.getByRole('button', { name: 'Subscribe' }).click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Bring a list' }).click()
+  await (await chooser).setFiles({ name: 'podcasts.opml', mimeType: 'text/xml', buffer: Buffer.from(SAVED_LIST) })
+  await page.getByRole('button', { name: 'Show them' }).click()
+  const refused = page.getByRole('dialog', { name: 'Podcasts that could not be added' })
+  await expect(refused.getByRole('button', { name: 'Remove this note' })).toBeInViewport({ ratio: 1 })
+  for (const box of [refused, refused.getByRole('region')]) {
+    expect(await box.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
 })

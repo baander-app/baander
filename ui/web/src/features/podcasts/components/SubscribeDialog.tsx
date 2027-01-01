@@ -16,9 +16,10 @@ import { Input } from '@/shared/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { useSubscribe } from '../api/hooks'
+import { useBringList, useSubscribe } from '../api/hooks'
 import type { Subscriptions } from '../api/types'
 import { showRoute } from '../lib/podcast-routes'
+import { BringList } from './BringList'
 
 const Form = styled.form`
   display: grid;
@@ -52,10 +53,15 @@ interface SubscribeDialogProps {
   restoreFocus: () => void
 }
 
-/** Asks for the address of a podcast, and leads to its show once the server has it. */
+/**
+ * Asks for the address of a podcast, and leads to its show once the server has it. Takes the list of another app too,
+ * which the server works through by itself.
+ */
 export function SubscribeDialog({ libraries, onClose, restoreFocus }: SubscribeDialogProps) {
   const navigate = useNavigate()
   const subscribe = useSubscribe(show => navigate(showRoute(show)))
+  const bring = useBringList(onClose)
+  const isSending = subscribe.isPending || bring.isPending
   const [address, setAddress] = useState('')
   const [chosen, setChosen] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -70,13 +76,13 @@ export function SubscribeDialog({ libraries, onClose, restoreFocus }: SubscribeD
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (address.trim() === '' || subscribe.isPending) return
+    if (address.trim() === '' || isSending) return
     // The dialog goes with the page that it stands on.
     subscribe.mutate({ address: address.trim(), library: library.publicId }, { onError: () => field.current?.focus() })
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !subscribe.isPending) onClose() }}>
+    <Dialog open onOpenChange={(open) => { if (!open && !isSending) onClose() }}>
       <DialogContent
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -109,7 +115,7 @@ export function SubscribeDialog({ libraries, onClose, restoreFocus }: SubscribeD
           {libraries.length > 1 && (
             <Field>
               <Label htmlFor={`${id}-library`}>Library</Label>
-              <Select value={library.publicId} onValueChange={setChosen}>
+              <Select value={library.publicId} onValueChange={setChosen} disabled={isSending}>
                 <SelectTrigger id={`${id}-library`}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {libraries.map(({ publicId, name }) => <SelectItem key={publicId} value={publicId}>{name}</SelectItem>)}
@@ -117,9 +123,10 @@ export function SubscribeDialog({ libraries, onClose, restoreFocus }: SubscribeD
               </Select>
             </Field>
           )}
+          <BringList library={library.publicId} bring={bring} isDisabled={subscribe.isPending} />
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={subscribe.isPending} onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={address.trim() === '' || subscribe.isPending}>
+            <Button type="button" variant="outline" disabled={isSending} onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={address.trim() === '' || isSending}>
               {subscribe.isPending ? 'Subscribing…' : 'Subscribe'}
             </Button>
           </DialogFooter>

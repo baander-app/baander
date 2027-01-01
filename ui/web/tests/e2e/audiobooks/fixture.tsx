@@ -20,7 +20,9 @@ import { EpisodeDetailsPanel } from '@/features/podcasts/components/EpisodeDetai
 import { EpisodePage } from '@/features/podcasts/pages/EpisodePage'
 import { PodcastsHomePage } from '@/features/podcasts/pages/PodcastsHomePage'
 import { ShowPage } from '@/features/podcasts/pages/ShowPage'
+import { ShowsPage } from '@/features/podcasts/pages/ShowsPage'
 import { registerPlaybackIntentHandler } from '@/features/session/services/playback-execution'
+import { Toaster } from '@/shared/components/ui/sonner'
 import { generateDpopKeyPair } from '@/shared/crypto/dpop-key-pair'
 import { setDpopKeyPair } from '@/shared/crypto/dpop-store'
 import { OwnedQueryClient } from '@/shared/live/query-client'
@@ -49,6 +51,7 @@ export function Frame() {
               <Route path="/audiobooks/books" element={<BooksPage />} />
               <Route path="/audiobooks/books/:bookId" element={<BookPage />} />
               <Route path="/podcasts" element={<PodcastsHomePage />} />
+              <Route path="/podcasts/shows" element={<ShowsPage />} />
               <Route path="/podcasts/shows/:showId" element={<ShowPage />} />
               <Route path="/podcasts/episodes/:episodeId" element={<EpisodePage />} />
             </Routes>
@@ -92,6 +95,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={new OwnedQueryClient()}>
       <BrowserRouter>
         <Frame />
+        <Toaster />
       </BrowserRouter>
     </QueryClientProvider>
   </ThemeProvider>,

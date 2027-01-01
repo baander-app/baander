@@ -1,6 +1,7 @@
 import type {
   AdministeredPodcastEpisodeResource,
   AdministeredPodcastShowResource,
+  BroughtPodcastListResource,
   ContinuedPodcastEpisodeResource,
   CorrectPodcastEpisodeRequest,
   CorrectPodcastShowRequest,
@@ -15,6 +16,8 @@ import type {
   PodcastShowResource,
   PodcastSubscriptionResource,
   PodcastSubscriptionsResource,
+  PodcastSubscriptionsResourceList,
+  PodcastSubscriptionsResourceListRefusedItem,
   SubscribeToPodcastRequest,
 } from '@/shared/api-client/gen/endpoints'
 
@@ -28,6 +31,11 @@ export type Feed = PodcastSubscriptionResource
 /** What the member subscribed to, and the libraries that take another podcast. */
 export type Subscriptions = PodcastSubscriptionsResource
 export type NewSubscription = SubscribeToPodcastRequest
+/** What the server makes of a list of podcasts from another app. */
+export type BroughtList = BroughtPodcastListResource
+/** Either half of what is left of such lists: what is still to come, and what could not be added. */
+export type ListPart = keyof PodcastSubscriptionsResourceList
+export type RefusedPodcast = PodcastSubscriptionsResourceListRefusedItem
 export type AdministeredShow = AdministeredPodcastShowResource
 export type EpisodeSummary = PodcastEpisodeSummaryResource
 /** An episode with the member's place in it. */

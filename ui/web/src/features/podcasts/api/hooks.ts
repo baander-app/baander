@@ -5,16 +5,27 @@ import type { ListeningState } from '@/features/spoken-audio/types'
 import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-client/answers'
 import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { saveFile } from '@/shared/utils/save-file'
+import { broughtListText } from '../lib/podcast-text'
 import { podcastKeys, type EpisodeListParams, type PageParams, type ShowListParams } from '../query-keys'
-import { applyListeningState, applyShowChoice, invalidateCorrectedPodcasts, invalidatePodcasts } from './podcast-cache'
+import {
+  applyEndedList,
+  applyListeningState,
+  applyShowChoice,
+  invalidateCorrectedPodcasts,
+  invalidatePodcasts,
+  invalidateSubscriptions,
+} from './podcast-cache'
 import type {
   AdministeredEpisode,
   AdministeredShow,
+  BroughtList,
   ContinuedEpisode,
   Episode,
   EpisodeCorrection,
   EpisodeDetail,
   EpisodeReview,
+  ListPart,
   NewSubscription,
   Show,
   ShowChoice,
@@ -63,10 +74,7 @@ export function useSubscriptions(enabled = true) {
   })
 }
 
-/**
- * Subscribes, and gives `onSubscribed` the ID of the show once that is read, so that its page opens with it. The
- * mutation itself tells it, because an empty page fills with the first show and takes the dialog away before the answer.
- */
+/** Subscribes, and gives `onSubscribed` the ID of the show once that is read, so that its page opens with it. */
 export function useSubscribe(onSubscribed: (show: string) => void) {
   const client = useQueryClient()
   return useMutation({
@@ -80,6 +88,74 @@ export function useSubscribe(onSubscribed: (show: string) => void) {
       await invalidatePodcasts(client)
     },
   })
+}
+
+/** Hands over a list of podcasts from another app. `onBrought` runs before the subscriptions are read again. */
+export function useBringList(onBrought: () => void) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ file, library }: { file: File; library: string }) => {
+      const response = await AXIOS_INSTANCE.post<ItemResponse<BroughtList>>('/api/podcasts/subscriptions/list', file, {
+        params: { library },
+        headers: { 'Content-Type': 'application/octet-stream' },
+      })
+      return response.data.data
+    },
+    onSuccess: (list) => {
+      toast(broughtListText(list))
+      onBrought()
+      return invalidateSubscriptions(client)
+    },
+  })
+}
+
+const ENDING_FAILED: Record<ListPart, string> = {
+  waiting: 'The list could not be stopped. Try again.',
+  refused: 'The note could not be removed. Try again.',
+}
+
+/**
+ * Gives what stops the podcasts that are still to come, or removes the note about those that could not be added. The
+ * cache knows at once that the request is on its way, `isPending` only after the next render.
+ */
+export function useEndList(part: ListPart) {
+  const client = useQueryClient()
+  const mutationKey = ['podcast-list-end', part]
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: () => AXIOS_INSTANCE.delete(apiPath`/api/podcasts/subscriptions/list/${part}`),
+    onSuccess: () => {
+      applyEndedList(client, part)
+      return invalidateSubscriptions(client)
+    },
+    onError: () => {
+      toast.error(ENDING_FAILED[part])
+    },
+  })
+
+  return () => {
+    if (client.isMutating({ mutationKey }) === 0) mutate()
+  }
+}
+
+/** Gives what saves the member's own subscriptions as a file that other podcast apps read. */
+export function useSaveSubscriptions() {
+  const client = useQueryClient()
+  const mutationKey = ['podcast-list-save']
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: async () => {
+      const response = await AXIOS_INSTANCE.get<Blob>('/api/podcasts/subscriptions/list', { responseType: 'blob' })
+      saveFile(response.data, 'podcasts.opml')
+    },
+    onError: () => {
+      toast.error('Your subscriptions could not be saved. Try again.')
+    },
+  })
+
+  return () => {
+    if (client.isMutating({ mutationKey }) === 0) mutate()
+  }
 }
 
 /** Ends the subscription to a show, which goes with it; `onEnded` runs before the lists are read again. */

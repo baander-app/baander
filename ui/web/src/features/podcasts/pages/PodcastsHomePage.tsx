@@ -5,6 +5,7 @@ import { RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
 import { Page, PageHeader, PageMessage, PageTitle, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
 import { useContinueListening, useEpisodes, useShows } from '../api/hooks'
+import { BroughtListNotice } from '../components/BroughtListNotice'
 import { ContinueEpisodeCard } from '../components/ContinueEpisodeCard'
 import { EpisodeList } from '../components/EpisodeList'
 import { EpisodeRow } from '../components/EpisodeRow'
@@ -12,6 +13,7 @@ import { LoadingEpisodes } from '../components/LoadingEpisodes'
 import { NoPodcasts } from '../components/NoPodcasts'
 import { ShowCard } from '../components/ShowCard'
 import { SubscribeButton } from '../components/SubscribeButton'
+import { SubscribingProvider } from '../components/SubscribingProvider'
 import { SHOWS_ROUTE } from '../lib/podcast-routes'
 
 const STARTED = { page: 1, limit: 50 }
@@ -68,26 +70,31 @@ export function PodcastsHomePage() {
   const isSubscribingBelow = newest.isPending || newest.data?.data.length === 0
 
   return (
-    <Page>
-      <PageHeader>
-        <PageTitle>Podcasts</PageTitle>
-        {!isSubscribingBelow && <SubscribeButton />}
-      </PageHeader>
-      <Section aria-labelledby="continue-listening">
-        <SectionTitle id="continue-listening">Continue Listening</SectionTitle>
-        <ContinueListening />
-      </Section>
-      <Section aria-labelledby="newest-episodes">
-        <SectionTitle id="newest-episodes">Newest episodes</SectionTitle>
-        <NewestEpisodes />
-      </Section>
-      <Section aria-labelledby="podcast-shows">
-        <PageHeader>
-          <SectionTitle id="podcast-shows">Shows</SectionTitle>
-          <TextLink to={SHOWS_ROUTE}>All shows</TextLink>
-        </PageHeader>
-        <Shows />
-      </Section>
-    </Page>
+    <SubscribingProvider>
+      <Page>
+        <div>
+          <PageHeader>
+            <PageTitle>Podcasts</PageTitle>
+            {!isSubscribingBelow && <SubscribeButton />}
+          </PageHeader>
+          <BroughtListNotice />
+        </div>
+        <Section aria-labelledby="continue-listening">
+          <SectionTitle id="continue-listening">Continue Listening</SectionTitle>
+          <ContinueListening />
+        </Section>
+        <Section aria-labelledby="newest-episodes">
+          <SectionTitle id="newest-episodes">Newest episodes</SectionTitle>
+          <NewestEpisodes />
+        </Section>
+        <Section aria-labelledby="podcast-shows">
+          <PageHeader>
+            <SectionTitle id="podcast-shows">Shows</SectionTitle>
+            <TextLink to={SHOWS_ROUTE}>All shows</TextLink>
+          </PageHeader>
+          <Shows />
+        </Section>
+      </Page>
+    </SubscribingProvider>
   )
 }

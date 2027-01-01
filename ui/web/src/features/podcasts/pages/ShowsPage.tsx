@@ -10,8 +10,12 @@ import { SortSelect } from '@/shared/components/ui/sort-select'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { useShows } from '../api/hooks'
 import type { ShowOrder } from '../api/types'
+import { BroughtListNotice } from '../components/BroughtListNotice'
 import { NoPodcasts } from '../components/NoPodcasts'
+import { SaveSubscriptions } from '../components/SaveSubscriptions'
 import { ShowCard } from '../components/ShowCard'
+import { SubscribeButton } from '../components/SubscribeButton'
+import { SubscribingProvider } from '../components/SubscribingProvider'
 
 const ORDERS: { value: ShowOrder; label: string }[] = [
   { value: 'title_asc', label: 'Title' },
@@ -27,6 +31,12 @@ const Order = styled.div`
   margin-bottom: var(--space-md);
 `
 
+const Actions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+`
+
 export function ShowsPage() {
   const [params, setParams] = useSearchParams()
   const { page, changePage, beyond } = usePageParam()
@@ -34,6 +44,10 @@ export function ShowsPage() {
   const { value: sort } = ORDERS.find(({ value }) => value === params.get('sort')) ?? ORDERS[0]
   const shows = useShows({ page, limit: 50, sort, ...(query === '' ? {} : { q: query }) })
   const outside = beyond(shows.data?.meta)
+  // Another order, page or search comes from a page that has shows, and its button stays while they are read.
+  const isFirstRead = shows.isPending && params.toString() === ''
+  // Without shows the button stands beside the sentence that asks for the first podcast.
+  const isSubscribingBelow = isFirstRead || (query === '' && shows.data?.data.length === 0)
 
   /** Another list begins at its first page. */
   function change(name: 'q' | 'sort', value: string) {
@@ -64,9 +78,23 @@ export function ShowsPage() {
   if (outside) return <Navigate to={outside} replace />
 
   return (
-    <DirectorBrowseLayout title="All shows" query={query} searchLabel="Search shows" onSearch={value => change('q', value)}>
-      <Order><SortSelect options={ORDERS} value={sort} onChange={value => change('sort', value)} /></Order>
-      {renderShows()}
-    </DirectorBrowseLayout>
+    <SubscribingProvider>
+      <DirectorBrowseLayout
+        title="All shows"
+        actions={(
+          <Actions>
+            <SaveSubscriptions />
+            {!isSubscribingBelow && <SubscribeButton />}
+          </Actions>
+        )}
+        notice={<BroughtListNotice />}
+        query={query}
+        searchLabel="Search shows"
+        onSearch={value => change('q', value)}
+      >
+        <Order><SortSelect options={ORDERS} value={sort} onChange={value => change('sort', value)} /></Order>
+        {renderShows()}
+      </DirectorBrowseLayout>
+    </SubscribingProvider>
   )
 }

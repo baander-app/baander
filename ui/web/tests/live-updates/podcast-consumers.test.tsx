@@ -60,9 +60,10 @@ describe('live updates of the podcasts', () => {
     releases.push(release)
     let episode = anEpisode({ listening: stoppedAt(60_000) })
     let choice = { oldestFirst: false, speed: null }
+    let waiting = 3
     get.mockImplementation(async (url) => {
       if (url === '/api/podcasts/shows/harbour-talk') return { data: { data: showDetails({ choice }) } }
-      if (url === '/api/podcasts/subscriptions') return { data: { data: subscriptionsOf() } }
+      if (url === '/api/podcasts/subscriptions') return { data: { data: subscriptionsOf({ list: { waiting, refused: [] } }) } }
       if (url === '/api/podcasts/episodes/old-pier') return { data: { data: episodeDetails(episode) } }
       return { data: pageOf<unknown>(url === '/api/podcasts/shows' ? [aShow()] : [episode]) }
     })
@@ -85,6 +86,7 @@ describe('live updates of the podcasts', () => {
 
     episode = { ...episode, listening: FINISHED }
     choice = { oldestFirst: true, speed: null }
+    waiting = 2
     act(() => coordinator.hint([family]))
     await settle()
 
@@ -94,6 +96,7 @@ describe('live updates of the podcasts', () => {
     for (const list of [result.current.ofShow, result.current.episodes, result.current.started]) {
       expect(list.data?.data[0].listening).toEqual(FINISHED)
     }
+    expect(result.current.subscriptions.data?.data.list.waiting).toBe(changesTheCatalog ? 2 : 3)
     const wasRead = (path: string) => get.mock.calls.some(([url]) => url === path)
     expect(wasRead('/api/podcasts/shows')).toBe(changesTheCatalog)
     expect(wasRead('/api/podcasts/subscriptions')).toBe(changesTheCatalog)

@@ -1,4 +1,7 @@
-import type { Feed } from '../api/types'
+import type { BroughtList, Feed } from '../api/types'
+
+/** The server asks for ten podcasts a minute at most. */
+const SECONDS_PER_PODCAST = 6
 
 /** What went wrong when the server read a feed last. */
 const FEED_FAILURES: Record<NonNullable<Feed['failure']>, string> = {
@@ -39,4 +42,30 @@ export function unansweredText(since: string, locale?: string): string {
   })
 
   return `Not reached since ${format.format(day)}`
+}
+
+function podcastsText(count: number): string {
+  return `${count} ${count === 1 ? 'podcast' : 'podcasts'}`
+}
+
+/** What becomes of a list of podcasts from another app. */
+export function broughtListText({ found, known, added }: BroughtList): string {
+  if (added === 1) return 'Bånder adds 1 podcast. You need not wait here.'
+  if (added > 0) {
+    const minutes = Math.ceil(added * SECONDS_PER_PODCAST / 60)
+    return `Bånder adds ${podcastsText(added)}, which takes about ${minutes === 1 ? 'a minute' : `${minutes} minutes`}. You need not wait here.`
+  }
+  if (known < found) return 'No podcast of this list could be added.'
+
+  return found === 1
+    ? 'Your library has the podcast of this list already.'
+    : `Your library has all ${podcastsText(found)} of this list already.`
+}
+
+export function waitingText(count: number): string {
+  return `${podcastsText(count)} of your list ${count === 1 ? 'is' : 'are'} still to come.`
+}
+
+export function refusedText(count: number): string {
+  return `${podcastsText(count)} of your list could not be added.`
 }

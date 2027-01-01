@@ -17,6 +17,17 @@ const Header = styled.header`
   gap: var(--space-md);
   margin-bottom: var(--space-lg);
 `
+const TitleRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+
+  > h1 {
+    margin: 0;
+  }
+`
 const SearchForm = styled.form`
   display: flex;
   gap: var(--space-sm);
@@ -43,6 +54,10 @@ export interface DirectorNavigationState {
 
 interface DirectorBrowseLayoutProps {
   title: string
+  /** Stands beside the title. */
+  actions?: ReactNode
+  /** Stands right below the title. */
+  notice?: ReactNode
   description?: string
   navigation?: ReactNode
   query: string
@@ -56,6 +71,8 @@ interface DirectorBrowseLayoutProps {
 
 export function DirectorBrowseLayout({
   title,
+  actions,
+  notice,
   description,
   navigation,
   query,
@@ -70,11 +87,21 @@ export function DirectorBrowseLayout({
     const form = new FormData(event.currentTarget)
     onSearch(String(form.get('q') ?? '').trim())
   }
+  const heading = <ContentText text={title} textRole="title-lg" element="h1" />
+
   return (
     <Container ref={containerRef}>
       <Header>
         {navigation}
-        <ContentText text={title} textRole="title-lg" element="h1" />
+        {actions || notice ? (
+          <div>
+            <TitleRow>
+              {heading}
+              {actions}
+            </TitleRow>
+            {notice}
+          </div>
+        ) : heading}
         {description ? <Message>{description}</Message> : null}
         <SearchForm onSubmit={submit} role="search" aria-label={searchLabel}>
           <Input key={query} name="q" defaultValue={query} aria-label={searchLabel} placeholder={searchField} />
