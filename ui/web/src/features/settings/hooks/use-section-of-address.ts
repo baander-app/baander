@@ -20,7 +20,10 @@ export function useSectionOfAddress(section: string) {
     const scroller = settings?.parentElement
     if (hash !== `#${section}` || !target || !settings || !scroller) return undefined
     target.focus({ preventScroll: true })
-    const follow = new ResizeObserver(() => target.scrollIntoView({ block: 'start' }))
+    const bringIntoView = () => target.scrollIntoView({ block: 'start' })
+    // At once: the observer speaks with the next rendering, which a busy browser can put off beyond the time below.
+    bringIntoView()
+    const follow = new ResizeObserver(bringIntoView)
     const listening = new AbortController()
     const stop = () => {
       clearTimeout(settled)
@@ -28,7 +31,6 @@ export function useSectionOfAddress(section: string) {
       listening.abort()
     }
     const settled = setTimeout(stop, SETTLING_MS)
-    // The first call comes at once, before anything has changed its size.
     follow.observe(settings)
     const options = { capture: true, passive: true, signal: listening.signal }
     WAYS_TO_SCROLL.forEach(way => window.addEventListener(way, stop, options))

@@ -14,7 +14,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
     private readonly report: () => void
     constructor(report: () => void) { this.report = report }
-    observe() { observers.add(this.report); this.report() }
+    observe() { observers.add(this.report) }
     disconnect() { observers.delete(this.report) }
   })
 })
@@ -37,7 +37,7 @@ function show(address: string) {
 
 const resize = () => observers.forEach(report => report())
 
-it('is where the address leads, also when the settings above it load later', () => {
+it('is where the address leads before anything has reported a size, and when the settings above it load later', () => {
   const { heading, scrollIntoView } = show('/settings#notifications')
   expect(heading).toHaveFocus()
   expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'start' })

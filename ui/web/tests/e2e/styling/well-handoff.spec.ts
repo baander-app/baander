@@ -121,17 +121,17 @@ test('every label in the open pane stays readable over the well in every mood', 
   const labels = {
     header: pane.getByText('Notifications', { exact: true }),
     action: pane.getByRole('button', { name: 'Mark all read', exact: true }),
+    choice: pane.getByRole('link', { name: 'Choose notifications', exact: true }).getByText('Choose notifications'),
     title: pane.getByText(notification.title, { exact: true }),
     timestamp: pane.getByText('2h ago', { exact: true }),
   }
 
   for (const mood of MOODS) {
     await setTheme(page, mood, 'violet')
-    const bounds = await box(pane)
     const marks = await Promise.all(Object.entries(labels).map(async ([name, label]) => {
       const text = await box(label)
-      // The header's labels sit at its two ends, the item's text ends before its right padding.
-      const x = name === 'header' || name === 'action' ? bounds.x + bounds.width / 2 : bounds.x + bounds.width - 6
+      // Nothing stands right before any of them. A button's box begins with its padding.
+      const x = name === 'action' || name === 'choice' ? text.x + 3 : text.x - 4
       return { name, color: await textColor(label), behind: { x, y: text.y + text.height / 2 } }
     }))
     const backgrounds = await paintedPixels(page, marks.map((mark) => mark.behind))

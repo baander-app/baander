@@ -30,6 +30,7 @@ function loginPage(submissions: Answer[][]) {
     }
   })
   const page = {
+    addInitScript: vi.fn(),
     goto: vi.fn(),
     getByLabel: () => ({ fill: vi.fn() }),
     getByRole: () => ({ click }),

@@ -177,6 +177,9 @@ export class LoginAdmission {
 }
 
 export async function login(page: Page, user: FixtureUser, admission?: LoginAdmission) {
+  // A browser remembers 250 loaded files, and a page of the development server loads over a thousand: `appModuleUrl`
+  // would find its module or not, as the order falls.
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(10_000))
   await page.goto('/login', { waitUntil: 'domcontentloaded' })
   await page.getByLabel(/email/i).fill(user.email)
   await page.getByLabel(/password/i).fill(user.password)
