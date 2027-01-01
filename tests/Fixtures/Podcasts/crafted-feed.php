@@ -7,7 +7,7 @@ declare(strict_types=1);
  * count of PHP, so the process tells its own size.
  *
  * Arguments: the kind of the file.
- * Prints the outcome, the seconds, and the most memory that the process held, in MiB.
+ * Prints the outcome, the seconds that the processor took, and the most memory that the process held, in MiB.
  */
 
 use App\SpokenAudio\Application\Exception\NoPodcastException;
@@ -25,8 +25,8 @@ $repeated = static function (string $head, string $part, string $tail): string {
     return $head . str_repeat($part, $times) . $tail;
 };
 $channel = "<rss><channel><title>Havnesnak</title>{$item}";
-$attributes = static function (string $value = '', int $bytes = BYTES) use ($channel): string {
-    $tag = '<x';
+$attributes = static function (string $value = '', int $bytes = BYTES, string $name = 'x') use ($channel): string {
+    $tag = "<{$name}";
     for ($number = 0; strlen($tag) < $bytes - 1000; ++$number) {
         $tag .= " a{$number}=\"{$value}\"";
     }
@@ -41,7 +41,9 @@ $document = match ($_SERVER['argv'][1]) {
     'small entries' => $repeated($channel, '<item><enclosure url="https://a.baander.app/a"/></item>', '</channel></rss>'),
     'addresses of itself' => $repeated('<rss xmlns:a="http://www.w3.org/2005/Atom"><channel><title>Havnesnak</title>' . $item, '<a:link rel="self" href="https://a.baander.app/a"/>', '</channel></rss>'),
     'attributes of one tag' => $attributes(),
-    // Both bytes of the sign are those of a quotation mark. libxml itself ends a tag of ten million signs.
+    // libxml itself ends a tag of ten million signs.
+    'attributes of a tag with another letter' => $attributes(bytes: 2_800_000, name: 'é'),
+    // Both bytes of the sign are those of a quotation mark.
     'attributes of one tag in UTF-16' => $attributes("\u{2222}", 2_800_000)
         |> (static fn (string $feed): string => mb_convert_encoding($feed, 'UTF-16', 'UTF-8'))
         |> (static fn (string $feed): string => "\xFE\xFF" . $feed),
@@ -61,7 +63,8 @@ $document = match ($_SERVER['argv'][1]) {
 $path = (string) tempnam(sys_get_temp_dir(), 'crafted-');
 file_put_contents($path, $document);
 unset($document);
-$begun = hrtime(true);
+$worked = static fn (): float => getrusage() |> (static fn (array $use): float => $use['ru_utime.tv_sec'] + $use['ru_stime.tv_sec'] + ($use['ru_utime.tv_usec'] + $use['ru_stime.tv_usec']) / 1e6);
+$begun = $worked();
 try {
     $read = 0;
     foreach (FeedFile::open($path)->entries() as $ignored) {
@@ -71,7 +74,7 @@ try {
 } catch (NoPodcastException) {
     $outcome = FeedLink::in($path) ?? 'none';
 }
-$seconds = (hrtime(true) - $begun) / 1e9;
+$seconds = $worked() - $begun;
 unlink($path);
 preg_match('/VmHWM:\s+(\d+)/', (string) file_get_contents('/proc/self/status'), $size);
 

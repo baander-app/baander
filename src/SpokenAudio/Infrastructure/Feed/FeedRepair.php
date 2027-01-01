@@ -210,8 +210,10 @@ final readonly class FeedRepair
                     }
                     continue;
                 }
-                $length = preg_match(self::TAG, $text, $tag, 0, $at) === 1 ? strlen($tag[0]) : 0;
-                if ($length > self::TAG_BYTES || ($length === 0 && strlen($text) - $at > self::TAG_BYTES && preg_match('~[a-z_:/]~i', $sign) === 1)) {
+                // Everything else ends the reading.
+                $isTag = preg_match('~[a-z_:/\x80-\xFF]~i', $sign) === 1;
+                $length = $isTag && preg_match(self::TAG, $text, $tag, 0, $at) === 1 ? strlen($tag[0]) : 0;
+                if ($length > self::TAG_BYTES || ($length === 0 && $isTag && strlen($text) - $at > self::TAG_BYTES)) {
                     break;
                 }
                 $at += max(1, $length);

@@ -14,13 +14,15 @@ final class CraftedFeedTest extends TestCase
     /** What PHP and the text of the document itself take; a tree of it would take 2.5 GB. */
     private const int MOST_MEBIBYTES = 200;
 
-    /** A tenth of this on a machine that does nothing else. */
+    /** Of the processor, however many other tests it has to do. The slowest of them takes a tenth of this. */
     private const int MOST_SECONDS = 20;
 
     #[DataProvider('kinds')]
     public function testItIsReadInSecondsAndWithLittleMemory(string $kind, string $outcome): void
     {
-        $child = new Process([PHP_BINARY, '-d', 'memory_limit=256M', dirname(__DIR__, 4) . '/Fixtures/Podcasts/crafted-feed.php', $kind], timeout: 2 * self::MOST_SECONDS);
+        // The measuring of coverage would take most of the time.
+        $command = [PHP_BINARY, '-d', 'memory_limit=256M', '-d', 'pcov.enabled=0', '-d', 'xdebug.mode=off', dirname(__DIR__, 4) . '/Fixtures/Podcasts/crafted-feed.php', $kind];
+        $child = new Process($command, timeout: 15 * self::MOST_SECONDS);
         $child->mustRun();
         [$read, $seconds, $mebibytes] = json_decode($child->getOutput(), true, flags: JSON_THROW_ON_ERROR);
 
@@ -40,6 +42,7 @@ final class CraftedFeedTest extends TestCase
             'small entries' => '5000 read',
             'addresses of itself' => '1 read',
             'attributes of one tag' => '1 read',
+            'attributes of a tag with another letter' => '1 read',
             'attributes of one tag in UTF-16' => '1 read',
             'attributes of one tag in UTF-7' => 'none',
             'marked texts and a mistake' => 'none',
