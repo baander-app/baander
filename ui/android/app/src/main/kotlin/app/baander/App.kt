@@ -38,6 +38,8 @@ import app.baander.listening.AudiobookPage
 import app.baander.listening.BooksPage
 import app.baander.listening.PodcastEpisodePage
 import app.baander.listening.PodcastShowPage
+import app.baander.notifications.NotificationKindsPage
+import app.baander.notifications.NotificationsPage
 import app.baander.reading.IssuePage
 import app.baander.reading.PageSearchPage
 import app.baander.reading.PublicationPage
@@ -107,6 +109,10 @@ sealed interface Page : NavKey {
      */
     @Serializable data class Reader(val id: String, val page: Int = 0, val words: String = "") : Page
     @Serializable data object Countries : Page
+
+    /** The notifications of the member, and the choice of their kinds. */
+    @Serializable data object Notifications : Page
+    @Serializable data object NotificationKinds : Page
     @Serializable data object Settings : Page
     @Serializable data object QualityLimit : Page
     @Serializable data object Equalizer : Page
@@ -220,7 +226,9 @@ private fun PersonalPage(
         Page.AllSeriesOfBooks -> Inside { BookSeriesPage(ways, onBack) }
         is Page.BookReader -> BookReaderPage(page, personal, onBack)
         Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }
-        Page.Settings -> SettingsPage(settings, appearance.look, start.session?.server.orEmpty(), onOpen, onAnotherServer, onBack)
+        Page.Notifications -> Inside { NotificationsPage(ways, onBack) }
+        Page.NotificationKinds -> Inside { NotificationKindsPage(personal.notifications, onBack) }
+        Page.Settings -> SettingsPage(settings, personal.notifications, appearance.look, start.session?.server.orEmpty(), onOpen, onAnotherServer, onBack)
         Page.QualityLimit -> QualityLimitPage(settings, onBack)
         Page.Equalizer -> EqualizerPage(settings, onAnotherServer, onBack)
         Page.WithoutEffect -> WithoutEffectPage(settings, onBack)

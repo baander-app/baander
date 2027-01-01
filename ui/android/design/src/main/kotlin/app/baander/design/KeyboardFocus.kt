@@ -19,11 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +107,24 @@ fun FocusedInTurn(hadFocus: () -> Boolean, modifier: Modifier = Modifier, conten
     }
     val group = modifier.focusRequester(focus).onFocusChanged { hasFocus = it.hasFocus }.focusGroup()
     CompositionLocalProvider(LocalFocusPlaces provides places) { Box(group, content = content) }
+}
+
+/**
+ * A control that goes once it [isThere] no longer, with what belongs to it. While it has the focus it stays until the next one has that.
+ * Otherwise the keyboard would begin again at the top of the page. The control takes the modifier.
+ */
+@Composable
+fun HandsFocusOn(isThere: Boolean, content: @Composable (Modifier) -> Unit) {
+    var hasFocus by remember { mutableStateOf(false) }
+    if (!isThere && !hasFocus) return
+    val focus = LocalFocusManager.current
+    LaunchedEffect(isThere) {
+        if (isThere) return@LaunchedEffect
+        // Another control can come with this change.
+        withFrameNanos {}
+        if (!focus.moveFocus(FocusDirection.Next)) focus.clearFocus()
+    }
+    content(Modifier.onFocusChanged { hasFocus = it.isFocused })
 }
 
 /** A page and what [isOpen] over it. When that closes with the focus, the control that had it before gets it back. */

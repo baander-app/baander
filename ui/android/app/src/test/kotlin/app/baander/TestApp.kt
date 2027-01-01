@@ -67,6 +67,7 @@ class TestApp {
         core.show("settings.accentColor", """{"value":{"color":"violet"}}""")
         core.show("settings.audio", """{"payload":$FLAT_SOUND,"loaded":true}""")
         core.show("devices.signedIn", """{"rows":[]}""")
+        core.serve("notifications.unreadCount") { """{"value":{"count":0}}""" }
         core.answer("server.check") { """{"address":${it["address"]},"name":"","localNetwork":false,"encrypted":true,"notice":""}""" }
         core.answer("server.set") {
             core.show("session", session(server = "${it["address"]}".trim('"')))

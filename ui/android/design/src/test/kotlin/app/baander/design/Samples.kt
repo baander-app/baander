@@ -209,6 +209,9 @@ private fun RowSample() = Column(verticalArrangement = Arrangement.spacedBy(2.dp
     ListRow("Salt on the Windowpane", {}, number = "7", time = "3:40", isPlaying = true)
     ListRow("The Lamp Keeper", {}, subtitle = "2019", shape = ArtworkShape.Poster) { Cover() }
     ListRow("5. The Long Mole", {}, subtitle = "50 min", shape = ArtworkShape.Wide) { Cover() }
+    val time = "28 Dec 2026, 18:03"
+    NotificationRow("Party invitation", "Ghita Nørby invited you to their watch party.", time, isUnread = true, {}, hint = "Parties open in the web app and the desktop app.")
+    NotificationRow("Passkey registered", "A new passkey \"Ove Sprogøe’s phone\" was registered on your account.", time, isUnread = false, {})
 }
 
 @Composable

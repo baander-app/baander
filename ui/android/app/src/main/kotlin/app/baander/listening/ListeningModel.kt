@@ -4,20 +4,18 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.baander.client.ClientFailure
+import app.baander.core.Choice
 import app.baander.core.ClientCore
 import app.baander.core.GroupedList
 import app.baander.core.Item
 import app.baander.core.LongList
 import app.baander.core.News
-import app.baander.core.Reading
 import app.baander.core.call
 import app.baander.core.dateWords
 import app.baander.core.perform
 import app.baander.core.shown
 import app.baander.core.utcOffset
 import app.baander.playing.Playing
-import kotlinx.coroutines.Job
 import kotlinx.serialization.json.JsonObject
 
 /** The audiobooks and podcasts of an account. Each list is read when its page opens, and stays for the way back. */
@@ -112,42 +110,12 @@ class ShowModel(private val core: ClientCore, private val news: News, private va
 
     fun setOrder(oldestFirst: Boolean) = news.work { core.perform("podcasts.setOrder", "showId" to id, "oldestFirst" to oldestFirst) }
 
-    /** What the member has just chosen. Once the server has it, [before] is the reading of the show that does not say so yet. */
-    private class Chosen<Value>(val value: Value, val before: Reading? = null)
+    /** One of the member's choices for this show, which the operation [name] changes. */
+    private fun <Value> choice(name: String, parameter: String, valueOf: (Item) -> Value) =
+        Choice(news, show, { valueOf(it.value?.item("choice") ?: Item()) }) { core.perform(name, "showId" to id, parameter to it) }
 
-    /**
-     * One of the member's choices for this show, which the operation [name] changes. What they have chosen counts at once, until
-     * the show has been read again or the server has refused it.
-     */
-    private inner class Choice<Value>(private val name: String, private val parameter: String, private val valueOf: (Item) -> Value) {
-        private var latest by mutableStateOf<Chosen<Value>?>(null)
-
-        val value: Value
-            get() {
-                val chosen = latest
-                val counts = chosen != null && (chosen.before == null || chosen.before === show.reading)
-                return if (counts) chosen.value else valueIn(show.reading)
-            }
-
-        private fun valueIn(reading: Reading) = valueOf(reading.value?.item("choice") ?: Item())
-
-        fun choose(value: Value): Job {
-            val chosen = Chosen(value)
-            latest = chosen
-            return news.work {
-                try {
-                    core.perform(name, "showId" to id, parameter to value)
-                    if (latest === chosen) latest = Chosen(value, show.reading).takeIf { valueIn(show.reading) != value }
-                } catch (failure: ClientFailure) {
-                    if (latest === chosen) latest = null
-                    throw failure
-                }
-            }
-        }
-    }
-
-    private val ownSpeed = Choice("podcasts.setSpeed", "speed") { choice -> choice.number("speed").takeIf { it > 0 } }
-    private val messages = Choice("podcasts.setMessages", "notify") { it.isTrue("notify") }
+    private val ownSpeed = choice("podcasts.setSpeed", "speed") { choice -> choice.number("speed").takeIf { it > 0 } }
+    private val messages = choice("podcasts.setMessages", "notify") { it.isTrue("notify") }
 
     /** The speed of this show, or null while it follows the default one. */
     val speed: Double? get() = ownSpeed.value

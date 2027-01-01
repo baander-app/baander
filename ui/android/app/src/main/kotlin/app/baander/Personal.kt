@@ -18,6 +18,7 @@ import app.baander.library.PlaylistPicker
 import app.baander.library.SeriesModel
 import app.baander.library.Viewing
 import app.baander.listening.ListeningModel
+import app.baander.notifications.NotificationsModel
 import app.baander.playing.Playing
 import app.baander.reading.LeftPage
 import app.baander.reading.Notes
@@ -55,6 +56,7 @@ class Personal(
     val library = LibraryModel(core, account, isShared)
     val search = SearchModel(core, library, reading, books, listening, isShared)
     val settings = SettingsModel(core, scope)
+    val notifications = NotificationsModel(core, news, scope)
 
     private val details = mutableMapOf<Page, Any>()
 

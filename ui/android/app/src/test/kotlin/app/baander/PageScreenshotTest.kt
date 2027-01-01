@@ -165,6 +165,7 @@ private fun TestApp.left(vararg pages: String, address: String = "", email: Stri
 }
 
 private fun TestApp.signedIn() {
+    core.serve("notifications.unreadCount") { """{"value":{"count":2}}""" }
     core.show("session", session(PUBLIC_SERVER, GRETHE))
     core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":["music"]}}""")
     core.show("playback.qualityLimit", LIMIT)

@@ -371,7 +371,7 @@ class ListeningFlowTest {
     @Test
     fun aMemberTurnsTheMessagesAboutNewEpisodesOnAndOff() {
         openHarbourTalk()
-        messages.assertIsOff().assertTextContains("The messages appear in the web app and the desktop app.")
+        messages.assertIsOff().assertTextContains("The notifications are in the settings, under “Notifications”.")
         messages.performClick().assertIsOn()
         assertEquals(askedFor(true), core.last("podcasts.setMessages"))
 

@@ -154,9 +154,9 @@
     <string name="order_title">Title</string>
     <string name="speed_of_show">Speed of this podcast</string>
     <string name="speed_default">Use the default speed, %1$s</string>
-    <!-- A switch on the page of a podcast. This app has no list of messages, so the line below it says where they are. -->
+    <!-- A switch on the page of a podcast, and the line below it. -->
     <string name="show_messages">Tell me about new episodes</string>
-    <string name="show_messages_where">The messages appear in the web app and the desktop app.</string>
+    <string name="show_messages_where">The notifications are in the settings, under “Notifications”.</string>
     <!-- The button for a new podcast, and its sheet. -->
     <string name="subscribe">Subscribe</string>
     <string name="subscribe_title">Subscribe to a podcast</string>
@@ -451,6 +451,20 @@
     <!-- A TV offers only these. -->
     <string name="no_library_tv_text">Your account can see no music, films or series on this server. Ask the person who runs it to give you a library.</string>
     <string name="no_library_check">Check again</string>
+
+    <!-- What the server tells the member. -->
+    <string name="notifications">Notifications</string>
+    <!-- 2 unread -->
+    <string name="notifications_unread">%1$d unread</string>
+    <string name="notifications_choose">Choose notifications</string>
+    <string name="notifications_mark_all">Mark all as read</string>
+    <string name="notifications_empty">No notifications</string>
+    <string name="notification_mark_read">Mark as read</string>
+    <string name="notification_delete">Delete</string>
+    <!-- Below an invitation to a party. -->
+    <string name="notification_party">Parties open in the web app and the desktop app.</string>
+    <!-- A switch for a screen reader, such as "Push, New episodes". -->
+    <string name="kind_channel">%1$s, %2$s</string>
 
     <string name="settings">Settings</string>
     <!-- The way to the settings in the sidebar of a tablet. -->

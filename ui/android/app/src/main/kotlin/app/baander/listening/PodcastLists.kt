@@ -22,17 +22,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
@@ -43,7 +40,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -60,6 +56,7 @@ import app.baander.design.Answers
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
 import app.baander.design.ButtonKind
+import app.baander.design.HandsFocusOn
 import app.baander.design.Radius
 import app.baander.design.Ring
 import app.baander.design.Sheet
@@ -197,38 +194,29 @@ internal fun ListLines(list: Item, lists: PodcastLists, onShow: () -> Unit, said
     ListLine(list.text("refusedText"), list.text("refusedAction"), onShow, said)
 }
 
-/**
- * A line without a [text] is not there. One that goes while its button has the focus stays until the next control has it. Otherwise the
- * keyboard would begin again at the top of the page.
- */
+/** A line without a [text] is not there. */
 @Composable
 private fun ListLine(text: String, action: String, onAction: () -> Unit, said: Modifier) {
-    val isThere = text.isNotEmpty()
+    // What it has said stays on it for as long as its button has the focus.
     val last = remember { arrayOf(text, action) }
-    if (isThere) {
+    if (text.isNotEmpty()) {
         last[0] = text
         last[1] = action
     }
-    var hasFocus by remember { mutableStateOf(false) }
-    if (!isThere && !hasFocus) return
-    val focus = LocalFocusManager.current
-    LaunchedEffect(isThere) {
-        if (isThere) return@LaunchedEffect
-        // The other line can come with this change.
-        withFrameNanos {}
-        if (!focus.moveFocus(FocusDirection.Next)) focus.clearFocus()
-    }
-    val words = @Composable { place: Modifier -> Text(last[0], TextRole.BodySm, place.then(said), BaanderTheme.colors.mutedForeground) }
-    val button = @Composable { place: Modifier -> Button(last[1], onAction, place.onFocusChanged { hasFocus = it.isFocused }, ButtonKind.Link) }
-    if (BaanderTheme.hasLargeText) {
-        Column(Modifier.padding(bottom = 8.dp)) {
-            words(Modifier)
-            button(Modifier.outdented(20.dp))
-        }
-    } else {
-        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            words(Modifier.weight(1f, fill = false))
-            button(Modifier)
+    val (shownText, shownAction) = last
+    HandsFocusOn(isThere = text.isNotEmpty()) { control ->
+        val words = @Composable { place: Modifier -> Text(shownText, TextRole.BodySm, place.then(said), BaanderTheme.colors.mutedForeground) }
+        val button = @Composable { place: Modifier -> Button(shownAction, onAction, place.then(control), ButtonKind.Link) }
+        if (BaanderTheme.hasLargeText) {
+            Column(Modifier.padding(bottom = 8.dp)) {
+                words(Modifier)
+                button(Modifier.outdented(20.dp))
+            }
+        } else {
+            Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                words(Modifier.weight(1f, fill = false))
+                button(Modifier)
+            }
         }
     }
 }

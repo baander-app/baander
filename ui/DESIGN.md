@@ -1187,9 +1187,10 @@ console. A device that the system calls a TV has the TV's.
   in place of the artist.
 - A swipe from either edge goes back.
 - The settings lie behind the round button at the top right, which shows the first letter of
-  the person's name. They are one list in two groups. A setting with choices of its own opens
-  them from its text, and its switch still switches it. Their first entry is "Notifications",
-  with the number of unread ones in words below it.
+  the person's name. They are one list: first the notifications, without a heading, then two groups. A setting with choices of its own opens
+  them from its text, and its switch still switches it. The entry
+  "Notifications" has the number of unread ones in words below it. In the list, an unread one
+  has the word "Unread" before its time.
 
 ### Tablet
 

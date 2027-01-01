@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import app.baander.Page
 import app.baander.R
 import app.baander.core.Following
-import app.baander.core.FollowingGroups
+import app.baander.core.FollowingParts
 import app.baander.core.Item
 import app.baander.core.Shown
 import app.baander.core.WhileSeen
@@ -161,7 +161,7 @@ private fun ShowOf(show: Item, model: ShowModel, ways: Ways, onBack: () -> Unit)
     WhileSeen(model) { field.wordsAtPauses().collect(model::find) }
     val episodes = model.episodes
     val state = rememberLazyListState()
-    FollowingGroups(episodes, state)
+    FollowingParts(episodes, state)
     Following(model.defaultSpeed)
     // The question before the end names the library of the show.
     if (show.isTrue("mayEnd")) Following(ways.personal.listening.subscriptions)

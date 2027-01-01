@@ -2,9 +2,9 @@
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
 or tablet it finds a server, signs in, shows the library, searches it, plays music, radio, films, audiobooks and
-podcasts, opens magazines, newspapers, comics and EPUB books, controls the person's other devices and has its settings.
-On a TV it does the same, but for what is read, the audiobooks and the podcasts, for the members of a household, whose
-phones can send films and music to it.
+podcasts, opens magazines, newspapers, comics and EPUB books, controls the person's other devices, lists the person's
+notifications and has its settings. On a TV it does the same, but for what is read, the audiobooks, the podcasts and the
+notifications, for the members of a household, whose phones can send films and music to it.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -14,7 +14,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; in `shell` what stands around the pages of a tablet; the pages of a phone or tablet in `start`, `library`, `reading`, `books`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; in `shell` what stands around the pages of a tablet; the pages of a phone or tablet in `start`, `library`, `reading`, `books`, `listening`, `notifications`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -527,8 +527,8 @@ Their pages are in `app/src/main/kotlin/app/baander/listening`. An item is an ep
   with the `start` of the chapter.
 - **Episodes of a show.** `GroupedList` reads them, as it does the issues of a title. The order, the speed and the
   messages about new episodes are the member's, and the server keeps them.
-- **Messages about new episodes.** This app has no list of messages, so the line below the switch names the apps that show
-  them. The switch moves at once and goes back when the server refuses the change, as the speed does.
+- **Messages about new episodes.** The switch moves at once and goes back when the server refuses the change, as the speed
+  does. `Choice` in `core` has this rule, also for the kinds of [notifications](#notifications).
 - **Notes.** They come from outside and are untrusted. `LinkedText` reads no markup, and only the parts to which the core
   has given an `address` are links. Android opens them in the person's browser.
 - **New podcast.** `Subscribable` offers the sheet while `podcasts.subscriptions` has `canSubscribe`. The button stands in the
@@ -551,6 +551,24 @@ Their pages are in `app/src/main/kotlin/app/baander/listening`. An item is an ep
   app leaves the page once the show is gone.
 - **Administrators.** The core gets their role with `administrator`, so they can end the subscription of somebody else. The
   web app and the desktop app have the corrections and the review list. The Android app has neither.
+
+## Notifications
+
+`app/src/main/kotlin/app/baander/notifications` has the list of notifications and the choice of their kinds. Both open from
+the settings, on a phone and on a tablet. A TV has neither.
+
+- **Number of unread ones.** `NotificationsModel.unread` watches it only while the settings or the list can be seen, and both
+  share one watch. The entry keeps the last number while the core reads it again.
+- **List.** `GrowingList` in `core` reads it part by part, as it does the issues of a title and the episodes of a show. A row
+  shows the whole text, because no page has more of it.
+- **A press on a notification** marks it as read and opens what `openKind` names: an episode or a show. This app has no page
+  for a party, and an invitation says so. Every other notification leads nowhere.
+- **Keyboard.** The focus goes to the next notification before one is deleted, and from "Mark all as read" to the next control
+  when that button goes. `HandsFocusOn` in `design` does the second.
+- **Kinds.** The client core names the kinds, their channels and their order, and leaves out what the server does not offer.
+  The same words stand on the switches below each kind, so a screen reader hears the name of the kind with them.
+- **Push.** Android gets no push notifications. The page shows the sentence of the core, `pushNote`, which says that they come
+  to browsers. It is empty where the server does not offer them.
 
 ## What plays
 
@@ -653,7 +671,7 @@ The tests of `design` and of the pages in `app` run on the host. Robolectric dra
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
 on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines, books,
-audiobooks and podcasts on tablets in both looks, and those of a TV. The library with a song that plays is there on a tablet and an
+audiobooks, podcasts and notifications on tablets in both looks, and those of a TV. The library with a song that plays is there on a tablet and an
 open foldable in both directions and on a phone held sideways, and the page of a film on an upright and a turned phone
 and on a tablet. `check` fails when a picture differs, and `build/outputs/roborazzi` of the module then holds the old
 and the new one side by side.

@@ -21,6 +21,7 @@ import app.baander.listening.SampleListening
 import app.baander.listening.SampleListening.Companion.NO_ANSWER
 import app.baander.listening.SampleListening.Companion.REFUSED
 import app.baander.listening.SampleListening.Companion.serveSubscriptions
+import app.baander.notifications.SampleNotifications
 import app.baander.playing.SamplePlaying
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.showSong
@@ -171,6 +172,109 @@ class KeyboardTest {
         press(KeyEvent.KEYCODE_ESCAPE)
         compose.awaitGone("Address of the podcast")
         assertEquals("Subscribe", focused)
+    }
+
+    private val notifications = SampleNotifications(core)
+
+    /** From the library to the settings, whose first entry leads to the notifications. */
+    private fun openNotifications(settings: String) {
+        SampleListening(core).into(app)
+        notifications.serve()
+        open()
+        giveFocusTo(settings)
+        enter()
+        compose.await("Appearance")
+        // The sidebar of a tablet keeps the focus, and the page follows its last entry.
+        if (focused == "Account and settings") tab()
+        assertEquals("Back", focused)
+        tab()
+        assertEquals("Notifications | 2 unread", focused)
+        enter()
+        compose.await("Party invitation")
+        assertEquals("Back", focused)
+    }
+
+    private fun theNotificationsAreReachedReadAndDeleted() {
+        val titles = listOf("Harbour Talk", "Party invitation", "Atlas of Small Inventions", "Library scan completed", "Passkey registered")
+        val first = listOf("Back", "Choose notifications", "Mark all as read") + titles
+        assertEquals(first, round().map { it.substringBefore(" | ") }.take(first.size))
+
+        // The episode, and back to its notification.
+        giveFocusTo("Harbour Talk")
+        enter()
+        compose.await("This episode has no notes.")
+        keys.back()
+        compose.await("Party invitation")
+        assertTrue(focused, focused.startsWith("Harbour Talk"))
+
+        // The next one has the place and the focus of one that is deleted, and the one before it at the end.
+        press(KeyEvent.KEYCODE_MENU)
+        assertEquals("Delete", focused)
+        enter()
+        compose.awaitGone("The winter that the bay froze")
+        assertTrue(focused, focused.startsWith("Party invitation"))
+        giveFocusTo("Passkey registered")
+        press(KeyEvent.KEYCODE_F10, isShift = true)
+        enter()
+        compose.awaitGone("Passkey registered")
+        assertTrue(focused, focused.startsWith("Library scan completed"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theNotificationsAreReachedReadAndDeletedWithKeys() {
+        openNotifications("Settings")
+        theNotificationsAreReachedReadAndDeleted()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theNotificationsAreReachedReadAndDeletedWithKeysOnATablet() {
+        openNotifications("Account and settings")
+        theNotificationsAreReachedReadAndDeleted()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theButtonThatMarksAllAsReadHandsTheFocusOnWhenItGoes() {
+        openNotifications("Settings")
+        giveFocusTo("Mark all as read")
+        enter()
+        compose.awaitGone("Mark all as read")
+        assertTrue(focused, focused.startsWith("Harbour Talk"))
+    }
+
+    private fun theKindsAreChosen() {
+        giveFocusTo("Choose notifications")
+        enter()
+        compose.await("New episodes")
+        assertEquals("Back", focused)
+        val switches = listOf("New episodes", "Invitations", "Library scans").flatMap { kind -> listOf("In the app", "Push", "Email").map { "$it, $kind" } } +
+            listOf("Push, Security", "Email, Security")
+        // Each has the words that stand on it, and a name that says of which kind it is.
+        assertEquals(listOf("Back") + switches, round().map { it.substringAfter(" | ") }.take(1 + switches.size))
+        giveFocusTo("Email, Invitations")
+        press(KeyEvent.KEYCODE_SPACE)
+        compose.onNodeWithContentDescription("Email, Invitations").assertIsOn()
+        assertEquals("""{"kind":"party","channel":"email","isOn":true}""", core.last("notifications.setKind"))
+        assertEquals("Email | Email, Invitations", focused)
+        keys.back()
+        compose.await("Party invitation")
+        assertEquals("Choose notifications", focused)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theKindsOfNotificationsAreChosenWithKeys() {
+        openNotifications("Settings")
+        theKindsAreChosen()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theKindsOfNotificationsAreChosenWithKeysOnATablet() {
+        openNotifications("Account and settings")
+        theKindsAreChosen()
     }
 
     private fun openPodcasts(waiting: Int, refused: List<Pair<String, String>>) {

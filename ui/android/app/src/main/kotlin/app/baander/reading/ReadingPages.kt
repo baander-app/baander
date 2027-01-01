@@ -21,10 +21,11 @@ import app.baander.Page
 import app.baander.R
 import app.baander.books.BegunBookCard
 import app.baander.books.BookCard
-import app.baander.core.FollowingGroups
+import app.baander.core.FollowingParts
 import app.baander.core.Item
 import app.baander.core.Shown
 import app.baander.core.WhileSeen
+import app.baander.core.instantOf
 import app.baander.design.ArtworkShape
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
@@ -272,7 +273,7 @@ fun PublicationPage(model: PublicationModel, ways: Ways, onBack: () -> Unit) = D
     WhileSeen(model to kind) { model.followView(kind) }
     val years = model.years
     val state = rememberLazyGridState()
-    if (years != null) FollowingGroups(years, state)
+    if (years != null) FollowingParts(years, state)
     if (isWaiting(years == null || years.isLoading) { state.firstVisibleItemIndex > 0 } || years == null) {
         return@DetailPage Skeleton(Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = 8.dp))
     }

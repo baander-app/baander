@@ -39,6 +39,8 @@ import app.baander.design.Space
 import app.baander.design.SwitchRow
 import app.baander.design.Text
 import app.baander.design.TextRole
+import app.baander.notifications.NotificationsModel
+import app.baander.notifications.unreadText
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -59,8 +61,7 @@ private fun SettingsFrame(title: String, onBack: () -> Unit, content: @Composabl
 }
 
 @Composable
-private fun Section(@StringRes title: Int, isFirst: Boolean = false) =
-    SectionTitle(stringResource(title), Modifier.padding(top = if (isFirst) 0.dp else Space.Md))
+private fun Section(@StringRes title: Int) = SectionTitle(stringResource(title), Modifier.padding(top = Space.Md))
 
 @Composable
 private fun Explanation(text: String) =
@@ -74,6 +75,7 @@ private fun Problem(text: String?) {
 @Composable
 fun SettingsPage(
     model: SettingsModel,
+    notifications: NotificationsModel,
     look: Look,
     server: String,
     onOpen: (Page) -> Unit,
@@ -84,8 +86,11 @@ fun SettingsPage(
     val sound by model.sound.collectAsStateWithLifecycle()
     val withoutEffect by model.withoutEffect.collectAsStateWithLifecycle()
     val devices by model.devices.collectAsStateWithLifecycle()
+    val unread by notifications.unread.collectAsStateWithLifecycle()
     SettingsFrame(stringResource(R.string.settings), onBack) {
-        Section(R.string.settings_playback, isFirst = true)
+        SettingRow(stringResource(R.string.notifications), { onOpen(Page.Notifications) }, subtitle = unreadText(unread))
+        SettingRow(stringResource(R.string.notifications_choose), { onOpen(Page.NotificationKinds) })
+        Section(R.string.settings_playback)
         Problem(model.problem ?: sound?.failure?.message)
         limit?.let {
             SwitchRow(

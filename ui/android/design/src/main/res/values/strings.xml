@@ -14,4 +14,6 @@
     <string name="design_position_of">%1$s of %2$s</string>
     <string name="design_position">Position</string>
     <string name="design_show_password">Show password</string>
+    <!-- Before the time of a notification that nobody has read, such as "Unread · 28 Dec 2026, 18:03". -->
+    <string name="design_unread">Unread</string>
 </resources>
