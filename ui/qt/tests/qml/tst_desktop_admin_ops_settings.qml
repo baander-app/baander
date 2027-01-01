@@ -230,6 +230,10 @@ TestCase {
         compare(config.categories[1].title, "Framework Config")
         compare(config.categories[0].results[1].outcome, "FAIL")
         compare(config.categories[1].results[0].outcome, "WARN")
+        waitForRendering(config)
+        const result = findChild(config, "configHealthResult")
+        const content = result.children[0]
+        fuzzyCompare(result.height - content.y - content.height, content.y, 0.01)
 
         findChild(config, "configHealthRerun").activate()
         tryVerify(function() { return api.calls("GET", "/api/debug/config-check").length === 2 && !config.loading })

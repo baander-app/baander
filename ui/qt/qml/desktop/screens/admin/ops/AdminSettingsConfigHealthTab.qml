@@ -157,8 +157,9 @@ FocusScope {
                             Repeater {
                                 model: modelData.results
                                 delegate: Rectangle {
+                                    objectName: "configHealthResult"
                                     width: parent.width
-                                    implicitHeight: checkColumn.implicitHeight + 14
+                                    implicitHeight: checkColumn.implicitHeight + 16
                                     height: implicitHeight
                                     radius: DesktopTheme.radius.md
                                     color: DesktopTheme.color.secondary

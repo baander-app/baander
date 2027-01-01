@@ -541,6 +541,35 @@ TestCase {
         verify(findNamed(page, "equalizerParametricCurve") !== null);
     }
 
+    /** The bordered box around an item, which its content column stands in. */
+    function boxAround(item) {
+        while (!item.border || item.border.width !== 1) item = item.parent;
+        return item;
+    }
+
+    function test_the_space_below_is_the_space_above() {
+        const f = createPage();
+        const page = f.page;
+        tryVerify(() => page.model.prefsLoaded);
+        page.model.setEqMode("graphic");
+        waitForRendering(page);
+        const value = findNamed(page, "equalizerBandValue-0");
+        let card = value;
+        while (card.contentItem === undefined || card.padding === undefined) card = card.parent;
+        fuzzyCompare(card.height - value.mapToItem(card, 0, value.height).y, card.padding, 0.01);
+
+        page.model.setEqMode("parametric");
+        while (page.model.filters.length > 1) page.model.removeFilter(0);
+        if (page.model.filters.length === 0) page.model.addFilter();
+        waitForRendering(page);
+        for (const [name, box] of [["summary", findNamed(page, "equalizerSummary").parent], ["filter", boxAround(findNamed(page, "equalizerFilterEnabled-0"))],
+            ["loudness", boxAround(findNamed(page, "equalizerNormalizationSwitch"))], ["stages", findNamed(page, "equalizerProcessingStages")]]) {
+            const content = box.children[0];
+            verify(content.height > 0, name);
+            fuzzyCompare(box.height - content.y - content.height, content.y, 0.01, name);
+        }
+    }
+
     function test_custom_dsp_controls_edit_chain_and_save() {
         const f = createPage();
         const page = f.page;

@@ -1243,7 +1243,7 @@ FocusScope {
                         Item {
                             visible: equalizerModel.eqMode === "graphic"
                             width: parent.width
-                            height: visible ? graphicRow.implicitHeight + 4 : 0
+                            height: graphicRow.implicitHeight
 
                             Row {
                                 id: graphicRow
@@ -1261,10 +1261,11 @@ FocusScope {
                                         readonly property real gain: equalizerModel.bands[index]
                                             ? equalizerModel.bands[index].gain : 0
                                         width: Math.max(34, (graphicRow.width - 36) / 10)
-                                        height: 190
+                                        height: bandColumn.implicitHeight
 
                                         Column {
-                                            anchors.fill: parent
+                                            id: bandColumn
+                                            width: parent.width
                                             spacing: 4
 
                                             DesktopText {
@@ -1360,7 +1361,7 @@ FocusScope {
                                         readonly property var filter: equalizerModel.filters[index]
                                             || ({ enabled: true, type: "peaking", frequency: 1000, gain: 0, q: 0.7 })
                                         width: filterListColumn.width
-                                        height: filterDelegateColumn.implicitHeight + 20
+                                        height: filterDelegateColumn.implicitHeight + 16
                                         radius: DesktopTheme.radius.md
                                         color: DesktopTheme.color.background
                                         border.color: DesktopTheme.color.border
@@ -1495,13 +1496,15 @@ FocusScope {
                         // EQ stage summary
                         Rectangle {
                             width: parent.width
-                            height: DesktopTheme.scaled(78)
+                            height: eqSummaryColumn.implicitHeight + 16
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.background
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
                             Column {
+                                id: eqSummaryColumn
+                                objectName: "equalizerSummary"
                                 x: 12
                                 y: 8
                                 width: parent.width - 24
@@ -1525,7 +1528,7 @@ FocusScope {
                         // Master gain and normalization
                         Rectangle {
                             width: parent.width
-                            height: processingSupportedColumn.implicitHeight + 20
+                            height: processingSupportedColumn.implicitHeight + 16
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.background
                             border.color: DesktopTheme.color.border
@@ -1669,7 +1672,7 @@ FocusScope {
                         Rectangle {
                             objectName: "equalizerProcessingStages"
                             width: parent.width
-                            height: processingStagesColumn.implicitHeight + 20
+                            height: processingStagesColumn.implicitHeight + 16
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.background
                             border.color: DesktopTheme.color.border

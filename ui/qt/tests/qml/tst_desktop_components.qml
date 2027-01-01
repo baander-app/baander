@@ -517,6 +517,29 @@ TestCase {
         tryVerify(() => dialog.height > height && fits());
     }
 
+    Component { id: filledCard; DesktopCard { width: 240; readonly property Item filling: Rectangle { parent: contentItem; width: 100; height: 40 } } }
+    Component { id: filledPanel; DesktopPanel { width: 240; readonly property Item filling: Rectangle { parent: body; width: 100; height: 40 } } }
+
+    function test_a_card_has_the_same_space_below_its_content_as_beside_it_data() {
+        const rows = [];
+        for (const scale of [1, 1.3]) {
+            for (const [name, component, words] of [["card", filledCard, {}], ["card with a title", filledCard, { title: "Queue" }], ["panel", filledPanel, {}],
+                ["panel with a title", filledPanel, { title: "Queue" }], ["panel with a title and a subtitle", filledPanel, { title: "Queue", subtitle: "3 tracks" }]])
+                rows.push({ tag: name + " at " + scale, component: component, words: words, scale: scale });
+        }
+        return rows;
+    }
+
+    function test_a_card_has_the_same_space_below_its_content_as_beside_it(row) {
+        DesktopTheme.textScale = row.scale;
+        const card = create(row.component, row.words);
+        waitForRendering(card);
+        const end = card.filling.mapToItem(card, 0, card.filling.height);
+        compare(end.x, card.padding);
+        fuzzyCompare(card.height - end.y, card.padding, 0.01);
+        DesktopTheme.textScale = 1;
+    }
+
     function test_card_panel_badge_tooltip_and_states() {
         const card = create(cardComponent, { title: "Card", width: 240, height: 100 });
         compare(card.title, "Card");

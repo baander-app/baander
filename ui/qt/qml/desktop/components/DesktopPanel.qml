@@ -14,9 +14,10 @@ Rectangle {
     color: DesktopTheme.color.card
     radius: DesktopTheme.radius.lg
     implicitWidth: 300
-    implicitHeight: headerItem.height + 12 + bodyItem.height + 2 * padding
+    implicitHeight: content.implicitHeight + 2 * padding
 
     Column {
+        id: content
         anchors.fill: parent
         anchors.margins: root.padding
         spacing: 12
