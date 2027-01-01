@@ -94,6 +94,8 @@ export type BookCommand =
     readonly look: Look
     readonly marks: readonly BookMark[]
     readonly at: Target
+    /** Lets a hand enlarge pictures, tables that were made narrower, and pages that are one picture or laid out as a whole. */
+    readonly enlarges?: boolean
   }
   /** The files have another address from now on. What is shown stays. */
   | { readonly type: 'files'; readonly files: string }
@@ -145,9 +147,14 @@ export interface NoteRun {
 /** A paragraph of a note. */
 export type NoteParagraph = readonly NoteRun[]
 
+/** What a hand can enlarge. A `page` is laid out as a whole. */
+export type EnlargedPart = 'picture' | 'table' | 'page'
+
 export type BookEvent =
   /** The engine takes commands. */
   | { readonly type: 'ready' }
+  /** A part of the pages is shown larger from now on, or none any more. It leads to no other place. */
+  | { readonly type: 'enlarged'; readonly part: EnlargedPart | null }
   | {
     readonly type: 'place'
     readonly by: PlaceCause

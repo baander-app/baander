@@ -86,6 +86,7 @@ export function useBookView({ stage, book, files, look, roomBelow, marks, finds,
       look: engineLook(look, interfaceFonts(element), roomBelow),
       marks: highlights,
       at,
+      enlarges: true,
     })
 
     return opened

@@ -1,10 +1,11 @@
 import { Book } from './book.ts'
 import { edgeWidth } from './edge.ts'
+import { Enlarging, LARGEST } from './enlarging.ts'
 import type { Flow, FlowHost, Goal, Sight } from './flow.ts'
 import { around, distanceTo, middleOf, moved, overlaps, type Point, type Size } from './geometry.ts'
 import { Hands, type HandTasks } from './hands.ts'
 import { noteAt, type Link } from './links.ts'
-import { inksOf, pageRoom } from './look.ts'
+import { inksOf, LINES_OF_A_SIGN, pageRoom } from './look.ts'
 import type {
   BookCommand,
   BookCommandOf,
@@ -12,6 +13,7 @@ import type {
   BookMark,
   BookSection,
   Box,
+  EnlargedPart,
   Find,
   Hand,
   Look,
@@ -57,6 +59,10 @@ function rangeOf({ anchor, head }: Selection): { start: number; end: number } | 
   return anchor && { start: Math.min(anchor.start, head.start), end: Math.max(anchor.end, head.end) }
 }
 
+/** A press enlarges nothing by less than this, and a double press a whole page by so much. */
+const WORTH_ENLARGING = 1.1
+const DOUBLE_PRESS_ZOOM = 2.5
+
 /** Shows one book in an element. Commands go in with `send`, and events come out through `tell`. */
 export class BookView implements FlowHost {
   readonly stage = document.createElement('div')
@@ -84,6 +90,9 @@ export class BookView implements FlowHost {
   private isSettled = true
   private wasAsked = false
   private held: HandleName | null = null
+  /** Whether the app has a way back from an enlarged part. */
+  private enlarges = false
+  private readonly enlarging: Enlarging
   /** The word on which the word cursor is put when the section is there that the keys have led to. */
   private awaited: { readonly section: number; readonly word: 'first' | 'last' } | null = null
   /** A note in another section, whose sheet is on its way. */
@@ -105,6 +114,12 @@ export class BookView implements FlowHost {
     this.handles = { start: this.makeHandle('start'), end: this.makeHandle('end') }
     element.append(this.stage, this.layer, this.handles.start, this.handles.end)
 
+    this.enlarging = new Enlarging(this, part => {
+      // What a hand does belongs to the enlarged part then, and not to the scrolling text.
+      this.layer.style.touchAction = part || this.look.flow === 'pages' ? 'none' : 'pan-y'
+      if (part) this.select(null)
+      this.tell({ type: 'enlarged', part })
+    })
     this.hands = new Hands(element, this.handTasks())
     const { signal } = this.listening
     element.addEventListener('keydown', event => this.onKey(event), { signal })
@@ -126,7 +141,7 @@ export class BookView implements FlowHost {
       case 'finds': this.finds = command.finds; return this.drawAll()
       case 'choose': this.chosen = command.mark; return this.drawAll()
       case 'go': return this.go(command.to, 'jump')
-      case 'turn': return this.flow?.turn(command.by)
+      case 'turn': return this.turn(command.by)
       case 'key': this.press(command.key, command.shift); return
       case 'select': return this.selectPassage(command.passage)
       case 'retry': return this.retry()
@@ -142,6 +157,7 @@ export class BookView implements FlowHost {
     this.language = command.language
     this.look = command.look
     this.marks = command.marks
+    this.enlarges = command.enlarges ?? false
     this.element.setAttribute('aria-label', command.title)
     this.startFlow()
     // An address can name a section that the book has no more.
@@ -158,6 +174,7 @@ export class BookView implements FlowHost {
   }
 
   private closeBook(): void {
+    this.enlarging.end(true)
     this.stage.after(this.layer)
     this.flow?.dispose()
     this.flow = null
@@ -174,6 +191,7 @@ export class BookView implements FlowHost {
 
   private setLook(look: Look): void {
     const former = this.look
+    this.enlarging.end(true)
     this.look = look
     if (!this.flow) return
     if (former.flow === look.flow) return this.flow.relay()
@@ -187,7 +205,13 @@ export class BookView implements FlowHost {
     else if (anchor) this.flow.go(anchor, 'layout')
   }
 
+  private turn(step: 1 | -1): void {
+    this.enlarging.end(true)
+    this.flow?.turn(step)
+  }
+
   private go(to: Target, by: PlaceCause): void {
+    this.enlarging.end(true)
     const goal = this.goalFor(to)
     if (goal) this.flow?.go(goal, by)
   }
@@ -218,6 +242,7 @@ export class BookView implements FlowHost {
     if (size.width === 0 || size.height === 0) return
     if (size.width === this.size.width && size.height === this.size.height) return
     this.size = size
+    this.enlarging.end(true)
     this.flow?.relay()
   }
 
@@ -515,7 +540,12 @@ export class BookView implements FlowHost {
       get rightToLeft() { return view().book.rightToLeft },
       press: (at, hand) => this.onPress(at, hand),
       hover: at => { this.layer.style.cursor = this.cursorAt(at) },
-      doublePress: at => this.onDoublePress(at),
+      doublePress: (at, hand) => this.onDoublePress(at, hand),
+      get isEnlarged() { return view().enlarging.part !== null },
+      pan: by => this.enlarging.move(by),
+      beginPinch: at => this.beginPinch(at),
+      pinch: (factor, from, to) => this.enlarging.pinch(this.pinched, factor, from, to),
+      endPinch: () => this.enlarging.endPinch(),
       beginSelection: (at, hand) => this.beginSelection(at, hand),
       extendSelection: to => this.extendSelection(to),
       endSelection: () => this.endSelection(),
@@ -523,16 +553,17 @@ export class BookView implements FlowHost {
       moveHandle: to => this.moveHandle(to),
       drag: by => this.flow?.drag(by),
       release: turns => this.flow?.release(turns),
-      turn: step => this.flow?.turn(step),
+      turn: step => this.turn(step),
     }
   }
 
   private cursorAt(at: Point): string {
+    if (this.enlarging.part) return 'grab'
     const sheet = this.sheetAt(at)
     if (!sheet?.content) return ''
     if (sheet.content.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)) return 'pointer'
 
-    return this.wordUnder(at, 0) ? 'text' : ''
+    return this.enlargeableAt(at) ? 'zoom-in' : this.wordUnder(at, 0) ? 'text' : ''
   }
 
   private beginSelection(at: Point, hand: 'mouse' | 'finger'): boolean {
@@ -606,6 +637,7 @@ export class BookView implements FlowHost {
   }
 
   private onPress(at: Point, hand: 'mouse' | 'finger'): void {
+    if (this.enlarging.part) return this.enlarging.end()
     const sheet = this.sheetAt(at)
     const link = sheet?.content?.linkAt(this.onSheetAt(sheet, at), hand === 'finger' ? FINGER_REACH : 0)
     if (sheet && link) return this.follow(sheet, link, hand)
@@ -622,15 +654,57 @@ export class BookView implements FlowHost {
     }
     const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? 'text').shown)
     const zone = at.x < edge ? 'left' : at.x > this.size.width - edge ? 'right' : 'middle'
+    const turns = hand === 'finger' && zone !== 'middle' && this.look.flow === 'pages'
+    const found = turns ? null : this.enlargeableAt(at)
+    if (found) return this.enlarging.show(found.part, found.box, found.zoom)
     this.tell({ type: 'tap', zone, hand })
   }
 
-  /** Selects the word, except on a link or a highlight, which takes each click for itself. */
-  private onDoublePress(at: Point): void {
+  /** Enlarges a page that is one picture, or selects the word. A link or a highlight takes each click for itself. */
+  private onDoublePress(at: Point, hand: 'mouse' | 'finger'): void {
     const sheet = this.sheetAt(at)
     const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)
-    if (isTaken || !this.beginSelection(at, 'mouse')) return this.onPress(at, 'mouse')
+    const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet)
+    if (filling) return this.enlarging.show(filling, { left: at.x, top: at.y, width: 0, height: 0 }, DOUBLE_PRESS_ZOOM)
+    if (isTaken || this.enlarging.part || hand === 'finger' || !this.beginSelection(at, 'mouse')) return this.onPress(at, hand)
     this.endSelection()
+  }
+
+  // Enlarging
+
+  /** What a sheet is that shows one thing as a whole, whose single press belongs to the app. */
+  private partOfWhole(sheet: Sheet | null): EnlargedPart | null {
+    if (!this.enlarges || sheet?.state !== 'ready') return null
+    if (sheet.section.fixedSize) return 'page'
+
+    return sheet.content?.kind === 'plate' ? 'picture' : null
+  }
+
+  /** A picture or a table within the text that a press enlarges, and how far. */
+  private enlargeableAt(at: Point): { part: EnlargedPart; box: Box; zoom: number } | null {
+    const sheet = this.enlarges ? this.sheetAt(at) : null
+    if (!sheet || this.partOfWhole(sheet)) return null
+    const found = sheet.content?.partAt(this.onSheetAt(sheet, at))
+    if (!found) return null
+    const box = moved(found.box, this.originOf(sheet))
+    // A small picture belongs to the text, as a sign does.
+    if (found.part === 'picture' && box.height < LINES_OF_A_SIGN * this.look.size) return null
+    const zoom = Math.min(LARGEST, found.part === 'table' ? 1 / found.shrunk : this.size.width / box.width)
+
+    return zoom < WORTH_ENLARGING ? null : { part: found.part, box, zoom }
+  }
+
+  /** What two fingers take hold of. */
+  private pinched: EnlargedPart = 'page'
+
+  private beginPinch(at: Point): boolean {
+    const sheet = this.sheetAt(at)
+    const part = this.enlarging.part ?? this.partOfWhole(sheet) ?? this.enlargeableAt(at)?.part ?? null
+    if (part === null) return false
+    this.pinched = part
+    this.enlarging.beginPinch()
+
+    return true
   }
 
   // Links
@@ -687,17 +761,22 @@ export class BookView implements FlowHost {
   /** Takes a key, or says that the pages have no use for it. */
   private press(key: string, isShifted: boolean): boolean {
     if (!this.flow) return false
+    if (key === 'Escape' && this.enlarging.part) {
+      this.enlarging.end()
+
+      return true
+    }
     if (this.pressForWords(key, isShifted)) return true
     if (isShifted) return false
     const { rightToLeft } = this.book
     switch (key) {
-      case 'ArrowRight': this.flow.turn(rightToLeft ? -1 : 1); return true
-      case 'ArrowLeft': this.flow.turn(rightToLeft ? 1 : -1); return true
+      case 'ArrowRight': this.turn(rightToLeft ? -1 : 1); return true
+      case 'ArrowLeft': this.turn(rightToLeft ? 1 : -1); return true
       case 'ArrowDown': return this.flow.nudge(1)
       case 'ArrowUp': return this.flow.nudge(-1)
       case 'PageDown':
-      case ' ': this.flow.turn(1); return true
-      case 'PageUp': this.flow.turn(-1); return true
+      case ' ': this.turn(1); return true
+      case 'PageUp': this.turn(-1); return true
       case 'Home': this.go('start', 'jump'); return true
       case 'End': this.go('end', 'jump'); return true
       default: return false

@@ -162,6 +162,67 @@
     return lines;
   }
 
+  // src/enlarging.ts
+  var LARGEST = 4;
+  var LEAVES_BELOW = 1.05;
+  var MOVE_MS = 120;
+  var WHOLE = { zoom: 1, x: 0, y: 0 };
+  var Enlarging = class {
+    /** What is enlarged, or null while the pages have their own size. */
+    part = null;
+    view = WHOLE;
+    /** The view that two fingers began with. */
+    begun = WHOLE;
+    host;
+    onChange;
+    constructor(host, onChange) {
+      this.host = host;
+      this.onChange = onChange;
+      host.stage.style.transformOrigin = "0 0";
+    }
+    /** Brings a box of the pages into the middle, so many times as large. */
+    show(part, box, zoom) {
+      const { width, height } = this.host.size;
+      const middle = middleOf(box);
+      this.set({ zoom, x: width / 2 - middle.x * zoom, y: height / 2 - middle.y * zoom }, true);
+      this.change(part);
+    }
+    move({ x, y }) {
+      this.set({ ...this.view, x: this.view.x + x, y: this.view.y + y });
+    }
+    beginPinch() {
+      this.begun = this.view;
+    }
+    /** What lay under `from` when the fingers came down lies under `to`, larger by `factor`. */
+    pinch(part, factor, from, to) {
+      const { zoom: former, x, y } = this.begun;
+      const zoom = clamp(former * factor, 1, LARGEST);
+      this.set({ zoom, x: to.x - (from.x - x) * zoom / former, y: to.y - (from.y - y) * zoom / former });
+      if (zoom > 1) this.change(this.part ?? part);
+    }
+    endPinch() {
+      if (this.part && this.view.zoom < LEAVES_BELOW) this.end();
+    }
+    /** @param isQuick for a turn, which has a movement of its own */
+    end(isQuick = false) {
+      if (this.view === WHOLE && !this.part) return;
+      this.set(WHOLE, !isQuick);
+      this.change(null);
+    }
+    change(part) {
+      if (this.part === part) return;
+      this.part = part;
+      this.onChange(part);
+    }
+    /** The pages always fill the view. */
+    set({ zoom, x, y }, moves = false) {
+      const { stage, size: { width, height }, isStill } = this.host;
+      this.view = zoom === 1 ? WHOLE : { zoom, x: clamp(x, width * (1 - zoom), 0), y: clamp(y, height * (1 - zoom), 0) };
+      stage.style.transition = moves && !isStill ? `transform ${MOVE_MS}ms ease-out` : "none";
+      stage.style.transform = this.view === WHOLE ? "" : `translate(${this.view.x}px, ${this.view.y}px) scale(${zoom})`;
+    }
+  };
+
   // src/wheel-turns.ts
   var TURN = 40;
   var REST_MS = 140;
@@ -196,6 +257,9 @@
   var DRAG_FROM = 10;
   var SELECT_FROM = 4;
   var DOUBLE_CLICK_MS = 400;
+  var DOUBLE_TAP_MS = 300;
+  var DOUBLE_TAP_REACH = 24;
+  var WHEEL_DOUBLES = 240;
   var LONG_PRESS_MS = 500;
   var TURN_SHARE = 0.2;
   var FLICK_SPEED = 0.3;
@@ -206,10 +270,14 @@
     tasks;
     gesture = { kind: "none" };
     pointer = null;
-    /** The last click of the mouse, until a second one has followed. */
-    clicked = null;
+    /** Where the pointer is that began the gesture. */
+    at = { x: 0, y: 0 };
+    /** The last click or tap, until a second one has followed. */
+    pressedLast = null;
     resting;
     hovering = 0;
+    /** When a press led back from what was enlarged. */
+    leftAt = null;
     wheel = new WheelTurns();
     listening = new AbortController();
     constructor(element2, tasks) {
@@ -222,14 +290,15 @@
       element2.addEventListener("pointercancel", (event) => this.up(event, false), options);
       element2.addEventListener("wheel", (event) => this.turnWheel(event), { ...options, passive: false });
       element2.addEventListener("touchmove", (event) => {
-        if (this.isSelecting) event.preventDefault();
+        if (this.holdsPages) event.preventDefault();
       }, { ...options, passive: false });
       element2.addEventListener("contextmenu", (event) => {
         if (this.pointer !== null) event.preventDefault();
       }, options);
     }
-    get isSelecting() {
-      return this.gesture.kind === "select" || this.gesture.kind === "handle";
+    /** Whether the browser must not scroll under the finger. */
+    get holdsPages() {
+      return ["select", "handle", "pan", "pinch"].includes(this.gesture.kind);
     }
     pointOf(event) {
       const box = this.element.getBoundingClientRect();
@@ -237,10 +306,11 @@
     }
     down(event) {
       if (event.button !== 0) return;
-      if (this.pointer !== null) return this.stop();
       const at2 = this.pointOf(event);
       const hand = event.pointerType === "mouse" ? "mouse" : "finger";
+      if (this.pointer !== null) return this.addFinger(event.pointerId, at2);
       this.pointer = event.pointerId;
+      this.at = at2;
       const line = this.tasks.takeHandle(at2);
       if (line) {
         this.element.setPointerCapture(event.pointerId);
@@ -251,19 +321,40 @@
       if (hand === "mouse" || this.tasks.swipes) this.element.setPointerCapture(event.pointerId);
       if (hand === "finger") this.resting = setTimeout(() => this.rest(at2), LONG_PRESS_MS);
     }
+    addFinger(id, at2) {
+      this.stop();
+      const middle = { x: (this.at.x + at2.x) / 2, y: (this.at.y + at2.y) / 2 };
+      if (!this.tasks.beginPinch(middle)) return;
+      this.element.setPointerCapture(id);
+      this.gesture = { kind: "pinch", others: /* @__PURE__ */ new Map([[id, at2]]), distance: Math.max(1, distance(this.at, at2)), middle };
+    }
+    pinch(gesture) {
+      const [other] = gesture.others.values();
+      const middle = { x: (this.at.x + other.x) / 2, y: (this.at.y + other.y) / 2 };
+      this.tasks.pinch(distance(this.at, other) / gesture.distance, gesture.middle, middle);
+    }
     rest(at2) {
-      if (this.gesture.kind !== "press") return;
+      if (this.gesture.kind !== "press" || this.tasks.isEnlarged) return;
       this.gesture = { kind: this.tasks.beginSelection(at2, "finger") ? "select" : "none" };
     }
     move(event) {
       const at2 = this.pointOf(event);
+      if (this.gesture.kind === "pinch") {
+        if (event.pointerId === this.pointer) this.at = at2;
+        else if (this.gesture.others.has(event.pointerId)) this.gesture = { ...this.gesture, others: /* @__PURE__ */ new Map([[event.pointerId, at2]]) };
+        return this.pinch(this.gesture);
+      }
       if (event.pointerId !== this.pointer) {
         if (event.pointerType === "mouse" && this.pointer === null) this.hover(at2);
         return;
       }
+      this.at = at2;
       if (this.gesture.kind === "press") this.gesture = this.begin(this.gesture, at2);
       const { gesture } = this;
-      if (gesture.kind === "select") {
+      if (gesture.kind === "pan") {
+        this.tasks.pan({ x: at2.x - gesture.last.x, y: at2.y - gesture.last.y });
+        this.gesture = { kind: "pan", last: at2 };
+      } else if (gesture.kind === "select") {
         this.tasks.extendSelection(at2);
       } else if (gesture.kind === "handle") {
         this.tasks.moveHandle({ x: at2.x - gesture.grip.x, y: at2.y - gesture.grip.y });
@@ -277,6 +368,10 @@
     /** What a press becomes once the hand has moved. */
     begin(press, at2) {
       const way = distance(press.start, at2);
+      if (this.tasks.isEnlarged) {
+        clearTimeout(this.resting);
+        return way <= SELECT_FROM ? press : { kind: "pan", last: press.start };
+      }
       if (press.hand === "mouse") {
         if (way <= SELECT_FROM) return press;
         return { kind: this.tasks.beginSelection(press.start, "mouse") ? "select" : "none" };
@@ -291,6 +386,10 @@
       this.hovering = requestAnimationFrame(() => this.tasks.hover(at2));
     }
     up(event, isDone) {
+      if (this.gesture.kind === "pinch" && this.gesture.others.has(event.pointerId)) {
+        this.gesture = { kind: "none" };
+        return this.tasks.endPinch();
+      }
       if (event.pointerId !== this.pointer) return;
       const { gesture } = this;
       const at2 = this.pointOf(event);
@@ -299,17 +398,27 @@
       clearTimeout(this.resting);
       if (gesture.kind === "press") {
         if (isDone) this.pressed(at2, gesture.hand, event.timeStamp);
+      } else if (gesture.kind === "pinch") {
+        this.tasks.endPinch();
       } else if (gesture.kind === "swipe") {
         this.tasks.release(isDone && this.turns(gesture, at2, event.timeStamp));
-      } else if (gesture.kind !== "none") {
+      } else if (gesture.kind === "select" || gesture.kind === "handle") {
         this.tasks.endSelection();
       }
     }
     pressed(at2, hand, time) {
-      const { clicked } = this;
-      const isSecond = hand === "mouse" && clicked !== null && time - clicked.time < DOUBLE_CLICK_MS && distance(clicked.at, at2) <= SELECT_FROM;
-      this.clicked = hand === "mouse" && !isSecond ? { at: at2, time } : null;
-      if (isSecond) this.tasks.doublePress(at2);
+      if (this.leftAt !== null && time - this.leftAt < DOUBLE_TAP_MS) return;
+      if (this.tasks.isEnlarged) {
+        this.leftAt = time;
+        this.pressedLast = null;
+        return this.tasks.press(at2, hand);
+      }
+      this.leftAt = null;
+      const last = this.pressedLast;
+      const [within, reach] = hand === "mouse" ? [DOUBLE_CLICK_MS, SELECT_FROM] : [DOUBLE_TAP_MS, DOUBLE_TAP_REACH];
+      const isSecond = last?.hand === hand && time - last.time < within && distance(last.at, at2) <= reach;
+      this.pressedLast = isSecond ? null : { at: at2, time, hand };
+      if (isSecond) this.tasks.doublePress(at2, hand);
       else this.tasks.press(at2, hand);
     }
     /** Whether a swipe is far or quick enough, and still goes the way that it went. */
@@ -328,10 +437,22 @@
       else if (gesture.kind === "select" || gesture.kind === "handle") this.tasks.endSelection();
     }
     turnWheel(event) {
-      if (event.ctrlKey || !this.tasks.swipes) return;
+      if (event.ctrlKey) return this.zoomWheel(event);
+      if (this.tasks.isEnlarged) {
+        event.preventDefault();
+        return this.tasks.pan({ x: -event.deltaX, y: -event.deltaY });
+      }
+      if (!this.tasks.swipes) return;
       event.preventDefault();
       const step = this.wheel.stepOf(event, this.tasks.rightToLeft);
       if (step !== null) this.tasks.turn(step);
+    }
+    zoomWheel(event) {
+      const at2 = this.pointOf(event);
+      if (!this.tasks.beginPinch(at2)) return;
+      event.preventDefault();
+      this.tasks.pinch(2 ** (-event.deltaY / WHEEL_DOUBLES), at2, at2);
+      this.tasks.endPinch();
     }
     dispose() {
       this.listening.abort();
@@ -2553,6 +2674,21 @@
       }
       return null;
     }
+    /** The picture or the table at a point, with how much narrower than its own width a table was made. */
+    partAt({ x, y }) {
+      const at2 = { x: x / this.scale, y: y / this.scale };
+      const element2 = this.document.elementFromPoint(at2.x, at2.y);
+      const picture = element2?.closest("img, svg, video");
+      const found = picture ?? element2?.closest("table");
+      if (!found) return null;
+      const boxes = [...found.getClientRects()];
+      const own = boxes.find((box2) => {
+        const away = distanceTo(box2, at2);
+        return away.x === 0 && away.y === 0;
+      }) ?? found.getBoundingClientRect();
+      const box = scaled(own, this.scale);
+      return { part: picture ? "picture" : "table", box, shrunk: picture ? 1 : Number(found.style.zoom) || 1 };
+    }
     boxesOfLink({ element: element2 }) {
       return [...element2.getClientRects()].map((box) => scaled(box, this.scale));
     }
@@ -2860,6 +2996,8 @@
   function rangeOf({ anchor, head }) {
     return anchor && { start: Math.min(anchor.start, head.start), end: Math.max(anchor.end, head.end) };
   }
+  var WORTH_ENLARGING = 1.1;
+  var DOUBLE_PRESS_ZOOM = 2.5;
   var BookView = class {
     stage = document.createElement("div");
     book = new Book([], [], false);
@@ -2886,6 +3024,9 @@
     isSettled = true;
     wasAsked = false;
     held = null;
+    /** Whether the app has a way back from an enlarged part. */
+    enlarges = false;
+    enlarging;
     /** The word on which the word cursor is put when the section is there that the keys have led to. */
     awaited = null;
     /** A note in another section, whose sheet is on its way. */
@@ -2905,6 +3046,11 @@
       this.layer.dataset.layer = "";
       this.handles = { start: this.makeHandle("start"), end: this.makeHandle("end") };
       element2.append(this.stage, this.layer, this.handles.start, this.handles.end);
+      this.enlarging = new Enlarging(this, (part) => {
+        this.layer.style.touchAction = part || this.look.flow === "pages" ? "none" : "pan-y";
+        if (part) this.select(null);
+        this.tell({ type: "enlarged", part });
+      });
       this.hands = new Hands(element2, this.handTasks());
       const { signal } = this.listening;
       element2.addEventListener("keydown", (event) => this.onKey(event), { signal });
@@ -2936,7 +3082,7 @@
         case "go":
           return this.go(command.to, "jump");
         case "turn":
-          return this.flow?.turn(command.by);
+          return this.turn(command.by);
         case "key":
           this.press(command.key, command.shift);
           return;
@@ -2956,6 +3102,7 @@
       this.language = command.language;
       this.look = command.look;
       this.marks = command.marks;
+      this.enlarges = command.enlarges ?? false;
       this.element.setAttribute("aria-label", command.title);
       this.startFlow();
       const goal = this.goalFor(command.at);
@@ -2969,6 +3116,7 @@
       else this.stage.after(this.layer);
     }
     closeBook() {
+      this.enlarging.end(true);
       this.stage.after(this.layer);
       this.flow?.dispose();
       this.flow = null;
@@ -2984,6 +3132,7 @@
     }
     setLook(look) {
       const former = this.look;
+      this.enlarging.end(true);
       this.look = look;
       if (!this.flow) return;
       if (former.flow === look.flow) return this.flow.relay();
@@ -2996,7 +3145,12 @@
       if (pending) this.flow.go(pending.goal, pending.by);
       else if (anchor) this.flow.go(anchor, "layout");
     }
+    turn(step) {
+      this.enlarging.end(true);
+      this.flow?.turn(step);
+    }
     go(to, by) {
+      this.enlarging.end(true);
       const goal = this.goalFor(to);
       if (goal) this.flow?.go(goal, by);
     }
@@ -3021,6 +3175,7 @@
       if (size.width === 0 || size.height === 0) return;
       if (size.width === this.size.width && size.height === this.size.height) return;
       this.size = size;
+      this.enlarging.end(true);
       this.flow?.relay();
     }
     // What the pages need
@@ -3272,7 +3427,14 @@
         hover: (at2) => {
           this.layer.style.cursor = this.cursorAt(at2);
         },
-        doublePress: (at2) => this.onDoublePress(at2),
+        doublePress: (at2, hand) => this.onDoublePress(at2, hand),
+        get isEnlarged() {
+          return view2().enlarging.part !== null;
+        },
+        pan: (by) => this.enlarging.move(by),
+        beginPinch: (at2) => this.beginPinch(at2),
+        pinch: (factor, from, to) => this.enlarging.pinch(this.pinched, factor, from, to),
+        endPinch: () => this.enlarging.endPinch(),
         beginSelection: (at2, hand) => this.beginSelection(at2, hand),
         extendSelection: (to) => this.extendSelection(to),
         endSelection: () => this.endSelection(),
@@ -3280,14 +3442,15 @@
         moveHandle: (to) => this.moveHandle(to),
         drag: (by) => this.flow?.drag(by),
         release: (turns) => this.flow?.release(turns),
-        turn: (step) => this.flow?.turn(step)
+        turn: (step) => this.turn(step)
       };
     }
     cursorAt(at2) {
+      if (this.enlarging.part) return "grab";
       const sheet = this.sheetAt(at2);
       if (!sheet?.content) return "";
       if (sheet.content.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2)) return "pointer";
-      return this.wordUnder(at2, 0) ? "text" : "";
+      return this.enlargeableAt(at2) ? "zoom-in" : this.wordUnder(at2, 0) ? "text" : "";
     }
     beginSelection(at2, hand) {
       const found = this.wordUnder(at2, hand === "finger" ? FINGER_REACH : 0);
@@ -3344,6 +3507,7 @@
       return mark ?? null;
     }
     onPress(at2, hand) {
+      if (this.enlarging.part) return this.enlarging.end();
       const sheet = this.sheetAt(at2);
       const link = sheet?.content?.linkAt(this.onSheetAt(sheet, at2), hand === "finger" ? FINGER_REACH : 0);
       if (sheet && link) return this.follow(sheet, link, hand);
@@ -3359,14 +3523,47 @@
       }
       const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? "text").shown);
       const zone = at2.x < edge ? "left" : at2.x > this.size.width - edge ? "right" : "middle";
+      const turns = hand === "finger" && zone !== "middle" && this.look.flow === "pages";
+      const found = turns ? null : this.enlargeableAt(at2);
+      if (found) return this.enlarging.show(found.part, found.box, found.zoom);
       this.tell({ type: "tap", zone, hand });
     }
-    /** Selects the word, except on a link or a highlight, which takes each click for itself. */
-    onDoublePress(at2) {
+    /** Enlarges a page that is one picture, or selects the word. A link or a highlight takes each click for itself. */
+    onDoublePress(at2, hand) {
       const sheet = this.sheetAt(at2);
       const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2);
-      if (isTaken || !this.beginSelection(at2, "mouse")) return this.onPress(at2, "mouse");
+      const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet);
+      if (filling) return this.enlarging.show(filling, { left: at2.x, top: at2.y, width: 0, height: 0 }, DOUBLE_PRESS_ZOOM);
+      if (isTaken || this.enlarging.part || hand === "finger" || !this.beginSelection(at2, "mouse")) return this.onPress(at2, hand);
       this.endSelection();
+    }
+    // Enlarging
+    /** What a sheet is that shows one thing as a whole, whose single press belongs to the app. */
+    partOfWhole(sheet) {
+      if (!this.enlarges || sheet?.state !== "ready") return null;
+      if (sheet.section.fixedSize) return "page";
+      return sheet.content?.kind === "plate" ? "picture" : null;
+    }
+    /** A picture or a table within the text that a press enlarges, and how far. */
+    enlargeableAt(at2) {
+      const sheet = this.enlarges ? this.sheetAt(at2) : null;
+      if (!sheet || this.partOfWhole(sheet)) return null;
+      const found = sheet.content?.partAt(this.onSheetAt(sheet, at2));
+      if (!found) return null;
+      const box = moved(found.box, this.originOf(sheet));
+      if (found.part === "picture" && box.height < LINES_OF_A_SIGN * this.look.size) return null;
+      const zoom = Math.min(LARGEST, found.part === "table" ? 1 / found.shrunk : this.size.width / box.width);
+      return zoom < WORTH_ENLARGING ? null : { part: found.part, box, zoom };
+    }
+    /** What two fingers take hold of. */
+    pinched = "page";
+    beginPinch(at2) {
+      const sheet = this.sheetAt(at2);
+      const part = this.enlarging.part ?? this.partOfWhole(sheet) ?? this.enlargeableAt(at2)?.part ?? null;
+      if (part === null) return false;
+      this.pinched = part;
+      this.enlarging.beginPinch();
+      return true;
     }
     // Links
     follow(sheet, link, hand) {
@@ -3414,15 +3611,19 @@
     /** Takes a key, or says that the pages have no use for it. */
     press(key, isShifted) {
       if (!this.flow) return false;
+      if (key === "Escape" && this.enlarging.part) {
+        this.enlarging.end();
+        return true;
+      }
       if (this.pressForWords(key, isShifted)) return true;
       if (isShifted) return false;
       const { rightToLeft } = this.book;
       switch (key) {
         case "ArrowRight":
-          this.flow.turn(rightToLeft ? -1 : 1);
+          this.turn(rightToLeft ? -1 : 1);
           return true;
         case "ArrowLeft":
-          this.flow.turn(rightToLeft ? 1 : -1);
+          this.turn(rightToLeft ? 1 : -1);
           return true;
         case "ArrowDown":
           return this.flow.nudge(1);
@@ -3430,10 +3631,10 @@
           return this.flow.nudge(-1);
         case "PageDown":
         case " ":
-          this.flow.turn(1);
+          this.turn(1);
           return true;
         case "PageUp":
-          this.flow.turn(-1);
+          this.turn(-1);
           return true;
         case "Home":
           this.go("start", "jump");

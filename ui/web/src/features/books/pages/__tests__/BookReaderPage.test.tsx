@@ -581,6 +581,27 @@ describe('keys', () => {
   })
 })
 
+it('keeps its bars away while a picture is enlarged, and leads back with a button and with Escape', async () => {
+  await open()
+  const region = screen.getByRole('region', { name: 'Fyrmesteren' })
+  expect(engine().sent('open')[0]).toMatchObject({ enlarges: true })
+  expect(region).not.toHaveAttribute('data-rested')
+  say({ type: 'enlarged', part: 'picture' })
+  expect(region).toHaveAttribute('data-rested')
+  expect(screen.getByText('The picture is enlarged')).toBeInTheDocument()
+  fireEvent.click(button('Back to the page'))
+  expect(engine().sent('key').at(-1)).toMatchObject({ key: 'Escape' })
+  say({ type: 'enlarged', part: null })
+  expect(region).not.toHaveAttribute('data-rested')
+  expect(screen.queryByRole('button', { name: 'Back to the page' })).toBeNull()
+
+  say({ type: 'enlarged', part: 'table' })
+  const keys = engine().sent('key').length
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(engine().sent('key')).toHaveLength(keys + 1)
+  expect(screen.getByLabelText('Address')).toHaveTextContent(/\/read$/)
+})
+
 describe('the end of a book', () => {
   const SERIES = { series: 'Fyrtårnet', seriesNumber: '2' }
   const CHAPTER_END = { section: 3, from: 4800, to: 5000, share: [0.9, 0.95] as [number, number] }

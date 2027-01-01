@@ -462,6 +462,25 @@ export class SectionDocument {
     return null
   }
 
+  /** The picture or the table at a point, with how much narrower than its own width a table was made. */
+  partAt({ x, y }: Point): { part: 'picture' | 'table'; box: Box; shrunk: number } | null {
+    const at = { x: x / this.scale, y: y / this.scale }
+    const element = this.document.elementFromPoint(at.x, at.y)
+    const picture = element?.closest('img, svg, video')
+    const found = picture ?? element?.closest<HTMLElement>('table')
+    if (!found) return null
+    // A table that goes on over pages has a box on each of them.
+    const boxes = [...found.getClientRects()]
+    const own = boxes.find(box => {
+      const away = distanceTo(box, at)
+
+      return away.x === 0 && away.y === 0
+    }) ?? found.getBoundingClientRect()
+    const box = scaled(own, this.scale)
+
+    return { part: picture ? 'picture' : 'table', box, shrunk: picture ? 1 : Number((found as HTMLElement).style.zoom) || 1 }
+  }
+
   boxesOfLink({ element }: Link): Box[] {
     return [...element.getClientRects()].map(box => scaled(box, this.scale))
   }

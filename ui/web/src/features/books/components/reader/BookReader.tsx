@@ -39,7 +39,7 @@ import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
-import type { BookEvent, BookEventOf, Target } from '../../../../../../book-view/src/index.ts'
+import type { BookEvent, BookEventOf, EnlargedPart, Target } from '../../../../../../book-view/src/index.ts'
 import { useBookMarks } from '../../api/marks'
 import type { BookDetail, BookMark, BookPlace } from '../../api/types'
 import { useBookMarkActions } from '../../hooks/use-book-marks'
@@ -101,6 +101,21 @@ const Stage = styled.div`
   }
 
   [data-rested] &::after { display: none; }
+`
+
+/** Stands over what is enlarged, and below the bars, which rest then. */
+const Shrink = styled(Button)`
+  position: absolute;
+  bottom: var(--space-md);
+  left: 50%;
+  transform: translateX(-50%);
+  border-color: var(--color-border);
+  background-color: var(--color-card);
+  color: var(--color-card-foreground);
+
+  &:active:not(:has([aria-haspopup])) { transform: translateX(-50%); }
+
+  @media (pointer: coarse) { min-height: 2.75rem; }
 `
 
 const Failure = styled.div`
@@ -199,6 +214,7 @@ export function BookReader({
   const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
   const [note, setNote] = useState<BookNote | null>(null)
   const [outside, setOutside] = useState<OutsideAddress | null>(null)
+  const [enlarged, setEnlarged] = useState<EnlargedPart | null>(null)
   const [noted, setNoted] = useState<Noted | null>(null)
   const { spoken, speak } = useSpoken()
   const coversPages = useSize(reader).width < WIDE_READER
@@ -337,6 +353,10 @@ export function BookReader({
       case 'link':
         setNote(null)
         return onLink(event)
+      case 'enlarged':
+        setEnlarged(event.part)
+        if (event.part) speak(`The ${event.part} is enlarged`)
+        return
       case 'section': return lost.hear(event)
     }
   }
@@ -378,6 +398,12 @@ export function BookReader({
       }}
     />
   )
+
+  /** The engine has the same key for it as the pages have. */
+  const shrink = () => {
+    send({ type: 'key', key: 'Escape', shift: false })
+    focusPages()
+  }
 
   const back = jumps.at(-1)
   const goBack = () => {
@@ -437,7 +463,8 @@ export function BookReader({
     stage,
     onPagesKey: (key, shift) => send({ type: 'key', key, shift }),
     onEscape: () => {
-      if (note) {
+      if (enlarged) shrink()
+      else if (note) {
         setNote(null)
         focusPages()
       } else if (marked) closeBar()
@@ -479,7 +506,8 @@ export function BookReader({
     <BookFrame
       ref={reader}
       aria-label={title}
-      data-rested={hidden || undefined}
+      // The bars would lie on what somebody wants to see closely.
+      data-rested={hidden || enlarged !== null || undefined}
       data-paper={look.paper}
       data-narrow={isNarrow || undefined}
       data-panel-covers={coversPages || undefined}
@@ -496,6 +524,7 @@ export function BookReader({
           }}
         />
         <SpokenText spoken={spoken} />
+        {enlarged && <Shrink variant="secondary" onClick={shrink}>Back to the page</Shrink>}
         {lost.isLost && (
           <Failure role="alert">
             <Reason>This part of the book could not be loaded.</Reason>
@@ -534,7 +563,7 @@ export function BookReader({
             rightToLeft={rightToLeft}
             hasPrevious={sight !== null && sight.share.start > 0}
             hasNext={sight !== null && !isAtEnd}
-            near={near}
+            near={enlarged ? null : near}
             onTurn={by => send({ type: 'turn', by })}
           />
           <BottomBar ref={lowerBar}>

@@ -95,7 +95,8 @@ test.describe('scrolling', () => {
     await reader.send({ type: 'turn', by: -1 })
     await page.waitForTimeout(400)
     const moved = (await reader.find(3, ['Vilde regler']))[0].box.top - before.box.top
-    expect(moved).toBeCloseTo(760 * 0.85, 0)
+    // WebKit scrolls to whole pixels, and a line can lie between two of them.
+    expect(Math.abs(moved - 760 * 0.85)).toBeLessThanOrEqual(1)
   })
 
   test('a book keeps its place between pages and scrolling', async ({ page }) => {

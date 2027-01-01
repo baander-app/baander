@@ -109,9 +109,15 @@ at its start.
     "simple": false
   },
   "marks": [{ "id": "0198f0b1", "section": 2, "start": 40, "end": 95, "color": "yellow" }],
-  "at": { "section": 2, "character": 40 }
+  "at": { "section": 2, "character": 40 },
+  "enlarges": true
 }
 ```
+
+`enlarges` is optional. With it a press on a picture within the text enlarges that to the width of the view, and one on a
+table that was made narrower shows that at its own width. A cover or another page that is one picture, and a page with a
+fixed layout, leave a press to the app; a double press or two fingers enlarge them. Two fingers, and the wheel with Ctrl,
+go up to four times. What is enlarged moves with the hand. A press, Escape, a turn, a jump and another layout lead back.
 
 ### `files`
 
@@ -286,6 +292,16 @@ Somebody turned past the first (`start`) or the last page (`end`).
 
 ```json
 { "type": "edge", "side": "end" }
+```
+
+### `enlarged`
+
+A part of the pages is shown larger from now on: a `picture`, a `table` that was made narrower, or a `page` with a fixed
+layout. With `null` they have their own size again. The app keeps its bars away meanwhile and offers a way back, which is
+the key Escape. The event comes only to an app that sent `enlarges` with `open`.
+
+```json
+{ "type": "enlarged", "part": "picture" }
 ```
 
 ### `tap`

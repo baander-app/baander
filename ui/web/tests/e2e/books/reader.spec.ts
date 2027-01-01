@@ -17,7 +17,7 @@ import {
   wordsInSight,
   wordsOutOfSight,
 } from './book-page'
-import { lighthouse } from './sample-book'
+import { lighthouse, pictures } from './sample-book'
 import { READER_PATH, serveSampleBooks } from './sample-library'
 
 const HEADING = 'The Road North'
@@ -339,6 +339,22 @@ test.describe('by touch', () => {
       return element.contains(there)
     }, [x + width / 2, y + height / 2])
     expect(isOnTop).toBe(true)
+  })
+
+  test('enlarges a page of a picture book by a double tap, and leads back with a button', async ({ page }) => {
+    await openBook(page, { text: pictures() })
+    await wordsInSight(page, 'Der var engang')
+    const width = () => page.evaluate(() => document.querySelector('iframe')!.getBoundingClientRect().width)
+    const whole = await width()
+    await page.touchscreen.tap(195, 420)
+    await page.touchscreen.tap(195, 420)
+    const back = page.getByRole('button', { name: 'Back to the page' })
+    await expect(back).toBeVisible()
+    await expect.poll(async () => await width() / whole).toBeCloseTo(2.5, 1)
+    await expect(reader(page)).toHaveAttribute('data-rested', 'true')
+    await back.tap()
+    await expect(back).toHaveCount(0)
+    await expect.poll(width).toBeCloseTo(whole, 0)
   })
 
   test('leads back with a tap on the upper edge of the way back, and the slider stays', async ({ page }) => {
