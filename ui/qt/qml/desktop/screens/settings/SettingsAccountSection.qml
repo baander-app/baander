@@ -439,7 +439,7 @@ Column {
                 width: parent.width
                 text: root.languageEntry && root.languageEntry.definition
                     ? String(root.languageEntry.definition.description || "")
-                    : "The language of the emails and messages Baander sends you."
+                    : "The language of the emails and messages Bånder sends you."
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap

@@ -162,7 +162,7 @@ TestCase {
                 setting("party.count_in_history", true, null, true),
                 setting("language", "en", null, "en", {
                     key: "language", label: "Language",
-                    description: "The language of the emails and messages Baander sends you.",
+                    description: "The language of the emails and messages Bånder sends you.",
                     options: [
                         { value: "en", label: "English" },
                         { value: "th", label: "ไทย" }
@@ -1163,11 +1163,11 @@ TestCase {
             "PUT /api/auth/me/email": ok({ data: { message: "Check the new address for a link to confirm the change." } }, 202),
             "PUT /api/auth/me/password": ok({ data: { message: "Password changed." } }),
             "PUT /api/user/settings/language": function(body) { return ok({ data: setting("language", body.value, body.value, "en", {
-                key: "language", label: "Language", description: "The language of the emails and messages Baander sends you.",
+                key: "language", label: "Language", description: "The language of the emails and messages Bånder sends you.",
                 options: [{ value: "en", label: "English" }, { value: "th", label: "ไทย" }]
             }) }) },
             "DELETE /api/user/settings/language": ok({ data: setting("language", "en", null, "en", {
-                key: "language", label: "Language", description: "The language of the emails and messages Baander sends you.",
+                key: "language", label: "Language", description: "The language of the emails and messages Bånder sends you.",
                 options: [{ value: "en", label: "English" }, { value: "th", label: "ไทย" }]
             }) }),
         }), { totpEnabled: true })

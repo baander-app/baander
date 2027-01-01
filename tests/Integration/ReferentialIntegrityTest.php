@@ -86,6 +86,7 @@ final class ReferentialIntegrityTest extends TestCase
         'playback_destinations.device_id' => 'browser-generated device token scoped to its user, distinct from the device primary key',
         'playback_destinations.endpoint_id' => 'browser-generated endpoint identity scoped to its device, with no endpoint table',
         'playback_transfers.request_id' => 'caller-generated transfer replay identity scoped to its listening session',
+        'push_subscriptions.chain_id' => 'the sign-in that a browser subscribed in; token chain identifier with no chain table',
         'query_change_inbox.scope_id' => 'polymorphic with scope_kind; includes global wildcard and deletion invalidations that outlive the referenced row',
         'query_scope_revision.scope_id' => 'polymorphic with scope_kind; durable revision identity includes global wildcard and deleted scopes',
         'radio_stations.external_id' => 'external station directory identifier',

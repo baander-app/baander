@@ -20,7 +20,7 @@ const LANGUAGE_DEFINITION: SettingDefinitionResource = {
   type: 'enum',
   scope: 'user',
   label: 'Language',
-  description: 'The language of the emails and messages Baander sends you. With no choice, emails use the server default and messages follow your browser.',
+  description: 'The language of the emails and messages Bånder sends you. With no choice, emails use the server default and messages follow your browser.',
   group: 'Account',
   default: null,
   options: [
@@ -144,7 +144,7 @@ describe('EmailLanguageSetting', () => {
 
     const control = await screen.findByRole('combobox', { name: 'Language' })
     expect(control).toHaveTextContent('Server default (Dansk)')
-    expect(screen.getByText('The language of the emails and messages Baander sends you. With no choice, emails use the server default and messages follow your browser.')).toBeInTheDocument()
+    expect(screen.getByText('The language of the emails and messages Bånder sends you. With no choice, emails use the server default and messages follow your browser.')).toBeInTheDocument()
   })
 
   it('lists the server default first, then each language by its native name', async () => {

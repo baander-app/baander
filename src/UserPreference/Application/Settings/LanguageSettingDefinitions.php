@@ -22,7 +22,7 @@ final class LanguageSettingDefinitions implements SettingDefinitionProviderInter
             type: SettingValueType::Enum,
             scope: SettingScope::User,
             label: 'Language',
-            description: 'The language of the emails and messages Baander sends you. With no choice, emails use the server default and messages follow your browser.',
+            description: 'The language of the emails and messages Bånder sends you. With no choice, emails use the server default and messages follow your browser.',
             group: 'Account',
             allowedValues: SupportedLanguages::codes(),
             valueLabels: SupportedLanguages::NATIVE_NAMES,
