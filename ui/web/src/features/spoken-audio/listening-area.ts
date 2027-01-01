@@ -1,0 +1,10 @@
+/** The pages of podcasts and audiobooks. The routes load this module when one of them is opened. */
+export { AudiobooksHomePage } from '@/features/audiobooks/pages/AudiobooksHomePage'
+export { BookPage } from '@/features/audiobooks/pages/BookPage'
+export { AuthorsPage, BookSeriesPage } from '@/features/audiobooks/pages/BookGroupsPage'
+export { AuthorPage, SeriesPage } from '@/features/audiobooks/pages/BooksOfGroupPage'
+export { BooksPage } from '@/features/audiobooks/pages/BooksPage'
+export { EpisodePage } from '@/features/podcasts/pages/EpisodePage'
+export { PodcastsHomePage } from '@/features/podcasts/pages/PodcastsHomePage'
+export { ShowPage } from '@/features/podcasts/pages/ShowPage'
+export { ShowsPage } from '@/features/podcasts/pages/ShowsPage'

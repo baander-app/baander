@@ -3,6 +3,7 @@ import { PageLoading } from './components/PageLoading'
 import { PageCodeError } from './page-code-error'
 import { createLogger } from '@/shared/lib/logger'
 import { ParamRedirect } from './components/route-elements'
+import type { ComponentType } from 'react'
 import { type RouteObject, Navigate } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { ProtectedRoute } from '../auth/components/ProtectedRoute'
@@ -43,24 +44,7 @@ import { TVSeriesPage } from '../tv/pages/TVSeriesPage'
 import { TVSeriesDetailPage, TVEpisodeDetailPage } from '../tv/pages/TVDetailPage'
 import { PeoplePage } from '../catalog/pages/PeoplePage'
 import { PersonDetailPage } from '../catalog/pages/PersonDetailPage'
-import { EpisodePage } from '../podcasts/pages/EpisodePage'
-import { PodcastsHomePage } from '../podcasts/pages/PodcastsHomePage'
-import { ShowPage } from '../podcasts/pages/ShowPage'
-import { ShowsPage } from '../podcasts/pages/ShowsPage'
 import { ConcertsHomePage } from '../concerts/pages/ConcertsHomePage'
-import { AudiobooksHomePage } from '../audiobooks/pages/AudiobooksHomePage'
-import { BooksPage } from '../audiobooks/pages/BooksPage'
-import { BookPage } from '../audiobooks/pages/BookPage'
-import { AuthorsPage, BookSeriesPage } from '../audiobooks/pages/BookGroupsPage'
-import { AuthorPage, SeriesPage } from '../audiobooks/pages/BooksOfGroupPage'
-import { BookDetailPage } from '../books/pages/BookDetailPage'
-import { BookAuthorsPage, BookSeriesListPage } from '../books/pages/BookGroupsPage'
-import { BookShelvesPage } from '../books/pages/BookShelvesPage'
-import { BookAuthorPage, BooksOfSeriesPage } from '../books/pages/BooksOfGroupPage'
-import { ReadingHomePage } from '../reading/pages/ReadingHomePage'
-import { PublicationsPage } from '../reading/pages/PublicationsPage'
-import { PublicationPage } from '../reading/pages/PublicationPage'
-import { ReadingMarksPage } from '../reading/pages/ReadingMarksPage'
 import { PlaylistsPage } from '../playlist/pages/PlaylistsPage'
 import { PlaylistDetailPage } from '../playlist/pages/PlaylistDetailPage'
 import { EqualizerPage } from '../equalizer/pages/EqualizerPage'
@@ -74,23 +58,25 @@ import { DownloadsPage } from '../downloads/pages/DownloadsPage'
 import { OfflinePlayerPage } from '../downloads/offline/OfflinePlayerPage'
 import { DesktopStartupRoute } from '../downloads/offline/DesktopStartupRoute'
 
-type AdminArea = typeof import('@/features/admin/admin-area')
-
 const logger = createLogger('Routes')
 
-/** Opens a component of the admin area, whose code loads with the first of its pages. */
-function adminArea(name: keyof AdminArea) {
-  return async () => {
+/** Opens the components of an area, whose code loads with the first of its pages. */
+function pagesOf<Name extends string>(what: string, load: () => Promise<Record<Name, ComponentType>>) {
+  return (name: Name) => async () => {
     try {
-      const area = await import('@/features/admin/admin-area')
+      const area = await load()
 
       return { Component: area[name] }
     } catch (cause) {
-      logger.error('Loading the admin area failed:', cause)
+      logger.error(`Loading ${what} failed:`, cause)
       throw new PageCodeError(cause)
     }
   }
 }
+
+const adminArea = pagesOf('the admin area', () => import('@/features/admin/admin-area'))
+const listeningArea = pagesOf('podcasts and audiobooks', () => import('@/features/spoken-audio/listening-area'))
+const readingArea = pagesOf('magazines and books', () => import('@/features/reading/reading-area'))
 
 /** The reader's code loads with the first issue that is opened. */
 async function issueReader() {
@@ -173,39 +159,42 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/tv/episodes/:publicId', element: <TVEpisodeDetailPage /> },
           { path: '/tv/browse', element: <TVSeriesPage /> },
 
-          // -- Podcasts routes --
-          { path: '/podcasts', element: <PodcastsHomePage /> },
-          { path: '/podcasts/shows', element: <ShowsPage /> },
-          { path: '/podcasts/shows/:showId', element: <ShowPage /> },
-          { path: '/podcasts/episodes/:episodeId', element: <EpisodePage /> },
-
-          // -- Audiobook routes --
-          { path: '/audiobooks', element: <AudiobooksHomePage /> },
-          { path: '/audiobooks/books', element: <BooksPage /> },
-          { path: '/audiobooks/books/:bookId', element: <BookPage /> },
-          { path: '/audiobooks/authors', element: <AuthorsPage /> },
-          { path: '/audiobooks/authors/:name', element: <AuthorPage /> },
-          { path: '/audiobooks/series', element: <BookSeriesPage /> },
-          { path: '/audiobooks/series/:name', element: <SeriesPage /> },
+          // -- Podcast and audiobook routes --
+          {
+            // The router shows an error element only on a route that has no code of its own to load.
+            errorElement: <PageLoadError inShell />,
+            children: [
+              { path: '/podcasts', lazy: listeningArea('PodcastsHomePage') },
+              { path: '/podcasts/shows', lazy: listeningArea('ShowsPage') },
+              { path: '/podcasts/shows/:showId', lazy: listeningArea('ShowPage') },
+              { path: '/podcasts/episodes/:episodeId', lazy: listeningArea('EpisodePage') },
+              { path: '/audiobooks', lazy: listeningArea('AudiobooksHomePage') },
+              { path: '/audiobooks/books', lazy: listeningArea('BooksPage') },
+              { path: '/audiobooks/books/:bookId', lazy: listeningArea('BookPage') },
+              { path: '/audiobooks/authors', lazy: listeningArea('AuthorsPage') },
+              { path: '/audiobooks/authors/:name', lazy: listeningArea('AuthorPage') },
+              { path: '/audiobooks/series', lazy: listeningArea('BookSeriesPage') },
+              { path: '/audiobooks/series/:name', lazy: listeningArea('SeriesPage') },
+            ],
+          },
 
           // -- Concerts routes --
           { path: '/concerts', element: <ConcertsHomePage /> },
 
           // -- Reading routes --
-          { path: '/reading', element: <ReadingHomePage /> },
-          { path: '/reading/publications', element: <PublicationsPage /> },
-          { path: '/reading/publications/:publicationId', element: <PublicationPage /> },
-          { path: '/reading/bookmarks', element: <ReadingMarksPage /> },
-          { path: '/reading/books', element: <BookShelvesPage /> },
-          { path: '/reading/books/authors', element: <BookAuthorsPage /> },
-          { path: '/reading/books/authors/:name', element: <BookAuthorPage /> },
-          { path: '/reading/books/series', element: <BookSeriesListPage /> },
-          { path: '/reading/books/series/:name', element: <BooksOfSeriesPage /> },
-          { path: '/reading/books/:bookId', element: <BookDetailPage /> },
           {
-            // The router shows an error element only on a route that has no code of its own to load.
             errorElement: <PageLoadError inShell />,
             children: [
+              { path: '/reading', lazy: readingArea('ReadingHomePage') },
+              { path: '/reading/publications', lazy: readingArea('PublicationsPage') },
+              { path: '/reading/publications/:publicationId', lazy: readingArea('PublicationPage') },
+              { path: '/reading/bookmarks', lazy: readingArea('ReadingMarksPage') },
+              { path: '/reading/books', lazy: readingArea('BookShelvesPage') },
+              { path: '/reading/books/authors', lazy: readingArea('BookAuthorsPage') },
+              { path: '/reading/books/authors/:name', lazy: readingArea('BookAuthorPage') },
+              { path: '/reading/books/series', lazy: readingArea('BookSeriesListPage') },
+              { path: '/reading/books/series/:name', lazy: readingArea('BooksOfSeriesPage') },
+              { path: '/reading/books/:bookId', lazy: readingArea('BookDetailPage') },
               { path: '/reading/issues/:issueId', lazy: issueReader },
               { path: '/reading/books/:bookId/read', lazy: bookReader },
             ],
