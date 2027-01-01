@@ -10,6 +10,7 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
 import { pageOf, refusedWith, renderAt } from '../../../../../tests/pages'
 import {
+  aChoice,
   anEpisode,
   aShow,
   chaptersOf,
@@ -278,7 +279,7 @@ describe('the page of a show', () => {
       return { data: pageOf(server.episodes, { current_page: page, last_page: 3 }) }
     })
     put.mockImplementation(async () => {
-      server.show = showDetails({ choice: { oldestFirst: true, speed: null } })
+      server.show = showDetails({ choice: aChoice({ oldestFirst: true }) })
       server.episodes = [anEpisode({ publicId: 'first', title: 'The first one' })]
       return { data: { data: server.show.choice } }
     })
@@ -303,7 +304,7 @@ describe('the page of a show', () => {
     const stop = registerPlaybackIntentHandler(async (intent) => { asked.push(intent) })
     useSpokenStore.getState().show(openInPlayer('old-pier'))
     put.mockImplementation(async (_, body) => {
-      server.show = showDetails({ choice: { oldestFirst: false, speed: (body as { speed: number | null }).speed } })
+      server.show = showDetails({ choice: aChoice({ speed: (body as { speed: number | null }).speed }) })
       return { data: { data: server.show.choice } }
     })
     renderAt('/podcasts/shows/harbour-talk', PAGES)
@@ -324,7 +325,7 @@ describe('the page of a show', () => {
     const user = userEvent.setup()
     const saves: (() => void)[] = []
     put.mockImplementation((_, body) => new Promise((resolve) => {
-      saves.push(() => resolve({ data: { data: { oldestFirst: false, speed: (body as { speed: number }).speed } } }))
+      saves.push(() => resolve({ data: { data: aChoice({ speed: (body as { speed: number }).speed }) } }))
     }))
     renderAt('/podcasts/shows/harbour-talk', PAGES)
     await user.click(await screen.findByRole('button', { name: /^Speed/ }))
@@ -344,7 +345,7 @@ describe('the page of a show', () => {
     const stop = registerPlaybackIntentHandler(asked)
     server.episode = episodeDetails(anEpisode({ show: { publicId: 'other', title: 'Other' } }))
     useSpokenStore.getState().show(openInPlayer('old-pier'))
-    put.mockResolvedValue({ data: { data: { oldestFirst: false, speed: 2 } } })
+    put.mockResolvedValue({ data: { data: aChoice({ speed: 2 }) } })
     renderAt('/podcasts/shows/harbour-talk', PAGES)
 
     await user.click(await screen.findByRole('button', { name: /^Speed/ }))

@@ -12,6 +12,7 @@ describe('notification ownership reset', () => {
         body: null,
         parameters: null,
         party: null,
+        podcast: null,
         isRead: false,
         createdAt: '2026-10-30T20:00:00Z',
       }],

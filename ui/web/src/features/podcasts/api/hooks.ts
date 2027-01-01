@@ -14,6 +14,7 @@ import {
   applyShowChoice,
   invalidateCorrectedPodcasts,
   invalidatePodcasts,
+  invalidateShow,
   invalidateSubscriptions,
 } from './podcast-cache'
 import type {
@@ -305,7 +306,7 @@ export function useOrderShow(showId: string, onOrdered: () => void) {
       return response.data
     },
     onSuccess: ({ data }) => {
-      applyShowChoice(client, showId, data)
+      applyShowChoice(client, showId, { oldestFirst: data.oldestFirst })
       onOrdered()
       return invalidatePodcasts(client)
     },
@@ -329,11 +330,34 @@ export function useSetShowSpeed(showId: string) {
       return response.data
     },
     onSuccess: ({ data }) => {
-      applyShowChoice(client, showId, data)
+      applyShowChoice(client, showId, { speed: data.speed })
       return invalidatePodcasts(client)
     },
     onError: () => {
       toast.error('Could not change the speed of the show. Try again.')
+    },
+  })
+}
+
+/** Chooses whether the member is told about new episodes of the show. */
+export function useSetShowMessages(showId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    // One after the other: the server keeps the choice that comes last.
+    scope: { id: `podcast-show-messages-${showId}` },
+    mutationFn: async (notify: boolean) => {
+      const response = await AXIOS_INSTANCE.put<ItemResponse<ShowChoice>>(
+        apiPath`/api/podcasts/shows/${showId}/messages`,
+        { notify },
+      )
+      return response.data
+    },
+    onSuccess: ({ data }) => {
+      applyShowChoice(client, showId, { notify: data.notify })
+      return invalidateShow(client, showId)
+    },
+    onError: () => {
+      toast.error('Could not change the messages of the show. Try again.')
     },
   })
 }

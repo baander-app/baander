@@ -3,6 +3,7 @@ import { useTranslation } from '@/shared/i18n'
 import { ContentText } from '@/shared/typography'
 import { notificationCategoryColors } from '@/features/notification/category-colors'
 import { partyRoute } from '@/features/party/party-route'
+import { episodeRoute, showRoute } from '@/features/podcasts/lib/podcast-routes'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import styled, { css } from 'styled-components'
@@ -11,8 +12,9 @@ import { useNotificationActions } from '../hooks/use-notification-actions'
 import type { NotificationItem as NotificationItemType } from '../api/notification-api'
 import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 
-function navigateFor({ eventType, party }: NotificationItemType): string | null {
+function navigateFor({ eventType, party, podcast }: NotificationItemType): string | null {
   if (party !== null) return partyRoute(party)
+  if (podcast) return podcast.episode === null ? showRoute(podcast.show) : episodeRoute(podcast.episode)
   if (eventType.startsWith('security.')) return '/admin/security?tab=users'
   if (eventType.startsWith('background_jobs.')) return '/admin?tab=jobs'
   if (eventType.startsWith('library.')) return '/admin/library'
@@ -47,7 +49,6 @@ const ItemButton = styled.button<{ $unread: boolean }>`
 
 const ColorBar = styled.div<{ $color: string }>`
   margin-top: 0.375rem;
-  height: 100%;
   min-height: 1px;
   width: 0.125rem;
   flex-shrink: 0;
@@ -62,13 +63,25 @@ const ContentArea = styled.div`
 `
 
 const Title = styled(ContentText)`
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-foreground);
 `
 
+const Body = styled(ContentText)`
+  margin: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  color: var(--well-secondary-text, var(--color-muted-foreground));
+`
+
 const Time = styled.p`
+  margin: 0;
   ${textRole('caption')}
   color: var(--well-secondary-text, var(--color-muted-foreground));
 `
@@ -110,6 +123,7 @@ export function NotificationItem({ notification }: { notification: NotificationI
       <ColorBar $color={barColor} />
       <ContentArea>
         <Title textRole="body-sm" text={notification.title ?? notification.eventType} element="p" />
+        {notification.body && <Body textRole="caption" text={notification.body} element="p" />}
         <Time>
           {formatRelativeTime(notification.createdAt)}
         </Time>

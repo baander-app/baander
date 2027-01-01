@@ -22,6 +22,7 @@ import { EpisodeRow } from '../components/EpisodeRow'
 import { LoadingEpisodes } from '../components/LoadingEpisodes'
 import { PodcastCover } from '../components/PodcastCover'
 import { ShowMenu } from '../components/ShowMenu'
+import { ShowMessages } from '../components/ShowMessages'
 import { ShowSpeed } from '../components/ShowSpeed'
 import { bySeason, episodeCountText } from '../lib/episode-text'
 import { SHOWS_ROUTE } from '../lib/podcast-routes'
@@ -154,6 +155,7 @@ function OpenedShow({ show }: { show: ShowDetail }) {
         />
         <Order show={show} onOrdered={toFirstPage} />
         <ShowSpeed show={show} />
+        <ShowMessages show={show} />
       </Tools>
       <Episodes show={show} query={query} />
     </>

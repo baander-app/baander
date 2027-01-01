@@ -294,6 +294,9 @@ over the well handoff time, and the centerpiece's shading fades out and back ove
 the same time. The admin bell's pane does not hold the well, because the admin
 shell has no footer player to take it from.
 
+An entry has its title on one line, the text of the message below it in at most two,
+and the time. A bar in the color of its category runs beside all of them.
+
 ### Surfaces
 - Background: `var(--color-background)`
 - Card: `var(--color-card)`

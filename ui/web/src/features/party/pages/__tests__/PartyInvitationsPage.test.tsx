@@ -220,6 +220,7 @@ describe('a party notification', () => {
       body: 'Join from the party link.',
       parameters: null,
       party: PARTY_ID,
+      podcast: null,
       isRead: true,
       createdAt: '2026-12-12T19:58:00+00:00',
       ...overrides,

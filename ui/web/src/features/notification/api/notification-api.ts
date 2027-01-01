@@ -3,13 +3,15 @@ import { apiPath } from '@/shared/api-client/api-path'
 
 export interface NotificationItem {
   publicId: string
-  category: 'security' | 'background_jobs' | 'media_changes' | 'admin_operations' | 'party'
+  category: 'security' | 'background_jobs' | 'media_changes' | 'admin_operations' | 'party' | 'podcasts'
   eventType: string
   title: string | null
   body: string | null
   parameters: Record<string, unknown> | null
   /** The public ID of the party a party notification invites to; null for any other notification. */
   party: string | null
+  /** The public IDs of the show with new episodes and, when it is a single one, of the episode; null for any other notification. */
+  podcast: { show: string; episode: string | null } | null
   isRead: boolean
   createdAt: string
 }

@@ -2,8 +2,8 @@ import { firstKeyMatches, keyStartsWith, type LiveQueryDescriptor } from '@/shar
 
 export const podcastLiveDescriptors: readonly LiveQueryDescriptor[] = [
   {
-    // Episodes carry the member's place and finished mark, and shows their order and speed. A change of
-    // the catalog, such as an import or a correction, reaches this family too, because activity
+    // Episodes carry the member's place and finished mark, and a show the member's choices for it. A change
+    // of the catalog, such as an import or a correction, reaches this family too, because activity
     // depends on catalog.
     family: 'activity',
     matches: key => firstKeyMatches(key, /^\/api\/podcasts\/(?:shows\/[^/]+(?:\/episodes)?|episodes(?:\/[^/]+)?)$/)

@@ -44,10 +44,11 @@ export function applyListeningState(client: QueryClient, episodeId: string, list
   )
 }
 
-export function applyShowChoice(client: QueryClient, showId: string, choice: ShowChoice): void {
+/** `changed` is only what the request changed: the rest of its answer can be older than what another request made of it. */
+export function applyShowChoice(client: QueryClient, showId: string, changed: Partial<ShowChoice>): void {
   client.setQueriesData<ItemResponse<ShowDetail>>(
     { queryKey: podcastKeys.show(showId), exact: true },
-    answer => answer && { ...answer, data: { ...answer.data, choice } },
+    answer => answer && { ...answer, data: { ...answer.data, choice: { ...answer.data.choice, ...changed } } },
   )
 }
 
@@ -63,6 +64,10 @@ export function applyEndedList(client: QueryClient, part: ListPart): void {
 
 export function invalidateSubscriptions(client: QueryClient): Promise<void> {
   return client.invalidateQueries({ queryKey: podcastKeys.subscriptions(), exact: true })
+}
+
+export function invalidateShow(client: QueryClient, showId: string): Promise<void> {
+  return client.invalidateQueries({ queryKey: podcastKeys.show(showId), exact: true })
 }
 
 export function invalidatePodcasts(client: QueryClient): Promise<void> {

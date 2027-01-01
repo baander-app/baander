@@ -7,6 +7,7 @@ import type {
   Feed,
   RefusedPodcast,
   Show,
+  ShowChoice,
   ShowDetail,
   Subscriptions,
 } from '../api/types'
@@ -27,8 +28,13 @@ export function aShow(changes: Partial<Show> = {}): Show {
   }
 }
 
+/** What holds for a member who has chosen nothing for the show. */
+export function aChoice(changes: Partial<ShowChoice> = {}): ShowChoice {
+  return { oldestFirst: false, speed: null, notify: false, ...changes }
+}
+
 export function showDetails(changes: Partial<ShowDetail> = {}): ShowDetail {
-  return { ...aShow(), description: null, choice: { oldestFirst: false, speed: null }, feed: null, ...changes }
+  return { ...aShow(), description: null, choice: aChoice(), feed: null, ...changes }
 }
 
 export function administeredShow(changes: Partial<AdministeredShow> = {}): AdministeredShow {

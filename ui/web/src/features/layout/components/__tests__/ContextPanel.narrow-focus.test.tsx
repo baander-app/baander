@@ -46,6 +46,7 @@ const notification: NotificationItem = {
   body: null,
   parameters: null,
   party: null,
+  podcast: null,
   isRead: false,
   createdAt: '2026-11-01T10:00:00Z',
 }

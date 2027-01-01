@@ -121,7 +121,7 @@ interface SampleWrite {
  */
 export async function serveSamplePodcasts(page: Page, { noLists = 0 } = {}): Promise<SampleWrite[]> {
   const writes: SampleWrite[] = []
-  let choice = { oldestFirst: false, speed: null }
+  let choice = { oldestFirst: false, speed: null, notify: false }
   let list: { waiting: number; refused: unknown[] } = { waiting: 0, refused: [] }
   const answer = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: { data } })
   const nextFile = fileAnswers()
@@ -167,7 +167,7 @@ export async function serveSamplePodcasts(page: Page, { noLists = 0 } = {}): Pro
           json: { error: { code: 422, message: 'There is no podcast at this address.', details: { reason: 'no_podcast' } } },
         })
       }
-      if (/\/(order|speed)$/.test(path)) choice = { ...choice, ...body }
+      if (/\/(order|speed|messages)$/.test(path)) choice = { ...choice, ...body }
       return answer(route, choice)
     }
     if (path === '/api/user/settings') return answer(route, [])

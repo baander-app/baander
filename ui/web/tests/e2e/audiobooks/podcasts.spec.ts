@@ -176,6 +176,8 @@ test('ends a subscription only after the question', async ({ page }) => {
 
 test('brings a list by keyboard, stops it and removes the note about what could not be added', async ({ page, browserName }) => {
   const writes = await serveSamplePodcasts(page, { noLists: 2 })
+  // Chromium can take a key before it hears that a test waits for the file chooser, so this one listens from its start.
+  page.on('filechooser', () => undefined)
   await page.goto('/podcasts')
   const opener = page.getByRole('button', { name: 'Subscribe' })
   const heading = page.getByRole('heading', { name: 'Podcasts', exact: true })

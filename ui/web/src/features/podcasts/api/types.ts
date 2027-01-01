@@ -22,7 +22,7 @@ import type {
 } from '@/shared/api-client/gen/endpoints'
 
 export type Show = PodcastShowResource
-/** A show with its description and with the order and the speed that the member chose for it. */
+/** A show with its description and with what the member chose for it: the order, the speed and the messages. */
 export type ShowDetail = PodcastShowDetailResource
 export type ShowChoice = PodcastShowChoiceResource
 export type ShowOrder = PodcastShowIndexSort

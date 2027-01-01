@@ -13,7 +13,9 @@ import { AudiobooksHomePage } from '@/features/audiobooks/pages/AudiobooksHomePa
 import { BookPage } from '@/features/audiobooks/pages/BookPage'
 import { BooksPage } from '@/features/audiobooks/pages/BooksPage'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
+import { SidebarPinnedFooter } from '@/features/layout/components/SidebarPinnedFooter'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
+import { NotificationReader } from '@/features/notification/components/NotificationReader'
 import { EpisodeWait } from '@/features/player/components/EpisodeWait'
 import { PodcastCorrectionProvider } from '@/features/podcasts/components/corrections/PodcastCorrectionProvider'
 import { EpisodeDetailsPanel } from '@/features/podcasts/components/EpisodeDetailsPanel'
@@ -36,8 +38,19 @@ function Corrections({ children }: { children: ReactNode }) {
   )
 }
 
+/** The sidebar with its bell, closed as on a phone. */
+function Sidebar() {
+  return (
+    <NotificationReader>
+      <aside aria-label="Sidebar" style={{ display: 'flex', flexDirection: 'column' }}>
+        <SidebarPinnedFooter collapsed />
+      </aside>
+    </NotificationReader>
+  )
+}
+
 /** Stands for the application around the pages: the main area, the details beside it, and the line above the player bar. */
-export function Frame() {
+export function Frame({ hasSidebar }: { hasSidebar: boolean }) {
   const selected = useContextPanelStore(state => state.selectedItem)
   const playButton = useRef<HTMLButtonElement>(null)
 
@@ -45,6 +58,7 @@ export function Frame() {
     <Corrections>
       <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+          {hasSidebar && <Sidebar />}
           <main style={{ flex: 1, minWidth: 0 }}>
             <Routes>
               <Route path="/audiobooks" element={<AudiobooksHomePage />} />
@@ -89,12 +103,14 @@ useAuthStore.setState({
     guest: false,
   },
 } as never)
-useContextPanelStore.setState({ isOpen: new URLSearchParams(location.search).has('details') })
+const asked = new URLSearchParams(location.search)
+const hasSidebar = asked.has('sidebar')
+useContextPanelStore.setState({ isOpen: asked.has('details') })
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider>
     <QueryClientProvider client={new OwnedQueryClient()}>
       <BrowserRouter>
-        <Frame />
+        <Frame hasSidebar={hasSidebar} />
         <Toaster />
       </BrowserRouter>
     </QueryClientProvider>
