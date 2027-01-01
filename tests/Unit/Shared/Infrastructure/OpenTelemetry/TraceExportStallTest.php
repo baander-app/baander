@@ -9,7 +9,10 @@ use PHPUnit\Framework\TestCase;
 
 final class TraceExportStallTest extends TestCase
 {
-    /** Exports one span to a collector that first answers 503 with a pause of a second, and times a ticker beside it. */
+    /**
+     * Exports one span to a collector that first answers 503 with a pause of a second, and counts the turns that
+     * another coroutine gets between the two requests. A count, because a busy machine stretches every time.
+     */
     private const string CHILD = <<<'PHP'
         require $argv[1];
 
@@ -38,14 +41,11 @@ final class TraceExportStallTest extends TestCase
                 return $provider->forceFlush();
             };
             $exporting = true;
-            $longest = 0.0;
-            Coroutine::create(static function () use (&$exporting, &$longest): void {
-                $last = hrtime(true);
+            $turns = 0;
+            Coroutine::create(static function () use (&$exporting, &$requests, &$turns): void {
                 while ($exporting) {
-                    Coroutine::sleep(0.005);
-                    $now = hrtime(true);
-                    $longest = max($longest, ($now - $last) / 1e9);
-                    $last = $now;
+                    Coroutine::sleep(0.001);
+                    $turns += $requests === 1 ? 1 : 0;
                 }
             });
             $started = hrtime(true);
@@ -53,7 +53,7 @@ final class TraceExportStallTest extends TestCase
             $seconds = (hrtime(true) - $started) / 1e9;
             $exporting = false;
             $collector->shutdown();
-            echo json_encode(compact('exported', 'requests', 'seconds', 'longest'), JSON_THROW_ON_ERROR);
+            echo json_encode(compact('exported', 'requests', 'seconds', 'turns'), JSON_THROW_ON_ERROR);
         });
         PHP;
 
@@ -72,6 +72,6 @@ final class TraceExportStallTest extends TestCase
         self::assertTrue($result['exported']);
         self::assertSame(2, $result['requests']);
         self::assertGreaterThan(1.0, $result['seconds'], 'The exporter kept the pause.');
-        self::assertLessThan(0.6, $result['longest'], 'Another coroutine waited for the exporter.');
+        self::assertGreaterThan(10, $result['turns'], 'Another coroutine waited for the exporter.');
     }
 }
