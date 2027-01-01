@@ -12,6 +12,7 @@ import type {
   BookMark,
   BookSection,
   Box,
+  Find,
   Hand,
   Look,
   Passage,
@@ -77,7 +78,7 @@ export class BookView implements FlowHost {
   private title = ''
   private language: string | null = null
   private marks: readonly BookMark[] = []
-  private finds: readonly Passage[] = []
+  private finds: readonly Find[] = []
   private chosen: string | null = null
   private selection: Selection | null = null
   private isSettled = true

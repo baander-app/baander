@@ -1,9 +1,13 @@
-import type { FormEvent, ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import styled from 'styled-components'
+import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
+import { textRole } from '@/shared/theme'
 import { MAX_QUERY_LENGTH } from '../lib/search-words'
+import { useLastSearches } from '../stores/last-searches-store'
 import { IconControl } from './IconControl'
+import { FoundPlaces, PlaceButton } from './place-entry'
 
 const Panel = styled.div`
   display: flex;
@@ -28,6 +32,43 @@ const Results = styled.div`
   overflow-y: auto;
 `
 
+const Heading = styled.h3`
+  ${textRole('body-sm')}
+  margin: 0;
+  color: var(--color-muted-foreground);
+  font-weight: 600;
+`
+
+const Words = styled.span`
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`
+
+const Forget = styled(Button)`
+  justify-self: start;
+`
+
+function LastSearches({ onSearch }: { onSearch: (words: string) => void }) {
+  const { searches, forget } = useLastSearches()
+
+  if (searches.length === 0) return null
+
+  return (
+    <>
+      <Heading>Last searches</Heading>
+      <FoundPlaces aria-label="Last searches">
+        {searches.map(words => (
+          <li key={words}>
+            <PlaceButton variant="ghost" onClick={() => onSearch(words)}><Words>{words}</Words></PlaceButton>
+          </li>
+        ))}
+      </FoundPlaces>
+      <Forget variant="ghost" size="sm" onClick={forget}>Forget these searches</Forget>
+    </>
+  )
+}
+
 interface SearchPanelProps {
   /** What the form searches. */
   label: string
@@ -38,23 +79,38 @@ interface SearchPanelProps {
   isOffered?: boolean
   /** Without words the marks of the finds go from the pages. */
   onSearch: (words: string) => void
+  /** Leads on to the next find when the same words are sent again. Null while there is none to lead to. */
+  onNext: (() => void) | null
   children: ReactNode
 }
 
 /** Finds words in what is open. */
-export function SearchPanel({ label, field, query, isOffered = true, onSearch, children }: SearchPanelProps) {
+export function SearchPanel({ label, field, query, isOffered = true, onSearch, onNext, children }: SearchPanelProps) {
+  const input = useRef<HTMLInputElement>(null)
+  // Another default would change the field behind the back of React, which then misses that somebody empties it.
+  const [wordsAtFirst] = useState(query)
+  const { remember } = useLastSearches()
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    onSearch(String(new FormData(event.currentTarget).get('q') ?? '').trim())
+    const words = String(new FormData(event.currentTarget).get('q') ?? '').trim()
+    if (words !== '' && words === query && onNext) onNext()
+    else onSearch(words)
   }
+  const keep = useEffectEvent(remember)
+  // A search can begin and end elsewhere, too.
+  useEffect(() => {
+    if (input.current && input.current.value.trim() !== query) input.current.value = query
+    if (query !== '') keep(query)
+  }, [query])
 
   return (
     <Panel>
       {isOffered && (
         <Form role="search" aria-label={label} onSubmit={submit}>
           <Input
+            ref={input}
             name="q"
-            defaultValue={query}
+            defaultValue={wordsAtFirst}
             maxLength={MAX_QUERY_LENGTH}
             autoComplete="off"
             aria-label={field}
@@ -65,7 +121,10 @@ export function SearchPanel({ label, field, query, isOffered = true, onSearch, c
           <IconControl label="Search" type="submit"><Search /></IconControl>
         </Form>
       )}
-      <Results>{children}</Results>
+      <Results>
+        {isOffered && query === '' && <LastSearches onSearch={onSearch} />}
+        {children}
+      </Results>
     </Panel>
   )
 }

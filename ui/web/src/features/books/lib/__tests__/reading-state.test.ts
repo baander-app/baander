@@ -80,6 +80,23 @@ describe('what follows from the pages in sight', () => {
     expect([1600, 1200, 800, 400, 0].reduce(scrollTo, jumped).jumps).toEqual([])
   })
 
+  it('leads back to where a search began, whatever the number of its steps', () => {
+    const step = (state: ReadingState, section: number) => see(readingState(state, { type: 'goToFind' }), sightAt(section, 0, 400, 'jump'))
+    const found = [3, 4, 5].reduce(step, opened())
+    expect(found.jumps.map(({ held }) => held)).toEqual([{ section: 2, character: 0 }])
+    expect(found).toMatchObject({ isLooking: true, stoodAt: null, findRun: { hasWayBack: true } })
+
+    // Two quick steps of which only the last one arrives.
+    const quick = readingState(readingState(opened(), { type: 'goToFind' }), { type: 'goToFind' })
+    expect(see(quick, sightAt(4, 0, 400, 'jump')).jumps).toHaveLength(1)
+
+    const readOn = see(found, sightAt(5, 400, 800, 'turn'))
+    expect(readOn.findRun).toBeNull()
+    expect(step(readOn, 6).jumps).toHaveLength(2)
+    // A link is a jump of its own.
+    expect(see(found, sightAt(1, 0, 400, 'jump')).jumps).toHaveLength(2)
+  })
+
   it('takes a longer stay for reading, after a jump and where a search result opened', () => {
     const looked = see(opened(), sightAt(3, 0, 400, 'jump'))
     expect(opened().isLooking).toBe(false)

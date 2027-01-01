@@ -1,11 +1,23 @@
 import { expect, test } from '@playwright/test'
-import { box, openBook, press, reachFixture, reader, selectWords, wake, wordsInSight, wordsOutOfSight } from './book-page'
+import {
+  box,
+  leaveFixture,
+  openBook,
+  press,
+  reachFixture,
+  reader,
+  selectWords,
+  wake,
+  wordsInSight,
+  wordsOutOfSight,
+} from './book-page'
 
 const PASSAGE = 'boats lay close together'
 /** Whole words are selected, with the comma behind the last one. */
 const WORDS = `${PASSAGE},`
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 const sign = (page: Parameters<typeof reader>[0]) => page.locator('[data-sign]')
 
@@ -135,7 +147,7 @@ test('finds words, outlines them and leads to them', async ({ page }) => {
   await press(page, page.getByRole('button', { name: 'Search this book' }))
   await page.getByRole('textbox', { name: 'Words in the book' }).fill('glassblower')
   await page.keyboard.press('Enter')
-  await expect(page.getByText('1 find', { exact: true })).toBeVisible()
+  await expect(page.getByRole('complementary').getByText('1 find', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /glassblower/ }).click()
   await wordsInSight(page, 'glassblower')
   await expect(reader(page).getByText('1 find on these pages')).toBeAttached()

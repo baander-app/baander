@@ -211,6 +211,8 @@ describe('selecting with the keyboard', () => {
     press('Enter')
     expect(bar().getByRole('button', { name: 'Copy' })).toHaveFocus()
     press('ArrowRight')
+    await waitFor(() => expect(bar().getByRole('button', { name: 'Search this issue' })).toHaveFocus())
+    press('ArrowRight')
     await waitFor(() => expect(bar().getByRole('button', { name: 'Yellow highlight' })).toHaveFocus())
     press('ArrowRight')
     await waitFor(() => expect(bar().getByRole('button', { name: 'Green highlight' })).toHaveFocus())

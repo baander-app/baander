@@ -15,9 +15,13 @@ export async function reachFixture({ context, baseURL }: FixtureContext, testInf
   await context.route(url => url.host === fixture.host, async route => {
     const target = new URL(route.request().url())
     target.hostname = '127.0.0.1'
-    await route.fulfill({ response: await route.fetch({ url: target.href }) })
+    // A busy test server drops a connection now and then, which a browser that reaches it by itself tries again, too.
+    await route.fulfill({ response: await route.fetch({ url: target.href, maxRetries: 3 }) })
   })
 }
+
+/** What a page still loads when its test ends gets no answer, and that is no failure of the test. */
+export const leaveFixture = ({ context }: FixtureContext) => context.unrouteAll({ behavior: 'ignoreErrors' })
 
 export const reader = (page: Page) => page.getByRole('region', { name: /Sample (?:Weekly|Tales)/ })
 export const announced = (page: Page) => reader(page).getByRole('status').first()

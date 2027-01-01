@@ -608,6 +608,25 @@ describe('the search', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /In the harbour/ })[2])
     expect(engine().sent('go').at(-1)?.to).toEqual({ section: 2, character: 2000 })
   })
+
+  it('leads from find to find with the strip in the lower bar, and marks the chosen one', async () => {
+    server.on('GET', `${PATH}/search`, { data: [find(40), find(95), find(2000)], meta: { current_page: 1, last_page: 1, per_page: 100, total: 3 } })
+    await open({}, '?q=harbour')
+    const strip = within(await screen.findByRole('group', { name: 'Finds' }))
+    expect(strip.getByRole('status')).toHaveTextContent('3 finds')
+    fireEvent.click(strip.getByRole('button', { name: 'Next find' }))
+    expect(strip.getByRole('status')).toHaveTextContent('1 of 3')
+    fireEvent.keyDown(document.body, { key: 'F3' })
+    expect(engine().sent('go').at(-1)?.to).toEqual({ section: 2, character: 95 })
+    expect(engine().sent('finds').at(-1)?.finds.map(({ chosen }) => chosen ?? false)).toEqual([false, true, false])
+    fireEvent.keyDown(document.body, { key: 'F3', shiftKey: true })
+    expect(strip.getByRole('status')).toHaveTextContent('1 of 3')
+
+    fireEvent.click(strip.getByRole('button', { name: 'End the search' }))
+    expect(screen.queryByRole('group', { name: 'Finds' })).toBeNull()
+    expect(engine().sent('finds').at(-1)?.finds).toEqual([])
+    expect(screen.getByLabelText('Address')).toHaveTextContent(/\/read$/)
+  })
 })
 
 it('offers nothing to choose about the text of a book with a fixed layout', async () => {

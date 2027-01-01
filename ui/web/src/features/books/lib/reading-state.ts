@@ -18,6 +18,11 @@ export interface ReadingState {
   turnsSinceJump: number
   /** What was in sight when the last of these heights was counted. */
   countedAt: Sight | null
+  /**
+   * While somebody steps through the finds of a search: whether that has left a way back yet, and whether the pages that
+   * come next are those of a step. All steps together are one jump.
+   */
+  findRun: { hasWayBack: boolean; isOnItsWay: boolean } | null
   /** Whether the pages that come next are those before a jump, which is none itself. */
   isReturning: boolean
   /** Whether a jump or an address led to the pages in sight, and nobody has stayed or read on there yet. */
@@ -32,6 +37,8 @@ export type ReadingAction =
   /** @param opensWhereRead whether the book opened where the member stopped, and not at a place that was asked for */
   | { type: 'see'; sight: Sight; opensWhereRead: boolean }
   | { type: 'goBack' }
+  /** A step to a find begins. */
+  | { type: 'goToFind' }
   /** Somebody has looked at the pages in sight for a while. */
   | { type: 'stay' }
 
@@ -41,6 +48,7 @@ export const NOTHING_SEEN: ReadingState = {
   jumps: [],
   turnsSinceJump: 0,
   countedAt: null,
+  findRun: null,
   isReturning: false,
   isLooking: false,
   hasTurned: false,
@@ -55,7 +63,7 @@ function standing({ start, end }: Sight): StoodAt {
   return { ...start, end }
 }
 
-function isBehind(one: BookPlace, other: BookPlace): boolean {
+export function isBehind(one: BookPlace, other: BookPlace): boolean {
   return one.section > other.section || (one.section === other.section && one.character > other.character)
 }
 
@@ -76,7 +84,10 @@ function hasLeft(sight: Sight, before: Sight | null): boolean {
  */
 export function readingState(state: ReadingState, action: ReadingAction): ReadingState {
   if (action.type === 'goBack') {
-    return { ...state, jumps: state.jumps.slice(0, -1), turnsSinceJump: 0, isReturning: true }
+    return { ...state, jumps: state.jumps.slice(0, -1), turnsSinceJump: 0, findRun: null, isReturning: true }
+  }
+  if (action.type === 'goToFind') {
+    return { ...state, findRun: { hasWayBack: state.findRun?.hasWayBack ?? false, isOnItsWay: true } }
   }
   if (action.type === 'stay') {
     if (!state.sight) return state
@@ -89,7 +100,9 @@ export function readingState(state: ReadingState, action: ReadingAction): Readin
   // Another layout shows the same words, and can come while a jump is on its way.
   if (by === 'layout') return { ...state, sight }
   const hasRead = by === 'turn' || by === 'scroll'
-  const isJump = by === 'jump' && !state.isReturning && state.sight !== null && !isSamePlace(state.sight.start, start)
+  const run = state.findRun?.isOnItsWay ? state.findRun : null
+  const hasMoved = by === 'jump' && !state.isReturning && state.sight !== null && !isSamePlace(state.sight.start, start)
+  const isJump = hasMoved && !run?.hasWayBack
   const isWhole = by === 'open' && opensWhereRead && share.end === 1
   const isBack = by === 'jump' && state.isReturning
   const isTurn = by === 'turn' || (by === 'scroll' && hasLeft(sight, state.countedAt))
@@ -103,6 +116,9 @@ export function readingState(state: ReadingState, action: ReadingAction): Readin
     jumps: isJump ? [...jumpsKept, state.sight!] : jumpsKept,
     turnsSinceJump,
     countedAt: by === 'scroll' && !isTurn ? state.countedAt : sight,
+    findRun: run
+      ? { hasWayBack: run.hasWayBack || isJump, isOnItsWay: false }
+      : by === 'scroll' && !isTurn ? state.findRun : null,
     isReturning: false,
     isLooking,
     hasTurned: state.hasTurned || hasRead,

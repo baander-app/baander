@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   box,
   coveredWords,
+  leaveFixture,
   openBook,
   pages,
   PHONE,
@@ -22,6 +23,7 @@ import { READER_PATH, serveSampleBooks } from './sample-library'
 const HEADING = 'The Road North'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 test('turns by key and by button, and reports where the member reads', async ({ page }) => {
   const server = await openBook(page, { place: { section: 2, character: 0 } })
@@ -286,6 +288,35 @@ for (const { name, viewport, hasTouch } of [
   })
 }
 
+test('leads from find to find without the list, and back to where the search began', async ({ page }) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  const before = await share(page).textContent()
+  await page.keyboard.press('Control+f')
+  const field = page.getByRole('textbox', { name: 'Words in the book' })
+  await expect(field).toBeFocused()
+  await field.fill('harbour')
+  await page.keyboard.press('Enter')
+  const strip = page.getByRole('group', { name: 'Finds' })
+  await expect(strip.getByRole('status')).toHaveText(/^\d+ finds$/)
+  await page.keyboard.press('Enter')
+  await expect(strip.getByRole('status')).toHaveText(/^1 of \d+$/)
+  await expect(page.locator('[data-chosen-find]').first()).toBeAttached()
+  for (let step = 0; step < 3; step++) await page.keyboard.press('F3')
+  await expect(strip.getByRole('status')).toHaveText(/^4 of \d+$/)
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('complementary')).toHaveCount(0)
+  await expect(strip).toBeAttached()
+  await page.keyboard.press('Escape')
+  await expect(strip).toHaveCount(0)
+  await expect(page.locator('[data-find], [data-chosen-find]')).toHaveCount(0)
+  await expect(reader(page)).toBeVisible()
+  const back = page.getByRole('button', { name: /^Back to/ })
+  if (await back.count() > 0) await page.keyboard.press('Backspace')
+  await expect(share(page)).toHaveText(before!)
+  await expect(back).toHaveCount(0)
+})
+
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
@@ -318,6 +349,26 @@ test.describe('by touch', () => {
     await page.touchscreen.tap(x + width / 2, y + 1)
     await wordsInSight(page, 'The letter came on a Tuesday.')
     await expect(back).toHaveCount(0)
+  })
+
+  test('has the strip of finds in the lower bar over no words, and the way back again after it', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const { back } = await jumpFromLongChapter(page)
+    await page.keyboard.press('Control+f')
+    await page.getByRole('textbox', { name: 'Words in the book' }).fill('harbour')
+    await page.keyboard.press('Enter')
+    await page.getByRole('complementary').getByRole('button', { name: /harbour/ }).first().click()
+    await expect(page.getByRole('complementary')).toHaveCount(0)
+    const strip = page.getByRole('group', { name: 'Finds' })
+    await expect(strip.getByRole('status')).toHaveText(/^1 of/)
+    await expect(back).toHaveCount(0)
+    await strip.getByRole('button', { name: 'Next find' }).click()
+    await expect(strip.getByRole('status')).toHaveText(/^2 of/)
+    expect(await coveredWords(page)).toEqual([])
+    await expect(share(page)).toBeInViewport()
+    await strip.getByRole('button', { name: 'End the search' }).click()
+    await expect(strip).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Back to/ })).toBeVisible()
   })
 
   test('turns at the edges of the page, and shows the bars in its middle', async ({ page }) => {

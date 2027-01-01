@@ -32,6 +32,10 @@ interface BookPanelProps {
   onSearch: (query: string) => void
   /** @param byPointer whether a pointer chose the place, which leaves the focus to the pages */
   onChoose: (place: BookPlace, byPointer: boolean) => void
+  /** @param index that of the find */
+  onChooseFind: (index: number, byPointer: boolean) => void
+  /** Leads to the next find, or null while there is none. */
+  onNextFind: (() => void) | null
   onWriteNote: (mark: BookMark) => void
   onRemoveMark: (mark: BookMark) => void
   onLoseFocus: () => void
@@ -51,6 +55,8 @@ export function BookPanel({
   onSwitchTab,
   onSearch,
   onChoose,
+  onChooseFind,
+  onNextFind,
   onWriteNote,
   onRemoveMark,
   onLoseFocus,
@@ -82,7 +88,15 @@ export function BookPanel({
     />
   )
   const search = (
-    <BookSearch query={query} found={found} language={book.language} isShown={isShown} onSearch={onSearch} onChoose={onChoose} />
+    <BookSearch
+      query={query}
+      found={found}
+      language={book.language}
+      isShown={isShown}
+      onSearch={onSearch}
+      onChoose={onChooseFind}
+      onNext={onNextFind}
+    />
   )
 
   return (

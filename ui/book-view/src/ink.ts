@@ -1,4 +1,4 @@
-import type { Box, BookMark, Look, Passage } from './messages.ts'
+import type { Box, BookMark, Find, Look } from './messages.ts'
 import { scaled, type Point } from './geometry.ts'
 import { INVERTED, inksOf, paperTint, type Inks } from './look.ts'
 import type { SectionDocument } from './section-document.ts'
@@ -8,7 +8,7 @@ export interface Marks {
   readonly highlights: readonly BookMark[]
   /** The highlight whose bar is open. */
   readonly chosen: string | null
-  readonly finds: readonly Passage[]
+  readonly finds: readonly Find[]
 }
 
 export interface Selected {
@@ -16,6 +16,9 @@ export interface Selected {
   /** The word under the cursor of the keyboard. */
   readonly cursor: { readonly start: number; readonly end: number } | null
 }
+
+/** Lies on the words of the chosen find, whose line is thicker than that of the others, too. */
+const CHOSEN_FIND_OPACITY = 0.28
 
 function layer(styles: Partial<CSSStyleDeclaration> = {}): HTMLDivElement {
   const element = document.createElement('div')
@@ -90,8 +93,10 @@ export class Ink {
       fills.push(group)
       strokes.push(...boxes.map(box => this.underline(box, inks.line(color), section.isVertical, id === marks.chosen)))
     }
-    for (const { start, end } of marks.finds) {
-      strokes.push(...this.boxesOf(section, start, end).map(box => this.outline(box, inks.find, inks, 'find')))
+    for (const { start, end, chosen = false } of marks.finds) {
+      const boxes = this.boxesOf(section, start, end)
+      if (chosen) fills.push(this.fill(boxes, { color: inks.find, opacity: CHOSEN_FIND_OPACITY }))
+      strokes.push(...boxes.map(box => this.outline(box, inks.find, inks, chosen ? 'chosenFind' : 'find')))
     }
     this.fills.style.mixBlendMode = inks.blend
     this.fills.replaceChildren(...fills)
@@ -140,12 +145,13 @@ export class Ink {
     })
   }
 
-  private outline(box: Box, color: string, { edge }: Inks, name: 'find' | 'cursor'): HTMLElement {
+  private outline(box: Box, color: string, { edge }: Inks, name: 'find' | 'chosenFind' | 'cursor'): HTMLElement {
+    const width = name === 'chosenFind' ? 3 : 2
     const element = at(box, {
-      outline: `2px solid ${color}`,
+      outline: `${width}px solid ${color}`,
       outlineOffset: '1px',
       borderRadius: '2px',
-      boxShadow: `0 0 0 1px ${edge}, 0 0 0 4px ${edge}`,
+      boxShadow: `0 0 0 1px ${edge}, 0 0 0 ${width + 2}px ${edge}`,
     })
     element.dataset[name] = ''
 

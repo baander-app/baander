@@ -52,6 +52,8 @@ export interface ReaderState {
   /** The way back through the jumps, with the last one at the end. */
   readonly jumps: readonly LeftPage[]
   readonly turnsSinceJump: number
+  /** While somebody steps through the finds of a search: whether that has left a way back yet. All steps together are one jump. */
+  readonly findRun: { readonly hasWayBack: boolean } | null
 }
 
 export type ReaderChange = (state: ReaderState) => ReaderState
@@ -89,6 +91,7 @@ export function openReader({
     turned: false,
     jumps: [],
     turnsSinceJump: 0,
+    findRun: null,
   }
 
   return { ...state, view: seen(state, FITTED) }
@@ -311,6 +314,7 @@ export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
       turned: true,
       jumps: state.turnsSinceJump + 1 < FORGETS_JUMPS_AFTER ? state.jumps : [],
       turnsSinceJump: state.turnsSinceJump + 1,
+      findRun: null,
     }
   }
 }
@@ -340,7 +344,18 @@ export function goToPage(wanted: number): ReaderChange {
       turned: false,
       jumps: [...state.jumps, { page: state.page, turned: state.turned }],
       turnsSinceJump: 0,
+      findRun: null,
     }
+  }
+}
+
+/** Goes to a page with a find. The steps that follow replace this one, so that one way back leads to where the search began. */
+export function goToFind(page: number): ReaderChange {
+  return state => {
+    const hasWayBack = state.findRun?.hasWayBack ?? false
+    const next = hasWayBack ? openAt(state, page) : goToPage(page)(state)
+
+    return { ...next, findRun: { hasWayBack: hasWayBack || next.jumps.length > state.jumps.length } }
   }
 }
 
@@ -360,6 +375,7 @@ export function goBack(): ReaderChange {
       turned: state.turned || left.turned,
       jumps: state.jumps.slice(0, -1),
       turnsSinceJump: 0,
+      findRun: null,
     }
   }
 }

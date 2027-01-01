@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type Ref } from 'react'
-import { Check, Copy, Pencil, Trash2 } from 'lucide-react'
+import { Check, Copy, Pencil, Search, Trash2 } from 'lucide-react'
 import { Toolbar } from 'radix-ui'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
@@ -70,6 +70,8 @@ interface HighlightBarProps {
   onCopy: () => void
   onColor: (color: HighlightColor) => void
   onNote: () => void
+  /** Looks for the words elsewhere in what is open. */
+  search: { label: string; run: () => void }
   /** Given for a highlight. */
   onRemove?: () => void
 }
@@ -86,6 +88,7 @@ export function HighlightBar({
   onCopy,
   onColor,
   onNote,
+  search,
   onRemove,
 }: HighlightBarProps) {
   const bar = useRef<HTMLDivElement>(null)
@@ -102,6 +105,13 @@ export function HighlightBar({
       <Buttons ref={ref}>
         <IconControl label="Copy" wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>} onClick={onCopy}>
           <Copy />
+        </IconControl>
+        <IconControl
+          label={search.label}
+          wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
+          onClick={search.run}
+        >
+          <Search />
         </IconControl>
         {HIGHLIGHT_COLORS.map(color => (
           <IconControl

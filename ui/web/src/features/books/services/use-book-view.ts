@@ -3,8 +3,8 @@ import {
   BookView,
   type BookCommand,
   type BookEvent,
+  type Find,
   type Look,
-  type Passage,
   type Target,
 } from '../../../../../book-view/src/index.ts'
 import type { BookDetail, BookFind, BookMark } from '../api/types'
@@ -42,8 +42,10 @@ function highlightsOf(marks: readonly BookMark[]) {
   return marks.filter(isBookHighlight).map(({ publicId: id, section, start, end, color }) => ({ id, section, start, end, color }))
 }
 
-function passagesOf(finds: readonly BookFind[]): Passage[] {
-  return finds.flatMap(({ section, words }) => words.map(([start, end]) => ({ section, start, end })))
+function wordsOf(finds: readonly BookFind[], chosenFind: number | null): Find[] {
+  return finds.flatMap(({ section, words }, index) => (
+    words.map(([start, end]) => ({ section, start, end, ...(index === chosenFind ? { chosen: true } : {}) }))
+  ))
 }
 
 interface BookViewOptions {
@@ -57,6 +59,8 @@ interface BookViewOptions {
   roomBelow: number
   marks: readonly BookMark[]
   finds: readonly BookFind[]
+  /** The index of the find that somebody has stepped to. */
+  chosenFind: number | null
   /** The highlight whose bar is open. */
   chosen: string | null
   at: Target
@@ -64,7 +68,7 @@ interface BookViewOptions {
 }
 
 /** Shows the book with the engine for as long as the reader is open. A book with another text needs a new reader. */
-export function useBookView({ stage, book, files, look, roomBelow, marks, finds, chosen, at, onEvent }: BookViewOptions) {
+export function useBookView({ stage, book, files, look, roomBelow, marks, finds, chosenFind, chosen, at, onEvent }: BookViewOptions) {
   const view = useRef<BookView | null>(null)
   const send = useCallback((command: BookCommand) => view.current?.send(command), [])
   const hear = useEffectEvent(onEvent)
@@ -107,7 +111,7 @@ export function useBookView({ stage, book, files, look, roomBelow, marks, finds,
     send({ type: 'look', look: engineLook(chosenLook, interfaceFonts(stage.current), roomBelow) })
   }, [send, stage, pages, size, margins, lines, simple, paper, roomBelow])
   useEffect(() => send({ type: 'marks', marks: highlights }), [send, highlights])
-  useEffect(() => send({ type: 'finds', finds: passagesOf(finds) }), [send, finds])
+  useEffect(() => send({ type: 'finds', finds: wordsOf(finds, chosenFind) }), [send, finds, chosenFind])
   useEffect(() => send({ type: 'choose', mark: chosen }), [send, chosen])
 
   return send

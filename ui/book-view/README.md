@@ -166,8 +166,10 @@ All highlights of the book, and the finds of a search, which are outlined. Each 
 ```
 
 ```json
-{ "type": "finds", "finds": [{ "section": 2, "start": 310, "end": 318 }] }
+{ "type": "finds", "finds": [{ "section": 2, "start": 310, "end": 318, "chosen": true }] }
 ```
+
+`chosen` is optional. It marks the words of the find that somebody has stepped to with a fill and a thicker line.
 
 ### `choose`
 

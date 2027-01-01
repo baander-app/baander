@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { box, PHONE, reachFixture } from './reader-page'
+import { box, leaveFixture, PHONE, reachFixture } from './reader-page'
 import { serveSampleTitles, TITLE_ID, TITLE_PATH } from './sample-titles'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 const card = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
 const names = (page: Page) => page.getByRole('article').evaluateAll(cards => cards.map(({ ariaLabel }) => ariaLabel))

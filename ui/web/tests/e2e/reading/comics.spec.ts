@@ -1,8 +1,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { announced, box, openIssue, PHONE, picture, pressTurn, reachFixture, restingBox } from './reader-page'
+import {
+  announced,
+  box,
+  leaveFixture,
+  openIssue,
+  PHONE,
+  picture,
+  pressTurn,
+  reachFixture,
+  restingBox,
+} from './reader-page'
 import { ISSUE_PATH, NEXT_ISSUE_ID, SMALL } from './sample-issue'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 const MANGA = { comic: true, rightToLeft: true }
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })

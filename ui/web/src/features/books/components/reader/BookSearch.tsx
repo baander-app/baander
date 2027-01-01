@@ -3,7 +3,8 @@ import { FoundPlaces, LoadingPlace, PlaceButton } from '@/features/reader/compon
 import { SearchPanel } from '@/features/reader/components/SearchPanel'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { PageMessage } from '@/shared/components/page-layout'
-import type { BookFind, BookPlace } from '../../api/types'
+import type { BookPlace } from '../../api/types'
+import { placeOfFind } from '../../lib/book-finds'
 import type { BookFinds } from '../../services/use-book-finds'
 import { ChapterPlace } from '../ChapterPlace'
 
@@ -13,8 +14,6 @@ function foundText(total: number, shown: number): string {
   return `${total} ${total === 1 ? 'find' : 'finds'}`
 }
 
-const placeOf = ({ section, words: [[character]] }: BookFind): BookPlace => ({ section, character })
-
 interface BookSearchProps {
   query: string
   found: BookFinds
@@ -22,10 +21,13 @@ interface BookSearchProps {
   language: string | null
   isShown: (place: BookPlace) => boolean
   onSearch: (words: string) => void
-  onChoose: (place: BookPlace, byPointer: boolean) => void
+  /** @param index that of the find */
+  onChoose: (index: number, byPointer: boolean) => void
+  /** Leads to the next find, or null while there is none. */
+  onNext: (() => void) | null
 }
 
-function Finds({ found, language, isShown, onChoose }: Omit<BookSearchProps, 'query' | 'onSearch'>) {
+function Finds({ found, language, isShown, onChoose }: Omit<BookSearchProps, 'query' | 'onSearch' | 'onNext'>) {
   const { finds, total, isPending, isLoadingError, refetch } = found
 
   if (isPending) return <div role="status" aria-label="Searching the book"><LoadingPlace /></div>
@@ -36,15 +38,15 @@ function Finds({ found, language, isShown, onChoose }: Omit<BookSearchProps, 'qu
     <>
       <PageMessage role="status">{foundText(total, finds.length)}</PageMessage>
       <FoundPlaces>
-        {finds.map(find => {
-          const place = placeOf(find)
+        {finds.map((find, index) => {
+          const place = placeOfFind(find)
 
           return (
             <li key={`${place.section}:${place.character}`}>
               <PlaceButton
                 variant="ghost"
                 aria-current={isShown(place) ? 'location' : undefined}
-                onClick={({ detail }) => onChoose(place, detail > 0)}
+                onClick={({ detail }) => onChoose(index, detail > 0)}
               >
                 <ChapterPlace at={find} language={language} />
                 <MatchLine line={find.line} />
@@ -58,9 +60,9 @@ function Finds({ found, language, isShown, onChoose }: Omit<BookSearchProps, 'qu
 }
 
 /** Finds words in the open book. */
-export function BookSearch({ query, onSearch, ...finds }: BookSearchProps) {
+export function BookSearch({ query, onSearch, onNext, ...finds }: BookSearchProps) {
   return (
-    <SearchPanel label="Search this book" field="Words in the book" query={query} onSearch={onSearch}>
+    <SearchPanel label="Search this book" field="Words in the book" query={query} onSearch={onSearch} onNext={onNext}>
       {query !== '' && <Finds {...finds} />}
     </SearchPanel>
   )

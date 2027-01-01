@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
+import { useLastSearchesStore } from '@/features/reader/stores/last-searches-store'
 import { render } from '../../../../../tests/test-utils'
 import {
   announced,
@@ -145,6 +146,7 @@ describe('the search in the open issue', () => {
   }
 
   beforeEach(() => {
+    useLastSearchesStore.setState(useLastSearchesStore.getInitialState())
     reader.api.onGet(SEARCH_PATH).reply(200, {
       data: {
         total: 2,
@@ -207,20 +209,85 @@ describe('the search in the open issue', () => {
     await search('harbour')
     expect(await panel().findByText('1 page')).toBeInTheDocument()
 
-    await userEvent.keyboard('{Enter}')
-    expect(await panel().findByText('2 pages')).toBeInTheDocument()
     await userEvent.clear(panel().getByRole('textbox'))
     await userEvent.keyboard('ferry{Enter}')
-    expect(await panel().findByText('3 pages')).toBeInTheDocument()
+    expect(await panel().findByText('2 pages')).toBeInTheDocument()
     await userEvent.clear(panel().getByRole('textbox'))
     await userEvent.keyboard('harbour{Enter}')
-    expect(await panel().findByText('4 pages')).toBeInTheDocument()
+    expect(await panel().findByText('3 pages')).toBeInTheDocument()
 
     // The panel that opens again shows what was found.
     press('Escape')
     await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
-    expect(panel().getByText('4 pages')).toBeInTheDocument()
-    expect(searches()).toEqual(['harbour', 'harbour', 'ferry', 'harbour'])
+    expect(panel().getByText('3 pages')).toBeInTheDocument()
+    expect(searches()).toEqual(['harbour', 'ferry', 'harbour'])
+  })
+
+  const strip = () => within(screen.getByRole('group', { name: 'Finds' }))
+
+  it('leads through the finds with Enter, F3 and the strip, and one way back leads to where it began', async () => {
+    await openIssue()
+    await search('harbour')
+    await panel().findByText('2 pages')
+    expect(strip().getByRole('status')).toHaveTextContent('2 pages')
+    expect(strip().getByRole('button', { name: 'Previous find' })).toBeDisabled()
+    await userEvent.keyboard('{Enter}')
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+    expect(strip().getByRole('status')).toHaveTextContent('1 of 2 pages')
+    press('F3')
+    expect(announced()).toHaveTextContent('Pages 8 and 9 of 12')
+    expect(strip().getByRole('status')).toHaveTextContent('2 of 2 pages')
+    expect(strip().getByRole('button', { name: 'Next find' })).toBeDisabled()
+    press('F3')
+    expect(announced()).toHaveTextContent('Pages 8 and 9 of 12')
+
+    press('Backspace')
+    press('Escape')
+    press('Backspace')
+    expect(announced()).toHaveTextContent('Page 1 of 12')
+    expect(screen.queryByRole('button', { name: /^Back to page/ })).toBeNull()
+  })
+
+  it('goes on from the pages in sight once somebody has read on', async () => {
+    await openIssue()
+    await search('harbour')
+    await panel().findByText('2 pages')
+    press('Escape')
+    for (let turn = 0; turn < 3; turn++) press('ArrowRight')
+    expect(announced()).toHaveTextContent('Pages 6 and 7 of 12')
+    expect(strip().getByRole('status')).toHaveTextContent(/^2 pages$/)
+    fireEvent.keyDown(document.activeElement!, { key: 'F3', shiftKey: true })
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+  })
+
+  it('opens with Ctrl+F and its focus in the field, and Escape ends first the panel and then the finds', async () => {
+    await openIssue()
+    fireEvent.keyDown(document.activeElement!, { key: 'f', ctrlKey: true })
+    expect(panel().getByRole('textbox', { name: 'Words on the pages' })).toHaveFocus()
+    await userEvent.keyboard('harbour{Enter}')
+    await panel().findByText('2 pages')
+    press('Escape')
+    expect(screen.getByRole('group', { name: 'Finds' })).toBeInTheDocument()
+    press('Escape')
+    expect(screen.queryByRole('group', { name: 'Finds' })).toBeNull()
+    expect(screen.queryByText('Reading home')).toBeNull()
+    press('F3')
+    expect(announced()).toHaveTextContent('Page 1 of 12')
+  })
+
+  it('offers the last searches of this account, and forgets them on demand', async () => {
+    useLastSearchesStore.setState({ searches: { '': ['ferry', 'lamp'], somebody: ['secret'] } })
+    await openIssue()
+    await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
+    const last = () => within(panel().getByRole('list', { name: 'Last searches' })).getAllByRole('button').map(button => button.textContent)
+    expect(last()).toEqual(['ferry', 'lamp'])
+    await userEvent.click(panel().getByRole('button', { name: 'lamp' }))
+    expect(panel().getByRole('textbox')).toHaveValue('lamp')
+    await userEvent.clear(panel().getByRole('textbox'))
+    expect(last()).toEqual(['lamp', 'ferry'])
+    await userEvent.click(panel().getByRole('button', { name: 'Forget these searches' }))
+    expect(panel().queryByText('Last searches')).toBeNull()
+    expect(useLastSearchesStore.getState().searches).toEqual({ somebody: ['secret'] })
   })
 
   it('says when the issue has no words, and does not search it', async () => {

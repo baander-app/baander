@@ -1,8 +1,20 @@
 import { expect, test, type Page } from '@playwright/test'
-import { announced, box, expectColor, openIssue, PHONE, picture, reachFixture, reader, restingBox } from './reader-page'
+import {
+  announced,
+  box,
+  expectColor,
+  leaveFixture,
+  openIssue,
+  PHONE,
+  picture,
+  reachFixture,
+  reader,
+  restingBox,
+} from './reader-page'
 import { ISSUE_PATH, NEXT_ISSUE_ID, serveSampleIssue, SMALL, type SampleServer } from './sample-issue'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Pages, bookmarks and search' })
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })

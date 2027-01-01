@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openBook, PHONE, press, reachFixture, reader } from './book-page'
+import { leaveFixture, openBook, PHONE, press, reachFixture, reader } from './book-page'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 const panel = (page: Page) => page.getByRole('dialog', { name: 'View' })
 const openView = async (page: Page) => {

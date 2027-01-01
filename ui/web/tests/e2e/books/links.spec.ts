@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { box, openBook, PHONE, reachFixture, share, wake, wordsInSight } from './book-page'
+import { box, leaveFixture, openBook, PHONE, reachFixture, share, wake, wordsInSight } from './book-page'
 import { arabic, japanese, pictures } from './sample-book'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 async function pressWords(page: Parameters<typeof wordsInSight>[0], words: string) {
   const { x, y, width, height } = await wordsInSight(page, words)

@@ -51,6 +51,8 @@ export function usePanel<List extends string>({
       if (tab === null || tab === 'search') open(lastList, byKey)
       else close()
     },
+    /** Opens the search, or brings the focus to its field again. */
+    openSearch: () => open('search', true),
     switchSearch: () => {
       if (tab === 'search') close()
       else open('search', true)

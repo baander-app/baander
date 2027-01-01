@@ -13,6 +13,12 @@ export interface Passage {
   readonly end: number
 }
 
+/** A word that a search found. */
+export interface Find extends Passage {
+  /** Whether it belongs to the find that somebody has stepped to, which is marked more strongly. */
+  readonly chosen?: boolean
+}
+
 /** In CSS pixels, from the upper left corner of the engine's element. */
 export interface Box {
   readonly left: number
@@ -94,7 +100,7 @@ export type BookCommand =
   | { readonly type: 'look'; readonly look: Look }
   | { readonly type: 'marks'; readonly marks: readonly BookMark[] }
   /** The finds of a search, which are outlined. */
-  | { readonly type: 'finds'; readonly finds: readonly Passage[] }
+  | { readonly type: 'finds'; readonly finds: readonly Find[] }
   | { readonly type: 'go'; readonly to: Target }
   /** 1 turns to the next pages in reading order and -1 back. */
   | { readonly type: 'turn'; readonly by: 1 | -1 }

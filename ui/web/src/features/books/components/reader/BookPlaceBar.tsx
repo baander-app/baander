@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import styled from 'styled-components'
 import { BackOffer } from '@/features/reader/components/BackOffer'
 import { Slider } from '@/shared/components/ui/slider'
@@ -25,7 +25,7 @@ const Row = styled.div`
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: min(28rem, 30%) minmax(6rem, 1fr) 2.75rem 13.5rem;
+  grid-template-columns: min(28rem, 30%) minmax(6rem, 1fr) 2.75rem 14.5rem;
   align-items: center;
   gap: var(--space-md);
 
@@ -47,6 +47,11 @@ const Words = styled.div`
   gap: var(--space-md);
 
   > button:not(:only-child) { max-width: 60%; }
+
+  [data-narrow] & {
+    grid-row: 2;
+    grid-column: 1;
+  }
 `
 
 const Chapter = styled(ContentText)`
@@ -82,7 +87,10 @@ const Share = styled.span`
   font-variant-numeric: tabular-nums;
   text-align: end;
 
-  [data-narrow] & { grid-column: 3; }
+  [data-narrow] & {
+    grid-row: 2;
+    grid-column: 3;
+  }
 `
 
 const Minutes = styled.span`
@@ -94,6 +102,18 @@ const Minutes = styled.span`
   [data-narrow] & {
     grid-column: 2;
     grid-row: 2;
+  }
+`
+
+const StripPlace = styled.div`
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+
+  [data-narrow] & {
+    grid-row: 2;
+    grid-column: 1 / 3;
+    justify-content: flex-start;
   }
 `
 
@@ -120,6 +140,8 @@ interface BookPlaceBarProps {
   shown: NamedPlace
   /** Where the last jump began, or null where nothing leads back. */
   back: NamedPlace | null
+  /** What leads through the finds of a search. It takes the place of the minutes, and in narrow pages that of all words. */
+  strip: ReactNode
   isNarrow: boolean
   language: string | null
   /** How long the rest of the chapter takes, or null where that says nothing. */
@@ -136,6 +158,7 @@ export function BookPlaceBar({
   sight: { share },
   shown,
   back,
+  strip,
   isNarrow,
   language,
   minutes,
@@ -149,7 +172,7 @@ export function BookPlaceBar({
   const label = dragged === null ? null : placeName({ ...placeAt(dragged), progress: dragged })
 
   /** The lower row of narrow pages has room for one thing beside the share. */
-  const isCrowded = isNarrow && back !== null
+  const isCrowded = isNarrow && (back !== null || Boolean(strip))
 
   const press = (event: KeyboardEvent) => {
     const along = KEY_STEPS[event.key]
@@ -163,7 +186,7 @@ export function BookPlaceBar({
   return (
     <Row>
       <Words>
-        {back && (
+        {back && !(isNarrow && strip) && (
           <BackOffer
             to={back.chapter ?? percent(back.progress)}
             share={back.chapter === null ? undefined : percent(back.progress)}
@@ -202,7 +225,7 @@ export function BookPlaceBar({
         />
       </Track>
       <Share>{percent(share.end)}</Share>
-      <Minutes>{minutes !== null && !isCrowded && minutesText(minutes)}</Minutes>
+      {strip ? <StripPlace>{strip}</StripPlace> : <Minutes>{minutes !== null && !isCrowded && minutesText(minutes)}</Minutes>}
     </Row>
   )
 }

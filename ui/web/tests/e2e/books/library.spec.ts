@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { PHONE, reachFixture, share, slider, wordsInSight } from './book-page'
+import { leaveFixture, PHONE, reachFixture, share, slider, wordsInSight } from './book-page'
 import { BOOK_ID, serveSampleBooks } from './sample-library'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 test('shows what the member is reading, then authors, series and all titles', async ({ page }) => {
   await serveSampleBooks(page, { place: { section: 3, character: 400 } })

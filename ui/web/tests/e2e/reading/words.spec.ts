@@ -1,9 +1,21 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { announced, box, expectColor, openIssue, PHONE, picture, reachFixture, reader, restingBox } from './reader-page'
+import {
+  announced,
+  box,
+  expectColor,
+  leaveFixture,
+  openIssue,
+  PHONE,
+  picture,
+  reachFixture,
+  reader,
+  restingBox,
+} from './reader-page'
 import { A4, serveSampleIssue, type SampleMark, type SampleServer } from './sample-issue'
 import { HILL, ON_HILL, sampleWords } from './sample-page'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 const bar = (page: Page, name = 'Selected words') => page.getByRole('toolbar', { name })
 const onPage = (page: Page, number: number, what: string) => page.locator(`[data-page="${number}"] ${what}`)
@@ -226,6 +238,8 @@ test('goes from a word cursor to a stored highlight with the keys alone, and cha
   await page.keyboard.press('Enter')
   await expect(bar(page).getByRole('button', { name: 'Copy' })).toBeFocused()
   await page.keyboard.press('ArrowRight')
+  await expect(bar(page).getByRole('button', { name: 'Search this issue' })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
   await expect(bar(page).getByRole('button', { name: 'Yellow highlight' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect.poll(() => server.marks.map(({ color }) => color)).toEqual(['yellow'])
@@ -309,6 +323,50 @@ test('keeps the bar inside of a phone, clear of the words and of the bars of the
     expect(place.y + place.height < word.top || place.y > word.bottom).toBe(true)
     expect(place.y).toBeGreaterThan(48)
     expect(place.y + place.height).toBeLessThan(PHONE.height - 48)
+  }
+})
+
+test('looks for the selected words in the whole issue, and steps through the pages that have them', async ({ page }) => {
+  const server = await openIssue(page, { readPage: 4 })
+  await waitForWords(page, server, 4)
+  const [first, second] = [await placeOf(page, 4, 1), await placeOf(page, 4, 1)]
+  await page.mouse.move(first.x - 4, first.y)
+  await page.mouse.down()
+  await page.mouse.move(second.x + 4, second.y, { steps: 4 })
+  await page.mouse.up()
+  await bar(page).getByRole('button', { name: 'Search this issue' }).click()
+  const field = page.getByRole('textbox', { name: 'Words on the pages' })
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('harbour')
+  const strip = page.getByRole('group', { name: 'Finds' })
+  await expect(strip.getByRole('status')).toHaveText(/^\d+ pages$/)
+  await page.keyboard.press('F3')
+  await expect(strip.getByRole('status')).toHaveText(/^\d+ of \d+ pages$/)
+  await expect(page.locator('[data-chosen-find]').first()).toBeAttached()
+})
+
+test('leaves the strip, the way back and the next issue apart on a phone', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await openIssue(page, { readPage: 4 })
+  await page.keyboard.press('Control+f')
+  await page.getByRole('textbox', { name: 'Words on the pages' }).fill('harbour')
+  await page.keyboard.press('Enter')
+  const strip = page.getByRole('group', { name: 'Finds' })
+  await expect(strip).toBeAttached()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('End')
+  const parts = [strip, page.getByRole('button', { name: /^Back to page/ }), page.getByRole('button', { name: /^Next issue/ })]
+  const places = []
+  for (const part of parts) {
+    await expect(part).toBeVisible()
+    await part.click({ trial: true, position: { x: 4, y: 4 } })
+    places.push(await box(part))
+  }
+  for (const [index, one] of places.entries()) {
+    for (const other of places.slice(index + 1)) {
+      const isApart = one.x + one.width <= other.x || other.x + other.width <= one.x || one.y + one.height <= other.y || other.y + other.height <= one.y
+      expect(isApart).toBe(true)
+    }
   }
 })
 

@@ -5,6 +5,7 @@ import {
   chooseFit,
   chooseLayout,
   goBack,
+  goToFind,
   goToPage,
   movePage,
   openReader,
@@ -167,6 +168,21 @@ describe('the way back after a jump', () => {
     // One that led back begins to count anew.
     const back = after(stillThere, goBack(), turnPage(1), turnPage(1))
     expect(returnPage(back)).toBe(12)
+  })
+
+  it('leads to where a search began, whatever the number of its steps', () => {
+    const found = after(reader(PHONE, 12, 100), goToFind(20), goToFind(40), goToFind(60))
+    expect(found.page).toBe(60)
+    expect(found.jumps.map(({ page }) => page)).toEqual([12])
+    expect(after(found, goBack()).page).toBe(12)
+
+    // Who reads on in between has another place to go back to.
+    const readOn = after(found, turnPage(1), goToFind(80))
+    expect(readOn.jumps.map(({ page }) => page)).toEqual([12, 61])
+    // A find on the page in sight leaves no way back, and the next one does.
+    const atHome = after(reader(PHONE, 12, 100), goToFind(12))
+    expect(atHome.jumps).toEqual([])
+    expect(returnPage(after(atHome, goToFind(40)))).toBe(12)
   })
 
   it('is not needed for a page that is in sight already', () => {

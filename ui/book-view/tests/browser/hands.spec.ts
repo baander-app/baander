@@ -152,8 +152,11 @@ test.describe('marks', () => {
     await reader.open(book([STORY]))
     await reader.send({ type: 'finds', finds: [{ section: 2, start: 60, end: 66 }, { section: 2, start: 90, end: 96 }] })
     await expect(page.locator('[data-find]')).toHaveCount(2)
+    await reader.send({ type: 'finds', finds: [{ section: 2, start: 60, end: 66 }, { section: 2, start: 90, end: 96, chosen: true }] })
+    await expect(page.locator('[data-find]')).toHaveCount(1)
+    await expect(page.locator('[data-chosen-find]')).toHaveCount(1)
     await reader.send({ type: 'finds', finds: [] })
-    await expect(page.locator('[data-find]')).toHaveCount(0)
+    await expect(page.locator('[data-find], [data-chosen-find]')).toHaveCount(0)
   })
 })
 

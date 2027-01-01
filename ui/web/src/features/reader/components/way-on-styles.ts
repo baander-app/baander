@@ -1,14 +1,13 @@
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 
-/** The row above the lower bar. */
-export const WayRow = styled.div`
+/** What stands above the lower bar, one row over the other. */
+export const WayRows = styled.div`
   position: absolute;
   right: var(--space-md);
   bottom: calc(var(--lower-bar) + var(--space-sm));
   left: var(--space-md);
-  display: flex;
-  align-items: flex-end;
+  display: grid;
   gap: var(--space-sm);
   pointer-events: none;
   transition: opacity 120ms ease-out;
@@ -17,6 +16,13 @@ export const WayRow = styled.div`
     right: var(--space-sm);
     left: var(--space-sm);
   }
+`
+
+export const WayRow = styled.div`
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: var(--space-sm);
 `
 
 /** The place of the way back in the lower bar. It is kept free, so that the slider beside it keeps its length under a pointer. */

@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent } from 'react'
 import { isIn, isTaken, OPENS_OVER, TAKES_EVERY_KEY, TEXT_FIELD } from '@/features/reader/lib/key-owners'
+import { takeSearchKey, type SearchKeyActions } from '@/features/reader/lib/search-keys'
 import { pressKey, READER_KEYS, type ReaderChange, type ReaderKey } from './reader-state'
 
-interface ReaderKeyActions {
+interface ReaderKeyActions extends SearchKeyActions {
   change: (change: ReaderChange) => void
   onFullScreen: () => void
   onEscape: () => void
@@ -28,7 +29,7 @@ function isReaderKey(key: string): key is ReaderKey {
 export function useReaderKeys({ change, ...actions }: ReaderKeyActions): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const { key, target } = event
-    if (event.defaultPrevented || event.altKey) return
+    if (event.defaultPrevented || event.altKey || takeSearchKey(event, actions)) return
     if (event.ctrlKey || event.metaKey) {
       const isCopy = key.toLowerCase() === 'c' && !event.shiftKey && !isIn(target, TAKES_EVERY_KEY)
       if (isCopy && actions.onCopy()) event.preventDefault()

@@ -2,12 +2,14 @@ import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
 import { BackOffer } from '@/features/reader/components/BackOffer'
+import { FindStrip } from '@/features/reader/components/FindStrip'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
 import { BackPlace } from '@/features/reader/components/way-on-styles'
+import { useFindSteps } from '@/features/reader/hooks/use-find-steps'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
@@ -23,6 +25,7 @@ import {
   noteLabel,
 } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
+import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import type { Highlight, IssueDetail, PageMark } from '../../api/types'
 import { usePageMarks } from '../../hooks/use-page-marks'
@@ -31,7 +34,7 @@ import { bookmarkOf, isHighlight, type Passage } from '../../lib/page-marks'
 import { PAGE_WIDTHS } from '../../services/reader-api'
 import { useIssuePosition } from '../../services/use-issue-position'
 import { usePagePictures } from '../../services/use-page-pictures'
-import { useHasText } from '../../services/use-reader-queries'
+import { useHasText, useIssueSearch } from '../../services/use-reader-queries'
 import { useReaderView, useReadingDirection, type ReaderView } from '../../stores/reader-view-store'
 import { IssuePanel } from './IssuePanel'
 import { IssueToolbar } from './IssueToolbar'
@@ -43,6 +46,7 @@ import {
   chooseFit,
   chooseLayout,
   goBack,
+  goToFind,
   goToPage,
   openReader,
   placeBox,
@@ -207,17 +211,40 @@ export function IssueReader({
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (state.turned) turned() }, [state.turned])
 
+  const { data: search } = useIssueSearch(issue.publicId, hasText ? searched : '')
+  const pagesWithFinds = search?.pages.map(({ page }) => page).sort((one, other) => one - other) ?? []
+  const nextInSight = pagesWithFinds.findIndex(page => page >= shown[0])
+  const steps = useFindSteps({
+    query: searched,
+    count: pagesWithFinds.length,
+    isStepping: state.findRun !== null,
+    nextInSight: nextInSight === -1 ? pagesWithFinds.length : nextInSight,
+    onGo: index => {
+      seek({ page: pagesWithFinds[index], markId: null })
+      change(goToFind(pagesWithFinds[index]))
+      wake()
+    },
+  })
+  const endSearch = () => {
+    onSearch('')
+    focusPages()
+  }
   const back = returnPage(state)
   const isNarrow = state.stage.width < ONE_ROW_FROM
   const showsEnd = shown.includes(pageCount)
   useEffect(() => { if (showsEnd) wake() }, [showsEnd, wake])
-  useNoticeRoom()
+  useNoticeRoom(isNarrow && pagesWithFinds.length > 0 ? '9.5rem' : undefined)
   // The notice offers a note, which only the open reader can take.
   useEffect(() => () => { toast.dismiss(BOOKMARKED_NOTICE) }, [])
 
   const chooseInPanel = (page: number, byPointer: boolean, markId: string | null = null) => {
     seek({ page, markId })
     change(goToPage(page))
+    if (coversPages) panel.close()
+    else if (byPointer) focusPages()
+  }
+  const chooseFind = (page: number, byPointer: boolean) => {
+    steps.choose(pagesWithFinds.indexOf(page))
     if (coversPages) panel.close()
     else if (byPointer) focusPages()
   }
@@ -279,6 +306,7 @@ export function IssueReader({
     highlights: highlights.filter(mark => mark.page === page),
     chosen: highlight?.publicId ?? null,
     finds: finds.get(page) ?? [],
+    isChosenFind: steps.chosen !== null && pagesWithFinds[steps.chosen] === page,
     selected: marked && selection?.page === page ? marked.lines : [],
     cursor: selection?.by === 'keys' && selection.page === page
       ? selectedText?.words[selection.head]?.box ?? null
@@ -290,11 +318,14 @@ export function IssueReader({
     onFullScreen: () => onSwitchFull?.(!full),
     onEscape: () => {
       if (panel.tab) panel.close()
+      else if (pagesWithFinds.length > 0) onSearch('')
       else if (full) onSwitchFull?.(false)
       else onLeave()
     },
     onBookmark: () => marks.toggleBookmark(state.page),
     onSwitchLists: () => panel.switchLists(true),
+    onSearch: issue.kind === 'comic' ? null : panel.openSearch,
+    onFindStep: pagesWithFinds.length > 0 ? steps.step : null,
     onGoBack: () => change(goBack()),
     onWords: (key, isShifted) => {
       const isTaken = hands.onKey(key, isShifted)
@@ -317,6 +348,16 @@ export function IssueReader({
     onControlFocus(false)
     reader.current?.focus({ preventScroll: true })
   }, [state.page, onControlFocus])
+
+  const strip = pagesWithFinds.length > 0 && (
+    <FindStrip
+      {...steps}
+      text={steps.chosen === null
+        ? `${pagesWithFinds.length} ${pagesWithFinds.length === 1 ? 'page' : 'pages'}`
+        : `${steps.chosen + 1} of ${pagesWithFinds.length} pages`}
+      onEnd={endSearch}
+    />
+  )
 
   return (
     <Reader
@@ -382,6 +423,7 @@ export function IssueReader({
             previous={shown.includes(1) ? issue.previous : null}
             next={showsEnd ? issue.next : null}
             rightToLeft={state.rightToLeft}
+            strip={isNarrow && strip}
             onGoBack={() => change(goBack())}
             onOpenIssue={onOpenIssue}
           />
@@ -399,6 +441,7 @@ export function IssueReader({
               onChoose={page => change(goToPage(page))}
               onDone={focusPages}
             />
+            {!isNarrow && strip}
           </BottomBar>
         </ReaderControls>
         {marked && selection?.by === 'finger' && (
@@ -421,6 +464,14 @@ export function IssueReader({
             problem={selected && selectedText ? passageProblem(selectedText, selected) : null}
             onCopy={() => copyWords(marked.text)}
             onColor={pressColor}
+            search={{
+              label: 'Search this issue',
+              run: () => {
+                closeBar()
+                onSearch(searchable(marked.text))
+                panel.openSearch()
+              },
+            }}
             onNote={() => setNoted(highlight ? { kind: 'highlight', mark: highlight } : { kind: 'words', passage: marked })}
             onRemove={highlight ? () => {
               closeBar()
@@ -443,6 +494,11 @@ export function IssueReader({
           onSwitchTab={panel.show}
           onSearch={onSearch}
           onChoose={chooseInPanel}
+          onChooseFind={chooseFind}
+          onNextFind={pagesWithFinds.length === 0 ? null : () => {
+            steps.step(1)
+            if (coversPages) panel.close()
+          }}
           onChooseMark={(mark, byPointer) => chooseInPanel(mark.page, byPointer, isHighlight(mark) ? mark.publicId : null)}
           onWriteNote={mark => setNoted(
             isHighlight(mark) ? { kind: 'highlight', mark } : { kind: 'bookmark', page: mark.page },

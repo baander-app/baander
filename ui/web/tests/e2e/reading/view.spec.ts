@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { announced, box, openIssue, PHONE, picture, reachFixture, reader, wake } from './reader-page'
+import { announced, box, leaveFixture, openIssue, PHONE, picture, reachFixture, reader, wake } from './reader-page'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const panel = (page: Page) => page.getByRole('dialog', { name: 'View' })

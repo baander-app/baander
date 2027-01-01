@@ -12,11 +12,13 @@ import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import styled from 'styled-components'
 import { SpokenText } from '@/features/reader/components/Announcement'
+import { FindStrip } from '@/features/reader/components/FindStrip'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
+import { useFindSteps } from '@/features/reader/hooks/use-find-steps'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
@@ -33,6 +35,7 @@ import {
   noteLabel,
 } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
+import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
@@ -44,7 +47,8 @@ import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '.
 import { isPlaceToRead } from '../../lib/book-end'
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
-import { holds, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
+import { holds, isBehind, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
+import { placeOfFind } from '../../lib/book-finds'
 import { hasBookChanged } from '../../lib/refusals'
 import { useBookFinds } from '../../services/use-book-finds'
 import { useBookPosition } from '../../services/use-book-position'
@@ -182,7 +186,7 @@ export function BookReader({
   const { height: barHeight } = useSize(lowerBar)
   const order = useMemo(() => orderOf(book), [book])
   const { look, chooseLook } = useBookLook()
-  const [{ sight, moves, jumps, isLooking, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
+  const [{ sight, moves, jumps, findRun, isLooking, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
   const { hidden, near, wake, hide, onControlFocus, pointer } = useRestingControls()
   const [selected, setSelected] = useState<Selected | null>(null)
   const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
@@ -194,6 +198,18 @@ export function BookReader({
   const marks = useBookMarks(bookId)
   const actions = useBookMarkActions(bookId, { revision: book.revision, onChanged })
   const found = useBookFinds(bookId, searched)
+  const nextInSight = sight ? found.finds.findIndex(find => !isBehind(sight.start, placeOfFind(find))) : 0
+  const steps = useFindSteps({
+    query: searched,
+    count: found.finds.length,
+    isStepping: findRun !== null,
+    nextInSight: nextInSight === -1 ? found.finds.length : nextInSight,
+    onGo: index => {
+      read({ type: 'goToFind' })
+      go(placeOfFind(found.finds[index]))
+      wake()
+    },
+  })
 
   const send = useBookView({
     stage,
@@ -203,6 +219,7 @@ export function BookReader({
     roomBelow: isNarrow ? barHeight + ABOVE_BAR : 0,
     marks: marks.marks,
     finds: found.finds,
+    chosenFind: steps.chosen,
     chosen: pressed?.markId ?? null,
     at: asked ?? book.reading.place ?? 'start',
     onEvent: event => hear(event),
@@ -335,6 +352,24 @@ export function BookReader({
     else if (byPointer) focusPages()
   }
 
+  const chooseFind = (index: number, byPointer: boolean) => {
+    steps.choose(index)
+    if (coversPages) panel.close()
+    else if (byPointer) focusPages()
+  }
+  const strip = found.finds.length > 0 && (
+    <FindStrip
+      {...steps}
+      text={steps.chosen === null
+        ? `${found.total.toLocaleString()} ${found.total === 1 ? 'find' : 'finds'}`
+        : `${steps.chosen + 1} of ${found.total.toLocaleString()}`}
+      onEnd={() => {
+        onSearch('')
+        focusPages()
+      }}
+    />
+  )
+
   const back = jumps.at(-1)
   const goBack = () => {
     if (!back) return
@@ -398,12 +433,15 @@ export function BookReader({
         focusPages()
       } else if (marked) closeBar()
       else if (panel.tab) panel.close()
+      else if (found.finds.length > 0) onSearch('')
       else if (full) onSwitchFull?.(false)
       else onLeave()
     },
     onFullScreen: () => onSwitchFull?.(!full),
     onBookmark: toggleBookmark,
     onSwitchLists: () => panel.switchLists(true),
+    onSearch: panel.openSearch,
+    onFindStep: found.finds.length > 0 ? steps.step : null,
     onGoBack: goBack,
     onSize: step => {
       if (!isFixed) chooseLook({ size: step === 0 ? DEFAULT_LOOK.size : nextSize(look.size, step) })
@@ -496,6 +534,7 @@ export function BookReader({
                 sight={sight}
                 shown={shown}
                 back={back ? { ...namedPlace(order, back.start), progress: back.share.end } : null}
+                strip={strip}
                 isNarrow={isNarrow}
                 language={language}
                 minutes={minutesLeft(book, order, sight.chapter, sight.share.end)}
@@ -520,6 +559,14 @@ export function BookReader({
               : null}
             onCopy={() => copyWords(marked.text)}
             onColor={pressColor}
+            search={{
+              label: 'Search this book',
+              run: () => {
+                closeBar()
+                onSearch(searchable(marked.text))
+                panel.openSearch()
+              },
+            }}
             onNote={() => {
               if (marked.mark) setNoted({ kind: 'mark', mark: marked.mark })
               else if (selected) setNoted({ kind: 'words', ...wordsOf(selected) })
@@ -558,6 +605,11 @@ export function BookReader({
           onSwitchTab={panel.show}
           onSearch={onSearch}
           onChoose={chooseInPanel}
+          onChooseFind={chooseFind}
+          onNextFind={found.finds.length === 0 ? null : () => {
+            steps.step(1)
+            if (coversPages) panel.close()
+          }}
           onWriteNote={mark => setNoted({ kind: 'mark', mark })}
           onRemoveMark={mark => actions.remove([mark])}
           onLoseFocus={panel.focus}

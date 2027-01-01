@@ -1,8 +1,21 @@
 import { expect, test } from '@playwright/test'
-import { announced, box, openIssue, PHONE, picture, reachFixture, reader, restingBox, wake, withNavigation } from './reader-page'
+import {
+  announced,
+  box,
+  leaveFixture,
+  openIssue,
+  PHONE,
+  picture,
+  reachFixture,
+  reader,
+  restingBox,
+  wake,
+  withNavigation,
+} from './reader-page'
 import { ISSUE_PATH, serveSampleIssue, type PositionReport } from './sample-issue'
 
 test.beforeEach(reachFixture)
+test.afterEach(leaveFixture)
 
 test('turns, zooms, reads on with the keyboard alone and resumes', async ({ page }) => {
   const server = await openIssue(page, { readPage: 6 })
@@ -137,6 +150,9 @@ test('opens a page that the search in all issues found, and returns to the resul
 
   await page.keyboard.press('ArrowRight')
   await expect(announced(page)).toHaveText('Pages 10 and 11 of 12')
+  // First the finds go, and then the issue.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('group', { name: 'Finds' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByText('2 pages in 1 issue')).toBeVisible()
 })

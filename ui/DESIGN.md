@@ -945,6 +945,7 @@ that paper, `light` for all others.
 | Highlight | `fill` over the words, with one opacity for all its lines together, and a 2px `line` below each, which shows on dark pages and photos. While its bar is open each line has an outline in `line` |
 | Selection | `selection`, also faded as one |
 | Find | a 2px outline in `find` with an edge in `edge`, and no fill |
+| Chosen find | a 3px outline in `find` with an edge in `edge`, and a fill in `find` at 28 % |
 | Word cursor | the same in `cursor` |
 
 On printed, warm and dimmed paper the fill of a highlight is multiplied with the page, as ink is: a plain layer
@@ -953,6 +954,20 @@ light words keep their contrast on. Lines, outlines, the selection and the curso
 
 The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and in the lists. Both show the
 `fill` without its opacity, edged with the `line`, since the line alone makes yellow look brown.
+
+#### The finds of a search
+
+- Ctrl+F opens the search of the open issue or book with the focus in its field. In a comic, which has no words, the key
+  stays the browser's. The bar of selected words offers "Search this issue" or "Search this book" with them.
+- While a search has finds, a strip leads through them: to the previous one, the number, to the next one, and an end of
+  the search. A book counts its finds, "3 of 48", and an issue its pages with finds, "3 of 12 pages". Before the first
+  step and after other reading it says "48 finds" or "12 pages", and the next step begins at the pages in sight.
+- F3 and Shift+F3 step, and Enter does in the field of the search. After the last find nothing follows.
+- The strip stands at the end of the lower bar, in the place of the minutes. In narrow pages of a book it has the lower
+  row of the bar but for the share; in those of an issue it stands on the bar, below the way back and the offers.
+- All steps together are one jump, so one way back leads to where the search began.
+- The button at the end of the strip takes the finds away. Escape does the same when no panel and no bar is open.
+- With an empty field the panel lists the last ten searches of this account on this device, and can forget them.
 
 #### The way back and the next issue
 

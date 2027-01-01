@@ -1629,6 +1629,7 @@
   };
 
   // src/ink.ts
+  var CHOSEN_FIND_OPACITY = 0.28;
   function layer(styles = {}) {
     const element2 = document.createElement("div");
     Object.assign(element2.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none" }, styles);
@@ -1684,8 +1685,10 @@
         fills.push(group);
         strokes.push(...boxes.map((box) => this.underline(box, inks2.line(color), section.isVertical, id === marks2.chosen)));
       }
-      for (const { start, end } of marks2.finds) {
-        strokes.push(...this.boxesOf(section, start, end).map((box) => this.outline(box, inks2.find, inks2, "find")));
+      for (const { start, end, chosen = false } of marks2.finds) {
+        const boxes = this.boxesOf(section, start, end);
+        if (chosen) fills.push(this.fill(boxes, { color: inks2.find, opacity: CHOSEN_FIND_OPACITY }));
+        strokes.push(...boxes.map((box) => this.outline(box, inks2.find, inks2, chosen ? "chosenFind" : "find")));
       }
       this.fills.style.mixBlendMode = inks2.blend;
       this.fills.replaceChildren(...fills);
@@ -1727,11 +1730,12 @@
       });
     }
     outline(box, color, { edge }, name) {
+      const width = name === "chosenFind" ? 3 : 2;
       const element2 = at(box, {
-        outline: `2px solid ${color}`,
+        outline: `${width}px solid ${color}`,
         outlineOffset: "1px",
         borderRadius: "2px",
-        boxShadow: `0 0 0 1px ${edge}, 0 0 0 4px ${edge}`
+        boxShadow: `0 0 0 1px ${edge}, 0 0 0 ${width + 2}px ${edge}`
       });
       element2.dataset[name] = "";
       return element2;

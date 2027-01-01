@@ -50,6 +50,14 @@ const Outline = styled(At)`
   ${outlined}
 `
 
+/** Differs from the other finds by more than its color. */
+const ChosenOutline = styled(Outline)`
+  outline-width: 3px;
+  box-shadow: 0 0 0 1px var(--mark-edge), 0 0 0 5px var(--mark-edge);
+`
+
+const CHOSEN_FIND_OPACITY = 0.28
+
 function place([left, top, right, bottom]: Box) {
   return {
     left: `${left / 100}%`,
@@ -66,6 +74,8 @@ interface WordMarksProps {
   /** The highlight whose bar is open. */
   chosen: string | null
   finds: readonly Find[]
+  /** Whether somebody has stepped to the finds of this page. */
+  isChosenFind: boolean
   /** The lines of the selected words. */
   selected: readonly Box[]
   /** The word under the cursor of the keyboard. */
@@ -73,7 +83,9 @@ interface WordMarksProps {
 }
 
 /** What lies on the words of a page. Screen readers get it from the lists and from what the reader announces. */
-export function WordMarks({ highlights, chosen, finds, selected, cursor }: WordMarksProps) {
+export function WordMarks({ highlights, chosen, finds, isChosenFind, selected, cursor }: WordMarksProps) {
+  const FindOutline = isChosenFind ? ChosenOutline : Outline
+
   return (
     <Layer aria-hidden="true">
       {highlights.map(({ publicId, color, lines }) => (
@@ -96,10 +108,16 @@ export function WordMarks({ highlights, chosen, finds, selected, cursor }: WordM
           </Fills>
         </div>
       )}
+      {isChosenFind && (
+        <Ink style={{ opacity: CHOSEN_FIND_OPACITY, ...colored({ '--fill': 'var(--mark-find)' }) }}>
+          {finds.flatMap(({ match, boxes }) => boxes.map((box, index) => <Fill key={`${match}-${index}`} style={place(box)} />))}
+        </Ink>
+      )}
       {finds.map(({ match, boxes }) => boxes.map((box, index) => (
-        <Outline
+        <FindOutline
           key={`${match}-${index}`}
           data-find={match}
+          data-chosen-find={isChosenFind || undefined}
           style={{ ...colored({ '--line': 'var(--mark-find)' }), ...place(box) }}
         />
       )))}

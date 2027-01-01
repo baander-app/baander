@@ -47,10 +47,12 @@ function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
 interface IssueSearchProps extends FoundPagesProps {
   hasText: boolean
   onSearch: (query: string) => void
+  /** Leads to the next page with a find, or null while there is none. */
+  onNext: (() => void) | null
 }
 
 /** Finds words on the pages of the open issue. */
-export function IssueSearch({ hasText, onSearch, ...found }: IssueSearchProps) {
+export function IssueSearch({ hasText, onSearch, onNext, ...found }: IssueSearchProps) {
   const askAfresh = useFreshSearch(found.issueId)
   const search = (words: string) => {
     if (words !== '') askAfresh(words)
@@ -64,6 +66,7 @@ export function IssueSearch({ hasText, onSearch, ...found }: IssueSearchProps) {
       query={found.query}
       isOffered={hasText}
       onSearch={search}
+      onNext={onNext}
     >
       {!hasText && <PageMessage>No words of this issue can be searched so far.</PageMessage>}
       {hasText && found.query !== '' && <FoundPages {...found} />}

@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 import { isIn, isTaken, OPENS_OVER, TAKES_EVERY_KEY, TEXT_FIELD } from '@/features/reader/lib/key-owners'
+import { takeSearchKey, type SearchKeyActions } from '@/features/reader/lib/search-keys'
 
-interface BookKeyActions {
+interface BookKeyActions extends SearchKeyActions {
   /** The element whose engine takes the keys of the pages while it has the focus. */
   stage: RefObject<HTMLElement | null>
   /** Gives a key to the engine that somebody pressed outside of the pages. */
@@ -28,7 +29,7 @@ const SIZES: Partial<Record<string, 1 | -1 | 0>> = { '+': 1, '=': 1, '-': -1, '0
 export function useBookKeys({ stage, ...actions }: BookKeyActions): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const { key, target } = event
-    if (event.defaultPrevented || event.altKey) return
+    if (event.defaultPrevented || event.altKey || takeSearchKey(event, actions)) return
     if (event.ctrlKey || event.metaKey) {
       const isCopy = key.toLowerCase() === 'c' && !event.shiftKey && !isIn(target, TAKES_EVERY_KEY)
       if (isCopy && actions.onCopy()) event.preventDefault()

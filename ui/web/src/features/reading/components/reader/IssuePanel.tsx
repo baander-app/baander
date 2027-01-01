@@ -26,6 +26,9 @@ interface IssuePanelProps {
   /** @param byPointer whether a pointer chose the page, which leaves the focus to the pages */
   onChoose: (page: number, byPointer: boolean) => void
   onChooseMark: (mark: PageMark, byPointer: boolean) => void
+  onChooseFind: (page: number, byPointer: boolean) => void
+  /** Leads to the next page with a find, or null while there is none. */
+  onNextFind: (() => void) | null
   onWriteNote: (mark: PageMark) => void
   onLoseFocus: () => void
   onClose: () => void
@@ -46,6 +49,8 @@ export function IssuePanel({
   onSearch,
   onChoose,
   onChooseMark,
+  onChooseFind,
+  onNextFind,
   onWriteNote,
   onLoseFocus,
   onClose,
@@ -84,7 +89,8 @@ export function IssuePanel({
       query={query}
       shown={shown}
       onSearch={onSearch}
-      onChoose={onChoose}
+      onChoose={onChooseFind}
+      onNext={onNextFind}
     />
   )
 
