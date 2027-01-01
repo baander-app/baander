@@ -1,9 +1,16 @@
 package app.baander.listening
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import app.baander.FakeCore
 import app.baander.SampleLibrary
@@ -12,6 +19,10 @@ import app.baander.await
 import app.baander.awaitPictures
 import app.baander.checkAccessibility
 import app.baander.hold
+import app.baander.listening.SampleListening.Companion.FEED
+import app.baander.listening.SampleListening.Companion.NO_PODCAST
+import app.baander.listening.SampleListening.Companion.serveNoPodcasts
+import app.baander.listening.SampleListening.Companion.serveSubscriptions
 import app.baander.playing.SamplePlaying.showBook
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.press
@@ -25,6 +36,17 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.RuntimeEnvironment
+
+private fun ComposeTestRule.subscribeTo(address: String) {
+    onNode(hasSetTextAction()).performTextInput(address)
+    // The page below the sheet has a button of this name too.
+    onAllNodes(hasText("Subscribe") and hasClickAction()).onLast().performClick()
+}
+
+private fun ComposeTestRule.openAtlas() {
+    pressTab("All shows")
+    press("Atlas of Small Inventions")
+}
 
 /** Compares the pages of audiobooks and podcasts with their pictures in `src/test/screenshots`, on phones and on tablets. */
 @OptIn(ExperimentalRoborazziApi::class)
@@ -54,14 +76,20 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
         BookMenu("Audiobooks", "Mark as finished", { pressTab("All audiobooks"); hold("The Lamp on Hollow Point") }, { showDevices() }),
         BookWithoutChapters("Audiobooks", "This audiobook has no chapters.", { pressTab("All audiobooks"); press("Tide Tables for Beginners") }),
         Podcasts("Podcasts", "Shows"),
-        PodcastsEmpty("Podcasts", "There are no podcasts yet.", {}, {
-            for (name in listOf("podcasts.continueListening", "podcasts.episodes", "podcasts.shows")) serve(name) { SampleLibrary.list(emptyList()) }
+        PodcastsEmpty("Podcasts", "Subscribe to a podcast with its address.", {}, { serveNoPodcasts() }),
+        Subscribe("Podcasts", "Address of the podcast", { press("Subscribe") }),
+        SubscribeRefused("Podcasts", "Look for a link", { press("Subscribe"); subscribeTo(FEED) }, {
+            serveSubscriptions("Podcasts", "For the children")
+            refuse("podcasts.subscribe", NO_PODCAST)
         }),
         AllShows("Podcasts", "Order: Title", { pressTab("All shows") }),
         Show("Podcasts", "Words of a title", { pressTab("All shows"); press("Harbour Talk") }),
         ShowOrder("Podcasts", "Oldest first", { pressTab("All shows"); press("Harbour Talk"); press("Newest first") }),
         ShowSpeed("Podcasts", "Use the default speed", { pressTab("All shows"); press("Harbour Talk"); press("Speed: 1.25×"); press("1.5×") }),
         ShowDetails("Podcasts", "somebody", { pressTab("All shows"); press("Harbour Talk"); press("Details") }),
+        ShowNotReached("Podcasts", "Not reached since", { openAtlas() }),
+        ShowOwnDetails("Podcasts", "End subscription", { openAtlas(); press("Details") }),
+        ShowEnd("Podcasts", "End the subscription to", { openAtlas(); press("Details"); onNodeWithText("End subscription").performScrollTo().performClick() }),
         Episode("Podcasts", "Arrival", { hold("Ropes"); press("Details") }),
         EpisodeWithoutNotes("Podcasts", "This episode has no notes.", { pressTab("All shows"); press("Harbour Talk"); press("The winter that the bay froze") }),
         EpisodeDetails("Podcasts", "Podcast", { pressTab("All shows"); press("Harbour Talk"); press("Ropes"); press("Details") }),
@@ -95,13 +123,19 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
     companion object {
         private val onTablet = listOf(Sample.Books, Sample.Authors, Sample.Book, Sample.Podcasts, Sample.Show, Sample.Episode, Sample.Found)
         private val inLargeText = onTablet + listOf(Sample.BookDetails, Sample.AllBooks, Sample.EpisodeWithoutNotes)
+
+        /** What a subscription asks for, in the windows that leave it the least room. */
+        private val ofSubscriptions = listOf(Sample.Subscribe, Sample.SubscribeRefused, Sample.ShowEnd)
         private val onOtherPhones = listOf(Sample.Books, Sample.Book, Sample.Podcasts, Sample.Show, Sample.Episode)
 
         @JvmStatic
         @Parameters(name = "{0}, {1}, dark {2}, {3} percent")
         fun cases(): List<Array<Any>> =
             (Sample.entries.map { it to Screen.Phone } + onTablet.map { it to Screen.Tablet }).flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
-                inLargeText.map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
+                (inLargeText + ofSubscriptions + Sample.ShowOwnDetails).map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
+                ofSubscriptions.flatMap { page ->
+                    listOf(arrayOf<Any>(page, Screen.Tablet, true, 100), arrayOf<Any>(page, Screen.SmallPhone, false, 200), arrayOf<Any>(page, Screen.PhoneSideways, true, 100))
+                } +
                 onOtherPhones.flatMap { page ->
                     listOf(arrayOf<Any>(page, Screen.SmallPhone, true, 100), arrayOf<Any>(page, Screen.SmallPhone, false, 200), arrayOf<Any>(page, Screen.PhoneSideways, true, 100))
                 } +

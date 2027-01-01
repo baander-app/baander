@@ -51,8 +51,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.core.Following
+import app.baander.design.Answers
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
+import app.baander.design.ButtonKind
 import app.baander.design.IconButton
 import app.baander.design.Lucide
 import app.baander.design.PlayButton
@@ -147,10 +149,20 @@ private fun PlayingContent(
             }
         }
         val controls = @Composable {
+            val getting = playing.getting
+            val across = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             Title(playing, ways)
-            Transport(playing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.SpaceBetween)
+            if (getting?.failed == true) {
+                Answers(across) {
+                    PutAway(playing)
+                    TryAgain(playing, kind = ButtonKind.Primary)
+                }
+            } else {
+                Transport(playing, across, Arrangement.SpaceBetween)
+            }
             if (playback.remote) PlayHere(playing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
             when {
+                getting != null -> if (!getting.failed) Box(across, Alignment.Center) { StopGetting(playing) }
                 playback.isSpoken -> SpokenRow(playing, part, onPart)
                 !playback.isVideo -> Parts(part, onPart)
             }
@@ -211,6 +223,7 @@ internal fun listName(playing: Playing): String =
 @Composable
 private fun Title(playing: Playing, ways: Ways) = Well(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
     val playback = playing.playback
+    val getting = playing.getting
     val quiet = BaanderTheme.colors.wellSecondaryText
     Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -222,8 +235,11 @@ private fun Title(playing: Playing, ways: Ways) = Well(Modifier.padding(horizont
                         WholeTime(playing, isWide = false)
                     }
                 }
-                Text(statusOf(playback) ?: playback.subtitle, TextRole.BodySm, color = quiet, cut = true)
-                if (playback.message.isNotEmpty()) Text(playback.message, TextRole.Caption, Modifier.padding(top = 4.dp), quiet)
+                Text(statusOf(playback).takeIf { getting == null } ?: playback.subtitle, TextRole.BodySm, color = quiet, cut = true)
+                when {
+                    getting != null -> GettingLine(getting, TextRole.BodySm, Modifier.padding(top = 4.dp))
+                    playback.message.isNotEmpty() -> Text(playback.message, TextRole.Caption, Modifier.padding(top = 4.dp), quiet)
+                }
             }
             if (playback.isSong) Favorite(playback, ways)
             if (playback.isSpoken) ToPage(playback, ways)

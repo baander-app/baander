@@ -20,6 +20,7 @@ internal class FakeCore : PlaybackCore {
 
     override val queue = MutableStateFlow(Queue())
     override val devices = MutableStateFlow(Devices(connected = true))
+    override val getting = MutableStateFlow<Getting?>(null)
 
     /** While it is there, the core has not carried out the `live.pause` that it was told. */
     var pausing: CompletableDeferred<Unit>? = null
@@ -66,6 +67,16 @@ internal fun book(playing: Boolean = true, position: Double = 100.0) = Playback(
     chapter = "Low Tide", chapterIndex = 2, chapterStart = 3000.0, chapterLength = 1200.0, artworkUrl = "/api/audiobooks/book-1/cover",
     playing = playing, duration = 1200.0, rate = 1.5, position = position, canSkip = true, canSeek = true,
 )
+
+/** An episode whose file the server gets, [percent] of it until now, or does not get for the reason [failure]. */
+internal fun FakeCore.showGetting(percent: Int = 40, failure: String = "") {
+    val message = failure.ifEmpty { "Getting the episode…" }
+    getting.value = Getting("ropes", failed = failure.isNotEmpty(), message = message, text = if (failure.isEmpty()) "$message $percent %" else message)
+    playback.value = Playback(
+        kind = "spoken", episode = true, id = "ropes", title = "Ropes", subtitle = "Harbour Talk", artworkUrl = "/api/podcasts/shows/harbour-talk/cover",
+        playing = failure.isEmpty(), preparing = failure.isEmpty(), message = failure,
+    )
+}
 
 internal class TestApplication : Application(), PlaybackHost {
     val core = FakeCore()

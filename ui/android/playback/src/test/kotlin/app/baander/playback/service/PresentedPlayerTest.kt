@@ -2,6 +2,7 @@ package app.baander.playback.service
 
 import android.app.Activity
 import android.media.AudioManager
+import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
@@ -217,6 +218,63 @@ class PresentedPlayerTest {
         assertEquals(true to Player.STATE_BUFFERING, state)
         pass(60.0)
         assertEquals(100_000, player.currentPosition)
+    }
+
+    @Test
+    fun `an episode whose file the server gets says how far that is, and why it does not come`() {
+        open(song())
+        core.showGetting(40)
+        pass()
+        assertEquals(true to Player.STATE_BUFFERING, state)
+        assertEquals(listOf("Ropes"), titles)
+        assertEquals("Getting the episode… 40 %", player.mediaMetadata.artist)
+        assertEquals("Harbour Talk", player.mediaMetadata.albumTitle)
+        assertEquals(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE, player.mediaMetadata.mediaType)
+        assertEquals(C.TIME_UNSET, player.duration)
+        for (command in listOf(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+            assertFalse("$command", player.isCommandAvailable(command))
+        }
+        assertEquals(emptyList<Any>(), app.buttonsOf(core.playback.value))
+        core.showGetting(73)
+        pass(1.0)
+        assertEquals("Getting the episode… 73 %", player.mediaMetadata.artist)
+
+        core.showGetting(failure = "The publisher's server did not answer.")
+        pass()
+        assertEquals(false to Player.STATE_READY, state)
+        assertEquals("The publisher's server did not answer.", player.mediaMetadata.artist)
+        player.play()
+        pass()
+        assertEquals("It asks for the file again.", "playback.play", core.last("playback"))
+
+        core.getting.value = null
+        core.playback.value = book().copy(episode = true, id = "ropes", title = "Ropes", subtitle = "Harbour Talk", chapter = "", album = "")
+        pass()
+        assertEquals("Harbour Talk", player.mediaMetadata.artist)
+        assertTrue(player.isCommandAvailable(Player.COMMAND_SEEK_FORWARD))
+        assertEquals(2, app.buttonsOf(core.playback.value.copy(canSkip = false)).size)
+    }
+
+    @Test
+    fun `the end of the controls ends the wait for a file`() {
+        open(song())
+        core.showGetting()
+        pass()
+        player.stop()
+        pass()
+        assertEquals(listOf("playback.pause", "spoken.stopGetting"), core.told.takeLast(2))
+        core.getting.value = null
+        core.playback.value = song(playing = false)
+        pass()
+        assertEquals("What played before is put away too.", 0, player.mediaItemCount)
+    }
+
+    @Test
+    fun `the end of the controls of a book ends no wait`() {
+        open(book())
+        player.stop()
+        pass()
+        assertEquals("playback.pause", core.last("playback", "spoken"))
     }
 
     @Test

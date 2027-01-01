@@ -78,9 +78,10 @@ internal class PresentedPlayer(private val context: Context, private val keeper:
         .addIf(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, shown.music?.canSeek == true)
         .apply {
             val music = shown.music ?: return@apply
-            if (music.isSpoken) addAll(COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD, COMMAND_SET_SPEED_AND_PITCH)
+            val hasPlaces = music.isSpoken && music.canSeek
+            if (hasPlaces) addAll(COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD, COMMAND_SET_SPEED_AND_PITCH)
             // Without chapters a book goes back to its beginning.
-            if (music.canSkip || music.isSpoken && music.canSeek) addAll(COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            if (music.canSkip || hasPlaces) addAll(COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             if (music.canSkip) addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_MEDIA_ITEM)
         }
         .build()
@@ -103,7 +104,10 @@ internal class PresentedPlayer(private val context: Context, private val keeper:
     }
 
     private fun itemOf(music: Playback): MediaItemData {
-        val metadata = MediaMetadata.Builder().setTitle(music.title).setArtist(music.subtitle).setAlbumTitle(music.album)
+        val getting = shown.getting?.takeIf { it.item == music.id }
+        // Android's controls show the title and the artist, and nothing else.
+        val (artist, album) = if (getting == null) music.subtitle to music.album else getting.text to music.subtitle
+        val metadata = MediaMetadata.Builder().setTitle(music.title).setArtist(artist).setAlbumTitle(album)
             .setMediaType(typeOf(music))
             .setArtworkUri(music.artworkUrl.ifEmpty { null }?.let(Uri::parse))
         return item(music.id, music.id, metadata)

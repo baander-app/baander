@@ -44,6 +44,8 @@ internal data class Shown(
     val wants: Boolean = false,
     /** It wants to play and makes no sound now. */
     val waits: Boolean = false,
+    /** The [music] is an episode whose file the server gets first. */
+    val getting: Getting? = null,
 ) {
     enum class Reason {
         /** The app has just started and does not know its music yet. */
@@ -79,6 +81,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     private val playback = MutableStateFlow(Playback())
     private var toldAt = 0L
     private val devices = MutableStateFlow(Devices())
+    private var getting: Getting? = null
     private var isVisible = false
 
     /** The TV is switched off. */
@@ -189,6 +192,12 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     init {
         scope.launch { core.playback.collect(::follow) }
         scope.launch {
+            core.getting.collect {
+                getting = it
+                update()
+            }
+        }
+        scope.launch {
             core.devices.collect {
                 devices.value = it
                 if (it.awaitsSpoken) wasSpokenLast = true
@@ -263,10 +272,12 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         update()
     }
 
-    /** Pauses and takes the controls away. */
+    /** Pauses and takes the controls away. It also ends the wait for the file of an episode, which goes on through a pause. */
     internal fun putAway() {
+        val isGetting = state.value.getting != null
         isPutAway = true
         pause()
+        if (isGetting) tell("spoken.stopGetting")
     }
 
     /**
@@ -385,7 +396,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         val wants = plays || (music != null && isHeld) || starting != null || moving.isRunning
         val reason = if (starting != null) Shown.Reason.STARTS else Shown.Reason.MOVES.takeIf { moving.isRunning }
         val waits = wants && (!plays || isHeld || now.waiting || now.reconnecting || now.preparing)
-        return Shown(music, if (music == null) 0 else toldAt, reason.takeIf { music == null }, wants, waits)
+        return Shown(music, if (music == null) 0 else toldAt, reason.takeIf { music == null }, wants, waits, getting?.takeIf { it.item == music?.id })
     }
 
     private fun showPicture(shown: Boolean) {

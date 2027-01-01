@@ -51,7 +51,7 @@ internal fun SpokenCard(item: Item, line: String, ways: Ways, modifier: Modifier
     modifier,
     shape = ArtworkShape.Book,
     menu = { spokenMenu(ways, item) },
-    lines = listOf(line).filter { it.isNotEmpty() }.map { CardLine(it) } + CardLine(item.text("progressText"), isDone = item.isTrue("isFinished")),
+    lines = listOf(CardLine(line), CardLine(item.text("progressText"), isDone = item.isTrue("isFinished"))).filter { it.text.isNotEmpty() },
 ) { CoverOf(item) }
 
 /** A press on what somebody has begun goes on with it. What plays already has its page to show. */
@@ -98,7 +98,7 @@ private fun PlayInRow(item: Item, ways: Ways) {
     IconButton(if (isPlaying) Lucide.Pause else Lucide.Play, stringResource(label, item.title), { listening.playOrPause(item) }, solid = true)
 }
 
-/** What is left, the length, or that it is finished, which a check mark says too. */
+/** What is left, the length where somebody knows it, or that it is finished, which a check mark says too. */
 @Composable
 internal fun Progress(item: Item) = Row(verticalAlignment = Alignment.CenterVertically) {
     if (item.isTrue("isFinished")) Icon(Lucide.Check, Modifier.padding(end = 4.dp), size = 14.dp, color = BaanderTheme.colors.mutedForeground)

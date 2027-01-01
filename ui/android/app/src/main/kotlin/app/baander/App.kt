@@ -141,7 +141,7 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                 account == null && keyProblem != null -> NoKeysPage(keyProblem)
                 account == null || start.isChoosingServer -> StartPages(start)
                 else -> {
-                    val personal = remember(account.id) { personalModels.of(account.id) }
+                    val personal = remember(account.id) { personalModels.of(account.id, isAdministrator = account.admin) }
                     if (account.awaitsVerification) return@Box VerifyEmailPage(personal.verifyEmail, account)
                     FilmDoor(personal.film, pages)
                     LaunchedEffect(personal, pages) {

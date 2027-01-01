@@ -55,41 +55,57 @@ import kotlin.time.Duration.Companion.seconds
 /** What plays, here or on another device, in one line above the words of the kinds. A tap or a swipe upwards opens it. */
 @Composable
 fun PlayerStrip(playing: Playing, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val hasFailed = playing.getting?.failed == true
+    // The reason is a whole sentence. Beside a button it would have no room in a large text.
+    val isBelow = hasFailed && BaanderTheme.hasLargeText
+    Column(modifier.fillMaxWidth().swipedUp(onOpen).padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            NowInStrip(playing, onOpen, Modifier.weight(1f))
+            if (!hasFailed) StripButtons(playing) else if (!isBelow) TryAgain(playing)
+        }
+        if (isBelow) TryAgain(playing, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun StripButtons(playing: Playing) {
+    val playback = playing.playback
+    PlayButton(playback.playing, playing::toggle, large = false)
+    if (playback.isSong) IconButton(Lucide.SkipForward, stringResource(R.string.next), playing::next, enabled = playback.canSkip)
+    if (playback.isSpoken) SkipForward(playing)
+}
+
+@Composable
+private fun NowInStrip(playing: Playing, onOpen: () -> Unit, modifier: Modifier) {
     val playback = playing.playback
     val status = statusOf(playback)
+    val getting = playing.getting
     val name = playing.devices.activeName
-    Row(
-        modifier.fillMaxWidth().swipedUp(onOpen).padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 8.dp),
-        Arrangement.spacedBy(4.dp),
-        Alignment.CenterVertically,
-    ) {
-        Well(Modifier.weight(1f)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .returnsHere()
-                    .clickable(onClickLabel = stringResource(R.string.playing_open), role = Role.Button, onClick = onOpen)
-                    .defaultMinSize(minHeight = 56.dp)
-                    .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
-                Arrangement.spacedBy(10.dp),
-                Alignment.CenterVertically,
-            ) {
-                Artwork(playback, Radius.Md, Modifier.size(40.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(playback.title, TextRole.BodySm, weight = 500, cut = true)
-                    Text(
-                        status ?: if (playback.remote && name.isNotEmpty()) stringResource(R.string.on_device, name) else playback.chapter.ifEmpty { playback.subtitle },
-                        TextRole.Caption,
-                        color = BaanderTheme.colors.wellSecondaryText,
-                        cut = true,
-                    )
-                }
+    Well(modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .saying(getting?.message)
+                .returnsHere()
+                .clickable(onClickLabel = stringResource(R.string.playing_open), role = Role.Button, onClick = onOpen)
+                .defaultMinSize(minHeight = 56.dp)
+                .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+            Arrangement.spacedBy(10.dp),
+            Alignment.CenterVertically,
+        ) {
+            Artwork(playback, Radius.Md, Modifier.size(40.dp))
+            Column(Modifier.weight(1f)) {
+                Text(playback.title, TextRole.BodySm, weight = 500, cut = true)
+                if (getting != null) return@Column GettingLine(getting, TextRole.Caption)
+                Text(
+                    status ?: if (playback.remote && name.isNotEmpty()) stringResource(R.string.on_device, name) else playback.chapter.ifEmpty { playback.subtitle },
+                    TextRole.Caption,
+                    color = BaanderTheme.colors.wellSecondaryText,
+                    cut = true,
+                )
             }
-            if (playback.duration > 0) PositionLine(playing, Modifier.align(Alignment.BottomCenter))
         }
-        PlayButton(playback.playing, playing::toggle, large = false)
-        if (playback.isSong) IconButton(Lucide.SkipForward, stringResource(R.string.next), playing::next, enabled = playback.canSkip)
-        if (playback.isSpoken) SkipForward(playing)
+        if (playback.duration > 0) PositionLine(playing, Modifier.align(Alignment.BottomCenter))
     }
 }
 

@@ -11,16 +11,18 @@ import app.baander.core.Item
 import app.baander.core.LongList
 import app.baander.core.News
 import app.baander.core.Reading
+import app.baander.core.call
 import app.baander.core.dateWords
 import app.baander.core.perform
 import app.baander.core.shown
+import app.baander.core.utcOffset
 import app.baander.playing.Playing
 import kotlinx.coroutines.Job
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /** The audiobooks and podcasts of an account. Each list is read when its page opens, and stays for the way back. */
-class ListeningModel(private val core: ClientCore, private val news: News, private val playing: Playing) {
+class ListeningModel(private val core: ClientCore, private val news: News, private val playing: Playing, private val isAdministrator: Boolean) {
     private val dates by lazy { dateWords() }
 
     val begunBooks by lazy { core.shown("audiobooks.continueListening", "limit" to SHELF) }
@@ -40,7 +42,14 @@ class ListeningModel(private val core: ClientCore, private val news: News, priva
     val newestEpisodes by lazy { LongList(core, "podcasts.episodes", "dates" to dates, size = 48) }
     val shows by lazy { Browsed(core, "podcasts.shows", listOf(Order.Title, Order.NewestEpisode)) }
 
-    fun show(id: String) = ShowModel(core, news, id, dates)
+    /**
+     * The libraries in which the member may subscribe to podcasts, and what a page without podcasts says to them. An
+     * administrator reads the same as others, because this app has no page on which they could create a library.
+     */
+    val subscriptions by lazy { core.shown("podcasts.subscriptions") }
+    val subscribing = Subscribing(core, news)
+
+    fun show(id: String) = ShowModel(core, news, id, dates, isAdministrator)
     fun episode(id: String) = core.shown("podcasts.episode", "episodeId" to id, "dates" to dates)
 
     /** Books with the [words] in what is known of them, authors and series, at [most] so many of each. */
@@ -82,8 +91,8 @@ val Item.show get() = item("show") ?: Item()
 
 /** A show with the member's choices for it, and its episodes under their seasons. */
 @Stable
-class ShowModel(private val core: ClientCore, private val news: News, private val id: String, private val dates: JsonObject) {
-    val show = core.shown("podcasts.show", "showId" to id)
+class ShowModel(private val core: ClientCore, private val news: News, private val id: String, private val dates: JsonObject, isAdministrator: Boolean) {
+    val show = core.shown("podcasts.show", "showId" to id, "administrator" to isAdministrator, "dates" to dates, "utcOffset" to utcOffset())
 
     /** The speed of the shows that have none of their own. */
     val defaultSpeed = core.shown("settings.listeningSpeed")
@@ -134,6 +143,31 @@ class ShowModel(private val core: ClientCore, private val news: News, private va
                 if (chosenSpeed === chosen) chosenSpeed = null
                 throw failure
             }
+        }
+    }
+
+    /** What the member has to answer before the subscription ends, or null. */
+    var question by mutableStateOf<Item?>(null)
+        private set
+
+    /** The show is gone, and its page has nothing more to show. */
+    var hasEnded by mutableStateOf(false)
+        private set
+
+    /** The question names the library of the show, one of these [libraries]. */
+    fun askToEnd(libraries: List<Item>) = news.work {
+        question = core.call("podcasts.endQuestion", "show" to show.value?.json, "libraries" to libraries.map(Item::json))
+    }
+
+    fun keep() {
+        question = null
+    }
+
+    fun end() {
+        question = null
+        news.work {
+            core.perform("podcasts.endSubscription", "showId" to id)
+            hasEnded = true
         }
     }
 }

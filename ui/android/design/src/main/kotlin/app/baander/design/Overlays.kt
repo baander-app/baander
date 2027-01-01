@@ -30,11 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -79,12 +81,36 @@ fun Question(
         if (text.isNotEmpty()) {
             Text(text, TextRole.Body, Modifier.padding(start = inset, end = inset, bottom = gap), color = BaanderTheme.colors.mutedForeground)
         }
-        val spacing = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp)
-        Row(Modifier.fillMaxWidth().padding(horizontal = if (isTv) 0.dp else 4.dp), spacing) {
-            val width = if (isTv) Modifier else Modifier.weight(1f)
-            Button(decline, onDecline, width, role = TextRole.Body)
-            Button(accept, onAccept, width, ButtonKind.Primary, role = TextRole.Body)
+        val answers = @Composable {
+            Button(decline, onDecline, role = TextRole.Body)
+            Button(accept, onAccept, kind = ButtonKind.Primary, role = TextRole.Body)
         }
+        if (isTv) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { answers() } else Answers(Modifier.padding(horizontal = 4.dp), answers)
+    }
+}
+
+/**
+ * The buttons at the end of a sheet, as wide as each other. They share a line, unless a word of one has no room in its part of
+ * it, as with a large text. Then each has a line of its own.
+ */
+@Composable
+fun Answers(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) = Layout(buttons, modifier) { answers, constraints ->
+    val gap = 8.dp.roundToPx()
+    val part = (constraints.maxWidth - gap * (answers.size - 1)) / answers.size
+    if (answers.any { it.minIntrinsicWidth(Constraints.Infinity) > part }) {
+        val placed = answers.map { it.measure(Constraints.fixedWidth(constraints.maxWidth)) }
+        return@Layout layout(constraints.maxWidth, placed.sumOf { it.height } + gap * (placed.size - 1)) {
+            var top = 0
+            for (answer in placed) {
+                answer.place(0, top)
+                top += answer.height + gap
+            }
+        }
+    }
+    val height = answers.maxOf { it.minIntrinsicHeight(part) }
+    val placed = answers.map { it.measure(Constraints(minWidth = part, maxWidth = part, minHeight = height)) }
+    layout(constraints.maxWidth, placed.maxOf { it.height }) {
+        placed.forEachIndexed { index, answer -> answer.placeRelative(index * (part + gap), 0) }
     }
 }
 

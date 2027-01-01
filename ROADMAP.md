@@ -977,9 +977,9 @@ plays music, radio, films and series online. Open:
   (OPML), a search in a directory of podcasts (it would tell another company what the household
   looks for, so the owner decides), chapters and transcripts that a feed links to, messages
   about new episodes, listening offline, and following the feed of a show on the disk. Two
-  podcasts of real publishers were tried on a trial server, in the web app and the desktop app,
-  and eight feeds were read. Subsonic clients see neither kind, and Android TV leaves both out. The
-  Android app has played them on emulators only, never on a real phone or tablet or with a
+  podcasts of real publishers were tried on a trial server, in the web app, the desktop app and the
+  Android app on an emulator, and eight feeds were read. Subsonic clients see neither kind, and
+  Android TV leaves both out. The Android app has played them on emulators only, never on a real phone or tablet or with a
   screen reader. Safari has not been tried; WebKit plays at normal speed while the server
   still converts a file. A new show is made when a folder is renamed, all of its files are
   retagged and new ones come first in one scan. A book that is moved to another device in the

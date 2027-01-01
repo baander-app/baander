@@ -309,6 +309,10 @@ client. `PlaybackService` is the foreground service with the media session, and 
   `PresentedPlayer` counts on from there at the speed of the book. Another chapter and a skip start nothing in a book that
   is paused. Without chapters the previous button leads to the beginning. While the server prepares a file, the service
   waits as in an outage.
+- **Episode without a file.** While the server gets it, the service stays in the foreground, as for a book that is prepared.
+  The keeper reads `getting` of the state `spoken`. Android's controls show a title and an artist, so the sentence with the
+  percentage takes the place of the artist, and later the reason when the file does not come. The play button then asks for it
+  again. `putAway`, which takes the controls away, also ends the wait.
 - **Directions.** Android plays music more quietly while another app speaks. A book asks for the audio focus as speech
   and pauses until the direction is over. When a book follows music without a pause, the keeper asks again.
 - **Last book after a restart.** The queue of songs is stored on the device. A book comes back with the place that the
@@ -525,7 +529,15 @@ Their pages are in `app/src/main/kotlin/app/baander/listening`. An item is an ep
   member's, and the server keeps them.
 - **Notes.** They come from outside and are untrusted. `LinkedText` reads no markup, and only the parts to which the core
   has given an `address` are links. Android opens them in the person's browser.
-- **Corrections.** The web app and the desktop app have them, and the review list. The Android app has neither.
+- **New podcast.** `Subscribable` offers the sheet while `podcasts.subscriptions` has `canSubscribe`. The button stands in the
+  head of the page, and with a large text in the page itself. Somebody who fetches the address from the browser finds the open
+  sheet again, also when Android has ended the app meanwhile. The server reads the feed before it answers, which can take 15
+  seconds. `Subscribing` waits for that in the model of the account, so the answer also reaches an activity that Android has
+  made again.
+- **End of a subscription.** The details of a show have the button while `mayEnd` is true. The core words the question, and the
+  app leaves the page once the show is gone.
+- **Administrators.** The core gets their role with `administrator`, so they can end the subscription of somebody else. The
+  web app and the desktop app have the corrections and the review list. The Android app has neither.
 
 ## What plays
 
@@ -543,6 +555,12 @@ the same whether this device or another one of the person plays, so the strip, t
   sleep timer, which `SpokenTools` offers. `ChapterList` takes the place of the queue and the lyrics. The slider spans the
   chapter, and `playback.seek` counts in the whole book. `ToPage` leads to the page of the book or the episode, which
   `playback.episode` tells apart.
+- **Episode without a file.** The server first gets it from the publisher. Meanwhile the episode is what plays, and
+  `Playing.getting` tells how far it is. `GettingParts.kt` shows that in the strip, on the page and in the console. After a pause
+  the episode opens paused; "Cancel" ends the wait. When the file does not come, the reason stays there with "Try again".
+- **Wait for a screen reader.** It hears the sentence without the percentage. Android reports each new layout inside of a live
+  region, and every percentage makes one, so `Modifier.saying` has the live region for one second after a new sentence only. The
+  strip merges its texts into one control. Android then reads the live region of the control and not that of a text in it.
 - **Devices.** `DevicesButton` opens the list and works on any page. "Play on…" in the menu of an item starts it there
   with `playback.startOn`, or `spoken.startOn` for a book or an episode, and this device never loads it. It names only
   devices whose `plays` has the kind of the item, so a TV is missing for a book. Until the other device plays or refuses,

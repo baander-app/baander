@@ -10,10 +10,12 @@ import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitPictures
 import app.baander.checkAccessibility
+import app.baander.playing.SamplePlaying.NO_ROOM
 import app.baander.playing.SamplePlaying.serveLyrics
 import app.baander.playing.SamplePlaying.showBook
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.showFilm
+import app.baander.playing.SamplePlaying.showGetting
 import app.baander.playing.SamplePlaying.showSong
 import app.baander.playing.SamplePlaying.showStation
 import app.baander.press
@@ -54,6 +56,10 @@ class PlayingScreenshotTest(private val sample: Sample, private val isDark: Bool
         BookSleep({ showBook(sleep = """{"minutes":null,"minutesLeft":null}""") }, "End of chapter", { openPage(); press("Sleep timer: end of chapter") }),
         BookPreparing({ showBook(more = ""","preparing":true""", hasMusic = false) }, "Preparing…", { openPage() }),
         Episode({ showBook(position = 1_840.0, hasChapters = false, rate = 1.0) }, "Ellen Winther", { openPage() }),
+        StripGetting({ showGetting() }, "Getting the episode…"),
+        StripNotGot({ showGetting(failure = NO_ROOM) }, NO_ROOM),
+        Getting({ showGetting() }, "Getting the episode…", { openPage() }),
+        NotGot({ showGetting(failure = NO_ROOM) }, NO_ROOM, { openPage() }),
         BookElsewhere({ showBook(isRemote = true); showDevices(isTvActive = true) }, "Play here", { openPage() }),
         Devices({ showSong(); showDevices() }, "Study", { openPage(); press("Play on another device") }),
         DeviceLost({

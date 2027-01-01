@@ -28,6 +28,8 @@ import app.baander.listening.AudiobooksHome
 import app.baander.listening.AuthorsSection
 import app.baander.listening.BookSeriesSection
 import app.baander.listening.PodcastsHome
+import app.baander.listening.Subscribable
+import app.baander.listening.SubscribeButton
 import app.baander.reading.BookmarksSection
 import app.baander.reading.ReadingHome
 import app.baander.reading.TitlesSection
@@ -45,24 +47,33 @@ fun LibraryPage(place: Place, ways: Ways, account: Account, onAnotherServer: () 
     val offered = library.sectionsOf(kind)
     val section = place.sectionAmong(offered, kind)
     val sections = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize()) {
-        if (section != null) {
-            // The sidebar of a tablet has the sections and the way to the settings.
-            val isTablet = BaanderTheme.form == Form.Tablet
-            Head(stringResource(if (isTablet && section != Section.Home) section.title else kind.title), account, onSettings)
-            if (!isTablet) {
-                Tabs(offered.map { stringResource(it.title) }, offered.indexOf(section), { place.open(kind, offered[it]) })
+    val page = @Composable { onSubscribe: (() -> Unit)? ->
+        Column(Modifier.fillMaxSize()) {
+            // A large text leaves no room for it beside the title. It then scrolls with the page.
+            val isInHead = !BaanderTheme.hasLargeText
+            if (section != null) {
+                // The sidebar of a tablet has the sections and the way to the settings.
+                val isTablet = BaanderTheme.form == Form.Tablet
+                Head(stringResource(if (isTablet && section != Section.Home) section.title else kind.title), account, onSettings) {
+                    if (onSubscribe != null && isInHead) SubscribeButton(onSubscribe)
+                }
+                if (!isTablet) {
+                    Tabs(offered.map { stringResource(it.title) }, offered.indexOf(section), { place.open(kind, offered[it]) })
+                }
+            }
+            // Each section keeps the place that a person has scrolled to.
+            sections.SaveableStateProvider("$kind $section") {
+                SectionContent(kind, section, library, ways, { place.open(kind, it) }, onSubscribe.takeUnless { isInHead })
             }
         }
-        // Each section keeps the place that a person has scrolled to.
-        sections.SaveableStateProvider("$kind $section") {
-            SectionContent(kind, section, library, ways) { place.open(kind, it) }
-        }
     }
+    if (kind == Kind.Podcasts) Subscribable(ways, page) else page(null)
 }
 
 @Composable
-private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel, ways: Ways, onSection: (Section) -> Unit) = when (kind) {
+private fun SectionContent(
+    kind: Kind, section: Section?, library: LibraryModel, ways: Ways, onSection: (Section) -> Unit, onSubscribe: (() -> Unit)?,
+) = when (kind) {
     Kind.Music -> when (section) {
         Section.Albums -> AlbumsSection(library, ways)
         Section.Artists -> ArtistsSection(library, ways)
@@ -80,7 +91,7 @@ private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel,
     }
     Kind.Tv -> if (section == Section.Shows) ShowsSection(library, ways) else TvHome(library, ways, onSection)
     Kind.Radio -> if (section == Section.Stations) StationsSection(library, ways) else StarredSection(library, ways, onSection)
-    Kind.Podcasts -> if (section == Section.AllShows) AllShows(ways) else PodcastsHome(ways, onSection)
+    Kind.Podcasts -> if (section == Section.AllShows) AllShows(ways, onSubscribe) else PodcastsHome(ways, onSection, onSubscribe)
     Kind.Audiobooks -> when (section) {
         Section.AllAudiobooks -> AllAudiobooks(ways)
         Section.Authors -> AuthorsSection(ways)
@@ -97,8 +108,10 @@ private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel,
 }
 
 @Composable
-private fun Head(title: String, account: Account, onSettings: () -> Unit) =
-    PageHead(title) { if (BaanderTheme.form != Form.Tablet) PersonButton(account.name, stringResource(R.string.settings), onSettings) }
+private fun Head(title: String, account: Account, onSettings: () -> Unit, button: @Composable () -> Unit = {}) = PageHead(title) {
+    button()
+    if (BaanderTheme.form != Form.Tablet) PersonButton(account.name, stringResource(R.string.settings), onSettings)
+}
 
 /** What the account can see is not known yet, or cannot be read. */
 @Composable

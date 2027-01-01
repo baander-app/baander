@@ -225,7 +225,9 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
             if (text.layout.getLineEnd(last, visibleEnd = true) < min(4, text.words.length)) problems += "almost nothing left: \"${text.words}\""
         } else {
             val isTooWide = last == 0 && text.layout.multiParagraph.maxIntrinsicWidth > whole.width + 2
-            if (isTooWide || text.lines.last().bottom > whole.bottom + 1) problems += "beyond its place: \"${text.words}\""
+            // What is typed scrolls in its field.
+            val isTyped = SemanticsProperties.EditableText in text.node.config
+            if (!isTyped && (isTooWide || text.lines.last().bottom > whole.bottom + 1)) problems += "beyond its place: \"${text.words}\""
         }
         val breaks = (0..<last).map(text.layout::getLineEnd)
         if (breaks.any { text.words[it - 1].isLetter() && text.words[it].isLetter() }) problems += "broken in a word: \"${text.words}\""

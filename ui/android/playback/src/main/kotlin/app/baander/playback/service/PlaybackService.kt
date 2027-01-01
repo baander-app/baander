@@ -112,13 +112,14 @@ internal fun mayControl(controller: ControllerInfo): Boolean = controller.isTrus
 
 /**
  * The buttons of a book or an episode. The skips stand beside play, as in the app. The chapters stand at the ends where a
- * control has such places, and Android's own puts them behind the others. For music Android chooses the buttons itself.
+ * control has such places, and Android's own puts them behind the others. For music Android chooses the buttons itself, and
+ * an episode whose file is on its way has play and pause alone.
  */
 internal fun Context.buttonsOf(music: Playback?): List<CommandButton> {
     fun button(icon: Int, command: Int, @StringRes name: Int, slot: Int): CommandButton =
         CommandButton.Builder(icon).setPlayerCommand(command).setDisplayName(getString(name)).setSlots(slot, CommandButton.SLOT_OVERFLOW).build()
 
-    if (music?.isSpoken != true) return emptyList()
+    if (music?.isSpoken != true || !music.canSeek) return emptyList()
     val skips = listOf(
         button(CommandButton.ICON_SKIP_BACK_15, Player.COMMAND_SEEK_BACK, R.string.playback_skip_back, CommandButton.SLOT_BACK),
         button(CommandButton.ICON_SKIP_FORWARD_30, Player.COMMAND_SEEK_FORWARD, R.string.playback_skip_forward, CommandButton.SLOT_FORWARD),

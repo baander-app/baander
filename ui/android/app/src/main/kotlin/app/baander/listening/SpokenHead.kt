@@ -139,7 +139,7 @@ internal fun HeadLink(name: String, onOpen: () -> Unit) = Button(name, onOpen, M
 /** The chapter that plays, or the one that the member stopped in, or -1. */
 @Composable
 internal fun chapterOf(item: Item, ways: Ways): Int = when {
-    ways.personal.listening.isOpen(item) -> ways.personal.playing.playback.chapterIndex
+    ways.personal.listening.isOpen(item) && ways.personal.playing.getting == null -> ways.personal.playing.playback.chapterIndex
     item.text("chapterIndex").isEmpty() -> -1
     else -> item.number("chapterIndex").toInt()
 }

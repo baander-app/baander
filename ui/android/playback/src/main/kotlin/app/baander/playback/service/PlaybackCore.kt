@@ -6,6 +6,7 @@ import app.baander.client.ClientFailure
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -17,6 +18,9 @@ interface PlaybackCore {
 
     /** The client of a household has none. */
     val devices: Flow<Devices>
+
+    /** Null while nothing waits for a file. The client of a household plays no episodes. */
+    val getting: Flow<Getting?>
 
     /** Operations reach the core in the order of these calls. One that fails is in the log. */
     suspend fun perform(name: String, parameters: JsonObject = JsonObject(emptyMap()))
@@ -69,7 +73,21 @@ data class Playback(
 
     /** A book or an episode. */
     val isSpoken get() = kind == "spoken"
+
+    /** An episode whose file the server has yet to get, or did not get. Every other one has a length. */
+    val isAwaited get() = episode && duration == 0.0
 }
+
+/** The member `getting` of the state `spoken`: how far the server is with the file of the episode [item], which plays once it is there. */
+@Serializable
+data class Getting(
+    val item: String = "",
+    val failed: Boolean = false,
+    /** What a screen reader says: that the file is on its way, or why it does not come. */
+    val message: String = "",
+    /** The same with the percentage. */
+    val text: String = "",
+)
 
 /** The state `playback.position`, in seconds. */
 @Serializable
@@ -108,6 +126,7 @@ class ClientPlaybackCore(private val client: BaanderClient) : PlaybackCore {
     override val playback = client.watch<Playback>("playback.controls").newest()
     override val queue = client.watch<Queue>("queue").newest()
     override val devices = client.watch<Devices>("playback.devices").newest()
+    override val getting = client.watch<Spoken>("spoken").newest().map { it.getting }
 
     /** Until the client ends, and nothing of a state that this client does not have. */
     private fun <Value> Flow<Value>.newest(): Flow<Value> = conflate().catch { if (it !is ClientFailure) throw it }
@@ -120,6 +139,9 @@ class ClientPlaybackCore(private val client: BaanderClient) : PlaybackCore {
     }
 
     override suspend fun picture(address: String, pixels: Int): ByteArray = client.bytes("library.image", Picture(address, pixels)).data
+
+    @Serializable
+    private data class Spoken(val getting: Getting? = null)
 
     @Serializable
     private data class Picture(val address: String, val pixels: Int)

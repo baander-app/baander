@@ -142,6 +142,12 @@ class Playing(private val core: ClientCore, private val news: News) {
     /** Something stands beside what plays: the queue and the lyrics of music, or the chapters of a book. */
     val hasList get() = !playback.isVideo && !(playback.isSpoken && spoken.chapters.isEmpty())
 
+    /**
+     * The episode that plays once the server has its file, or whose file did not come. Until then it is what plays, unless
+     * something else goes on, such as a party.
+     */
+    val getting get() = spoken.getting?.takeIf { isCurrent("spoken", it.item) }
+
     /** Another device plays, and it hears this one. */
     val isElsewhere get() = playback.remote && devices.connected && !devices.unconfirmed
 
@@ -157,7 +163,8 @@ class Playing(private val core: ClientCore, private val news: News) {
     suspend fun follow() = coroutineScope {
         launch {
             core.watch<Playback>("playback").failing { Playback() }.collect {
-                if (isKnown && it.message != playback.message) news.tell(it.message)
+                // The player says itself why an episode does not come, for as long as it has that open.
+                if (isKnown && it.message != playback.message && !it.isAwaited) news.tell(it.message)
                 if (it.kind.isNotEmpty()) wasAnything = true
                 playback = it
                 isKnown = true
@@ -193,6 +200,12 @@ class Playing(private val core: ClientCore, private val news: News) {
     fun sleepAfter(minutes: Int) = wish("spoken.sleepAfter", "minutes" to minutes)
     fun sleepAtChapterEnd() = wish("spoken.sleepAtChapterEnd")
     fun stayAwake() = wish("spoken.stayAwake")
+
+    /** Asks once more for the file of an episode that did not come. */
+    fun tryAgain() = wish("podcasts.tryAgain")
+
+    /** Ends the wait for the file, or puts away that it did not come. What played before stands paused. */
+    fun stopGetting() = wish("spoken.stopGetting")
 
     /** Closes the book or the episode for the queue of songs, which stands paused where it was. */
     fun returnToMusic() = wish("spoken.returnToMusic")

@@ -72,6 +72,34 @@ class OverlayByTouchTest {
     }
 
     @Test
+    fun theAnswersShareALineUntilAWordOfOneNeedsMoreThanItsPart() {
+        var width by mutableStateOf(300.dp)
+        compose.setContent {
+            BaanderTheme(Mood.Dark, form = Form.Phone) {
+                Answers(Modifier.width(width)) {
+                    Button("Keep it", {})
+                    Button("End subscription", {}, kind = ButtonKind.Primary)
+                }
+            }
+        }
+        fun place(label: String) = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+        fun assertBeside(part: Float) {
+            assertEquals(part, place("Keep it").width / compose.density.density, 1f)
+            assertEquals(part, place("End subscription").width / compose.density.density, 1f)
+            assertEquals(place("Keep it").top, place("End subscription").top)
+            assertEquals("Two lines of one make both higher.", place("Keep it").height, place("End subscription").height)
+        }
+        assertBeside(146f)
+        width = 272.dp
+        compose.waitForIdle()
+        assertBeside(132f)
+        width = 220.dp
+        compose.waitForIdle()
+        assertEquals(220f, place("Keep it").width / compose.density.density, 1f)
+        assertEquals(8f, (place("End subscription").top - place("Keep it").bottom) / compose.density.density, 1f)
+    }
+
+    @Test
     fun aSheetLeavesTheVolumeKeysToThePageBelowIt() {
         val window = compose.activity.window
         val keys = mutableListOf<Int>()

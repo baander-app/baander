@@ -12,12 +12,15 @@ import app.baander.playing.SamplePlaying
 import java.io.ByteArrayOutputStream
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Invented audiobooks and podcasts as the client core describes them. "The Lamp on Hollow Point" was begun and is the book of
  * [SamplePlaying], "The Garden Under Glass" is finished, and "Tide Tables for Beginners" has neither a cover nor chapters. "Harbour Talk" has two
- * seasons, and "Atlas of Small Inventions" has neither seasons nor a cover.
+ * seasons, and "Atlas of Small Inventions" has neither seasons nor a cover. The member has subscribed to the second, whose feed
+ * does not answer and has no length for "The paper clip".
  */
 class SampleListening(private val core: FakeCore) {
     class Book(
@@ -44,7 +47,7 @@ class SampleListening(private val core: FakeCore) {
     )
     private val harbour = Show("harbour-talk", "Harbour Talk", "Coast Radio", 200f)
     private val atlas = Show("atlas", "Atlas of Small Inventions", "Preben Kaas and Jørgen Ryg", null)
-    val shows = listOf(harbour, atlas)
+    val shows = mutableListOf(harbour, atlas)
 
     /** The newest first. */
     val episodes = listOf(
@@ -52,7 +55,7 @@ class SampleListening(private val core: FakeCore) {
         Episode("zipper", "The zipper", atlas, "27 Dec 2026", 31, "44 min"),
         Episode("ropes", "Ropes", harbour, "21 Dec 2026", 6, "41 min", 4, listOf("Arrival" to 0, "The logbooks" to 374, "A voice in the margins" to 734, "On the pier" to 1_094)),
         Episode("pier", "The old pier and everyone who ever repaired it", harbour, "14 Dec 2026", 5, "1 h 23 min", 4),
-        Episode("paperclip", "The paper clip", atlas, "13 Dec 2026", 30, "39 min"),
+        Episode("paperclip", "The paper clip", atlas, "13 Dec 2026", 30, ""),
         Episode("salt", "Salt", harbour, "16 Nov 2026", 12, "26 min", 3),
         Episode("fog", "Fog", harbour, "9 Nov 2026", 11, "52 min", 3),
     )
@@ -112,7 +115,7 @@ class SampleListening(private val core: FakeCore) {
         serve("podcasts.continueListening") { SampleLibrary.list(episodes.filter { it.id in left }.map { row(it) } + row(episodes.last(), isNext = true)) }
         serve("podcasts.episodes") { SampleLibrary.list(episodes.map { row(it) }) }
         serve("podcasts.shows") { asked -> SampleLibrary.list(shows.filter { it.title.contains(asked.text("q"), ignoreCase = true) }.map(::row)) }
-        serve("podcasts.show") { asked -> SampleLibrary.value(row(shows.first { it.id == asked.text("showId") })) }
+        serve("podcasts.show") { asked -> shows.firstOrNull { it.id == asked.text("showId") }?.let { SampleLibrary.value(row(it)) } ?: GONE }
         serve("podcasts.episodesBySeason") { asked ->
             val id = asked.text("showId")
             val found = episodes.filter { it.show.id == id && it.title.contains(asked.text("q"), ignoreCase = true) }
@@ -123,6 +126,7 @@ class SampleListening(private val core: FakeCore) {
             SampleLibrary.list(rows, total = found.size)
         }
         serve("podcasts.episode") { asked -> SampleLibrary.value(row(episodes.first { it.id == asked.text("episodeId") })) }
+        serveSubscriptions("Podcasts")
         serve("settings.listeningSpeed") { SampleLibrary.value("""{"speed":1.25}""") }
         serve("search.podcasts") { asked ->
             val shows = shows.filter { it.title.contains(asked.text("q"), ignoreCase = true) }
@@ -143,6 +147,18 @@ class SampleListening(private val core: FakeCore) {
         mark("podcasts.setFinished", "episodeId")
         answer("podcasts.setOrder") { asked ->
             if (asked.text("oldestFirst") == "true") oldestFirst += asked.text("showId") else oldestFirst -= asked.text("showId")
+            changed()
+            "null"
+        }
+        answer("podcasts.subscribe") { """{"show":"atlas"}""" }
+        answer("podcasts.endQuestion") { asked ->
+            val show = checkNotNull(asked["show"]).jsonObject.text("title")
+            val library = asked["libraries"]?.jsonArray?.firstOrNull()?.jsonObject?.text("name") ?: "its library"
+            """{"question":"End the subscription to $show?","confirmText":"End subscription","cancelText":"Keep it",
+                "text":"The podcast goes for everybody who can open $library, with its episodes, their files and everybody's places in them."}"""
+        }
+        answer("podcasts.endSubscription") { asked ->
+            shows.removeAll { it.id == asked.text("showId") }
             changed()
             "null"
         }
@@ -191,7 +207,8 @@ class SampleListening(private val core: FakeCore) {
         "description":"${book.description}",${listening(book.id, book.length, book.chapters)}}"""
 
     private fun row(show: Show) = """{"publicId":"${show.id}","title":"${show.title}","author":"${show.author}","episodesText":"${episodes.count { it.show == show }} episodes",
-        "coverUrl":"${coverOf(show)}","notes":$NOTES,"choice":{"oldestFirst":${show.id in oldestFirst},"speed":${speeds[show.id]}}}"""
+        "coverUrl":"${coverOf(show)}","notes":$NOTES,"mayEnd":${show == atlas},"unansweredText":"${if (show == atlas) "Not reached since 24 December" else ""}",
+        "choice":{"oldestFirst":${show.id in oldestFirst},"speed":${speeds[show.id]}}}"""
 
     private fun coverOf(show: Show) = if (show.hue == null) "" else "/shows/${show.id}"
 
@@ -201,17 +218,37 @@ class SampleListening(private val core: FakeCore) {
         val place = listOfNotNull(episode.season?.let { "Season $it" }, "episode ${episode.number}").joinToString()
         return """{"publicId":"${episode.id}","title":"${episode.title}","show":{"publicId":"${show.id}","title":"${show.title}"},"coverUrl":"${coverOf(show)}",
             "dateText":"${episode.date.replace("Dec", "December").replace("Nov", "November")}","lineText":"${episode.date} · Episode ${episode.number}",
-            "showLineText":"${show.title} · ${episode.date}","factsText":"${listOf(episode.date, place, episode.length).joinToString(" · ")}","isNext":$isNext,
+            "showLineText":"${show.title} · ${episode.date}","factsText":"${listOf(episode.date, place, episode.length).filter { it.isNotEmpty() }.joinToString(" · ")}","isNext":$isNext,
             "progressText":"$progress","notes":${if (episode.chapters.isEmpty()) "[]" else NOTES},${listening(episode.id, episode.length, episode.chapters)}}"""
     }
 
     companion object {
         const val ALL = """["music","movies","tv","podcasts","audiobooks","ebooks"]"""
+        const val NO_LIBRARY = "Subscribing to podcasts needs a podcast library that Bånder keeps itself. An administrator can create one."
+        const val FEED = "https://harbour-talk.baander.app/feed"
+        const val NO_PODCAST = "There is no podcast at this address. Look for a link to the feed on the page of the podcast."
+        private const val GONE = """{"rows":[],"value":null,"failure":{"message":"This podcast is no longer in your libraries.","code":"","status":404}}"""
         const val LINK = "https://harbour-talk.baander.app/ropes"
 
         /** The notes come from outside. What would be markup elsewhere is text here. */
         private const val NOTES = """[{"text":"On the first cold morning the harbour master opens the drawer with the logbooks, and finds that <b>somebody</b> has been answering him.\n\nPictures and a map: ","address":null},
             {"text":"$LINK","address":"$LINK"},{"text":"\nMusic by Lily Broberg.","address":null}]"""
+
+
+        /** The member may subscribe in these [libraries]. Without one nobody can. */
+        fun FakeCore.serveSubscriptions(vararg libraries: String) = serve("podcasts.subscriptions") {
+            val listed = libraries.joinToString {
+                """{"publicId":"${it.lowercase().replace(' ', '-')}","name":"$it","sharedText":"Everybody who can open $it will see this podcast."}"""
+            }
+            val empty = if (libraries.isEmpty()) NO_LIBRARY else "Subscribe to a podcast with its address."
+            SampleLibrary.value(
+                """{"maySubscribe":true,"canSubscribe":${libraries.isNotEmpty()},"emptyText":"$empty","libraries":[$listed],"subscriptions":[]}""",
+            )
+        }
+
+        fun FakeCore.serveNoPodcasts() {
+            for (name in listOf("podcasts.continueListening", "podcasts.episodes", "podcasts.shows")) serve(name) { SampleLibrary.list(emptyList()) }
+        }
 
         private fun JsonObject.text(name: String) = this[name]?.jsonPrimitive?.content.orEmpty()
 

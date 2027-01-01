@@ -78,7 +78,7 @@
     <string name="genres_empty">There are no genres yet.</string>
     <string name="movies_empty">There are no movies yet.</string>
     <string name="playlists_empty">You have no playlists yet.</string>
-    <string name="podcasts_empty">There are no podcasts yet. Bånder does not subscribe to podcasts itself. Episodes appear here when somebody puts them into the folder of a podcast library, by hand or with a download program, and the library is scanned.</string>
+    <string name="podcasts_empty">There are no podcasts yet.</string>
     <string name="podcasts_not_found">No podcast has these words in its title or the name of its author.</string>
     <string name="series_empty">There are no series yet. A book belongs to one when its files or folders name it.</string>
     <string name="series_not_found">No series has this name.</string>
@@ -154,6 +154,14 @@
     <string name="order_title">Title</string>
     <string name="speed_of_show">Speed of this podcast</string>
     <string name="speed_default">Use the default speed, %1$s</string>
+    <!-- The button for a new podcast, and its sheet. -->
+    <string name="subscribe">Subscribe</string>
+    <string name="subscribe_title">Subscribe to a podcast</string>
+    <string name="subscribe_address">Address of the podcast</string>
+    <!-- In place of Subscribe, while the server reads the feed. -->
+    <string name="subscribe_asking">Subscribing…</string>
+    <string name="library">Library</string>
+    <string name="subscription_end">End subscription</string>
 
     <!-- Magazines, newspapers and comics. -->
     <string name="all_issues">All issues of this title</string>

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.requestFocus
 import androidx.test.platform.app.InstrumentationRegistry
+import app.baander.listening.SampleListening
 import app.baander.playing.SamplePlaying
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.showSong
@@ -116,6 +117,23 @@ class KeyboardTest {
         press(KeyEvent.KEYCODE_ESCAPE)
         compose.awaitGone("Train home")
         assertTrue(focused, focused.startsWith("Antenna Hill"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theSheetForANewPodcastBeginsInItsFieldAndGivesTheFocusBack() {
+        SampleListening(core).into(app)
+        open()
+        giveFocusTo("Podcasts")
+        enter()
+        compose.await("Continue listening")
+        giveFocusTo("Subscribe")
+        enter()
+        compose.await("Address of the podcast")
+        assertEquals(listOf("Address of the podcast | https://", "Cancel", "Subscribe"), round())
+        press(KeyEvent.KEYCODE_ESCAPE)
+        compose.awaitGone("Address of the podcast")
+        assertEquals("Subscribe", focused)
     }
 
     @Test

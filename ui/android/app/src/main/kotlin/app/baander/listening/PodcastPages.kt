@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import app.baander.design.CardLine
 import app.baander.design.ErrorState
 import app.baander.design.ListRow
 import app.baander.design.Lucide
+import app.baander.design.Question
 import app.baander.design.RadioRow
 import app.baander.design.SectionTitle
 import app.baander.design.Shelf
@@ -67,9 +69,9 @@ import app.baander.playing.Speeds
 import app.baander.playing.rateText
 import app.baander.search.wordsAtPauses
 
-/** What somebody can go on with and the shows on a shelf each, and all episodes below them, the newest first. */
+/** What somebody can go on with and the shows on a shelf each, and all episodes below them, the newest first. The button of [onSubscribe] stands above them. */
 @Composable
-fun PodcastsHome(ways: Ways, onSection: (Section) -> Unit) {
+fun PodcastsHome(ways: Ways, onSection: (Section) -> Unit, onSubscribe: (() -> Unit)?) {
     val listening = ways.personal.listening
     val begun = listening.begunEpisodes
     val shows = listening.someShows
@@ -79,6 +81,7 @@ fun PodcastsHome(ways: Ways, onSection: (Section) -> Unit) {
         val width = Modifier.width(ArtworkShape.Book.shelfWidth)
         val head = @Composable {
             Column(Modifier.acrossPage().padding(bottom = 8.dp), Arrangement.spacedBy(Space.Md)) {
+                if (onSubscribe != null) Box(Modifier.padding(horizontal = BaanderTheme.pageMargin)) { SubscribeButton(onSubscribe) }
                 if (begun.rows.isNotEmpty()) {
                     Shelf(stringResource(R.string.shelf_continue_listening)) { items(begun.rows) { BegunCard(it, ways, width) } }
                 }
@@ -86,10 +89,16 @@ fun PodcastsHome(ways: Ways, onSection: (Section) -> Unit) {
             }
             if (episodes.total != 0) SectionTitle(stringResource(R.string.shelf_newest_episodes), Modifier.padding(horizontal = Space.Sm))
         }
-        LongRows(episodes, { Nothing(stringResource(R.string.podcasts_empty)) }, head = head.takeIf { shows.rows.isNotEmpty() }) { _, episode ->
-            EpisodeRow(episode, ways, namesShow = true)
-        }
+        val empty = @Composable { Nothing(withoutPodcasts(ways), stringResource(R.string.subscribe).takeIf { onSubscribe != null }, onSubscribe ?: {}) }
+        LongRows(episodes, empty, head = head.takeIf { shows.rows.isNotEmpty() }) { _, episode -> EpisodeRow(episode, ways, namesShow = true) }
     }
+}
+
+/** What a page without podcasts says. The core knows whether the member may subscribe to one. */
+@Composable
+private fun withoutPodcasts(ways: Ways): String {
+    val subscriptions = ways.personal.listening.subscriptions
+    return subscriptions.value?.text("emptyText") ?: if (subscriptions.reading.loading) "" else stringResource(R.string.podcasts_empty)
 }
 
 @Composable
@@ -108,16 +117,26 @@ fun ShowRow(show: Item, ways: Ways) =
     }
 
 @Composable
-fun AllShows(ways: Ways) {
+fun AllShows(ways: Ways, onSubscribe: (() -> Unit)?) {
     val shows = ways.personal.listening.shows
     Browsing(shows)
-    val nothing = stringResource(if (shows.words.isEmpty()) R.string.podcasts_empty else R.string.podcasts_not_found)
-    LongCards(shows.list, ArtworkShape.Book, { Nothing(nothing) }, head = { BrowseHead(shows, stringResource(R.string.podcasts_hint)) }) { ShowCard(it, ways) }
+    val nothing = if (shows.words.isEmpty()) withoutPodcasts(ways) else stringResource(R.string.podcasts_not_found)
+    LongCards(shows.list, ArtworkShape.Book, { Nothing(nothing) }, head = {
+        BrowseHead(shows, stringResource(R.string.podcasts_hint)) { if (onSubscribe != null) SubscribeButton(onSubscribe) }
+    }) { ShowCard(it, ways) }
 }
 
 /** A show with its episodes under their seasons, in the order that the member has chosen for it. */
 @Composable
-fun PodcastShowPage(model: ShowModel, ways: Ways, onBack: () -> Unit) = SpokenPage(model.show, onBack) { show ->
+fun PodcastShowPage(model: ShowModel, ways: Ways, onBack: () -> Unit) {
+    LaunchedEffect(model.hasEnded) { if (model.hasEnded) onBack() }
+    SpokenPage(model.show, onBack) { ShowOf(it, model, ways, onBack) }
+    val question = model.question ?: return
+    Question(question.text("question"), question.text("text"), question.text("confirmText"), model::end, question.text("cancelText"), model::keep)
+}
+
+@Composable
+private fun ShowOf(show: Item, model: ShowModel, ways: Ways, onBack: () -> Unit) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val field = rememberTextFieldState(model.words)
     // What was typed before Android has ended the app holds from the first moment on.
@@ -127,10 +146,13 @@ fun PodcastShowPage(model: ShowModel, ways: Ways, onBack: () -> Unit) = SpokenPa
     val state = rememberLazyListState()
     FollowingGroups(episodes, state)
     Following(model.defaultSpeed)
+    // The question before the end names the library of the show.
+    if (show.isTrue("mayEnd")) Following(ways.personal.listening.subscriptions)
     HeadedPage(onBack, { back ->
         SpokenHead(show.title, { SpokenCover(show.text("coverUrl"), show.title, Lucide.Podcast) }, back, { isOpen = true }) {
             Quiet(show.text("author"))
             Quiet(show.text("episodesText"))
+            Quiet(show.text("unansweredText"))
         }
     }) { first ->
         if (isWaiting(episodes.isLoading) { state.firstVisibleItemIndex > 0 }) {
@@ -167,7 +189,7 @@ fun PodcastShowPage(model: ShowModel, ways: Ways, onBack: () -> Unit) = SpokenPa
         }
         ProblemOver(episodes.problem.takeIf { episodes.failure == null }, episodes::retry)
     }
-    if (isOpen) ShowDetails(show, ways) { isOpen = false }
+    if (isOpen) ShowDetails(show, model, ways) { isOpen = false }
 }
 
 @Composable
@@ -206,12 +228,22 @@ private fun SpeedOfShow(model: ShowModel, ways: Ways) {
     }
 }
 
+/** Who may end the subscription has the way to do so below the notes. */
 @Composable
-private fun ShowDetails(show: Item, ways: Ways, onClose: () -> Unit) =
+private fun ShowDetails(show: Item, model: ShowModel, ways: Ways, onClose: () -> Unit) =
     SpokenDetails(show.title, { SpokenCover(show.text("coverUrl"), show.title, Lucide.Podcast) }, onClose, {
         Quiet(show.text("author"))
         Quiet(show.text("episodesText"))
-    }) { Notes(show.items("notes"), ways, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
+        Quiet(show.text("unansweredText"))
+    }) {
+        Notes(show.items("notes"), ways, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        if (show.isTrue("mayEnd")) {
+            Button(stringResource(R.string.subscription_end), {
+                onClose()
+                model.askToEnd(ways.personal.listening.subscriptions.value?.items("libraries").orEmpty())
+            }, Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp))
+        }
+    }
 
 /** From this width on the chapters and the notes stand beside each other. */
 private val BesideWidth = 768.dp

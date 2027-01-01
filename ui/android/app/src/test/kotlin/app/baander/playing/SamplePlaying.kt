@@ -55,6 +55,25 @@ object SamplePlaying {
             "sleepMinutes":[15,30,45,60],"canReturnToMusic":$hasMusic}""")
     }
 
+    /**
+     * The episode "Ropes", whose file the server gets, [percent] of it until now, or does not get for the reason [failure]. The
+     * songs of [showSong] wait behind it.
+     */
+    fun FakeCore.showGetting(percent: Int? = 40, failure: String = "", isPlaying: Boolean = failure.isEmpty()) {
+        val message = failure.ifEmpty { "Getting the episode…" }
+        val text = if (percent == null || failure.isNotEmpty()) message else "$message $percent\u00a0%"
+        show("spoken", """{"open":false,"chapters":[],"rate":1,"slowest":0.5,"fastest":3,"skipBack":15,"skipForward":30,"sleep":null,
+            "sleepMinutes":[15,30,45,60],"canReturnToMusic":true,
+            "getting":{"item":"ropes","title":"Ropes","show":"Harbour Talk","coverUrl":"/covers/tide","percent":$percent,
+                "failed":${failure.isNotEmpty()},"message":"$message","text":"$text"}}""")
+        show("playback", """{"kind":"spoken","episode":true,"id":"ropes","title":"Ropes","subtitle":"Harbour Talk","artworkUrl":"/covers/tide",
+            "playing":$isPlaying,"preparing":${failure.isEmpty()},"message":"$failure","duration":0,"canSkip":false,"canSeek":false,"volume":0.5}""")
+        show("playback.position", """{"position":0}""")
+    }
+
+    const val NO_ANSWER = "The publisher's server did not answer."
+    const val NO_ROOM = "There is no room for this episode. An administrator can raise the limit for podcasts."
+
     private const val BOOK_LENGTH = 49_854
     val CHAPTERS = listOf(
         "Low Tide" to 0, "The Second Keeper" to 4_300, "What the Storm Left on the Rocks below the Lighthouse" to 9_120,

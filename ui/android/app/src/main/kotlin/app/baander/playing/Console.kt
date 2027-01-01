@@ -58,7 +58,7 @@ fun MusicConsole(playing: Playing, ways: Ways, shown: Part?, onPart: (Part) -> U
             val isCentered = maxWidth >= WellWidth + SideWidth * 2
             val isTwoRows = playback.isSpoken && !isCentered &&
                 maxWidth < SideWidth + BookButtonsWidth + BookWellWidth * LocalDensity.current.fontScale
-            val transport = @Composable { Transport(playing, Modifier, Arrangement.spacedBy(4.dp)) }
+            val transport = @Composable { if (playing.getting?.failed == true) AfterFailure(playing) else Transport(playing, Modifier, Arrangement.spacedBy(4.dp)) }
             if (isTwoRows) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NowInWell(playing, ways, onOpen, isWide = false, Modifier.fillMaxWidth())
@@ -79,9 +79,18 @@ fun MusicConsole(playing: Playing, ways: Ways, shown: Part?, onPart: (Part) -> U
     }
 }
 
+/** What can be done about the file of an episode that did not come, in place of the five buttons. */
+@Composable
+private fun AfterFailure(playing: Playing) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    PutAway(playing)
+    TryAgain(playing)
+}
+
 @Composable
 private fun ConsoleButtons(playing: Playing, shown: Part?, onPart: (Part) -> Unit) {
+    val getting = playing.getting
     when {
+        getting != null -> if (!getting.failed) StopGetting(playing)
         // The panel shows the chapters for either part.
         playing.playback.isSpoken -> SpokenTools(playing, showsChapters = shown != null, { onPart(shown ?: Part.Queue) })
         !playing.playback.isVideo -> {
@@ -121,7 +130,7 @@ private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWid
         if (playback.isSpoken) {
             BookLines(playing, Modifier.weight(1f))
             ToPage(playback, ways)
-            if (playing.spoken.canReturnToMusic) BackToMusic(playing)
+            if (playing.spoken.canReturnToMusic && playing.getting == null) BackToMusic(playing)
             return@Row
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -145,11 +154,13 @@ private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWid
 @Composable
 private fun BookLines(playing: Playing, modifier: Modifier) = BoxWithConstraints(modifier) {
     val playback = playing.playback
+    val getting = playing.getting
     val hasChapters = playback.chapter.isNotEmpty()
     val isWide = maxWidth >= BookLinesWidth * LocalDensity.current.fontScale
     val line = listOf(playback.chapter, playback.subtitle).filter(String::isNotEmpty).joinToString(" · ")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(playback.title, TextRole.BodySm, weight = 500, cut = true)
+        if (getting != null) return@Column GettingLine(getting, TextRole.Caption, Modifier.fillMaxWidth(), TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 statusOf(playback) ?: playback.message.ifEmpty { line },

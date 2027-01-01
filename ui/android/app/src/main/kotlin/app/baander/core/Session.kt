@@ -16,6 +16,7 @@ data class Account(
     val id: String,
     val name: String = "",
     val email: String = "",
+    val admin: Boolean = false,
     val awaitsVerification: Boolean = false,
     val pendingEmail: String = "",
 )

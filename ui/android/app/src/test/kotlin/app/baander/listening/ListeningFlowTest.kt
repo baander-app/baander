@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -286,6 +287,18 @@ class ListeningFlowTest {
         compose.await("This episode has no notes.")
         compose.press("Atlas of Small Inventions")
         compose.await("Words of a title")
+    }
+
+    @Test
+    fun whatPlaysGoesOnWhenTheServerRefusesToGetAnEpisode() {
+        core.showBook()
+        core.refuse("spoken.start", "You have asked for many episodes. Try again in an hour.", "rate_limited", 429)
+        open("Podcasts")
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Newest episodes"))).performScrollToIndex(3)
+        compose.press("Play The zipper")
+        compose.await("You have asked for many episodes. Try again in an hour.")
+        compose.onNode(strip).assertTextContains("The Lamp on Hollow Point")
+        assertEquals(null, core.last("playback.toggle"))
     }
 
     private fun openHarbourTalk() {

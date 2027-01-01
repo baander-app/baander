@@ -1,5 +1,6 @@
 package app.baander.playing
 
+import app.baander.playback.service.Getting
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
@@ -20,6 +21,7 @@ data class Spoken(
     val sleepMinutes: List<Int> = emptyList(),
     /** There is a queue of songs, which waits meanwhile. */
     val canReturnToMusic: Boolean = false,
+    val getting: Getting? = null,
 ) {
     /** Its times are in seconds of the whole item. */
     @Serializable

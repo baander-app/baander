@@ -726,6 +726,30 @@ class PlaybackKeeperTest {
     }
 
     @Test
+    fun `the wait for the file of an episode keeps a hidden app, and its failure lets go`() {
+        open()
+        core.showGetting()
+        pass()
+        assertEquals(Shown(core.playback.value, wants = true, waits = true, getting = core.getting.value), shown)
+        hide()
+        pass(600.0)
+        assertTrue(hasService && isConnected && isAwake)
+        core.showGetting(failure = "This episode is no longer in your libraries.")
+        pass(5.0)
+        assertEquals(Shown(core.playback.value, getting = core.getting.value), shown)
+        assertFalse(hasService || isConnected || isAwake)
+    }
+
+    @Test
+    fun `the wait for the file of an episode is not that of what a party plays`() {
+        open()
+        core.showGetting()
+        core.playback.value = song()
+        pass()
+        assertNull(shown.getting)
+    }
+
+    @Test
     fun `controls that were taken away come back with the next music`() {
         open()
         play()

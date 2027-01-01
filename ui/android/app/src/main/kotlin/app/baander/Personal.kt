@@ -34,10 +34,11 @@ import kotlinx.coroutines.cancel
 
 /**
  * What the pages of one account show and do, for as long as the [scope] is there. Its pictures take [pictureMemory] bytes at
- * most. On a TV [isShared] says that several people use the device.
+ * most. On a TV [isShared] says that several people use the device. [isAdministrator] is the account's role when they begin.
  */
 class Personal(
     private val core: ClientCore, private val account: String, val scope: CoroutineScope, pictureMemory: Int, val isShared: Boolean = false,
+    isAdministrator: Boolean = false,
 ) {
     val news = News(scope)
     val covers = Covers(core, scope, pictureMemory)
@@ -48,7 +49,7 @@ class Personal(
     val notes = Notes(news)
     val reading = ReadingModel(core, news, notes)
     val books = BooksModel(core, news, notes)
-    val listening = ListeningModel(core, news, playing)
+    val listening = ListeningModel(core, news, playing, isAdministrator)
     val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
     val library = LibraryModel(core, account, isShared)
@@ -109,11 +110,12 @@ class PersonalModels(private val core: ClientCore, private val pictureMemory: In
     private var current: Personal? = null
 
     /** On a TV each [turn] of a member is another owner, because the core ends what the one before has followed. */
-    fun of(account: String, turn: Any = account): Personal {
+    fun of(account: String, turn: Any = account, isAdministrator: Boolean = false): Personal {
         current?.takeIf { turn == owner }?.let { return it }
         forget()
         owner = turn
-        return Personal(core, account, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), pictureMemory, isShared).also { current = it }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        return Personal(core, account, scope, pictureMemory, isShared, isAdministrator).also { current = it }
     }
 
     /** What plays for the account that is signed in. */
