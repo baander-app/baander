@@ -4,6 +4,12 @@ export const MAX_ZOOM = 4
 /** The zoom of a double tap or double click on a page that fits. */
 export const TAP_ZOOM = 2.5
 
+/** The share of the stage's width that a fitted column has, which leaves 4 % at each side. */
+export const COLUMN_SHARE = 0.92
+
+/** A column that is hardly larger when it is fitted is no use, and the double tap zooms as on a picture. */
+export const WORTH_FITTING = 1.15
+
 /** One press of `+` or `-`. */
 export const KEY_ZOOM = 1.25
 

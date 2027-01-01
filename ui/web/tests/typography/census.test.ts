@@ -26,6 +26,7 @@ const EXCEPTION_RULE: Record<CensusExceptionKind, CensusRule> = {
   canvas: 'canvas-font',
   'svg-viewbox': 'svg-font-size',
   'subtitle-cue': 'font-size',
+  'reading-size': 'font-size',
 }
 
 const LIGHT_WEIGHT = /(?<![\w.-])[123]00(?![\w.])|\blighter\b/
@@ -171,7 +172,8 @@ function unallowed(findings: readonly CensusFinding[], allowlist: readonly Censu
   return findings
     .filter((finding) => !allowlist.some((entry) => entry.file === finding.file
       && EXCEPTION_RULE[entry.kind] === finding.rule
-      && (entry.kind !== 'subtitle-cue' || /::cue\s*\{\s*font-size:/.test(finding.text))))
+      && (entry.kind !== 'subtitle-cue' || /::cue\s*\{\s*font-size:/.test(finding.text))
+      && (entry.kind !== 'reading-size' || finding.text.includes('ORDINARY_SIZE * size'))))
     .map((finding) => `${finding.file}:${finding.line} ${finding.rule}: ${finding.text}`)
 }
 
@@ -199,6 +201,12 @@ describe('typography census scanner', () => {
     expect(census(file, 'const Label = styled.p`font-size: 12px;`')).toHaveLength(1)
     expect(census(file, 'style.textContent = `video::cue { font-size: 125%; font-family: serif; }`'))
       .toHaveLength(1)
+  })
+
+  it('allows the size that a member reads at, but no other size beside it', () => {
+    const file = 'src/features/reading/components/reader/PageAsText.tsx'
+    expect(census(file, '<Text style={{ fontSize: `${ORDINARY_SIZE * size / 100}px` }}>')).toEqual([])
+    expect(census(file, 'const Name = styled.h2`font-size: 14px;`')).toHaveLength(1)
   })
 
   it('rejects a literal font size in a feature file with its file and line', () => {

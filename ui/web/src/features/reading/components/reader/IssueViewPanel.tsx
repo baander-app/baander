@@ -30,12 +30,15 @@ interface IssueViewPanelProps {
   zoom: number
   twoPages: boolean
   shifted: boolean
+  /** Whether the words are read in the place of the pages, or null for an issue that has none. */
+  asText: boolean | null
   /** The direction that the open title is read in, or null where it is no choice. */
   rightToLeft: boolean | null
   /** What the upper bar has no room for. */
   entries: readonly PanelEntry[]
   onChoose: (choice: Partial<ReaderView>) => void
   onShiftPairs: () => void
+  onReadAsText: (asText: boolean) => void
   onChooseDirection: (rightToLeft: boolean) => void
   /** Gives the focus to the pages after a panel that a pointer opened. */
   onDone: () => void
@@ -47,10 +50,12 @@ export function IssueViewPanel({
   zoom,
   twoPages,
   shifted,
+  asText,
   rightToLeft,
   entries,
   onChoose,
   onShiftPairs,
+  onReadAsText,
   onChooseDirection,
   onDone,
 }: IssueViewPanelProps) {
@@ -60,6 +65,7 @@ export function IssueViewPanel({
     <ViewPanel entries={entries} onDone={onDone}>
       <Options label="Pages" value={view.layout} choices={LAYOUTS} onChoose={layout => onChoose({ layout })} />
       {twoPages && <OnOff label="Shift pairs" on={shifted} onSwitch={onShiftPairs} />}
+      {asText !== null && <OnOff label="Read as text" on={asText} onSwitch={onReadAsText} />}
       {rightToLeft !== null && (
         <Options
           label="Reading direction of this title"

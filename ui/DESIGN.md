@@ -363,7 +363,8 @@ script's font only when text in that script appears on screen.
 
 ### Roles
 
-Every text element uses one of the ten type roles. Phone sizes apply at
+Every text element uses one of the ten type roles. Captions and a page that is read as text
+have the size that the member chose instead. Phone sizes apply at
 `max-width: 767px`; the other values stay the same at every width.
 
 | Role | Desktop | Phone (≤767px) | Weight | Tracking | Line-height | Use |
@@ -842,7 +843,9 @@ bar, on Android with the system's media controls. Every client uses the values b
   with the cover alone. A member can also choose one page or two pages for every width. "Shift pairs" moves
   the pairs by one page. A page that is wider than high always stands alone.
 - The page fits the window, or its width does. Zoom reaches 400 % of that size and keeps what lies under
-  the pointer or the fingers in its place. A double tap leads to 250 % and back. The zoom stays when the
+  the pointer or the fingers in its place. A double tap on words fits their column, with 4 % of the window free at each
+  side and the line under the finger in the middle; the next one leads back. On a picture, in a comic, and while the
+  words are on their way it leads to 250 %. The zoom stays when the
   page turns.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
@@ -1029,6 +1032,10 @@ A title has a direction. One that is read from right to left turns the reader ro
   paper has a disc of 16px before its name, in the color that white has on it. The panel is 22.5 rem wide and hangs at
   the end of the upper bar; where the reader covers the navigation it is a sheet from below, at most 70 % of the window
   high. Neither darkens the page, and both stay open after a choice, so that the page shows it.
+- "Read as text" is there for an issue with words. The paragraphs of the shown pages take the place of the pages then, on
+  the chosen paper, in the interface's font and the text size of the books. Page keys and Space move through them and turn
+  at their ends, and two buttons at the end turn as well. A turn passes over pages without words. The choice ends with the
+  open issue.
 - A group is one stop of the Tab key, and its arrows choose. Escape and a press outside close the panel, and that
   press does nothing else.
 - While a page is enlarged the group is called "Size, 156 %" and none of its choices is on. Either of them leads back.

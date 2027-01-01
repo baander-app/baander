@@ -3,9 +3,10 @@
  *
  * Admin table, badge and chip files may set text at the 11px dense size. Canvas
  * text and SVG text measured in `viewBox` units are drawn rather than laid out by
- * CSS, so their sizes are not in pixels the type roles can express.
+ * CSS, so their sizes are not in pixels the type roles can express. Captions and a
+ * page that is read as text have the size that the member chose.
  */
-export type CensusExceptionKind = 'admin-table' | 'badge' | 'chip' | 'canvas' | 'svg-viewbox' | 'subtitle-cue'
+export type CensusExceptionKind = 'admin-table' | 'badge' | 'chip' | 'canvas' | 'svg-viewbox' | 'subtitle-cue' | 'reading-size'
 
 export interface CensusException {
   readonly file: string
@@ -15,6 +16,7 @@ export interface CensusException {
 
 export const TYPOGRAPHY_ALLOWLIST: readonly CensusException[] = [
   { file: 'src/features/catalog/hooks/native-subtitle-appearance.ts', kind: 'subtitle-cue', reason: 'Native video cues use the viewer-selected caption scale; the exception only covers font-size in ::cue rules.' },
+  { file: 'src/features/reading/components/reader/PageAsText.tsx', kind: 'reading-size', reason: 'A page that is read as text has the text size of the books, which the member chooses; the exception only covers that size.' },
   { file: 'src/features/admin/components/diagnostics/diagnostics-styles.ts', kind: 'admin-table', reason: 'Header cells of the worker and coroutine diagnostics tables.' },
   { file: 'src/features/admin/pages/ActivityPage.tsx', kind: 'admin-table', reason: 'Header row of the activity log table.' },
   { file: 'src/features/admin/pages/AdminUsersPage.tsx', kind: 'admin-table', reason: 'Column labels and date cells of the user table.' },

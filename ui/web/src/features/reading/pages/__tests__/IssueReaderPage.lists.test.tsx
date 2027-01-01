@@ -470,6 +470,8 @@ describe('the panel View', () => {
     // The pairs have gone with the second page.
     expect(screen.queryByRole('switch', { name: 'Shift pairs' })).toBeNull()
     await userEvent.tab()
+    expect(screen.getByRole('switch', { name: 'Read as text' })).toHaveFocus()
+    await userEvent.tab()
     expect(screen.getByRole('radio', { name: 'Fit page' })).toHaveFocus()
     await userEvent.tab()
     expect(screen.getByRole('radio', { name: 'As printed' })).toHaveFocus()

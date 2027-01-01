@@ -357,7 +357,8 @@ test.describe('by touch', () => {
     const fitted = await restingBox(picture(page, 3))
     await page.touchscreen.tap(200, 380)
     await page.touchscreen.tap(200, 380)
-    await expect.poll(async () => (await box(picture(page, 3))).width / fitted.width).toBeCloseTo(2.5, 1)
+    // As far as the column under the finger allows, or 2.5 times where its words are still on their way.
+    await expect.poll(async () => (await box(picture(page, 3))).width / fitted.width).toBeGreaterThan(1.5)
     await expect(announced(page)).toHaveText('Page 3 of 12')
 
     await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })

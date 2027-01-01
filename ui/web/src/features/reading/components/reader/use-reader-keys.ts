@@ -10,6 +10,8 @@ interface ReaderKeyActions extends SearchKeyActions {
   onBookmark: () => void
   onSwitchLists: () => void
   onGoBack: () => void
+  /** Takes a key for the text that is read in the place of the pages, or says that it is none of its. */
+  onText: (key: string) => boolean
   /** Takes a key for the words of the pages, or says that it is none of theirs. */
   onWords: (key: string, isShifted: boolean) => boolean
   /** Copies what is selected, if anything is. */
@@ -55,7 +57,7 @@ export function useReaderKeys({ change, ...actions }: ReaderKeyActions): void {
     }
 
     if (isTaken(key, target)) return
-    if (actions.onWords(key, false)) return event.preventDefault()
+    if (actions.onText(key) || actions.onWords(key, false)) return event.preventDefault()
     if (isReaderKey(key)) change(pressKey(key))
     else if (key.toLowerCase() === 'f') { if (!event.repeat) actions.onFullScreen() }
     else if (key === 'Escape') actions.onEscape()

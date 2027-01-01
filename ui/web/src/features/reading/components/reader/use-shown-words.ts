@@ -11,7 +11,8 @@ const NO_WORDS: PageWords = { text: pageText([]), failed: false, askAgain: () =>
 const NO_PAGES: ReadonlyMap<number, PageWords> = new Map()
 
 /**
- * The words of the shown pages, one or two. They are asked for once the picture of their page is there.
+ * The words of the shown pages, one or two. They are asked for once the picture of their page is there, or at once where
+ * they are read in its place.
  * Those of a comic are missing: nothing can be selected there, and nothing is said about it.
  */
 export function useShownWords(
@@ -20,9 +21,10 @@ export function useShownWords(
   [first, second]: readonly number[],
   pictures: PagePictures,
   query: string,
+  areReadAlone: boolean,
 ): ReadonlyMap<number, PageWords> {
-  const isFirstDrawn = usePagePicture(pictures, first).src !== null
-  const isSecondDrawn = usePagePicture(pictures, second ?? 0).src !== null
+  const isFirstDrawn = usePagePicture(pictures, first).src !== null || areReadAlone
+  const isSecondDrawn = usePagePicture(pictures, second ?? 0).src !== null || areReadAlone
   const ofFirst = usePageWords(issueId, hasText && isFirstDrawn ? first : null, query)
   const ofSecond = usePageWords(issueId, hasText && second && isSecondDrawn ? second : null, query)
 

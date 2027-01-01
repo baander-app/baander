@@ -345,6 +345,26 @@ test('looks for the selected words in the whole issue, and steps through the pag
   await expect(page.locator('[data-chosen-find]').first()).toBeAttached()
 })
 
+test('fits the column under a double click, and leads back with the next one', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  const server = await openIssue(page, { readPage: 4 })
+  await waitForWords(page, server, 4)
+  const whole = await restingBox(picture(page, 4))
+  const word = wordsOf(4)[2]
+  const at = await placeOf(page, 4, 2)
+  await page.mouse.dblclick(at.x, at.y)
+  await expect.poll(async () => (await box(picture(page, 4))).width).toBeGreaterThan(whole.width * 1.1)
+  const fitted = await restingBox(picture(page, 4))
+  // The words of the block lie in the window with room at both sides.
+  const block = wordsOf(4).filter(other => other.block === word.block).map(other => other.box)
+  const [left, right] = [Math.min(...block.map(sides => sides[0])), Math.max(...block.map(sides => sides[2]))]
+    .map(side => fitted.x + fitted.width * side / 10_000)
+  expect(left).toBeGreaterThanOrEqual(0)
+  expect(right).toBeLessThanOrEqual(PHONE.width)
+  await page.mouse.dblclick(195, 420)
+  await expect.poll(async () => (await box(picture(page, 4))).width).toBeCloseTo(whole.width, 0)
+})
+
 test('leaves the strip, the way back and the next issue apart on a phone', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await openIssue(page, { readPage: 4 })

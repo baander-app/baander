@@ -55,6 +55,23 @@ test('has words in the upper bar of a wide reader, and icons that name their key
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
+  test('reads a page as text, moves through it with the keys and turns at its end', async ({ page }) => {
+    await openIssue(page, { readPage: 4 })
+    await button(page, 'View').click()
+    await panel(page).getByRole('switch', { name: 'Read as text' }).click()
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toHaveCount(0)
+    const text = page.locator('[data-page-text]')
+    await expect(text.getByRole('heading', { name: 'Page 4' })).toBeVisible()
+    await expect(text.getByText(/^The harbour/).first()).toBeVisible()
+    expect(await text.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+    // No word is smaller than in a book.
+    expect(await text.locator('p').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBe(18)
+    for (let step = 0; step < 40 && await text.getByRole('heading', { name: 'Page 4' }).count() > 0; step++) await page.keyboard.press('PageDown')
+    await expect(announced(page)).toHaveText('Page 5 of 12')
+    await expect.poll(() => text.evaluate(element => element.scrollTop)).toBe(0)
+  })
+
   test('comes from below, with everything in sight and room for a finger', async ({ page }) => {
     await openIssue(page, { readPage: 4 })
     await button(page, 'View').click()
@@ -68,6 +85,7 @@ test.describe('by touch', () => {
     const sheet = await box(panel(page))
     expect(sheet.y).toBeGreaterThan(PHONE.height * 0.29)
     for (const name of ['Download the file', 'Full screen']) await expect(panel(page).getByRole('button', { name })).toBeInViewport({ ratio: 1 })
-    for (const choice of await panel(page).locator('button').all()) expect((await box(choice)).height).toBeGreaterThanOrEqual(44)
+    // A switch is pressed anywhere in its line.
+    for (const choice of await panel(page).locator('button:not([role="switch"]), label').all()) expect((await box(choice)).height).toBeGreaterThanOrEqual(44)
   })
 })

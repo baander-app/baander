@@ -66,6 +66,50 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
 })
 
+describe('reading a page as text', () => {
+  const switchText = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'View' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Read as text' }))
+    await userEvent.keyboard('{Escape}')
+  }
+  const text = () => document.querySelector<HTMLElement>('[data-page-text]')!
+
+  it('shows its paragraphs with divided words closed, and turns to the next page with words', async () => {
+    reader.words.set(5, [])
+    reader.words.set(6, SAMPLE_WORDS.map((word, index) => ({ ...word, block: index < 3 ? 0 : 1, continues: false })))
+    await openWords()
+    await switchText()
+    await waitFor(() => expect(text()).toHaveTextContent('Page 4The harbour library opens again'))
+    expect(text().querySelectorAll('p')).toHaveLength(1)
+
+    press('ArrowRight')
+    // Page 5 is an advertisement.
+    await waitFor(() => expect(text()).toHaveTextContent('Page 6The harbour libra'))
+    expect([...text().querySelectorAll('p')].map(({ textContent }) => textContent)).toEqual(['The harbour libra', 'ry opens again'])
+    expect(announced()).toHaveTextContent('Page 6 of 12')
+    await userEvent.click(screen.getByRole('button', { name: 'Previous page' }))
+    await waitFor(() => expect(text()).toHaveTextContent('Page 4'))
+
+    await switchText()
+    expect(text()).toBeNull()
+  })
+
+  it('says so on a page without words that was opened, and is no choice without any words', async () => {
+    reader.words.set(4, [])
+    await openWords()
+    await switchText()
+    expect(await screen.findByText('This page has no words.')).toBeInTheDocument()
+    expect(announced()).toHaveTextContent('Page 4 of 12')
+  })
+
+  it('is not offered for a comic', async () => {
+    await openIssue({ kind: 'comic' })
+    await userEvent.click(screen.getByRole('button', { name: 'View' }))
+    expect(screen.getByRole('radio', { name: 'One page' })).toBeVisible()
+    expect(screen.queryByRole('switch', { name: 'Read as text' })).toBeNull()
+  })
+})
+
 describe('selecting with a mouse', () => {
   it('takes the words that the drag goes over, backwards too, and copies them without the breaks of the lines', async () => {
     await openWords()
@@ -114,12 +158,22 @@ describe('selecting with a mouse', () => {
     expect(screen.queryByText(/words of this page/)).toBeNull()
   })
 
-  it('still zooms with a double click and selects no word', async () => {
+  it('fits the column with a double click and selects no word, and leads back with the next one', async () => {
     await openWords()
-    click(HARBOUR)
-    click(HARBOUR)
+    const width = () => parseFloat(document.querySelector<HTMLElement>('[data-page="4"]')!.parentElement!.style.width)
+    const double = (at: number[]) => {
+      click(at)
+      click(at)
+    }
+    // The lines are 340 px wide, and have 92 % of 600 px then.
+    double(HARBOUR)
     expect(selected()).toHaveLength(0)
-    expect(document.querySelector<HTMLElement>('[data-page="4"]')!.parentElement!.style.width).toBe('1500px')
+    expect(width()).toBeCloseTo(600 * 600 * 0.92 / 340, 0)
+    double(HARBOUR)
+    expect(width()).toBe(600)
+    // Beside the words, as on a photo, it goes to 250 %.
+    double(BESIDE)
+    expect(width()).toBe(1500)
   })
 
   it('has the shape of a text cursor over words, of a finger over a highlight, and none beside them', async () => {

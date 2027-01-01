@@ -14,13 +14,17 @@ import {
   type SheetRoom,
 } from './page-geometry'
 import { pageAspect, pageShares, pageSpreads, type PageLayout, type PageSizes } from './page-spreads'
+import type { Column } from './column-under'
 import {
   ARROW_STEP,
+  COLUMN_SHARE,
   FLICK_SPEED,
   KEY_ZOOM,
+  MAX_ZOOM,
   PAGE_STEP,
   TAP_ZOOM,
   TURN_SHARE,
+  WORTH_FITTING,
 } from './reader-thresholds'
 import type { Box } from './word-selection'
 
@@ -430,6 +434,18 @@ export function zoomInOrOut(at: Point): ReaderChange {
     ...zoomTo(state.view.zoom > 1 ? 1 : TAP_ZOOM, at, at)(state),
     settles: true,
   })
+}
+
+/** A double tap on a column of text: it fills the width, with the line under the finger in the middle, and goes back with the next one. */
+export function fitColumn(page: number, { left, right, line }: Column, at: Point): ReaderChange {
+  return state => {
+    const box = placeBox(state, page, [left, line, right, line])
+    const zoom = Math.min(MAX_ZOOM, state.view.zoom * state.stage.width * COLUMN_SHARE / box.width)
+    if (state.view.zoom > 1 || zoom < WORTH_FITTING) return zoomInOrOut(at)(state)
+    const from = { x: box.left + box.width / 2, y: box.top }
+
+    return { ...zoomTo(zoom, from, { x: state.stage.width / 2, y: state.stage.height / 2 })(state), settles: true }
+  }
 }
 
 /** A page that cannot move leaves the state as it is, so nothing is drawn again. */

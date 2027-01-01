@@ -18,6 +18,8 @@ interface IssueToolbarProps {
   rightToLeft: boolean
   twoPages: boolean
   shifted: boolean
+  /** Whether the words are read in the place of the pages, or null for an issue that has none. */
+  asText: boolean | null
   full: boolean
   panel: PanelTab | null
   /** Whether the download and full screen have to stand in the panel View. */
@@ -31,6 +33,7 @@ interface IssueToolbarProps {
   onChooseView: (choice: Partial<ReaderView>) => void
   onChooseDirection: (rightToLeft: boolean) => void
   onShiftPairs: () => void
+  onReadAsText: (asText: boolean) => void
   onSwitchFull: (() => void) | null
   onFocusPages: () => void
 }
@@ -44,6 +47,7 @@ export function IssueToolbar({
   rightToLeft,
   twoPages,
   shifted,
+  asText,
   full,
   panel,
   short,
@@ -55,6 +59,7 @@ export function IssueToolbar({
   onChooseView,
   onChooseDirection,
   onShiftPairs,
+  onReadAsText,
   onSwitchFull,
   onFocusPages,
 }: IssueToolbarProps) {
@@ -95,10 +100,12 @@ export function IssueToolbar({
           zoom={zoom}
           twoPages={twoPages}
           shifted={shifted}
+          asText={asText}
           rightToLeft={isComic || isRightToLeftTitle || rightToLeft ? rightToLeft : null}
           entries={entries}
           onChoose={onChooseView}
           onShiftPairs={onShiftPairs}
+          onReadAsText={onReadAsText}
           onChooseDirection={onChooseDirection}
           onDone={onFocusPages}
         />

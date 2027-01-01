@@ -38,8 +38,10 @@ import { useHasText, useIssueSearch } from '../../services/use-reader-queries'
 import { useReaderView, useReadingDirection, type ReaderView } from '../../stores/reader-view-store'
 import { IssuePanel } from './IssuePanel'
 import { IssueToolbar } from './IssueToolbar'
+import { moveText } from './move-text'
 import { spreadName } from './page-spreads'
 import { PageChooser } from './PageChooser'
+import { PageAsText } from './PageAsText'
 import { PageStage } from './PageStage'
 import {
   chooseDirection,
@@ -162,6 +164,9 @@ export function IssueReader({
   }))
   const { hidden, near, wake, hide, onControlFocus, pointer } = useRestingControls()
   const [noted, setNoted] = useState<Noted | null>(null)
+  /** Whether the words of the pages are read in their place. */
+  const [asText, setAsText] = useState(false)
+  const text = useRef<HTMLDivElement>(null)
   const { spoken, speak } = useSpoken()
   const coversPages = useSize(reader).width < WIDE_READER
   const focusPages = () => reader.current?.focus({ preventScroll: true })
@@ -188,7 +193,7 @@ export function IssueReader({
     large: pagesToSharpen(state, shown, issue.kind),
   })
   const hasText = useHasText(issue)
-  const words = useShownWords(issue, hasText, shown, pictures, searched)
+  const words = useShownWords(issue, hasText, shown, pictures, searched, asText)
   const finds = new Map([...words].map(([page, { text }]) => [page, text ? findsOf(text) : []]))
   const hands = useWordSelection({
     state,
@@ -330,7 +335,12 @@ export function IssueReader({
     onSearch: issue.kind === 'comic' ? null : panel.openSearch,
     onFindStep: pagesWithFinds.length > 0 ? steps.step : null,
     onGoBack: () => change(goBack()),
+    onText: key => asText && moveText(text.current, key, {
+      rightToLeft: state.rightToLeft,
+      turn: step => change(turnPage(step)),
+    }),
     onWords: (key, isShifted) => {
+      if (asText) return false
       const isTaken = hands.onKey(key, isShifted)
       // The bar takes the focus along when Escape closes it.
       if (isTaken && key === 'Escape') focusPages()
@@ -372,18 +382,33 @@ export function IssueReader({
       data-panel-covers={coversPages || undefined}
     >
       <Pages inert={panel.tab !== null && coversPages} {...pointer}>
-        <PageStage
-          issueId={issue.publicId}
-          coverUrl={issue.coverUrl}
-          state={state}
-          change={change}
-          pictures={pictures}
-          hasText={hasText}
-          isBookmarked={marks.isBookmarked}
-          hands={hands}
-          marksOn={marksOn}
-          onTap={() => { if (hidden) wake(); else hide() }}
-        />
+        {/* The text says the same words. */}
+        <div inert={asText}>
+          <PageStage
+            issueId={issue.publicId}
+            coverUrl={issue.coverUrl}
+            state={state}
+            change={change}
+            pictures={pictures}
+            hasText={hasText}
+            isBookmarked={marks.isBookmarked}
+            hands={hands}
+            marksOn={marksOn}
+            onTap={() => { if (hidden) wake(); else hide() }}
+          />
+        </div>
+        {asText && (
+          <PageAsText
+            ref={text}
+            pages={shown}
+            words={words}
+            forward={state.forward}
+            hasPrevious={before !== undefined}
+            hasNext={after !== undefined}
+            onTurn={step => change(turnPage(step))}
+            onTap={() => { if (hidden) wake(); else hide() }}
+          />
+        )}
         <Announcement text={name} />
         <Announcement text={findsText(finds)} />
         <SpokenText spoken={spoken} />
@@ -398,6 +423,7 @@ export function IssueReader({
               rightToLeft={state.rightToLeft}
               twoPages={showsTwoPages(state)}
               shifted={state.shifted}
+              asText={hasText && issue.kind !== 'comic' ? asText : null}
               full={full}
               panel={panel.tab}
               short={state.stage.width < TOOLBAR_ROOM}
@@ -409,17 +435,21 @@ export function IssueReader({
               onChooseView={choose}
               onChooseDirection={turnRound}
               onShiftPairs={() => change(shiftPairs())}
+              onReadAsText={setAsText}
               onSwitchFull={onSwitchFull && (() => onSwitchFull(!full))}
               onFocusPages={focusPages}
             />
           </TopBar>
-          <TurnButtons
-            rightToLeft={state.rightToLeft}
-            hasPrevious={before !== undefined}
-            hasNext={after !== undefined}
-            near={near}
-            onTurn={step => change(turnPage(step))}
-          />
+          {/* The text has such buttons at its end. */}
+          {!asText && (
+            <TurnButtons
+              rightToLeft={state.rightToLeft}
+              hasPrevious={before !== undefined}
+              hasNext={after !== undefined}
+              near={near}
+              onTurn={step => change(turnPage(step))}
+            />
+          )}
           <WayOn
             issue={issue}
             returnPage={isNarrow ? back : null}

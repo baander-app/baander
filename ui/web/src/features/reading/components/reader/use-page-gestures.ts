@@ -4,6 +4,7 @@ import { WheelTurns } from '../../../../../../book-view/src/index.ts'
 import type { PageView } from './page-geometry'
 import {
   canMove,
+  fitColumn,
   movePage,
   pressKey,
   releaseSwipe,
@@ -46,7 +47,7 @@ interface PageGestures {
   stage: RefObject<HTMLDivElement | null>
   state: ReaderState
   change: (change: ReaderChange) => void
-  words: Pick<WordHands, 'canSelect' | 'under' | 'begin' | 'extend' | 'finish' | 'press'>
+  words: Pick<WordHands, 'canSelect' | 'columnAt' | 'under' | 'begin' | 'extend' | 'finish' | 'press'>
   onTap: () => void
 }
 
@@ -138,7 +139,8 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
     const previous = lastTap.current
     if (previous && time - previous.time < DOUBLE_TAP_MS && distance(previous.at, at) < DOUBLE_TAP_REACH) {
       lastTap.current = null
-      change(zoomInOrOut(at))
+      const found = words.columnAt(at)
+      change(found ? fitColumn(found.page, found.column, at) : zoomInOrOut(at))
       return
     }
     lastTap.current = { at, time }

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import type { Point } from '@/features/reader/lib/geometry'
 import type { Highlight } from '../../api/types'
 import type { PageWords } from '../../services/use-reader-queries'
+import { columnUnder, type Column } from './column-under'
 import { pageAspect } from './page-spreads'
 import {
   bringIntoSight,
@@ -176,6 +177,15 @@ export function useWordSelection({
     /** The highlight whose bar is open. */
     highlight,
     isMoving,
+
+    /** The column of text under a point, or null where none is known: in a picture, in a comic, and as long as the words are on their way. */
+    columnAt: (point: Point): { page: number; column: Column } | null => {
+      const page = pageAt(state, point)
+      const text = page === null ? null : textOf(page)
+      const column = page !== null && text ? columnUnder(text, pointOnPage(state, page, point)) : null
+
+      return page !== null && column ? { page, column } : null
+    },
 
     /** What a mouse has under it, for its shape. */
     under: (point: Point): 'highlight' | 'word' | null => {
