@@ -113,7 +113,8 @@ public:
         window_.resize(700, 800);
         if (!view) return;
         view->setParentItem(window_.contentItem());
-        view->setSize(window_.contentItem()->size());
+        // The item with the content of a window has no size before the window is shown.
+        view->setSize(window_.size());
         window_.show();
     }
 

@@ -125,7 +125,7 @@ export class PagesFlow implements Flow {
     if (!this.stop) return
     const { spread } = this.stop
     const sheets = this.prepare(spread)
-    const isThere = sheets.every(({ state }) => state === 'ready')
+    const isThere = this.host.hasRoom && sheets.every(({ state }) => state === 'ready')
     // A section that failed keeps the goal for another try.
     if (isThere && this.pending) {
       const { goal, by } = this.pending

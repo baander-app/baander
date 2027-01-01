@@ -230,7 +230,7 @@ export class ScrollFlow implements Flow {
     if (!section) return
     const sheet = this.host.sheet(section)
     this.host.onState(sheet)
-    if (sheet.state !== 'ready' || !sheet.content) return
+    if (!this.host.hasRoom || sheet.state !== 'ready' || !sheet.content) return
     this.pending = null
     this.anchor = { section: section.number, character: goalOf(goal, sheet) }
     const top = this.tops[this.indexOf(section.number)]

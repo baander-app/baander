@@ -163,6 +163,32 @@ test('a book from right to left has its first page at the right', async ({ page 
   expect(next.start).toEqual(first.end)
 })
 
+for (const flow of ['pages', 'scroll'] as const) {
+  test(`a view that gets its size later says no place before, with ${flow}`, async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([STORY]))
+    const { start } = await reader.go({ section: 2, character: 900 })
+    await page.evaluate(sent => {
+      const main = document.querySelector('main') as HTMLElement
+      window.view.close()
+      main.style.height = '0'
+      window.view = new window.engine.BookView(main, event => window.events.push(event))
+      window.events.length = 0
+      window.view.send(sent)
+    }, book([STORY], { at: { section: 2, character: 900 }, look: { ...LOOK, flow } }))
+    await page.waitForFunction(() => document.querySelector<HTMLIFrameElement>('[data-section="2"] iframe')?.contentDocument?.readyState === 'complete')
+    await reader.rest()
+    expect(await reader.events('place')).toEqual([])
+
+    await page.evaluate(() => { (document.querySelector('main') as HTMLElement).style.height = '' })
+    const place = await reader.next('place')
+    expect(place.by).toBe('open')
+    expect(comesBefore({ section: 2, character: 900 }, place.start)).toBe(false)
+    expect(comesBefore({ section: 2, character: 900 }, place.end)).toBe(true)
+    if (flow === 'pages') expect(place.start).toEqual(start)
+  })
+}
+
 test('a section of 300,000 characters is there within a second', async ({ page }) => {
   const reader = new Reader(page)
   await reader.open(book([STORY, LONG]))

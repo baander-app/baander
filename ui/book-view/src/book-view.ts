@@ -225,6 +225,10 @@ export class BookView implements FlowHost {
 
   // What the pages need
 
+  get hasRoom(): boolean {
+    return this.size.width > 0 && this.size.height > 0
+  }
+
   get isStill(): boolean {
     return this.look.still ?? matchMedia('(prefers-reduced-motion: reduce)').matches
   }

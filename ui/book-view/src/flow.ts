@@ -27,6 +27,8 @@ export interface Sight {
 export interface FlowHost {
   readonly stage: HTMLElement
   readonly size: Size
+  /** An app can open a book before its view has a size. The way to the place waits for that, as for the section. */
+  readonly hasRoom: boolean
   readonly book: Book
   readonly look: Look
   /** Turns without a movement. */

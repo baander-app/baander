@@ -643,7 +643,7 @@
       if (!this.stop) return;
       const { spread } = this.stop;
       const sheets = this.prepare(spread);
-      const isThere = sheets.every(({ state }) => state === "ready");
+      const isThere = this.host.hasRoom && sheets.every(({ state }) => state === "ready");
       if (isThere && this.pending) {
         const { goal, by } = this.pending;
         const sheet = sheets.find(({ section }) => section.number === goal.section) ?? sheets[0];
@@ -1428,7 +1428,7 @@
       if (!section) return;
       const sheet = this.host.sheet(section);
       this.host.onState(sheet);
-      if (sheet.state !== "ready" || !sheet.content) return;
+      if (!this.host.hasRoom || sheet.state !== "ready" || !sheet.content) return;
       this.pending = null;
       this.anchor = { section: section.number, character: goalOf(goal, sheet) };
       const top = this.tops[this.indexOf(section.number)];
@@ -2979,6 +2979,9 @@
       this.flow?.relay();
     }
     // What the pages need
+    get hasRoom() {
+      return this.size.width > 0 && this.size.height > 0;
+    }
     get isStill() {
       return this.look.still ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
     }

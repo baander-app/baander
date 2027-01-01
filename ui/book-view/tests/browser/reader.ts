@@ -73,9 +73,23 @@ export class Reader {
     return (await this.events(type)).at(-1) as BookEventOf<Type>
   }
 
-  /** Lets a movement and the layout ahead come to an end. */
+  /** Lets a movement and the layout ahead come to an end. A slow computer draws the last frame of a movement much later. */
   async rest(): Promise<void> {
-    await this.page.waitForTimeout(220)
+    await this.page.evaluate(async () => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+      const places = () => [...document.querySelectorAll<HTMLElement>('[data-section]')].map(sheet => {
+        // Firefox lets nobody look into the page that it shows for an error.
+        const inside = sheet.querySelector('iframe')?.contentDocument?.defaultView
+
+        return [sheet.style.cssText, inside?.scrollX, inside?.scrollY].join()
+      }).join()
+      await new Promise(resolve => setTimeout(resolve, 220))
+      let before: string
+      do {
+        before = places()
+        await frame()
+      } while (places() !== before)
+    })
   }
 
   async turn(by: 1 | -1 = 1): Promise<BookEventOf<'place'>> {
