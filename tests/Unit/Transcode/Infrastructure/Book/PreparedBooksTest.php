@@ -15,6 +15,7 @@ use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Book\PreparedBooks;
 use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\BatchWait;
+use App\Transcode\Infrastructure\PagePicture\WaitingClient;
 use App\Transcode\Infrastructure\Storage\PreparedBookFiles;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Connection;
@@ -22,7 +23,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
+use SwooleBundle\SwooleBundle\Server\HttpServer;
+use SwooleBundle\SwooleBundle\Server\HttpServerConfiguration;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 final class PreparedBooksTest extends TestCase
 {
@@ -47,7 +51,12 @@ final class PreparedBooksTest extends TestCase
 
     public function testTheFirstReaderWaitsForTheBookAndTheNextOneDoesNot(): void
     {
-        $this->batches->beforeWatch = fn () => $this->prepare();
+        $looks = 0;
+        $this->batches->beforeWatch = function () use (&$looks): void {
+            if (++$looks === 2) {
+                $this->prepare();
+            }
+        };
 
         $this->books()->open(self::source());
         self::assertSame([self::KEY . '-book-1'], array_keys($this->batches->works));
@@ -152,7 +161,9 @@ final class PreparedBooksTest extends TestCase
     {
         $database = new PooledDatabase(self::createStub(EntityManagerInterface::class), self::createStub(Connection::class), new EventManager(), new Swoole());
 
-        return new PreparedBooks($this->files, $this->batches, new BatchWait($this->batches, $database, $waitSeconds, 0.0));
+        $client = new WaitingClient(new RequestStack(), new HttpServer(self::createStub(HttpServerConfiguration::class)));
+
+        return new PreparedBooks($this->files, new BatchWait($this->batches, $database, $client, $waitSeconds, 0.0));
     }
 
     private static function source(): DocumentSource

@@ -26,6 +26,9 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
     /** @var array<int, Closure(): void> what happens to the file before a run draws the page */
     public array $beforePage = [];
 
+    /** @var array<int, float> how long a page takes that is not there at once; the run reports meanwhile */
+    public array $secondsPerPage = [];
+
     /** @var list<int> the pages without words */
     public array $empty = [];
 
@@ -68,6 +71,11 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
                 return $this->endings[$page];
             }
             ($this->beforePage[$page] ?? null)?->__invoke();
+            for ($readyAt = microtime(true) + ($this->secondsPerPage[$page] ?? 0.0); microtime(true) < $readyAt; usleep(20_000)) {
+                if (!$follow([])) {
+                    return null;
+                }
+            }
             $file = $directory . '/page-' . $page . '.jpg';
             $picture = fopen($file, 'xb');
             ftruncate($picture, $this->bytes);

@@ -50,15 +50,12 @@ final readonly class PagePictures implements PagePicturesInterface, PageWordsInt
             throw new InvalidArgumentException('The file has no such page.');
         }
         $batch = PagePictureBatch::around($source, $pageCount, $page, $width);
-        $picture = $this->files->read($batch, $page);
-        if ($picture === null) {
-            $this->batches->admit($batch);
-        }
+        $picture = $this->files->read($batch, $page) ?? $this->wait->for($batch, $page, fn (): ?string => $this->files->read($batch, $page));
         if ($page > $batch->lastPage - self::LAST_PAGES) {
             $this->prepare($batch->following($pageCount));
         }
 
-        return $picture ?? $this->wait->for($batch, fn (): ?string => $this->files->read($batch, $page));
+        return $picture;
     }
 
     private function prepare(?PagePictureBatch $batch): void

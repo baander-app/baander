@@ -38,11 +38,13 @@ final class PagePictureBatchEntity
     #[ORM\Column(name: 'last_page', type: 'integer')]
     private int $lastPage;
 
-    #[ORM\Column(name: 'requested_page', type: 'integer', nullable: true)]
-    private ?int $requestedPage;
-
-    #[ORM\Column(name: 'requested_at', type: 'datetime_immutable', nullable: true)]
-    private ?DateTimeImmutable $requestedAt;
+    /**
+     * The requests that wait for a page of the batch, each with the epoch seconds of its last mark; null while none ever did.
+     *
+     * @var list<array{token: string, page: int, at: float}>|null
+     */
+    #[ORM\Column(name: 'waiting', type: 'json', nullable: true, options: ['jsonb' => true])]
+    private ?array $waiting;
 
     #[ORM\Column(name: 'state', type: 'text')]
     private string $state;

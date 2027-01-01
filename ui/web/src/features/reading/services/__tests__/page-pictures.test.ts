@@ -95,12 +95,49 @@ describe('the pictures of an open issue', () => {
     expect(held(everyPage)).toEqual([58, 59, 60, 61, 62, 63, 64])
   })
 
+  it('asks for no page around the shown ones before those are there', async () => {
+    show([12, 13])
+    await requests[1].answer()
+    expect(asked()).toEqual([12, 13])
+    await requests[0].answer()
+    expect(asked()).toEqual([12, 13, 14, 15])
+  })
+
+  it('asks for the pages around a shown page that failed', async () => {
+    show([12])
+    await requests[0].fail()
+    expect(asked()).toEqual([12, 13, 14])
+  })
+
+  it('waits with the pages around for the sharper picture of the shown one', async () => {
+    show([12], { large: [12] })
+    await requests[0].answer()
+    expect(asked()).toEqual([12, '12 large'])
+    await requests[1].answer()
+    expect(asked()).toEqual([12, '12 large', 13, 14])
+  })
+
+  it('gives up the requests for the pages around when another page comes into view, and asks again later', async () => {
+    show([12])
+    await requests[0].answer()
+    await requests[1].answer()
+    expect(asked()).toEqual([12, 13, 14, 15])
+    // Page 14 is still on its way, and it is also near the page that is shown now.
+    show([10])
+    expect(requests.slice(2, 4).map(({ signal }) => signal.aborted)).toEqual([true, true])
+    expect(asked().slice(4)).toEqual([10])
+    expect(pictures.picture(13).src).not.toBeNull()
+
+    await requests[4].answer()
+    expect(asked().slice(5)).toEqual([11, 14])
+  })
+
   it('aborts a request for a page the reader left behind, and gives its place to another', async () => {
     show([12])
     const [first] = requests
     show([80])
     expect(first.signal.aborted).toBe(true)
-    expect(asked()).toEqual([12, 13, 80, 81])
+    expect(asked()).toEqual([12, 80])
     await first.answer()
     expect(alive.size).toBe(0)
     expect(pictures.picture(12).src).toBeNull()
@@ -136,6 +173,7 @@ describe('the pictures of an open issue', () => {
 
   it('asks again for a page that failed ahead when the reader comes to it', async () => {
     show([12])
+    await requests[0].answer()
     await requests[1].fail()
     expect(pictures.picture(13).failure).toBe('failed')
     show([13])
@@ -144,9 +182,10 @@ describe('the pictures of an open issue', () => {
     expect(pictures.picture(13).src).not.toBeNull()
   })
 
-  it('counts the wait for a page anew when the page comes into view', () => {
+  it('counts the wait for a page anew when the page comes into view', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
     show([12])
+    await requests[0].answer()
     clock.mockReturnValue(51_000)
     show([13])
     clock.mockReturnValue(52_000)
@@ -178,6 +217,6 @@ describe('the pictures of an open issue', () => {
     expect(alive.size).toBe(0)
     requests = []
     show([12])
-    expect(asked()).toEqual([12, 13])
+    expect(asked()).toEqual([12])
   })
 })

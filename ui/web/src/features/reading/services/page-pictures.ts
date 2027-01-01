@@ -1,4 +1,4 @@
-import { PictureLine, type PictureFailure } from './picture-line'
+import { PictureLine, type PictureFailure, type PictureSlot } from './picture-line'
 import { PAGE_WIDTHS } from './reader-api'
 
 const PAGES_BEFORE = 2
@@ -28,10 +28,17 @@ function pagesBetween(first: number, last: number): number[] {
   return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => first + index)
 }
 
-/** Holds the pictures of the shown pages, two before them and four after them. */
+const isSettled = ({ state }: PictureSlot) => state === 'ready' || state === 'failed'
+
+/**
+ * Holds the pictures of the shown pages, two before them and four after them. The pages around are asked for
+ * once the shown ones are there: for the server every request is a reader who waits.
+ */
 export class PagePictures extends PictureLine {
   private readonly pictures = new Map<number, PagePicture>()
   private shown: readonly number[] = []
+  private inSight: readonly PictureSlot[] = []
+  private around: readonly number[] = []
 
   constructor(issueId: string) {
     super(issueId, REQUESTS_AT_ONCE)
@@ -46,7 +53,7 @@ export class PagePictures extends PictureLine {
     const last = pages[pages.length - 1]
     const before = pagesBetween(Math.max(1, first - PAGES_BEFORE), first - 1).reverse()
     const after = pagesBetween(last + 1, Math.min(pageCount, last + PAGES_AFTER))
-    const around = forward ? [...after, ...before] : [...before, ...after]
+    this.around = forward ? [...after, ...before] : [...before, ...after]
 
     for (const slot of this.held()) {
       // A page that failed before it was shown asks again when the reader comes to it.
@@ -56,15 +63,14 @@ export class PagePictures extends PictureLine {
     this.shown = pages
 
     const sharpened = pages.filter(page => large.includes(page) || this.find(page, PAGE_WIDTHS.large))
-    const wanted = [
+    this.inSight = [
       ...pages.map(page => this.slot(page, PAGE_WIDTHS.usual)),
       ...sharpened.map(page => this.slot(page, PAGE_WIDTHS.large)),
-      ...around.map(page => this.slot(page, PAGE_WIDTHS.usual)),
     ]
-    for (const slot of wanted) {
+    for (const slot of this.inSight) {
       if (cameIntoView.includes(slot.page)) slot.wantedSince = Date.now()
     }
-    this.need(wanted)
+    this.needPages()
   }
 
   retry(page: number): void {
@@ -73,17 +79,28 @@ export class PagePictures extends PictureLine {
       slot.state = 'waiting'
       slot.failure = null
     }
-    this.load()
-    this.publish()
+    this.needPages()
   }
 
   /** The next `show` starts again. */
   override clear(): void {
     this.shown = []
+    this.inSight = []
+    this.around = []
     super.clear()
   }
 
+  /** Until the pages in sight are there, those around keep the pictures they have and give up their requests. */
+  private needPages(): void {
+    const around = this.around.map(page => this.slot(page, PAGE_WIDTHS.usual))
+    this.need([...this.inSight, ...(this.inSight.every(isSettled) ? around : around.filter(isSettled))])
+  }
+
   protected publish(): void {
+    if (this.inSight.every(isSettled) && this.around.some(page => !this.find(page, PAGE_WIDTHS.usual))) {
+      this.needPages()
+      return
+    }
     const pages = new Set(this.held().map(({ page }) => page))
     let changed = false
     for (const page of this.pictures.keys()) {

@@ -9,6 +9,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
+use App\Transcode\Application\DTO\PagePictureRequest;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\DocumentSource;
@@ -109,11 +110,121 @@ final class PagePictureExecutorTest extends TestCase
 
     public function testAStopPutsTheBatchBackAndKeepsThePagesItFinished(): void
     {
-        $this->execute($this->claim(9), fn (): bool => $this->files->holds(self::batch(null), 10));
+        $this->execute($this->claim(9), fn (): bool => $this->files->holds(self::batch(), 10));
 
         self::assertSame([9, 10], $this->drawn());
         self::assertFalse($this->batches->works['0123456789abcdef-1600-9']->failed);
         self::assertSame([], $this->batches->claims);
+    }
+
+    public function testABatchGivesWayOnceItsReaderHasThePageAndAnotherReaderWaitsElsewhere(): void
+    {
+        $claim = $this->claim(9);
+        $this->documents->beforePage[10] = $this->readerWaitsElsewhere(...);
+
+        $this->execute($claim);
+
+        self::assertSame([[9, 16]], $this->documents->runs);
+        self::assertSame([9, 10], $this->drawn(), 'The finished pages stay.');
+        self::assertFalse($this->batches->works['0123456789abcdef-1600-9']->failed);
+        self::assertSame([], $this->batches->claims, 'The batch is queued again.');
+
+        $this->batches->finish(self::batch(first: 57));
+        $this->execute($this->claim(null));
+
+        self::assertSame([[11, 16]], array_slice($this->documents->runs, 1));
+        self::assertSame(range(9, 16), $this->drawn());
+    }
+
+    public function testABatchThatNobodyWaitsForGivesWayBeforeItsFirstPage(): void
+    {
+        $this->readerWaitsElsewhere();
+
+        $this->execute($this->claim(null));
+
+        self::assertSame([], $this->documents->runs);
+        self::assertArrayHasKey('0123456789abcdef-1600-9', $this->batches->works);
+        self::assertSame([], $this->batches->claims);
+    }
+
+    public function testABatchGivesWayInTheMiddleOfAPageThatNobodyWaitsFor(): void
+    {
+        $claim = $this->claim(9);
+        $this->documents->secondsPerPage[10] = 5.0;
+        $this->documents->beforePage[10] = $this->readerWaitsElsewhere(...);
+        $startedAt = microtime(true);
+
+        $this->execute($claim);
+
+        self::assertLessThan(2.0, microtime(true) - $startedAt);
+        self::assertSame([9], $this->drawn());
+        self::assertSame([], $this->batches->claims);
+    }
+
+    public function testOfTwoReadersOfTwoBatchesTheOneOfTheRunningBatchGetsThePageFirst(): void
+    {
+        $this->readerWaitsElsewhere();
+        $this->documents->secondsPerPage[12] = 0.6;
+
+        $this->execute($this->claim(12));
+
+        self::assertSame([12], $this->drawn(), 'The other batch follows at once.');
+        self::assertSame([], $this->batches->claims);
+    }
+
+    public function testAJumpWithinTheRunningBatchIsAnsweredBeforeThePagesBetween(): void
+    {
+        $claim = $this->claim(9);
+        $this->documents->beforePage[10] = fn () => $this->readerWaits($claim->work->batch, 15);
+
+        $this->execute($claim);
+
+        self::assertSame([[9, 16], [15, 16], [11, 14]], $this->documents->runs);
+        self::assertSame(range(9, 16), $this->drawn());
+        self::assertSame([], $this->batches->works);
+    }
+
+    public function testAPageThatAReaderWaitsForIsFinishedBeforeThatOfAnotherReader(): void
+    {
+        $claim = $this->claim(10);
+        $this->documents->secondsPerPage[10] = 0.6;
+        $this->documents->beforePage[10] = fn () => $this->readerWaits($claim->work->batch, 14);
+
+        $this->execute($claim);
+
+        self::assertSame([[10, 16], [14, 16]], array_slice($this->documents->runs, 0, 2));
+        self::assertSame(range(9, 16), $this->drawn());
+    }
+
+    public function testPagesThatReadersWaitForAreDrawnBeforeThePageBetweenThem(): void
+    {
+        $claim = $this->claim(12);
+        $this->readerWaits($claim->work->batch, 14);
+
+        $this->execute($claim);
+
+        self::assertSame([[12, 12], [14, 16], [9, 11], [13, 13]], $this->documents->runs);
+    }
+
+    public function testABatchThatIsDrawnLeavesTheQueueAlthoughAReaderWaitsElsewhere(): void
+    {
+        $claim = $this->claim(9);
+        $this->documents->beforePage[16] = $this->readerWaitsElsewhere(...);
+
+        $this->execute($claim);
+
+        self::assertSame(['0123456789abcdef-1600-57'], array_keys($this->batches->works));
+    }
+
+    public function testABatchThatGivesWayLeavesTheCleaningOfTheCacheToTheNextOne(): void
+    {
+        $claim = $this->claim(9);
+        $this->documents->bytes = 200 * 1024 ** 2;
+        $this->documents->beforePage[15] = $this->readerWaitsElsewhere(...);
+
+        $this->execute($claim);
+
+        self::assertSame(range(9, 15), $this->drawn());
     }
 
     public function testAJobThatLostItsClaimStopsAndLeavesTheRowToTheNextOwner(): void
@@ -204,11 +315,32 @@ final class PagePictureExecutorTest extends TestCase
 
         $this->execute($this->claim(12, words: true));
 
-        self::assertSame([[12, 12], [1, 11], [13, 50]], $this->documents->runs);
+        self::assertSame([[12, 12], [13, 50], [1, 11]], $this->documents->runs);
         self::assertSame([], $this->batches->works);
         self::assertSame('side 12', PageWordsFile::read((string) $this->files->read(self::words(), 12))[0]['text'] ?? null);
         self::assertSame([], PageWordsFile::read((string) $this->files->read(self::words(), 11)), 'A page without words is read, too.');
         self::assertDirectoryDoesNotExist($this->storage . '/page-pictures/scratch');
+    }
+
+    public function testWordsThatReadersWaitForAreReadBeforeAllOthers(): void
+    {
+        $claim = $this->claim(12, words: true);
+        $this->readerWaits($claim->work->batch, 30);
+
+        $this->execute($claim);
+
+        self::assertSame([[12, 12], [30, 30], [31, 50], [1, 11], [13, 29]], $this->documents->runs);
+    }
+
+    public function testTheWordsOfOtherPagesGiveWayToAPageThatSomebodyWaitsFor(): void
+    {
+        $claim = $this->claim(12, words: true);
+        $this->documents->beforePage[12] = $this->readerWaitsElsewhere(...);
+
+        $this->execute($claim);
+
+        self::assertSame([[12, 12]], $this->documents->runs);
+        self::assertSame([], $this->batches->claims);
     }
 
     public function testAPageWhoseWordsCannotBeReadLeavesTheRequestedOneItsWords(): void
@@ -259,10 +391,34 @@ final class PagePictureExecutorTest extends TestCase
     {
         $this->makeComic();
 
-        $this->execute($this->claim(9), fn (): bool => $this->files->holds(self::batch(null), 10));
+        $this->execute($this->claim(9), fn (): bool => $this->files->holds(self::batch(), 10));
 
         self::assertSame([9, 10], $this->drawn());
         self::assertFalse($this->batches->works['0123456789abcdef-1600-9']->failed);
+    }
+
+    public function testAJumpWithinTheRunningBatchOfAComicIsAnsweredBeforeThePagesBetween(): void
+    {
+        $this->makeComic();
+        $claim = $this->claim(9);
+        $this->comics->beforePage[10] = fn () => $this->readerWaits($claim->work->batch, 15);
+
+        $this->execute($claim);
+
+        self::assertSame([range(9, 16), [15, 16, 11, 12, 13, 14]], $this->comics->runs);
+        self::assertSame([], $this->batches->works);
+    }
+
+    public function testTheBatchOfAComicGivesWay(): void
+    {
+        $this->makeComic();
+        $claim = $this->claim(9);
+        $this->comics->beforePage[10] = $this->readerWaitsElsewhere(...);
+
+        $this->execute($claim);
+
+        self::assertSame([9, 10], $this->drawn());
+        self::assertSame([], $this->batches->claims);
     }
 
     public function testAComicHasNoWordsToRead(): void
@@ -311,6 +467,17 @@ final class PagePictureExecutorTest extends TestCase
         self::assertNull($this->preparedBooks->read($batch->source));
     }
 
+    public function testABookIsFinishedAlthoughItsReaderLeftAndAnotherOneWaits(): void
+    {
+        $batch = $this->book();
+        $this->books->meanwhile = $this->readerWaitsElsewhere(...);
+
+        $this->execute($this->claimOf($batch));
+
+        self::assertNotNull($this->preparedBooks->read($batch->source));
+        self::assertArrayNotHasKey($batch->key(), $this->batches->works);
+    }
+
     public function testAStopPutsABookBackIntoTheQueue(): void
     {
         $batch = $this->book();
@@ -342,9 +509,28 @@ final class PagePictureExecutorTest extends TestCase
             ->run($claim, $stopRequested ?? static fn (): bool => false);
     }
 
+    /** @param int|null $requested the page that a reader waits for; the readers of an earlier claim have left */
     private function claim(?int $requested, bool $words = false): PagePictureClaim
     {
-        return $this->claimOf($words ? self::words($requested, $this->storage . '/a.pdf') : self::batch($requested, $this->storage . '/a.pdf'));
+        $batch = $words ? self::words($this->storage . '/a.pdf') : self::batch($this->storage . '/a.pdf');
+        unset($this->batches->waiting[$batch->key()]);
+        if ($requested !== null) {
+            $this->readerWaits($batch, $requested);
+        }
+
+        return $this->claimOf($batch);
+    }
+
+    /** Another reader, who does not leave before the test does. */
+    private function readerWaits(PagePictureBatch $batch, int $page): void
+    {
+        $this->batches->join(new PagePictureRequest($batch, $page, 'reader of ' . $page));
+    }
+
+    /** A reader of the same file, whose page no claim draws yet. */
+    private function readerWaitsElsewhere(): void
+    {
+        $this->readerWaits(self::batch($this->storage . '/a.pdf', 57), 61);
     }
 
     private function claimOf(PagePictureBatch $batch): PagePictureClaim
@@ -360,14 +546,14 @@ final class PagePictureExecutorTest extends TestCase
         return $claim;
     }
 
-    private static function batch(?int $requested, string $path = '/media/a.pdf'): PagePictureBatch
+    private static function batch(string $path = '/media/a.pdf', int $first = 9): PagePictureBatch
     {
-        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), 1600, 9, 16, $requested);
+        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), 1600, $first, $first + 7);
     }
 
-    private static function words(?int $requested = null, string $path = '/media/a.pdf'): PagePictureBatch
+    private static function words(string $path = '/media/a.pdf'): PagePictureBatch
     {
-        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), null, 1, 50, $requested);
+        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), null, 1, 50);
     }
 
     private function writeScannedFile(): void
@@ -385,6 +571,6 @@ final class PagePictureExecutorTest extends TestCase
     /** @return list<int> */
     private function drawn(): array
     {
-        return array_filter(range(9, 16), fn (int $page): bool => $this->files->holds(self::batch(null), $page)) |> array_values(...);
+        return array_filter(range(9, 16), fn (int $page): bool => $this->files->holds(self::batch(), $page)) |> array_values(...);
     }
 }

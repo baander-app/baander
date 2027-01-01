@@ -41,7 +41,7 @@ final class PagePictureWaitTest extends TestCase
         return new PageReadersKernel($directory, $databaseUrl);
     }
 
-    public function testMoreWaitingReadersThanConnectionsDoNotHoldUpAnotherRequestAndGetTheirPages(): void
+    public function testMoreWaitingReadersThanConnectionsDoNotHoldUpAnotherRequestAndGetTheirPagesWhileTheirRowsAreLocked(): void
     {
         $this->openLibrary(LibraryType::Publication);
         $issue = '/api/reading/issues/' . $this->issue()->getPublicId()->toString();

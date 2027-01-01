@@ -8,6 +8,7 @@ use App\Transcode\Application\Port\Document\ComicArchivePortInterface;
 use App\Transcode\Application\Port\Document\ComicPages;
 use App\Transcode\Application\Port\Document\DocumentCover;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
+use Closure;
 use LogicException;
 
 /** Draws every page except the broken ones, and reports each as soon as it is there. */
@@ -18,6 +19,9 @@ final class ScriptedComicArchives implements ComicArchivePortInterface
 
     /** @var list<int> */
     public array $broken = [];
+
+    /** @var array<int, Closure(): void> what happens before a run draws the page */
+    public array $beforePage = [];
 
     #[\Override]
     public function read(string $path): ComicPages
@@ -36,6 +40,7 @@ final class ScriptedComicArchives implements ComicArchivePortInterface
     {
         $this->runs[] = $pages;
         foreach (array_diff($pages, $this->broken) as $page) {
+            ($this->beforePage[$page] ?? null)?->__invoke();
             file_put_contents($directory . '/page-' . $page . '.jpg', 'picture');
             if (!$follow([$page => $directory . '/page-' . $page . '.jpg'])) {
                 return null;

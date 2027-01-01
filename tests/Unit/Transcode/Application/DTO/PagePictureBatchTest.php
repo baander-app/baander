@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Application\DTO;
 
 use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\DTO\PagePictureRequest;
 use App\Transcode\Application\Port\Document\DocumentSource;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,10 +20,9 @@ final class PagePictureBatchTest extends TestCase
     {
         $batch = PagePictureBatch::around(self::source(), 44, $page, 1600);
 
-        self::assertSame([$first, $last, $page], [$batch->firstPage, $batch->lastPage, $batch->requestedPage]);
+        self::assertSame([$first, $last], [$batch->firstPage, $batch->lastPage]);
         self::assertSame(self::KEY . '-1600-' . $first, $batch->key());
         self::assertSame($next, $batch->following(44)?->firstPage);
-        self::assertNull($batch->following(44)?->requestedPage, 'Nobody waits for the batch ahead.');
     }
 
     /** @return iterable<string, array{int, int, int, int|null}> */
@@ -61,13 +61,12 @@ final class PagePictureBatchTest extends TestCase
         yield 'the words of pages' => [null, 'words', [[1, 50], [51, 100]]];
     }
 
-    public function testABookIsOneBatchThatAReaderWaitsFor(): void
+    public function testABookIsOneBatch(): void
     {
         $book = PagePictureBatch::ofBook(self::source());
 
         self::assertSame(self::KEY . '-book-1', $book->key());
         self::assertSame(1, preg_match(PagePictureBatch::KEY_PATTERN, $book->key()));
-        self::assertSame(1, $book->requestedPage);
         self::assertTrue(PagePictureBatch::isKeyOfBook($book->key()));
         self::assertFalse(PagePictureBatch::around(self::source(), 1, 1, null)->key() |> PagePictureBatch::isKeyOfBook(...));
     }
@@ -78,22 +77,38 @@ final class PagePictureBatchTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new PagePictureBatch(...[...['source' => self::source(), 'width' => 1600, 'firstPage' => 9, 'lastPage' => 16, 'requestedPage' => 9], ...$change]);
+        new PagePictureBatch(...[...['source' => self::source(), 'width' => 1600, 'firstPage' => 9, 'lastPage' => 16], ...$change]);
     }
 
     /** @return iterable<string, array{array<string, DocumentSource|int|bool|null>}> */
     public static function impossible(): iterable
     {
-        yield 'a book with pages' => [['width' => null, 'firstPage' => 1, 'lastPage' => 50, 'requestedPage' => 1, 'isBook' => true]];
-        yield 'a book with a width' => [['firstPage' => 1, 'lastPage' => 1, 'requestedPage' => 1, 'isBook' => true]];
+        yield 'a book with pages' => [['width' => null, 'firstPage' => 1, 'lastPage' => 50, 'isBook' => true]];
+        yield 'a book with a width' => [['firstPage' => 1, 'lastPage' => 1, 'isBook' => true]];
         yield 'a width that is not offered' => [['width' => 1601]];
         yield 'a digest that could leave its folder' => [['source' => self::source(key: '../../../../etc/')]];
         yield 'a relative path' => [['source' => self::source(path: 'a.pdf')]];
-        yield 'a start inside another batch' => [['firstPage' => 10, 'requestedPage' => null]];
+        yield 'a start inside another batch' => [['firstPage' => 10]];
         yield 'nine pages' => [['lastPage' => 17]];
         yield 'the start of a batch of another width' => [['width' => 240]];
         yield 'more small pictures than one job draws' => [['width' => 240, 'firstPage' => 1, 'lastPage' => 25]];
-        yield 'a requested page outside' => [['requestedPage' => 17]];
+    }
+
+    #[DataProvider('foreignPages')]
+    public function testARequestWaitsForAPageOfItsBatch(int $page): void
+    {
+        $batch = PagePictureBatch::around(self::source(), 44, 9, 1600);
+
+        $this->expectException(InvalidArgumentException::class);
+
+        new PagePictureRequest($batch, $page, 'a');
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function foreignPages(): iterable
+    {
+        yield 'the last one before' => [8];
+        yield 'the first one behind' => [17];
     }
 
     private static function source(string $path = '/media/a.pdf', string $key = self::KEY): DocumentSource

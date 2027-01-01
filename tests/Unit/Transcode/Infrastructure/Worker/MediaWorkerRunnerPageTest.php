@@ -56,7 +56,7 @@ final class MediaWorkerRunnerPageTest extends TestCase
     {
         $job = new TranscodeRuntimeSnapshot(Uuid::generate(), Uuid::generate(), 'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 0, 'pending', null, null);
         $runner = $this->runner($profile, [$job]);
-        $batch = new PagePictureBatch(self::source(), 1600, 1, 8, 1);
+        $batch = new PagePictureBatch(self::source(), 1600, 1, 8);
         try {
             $runner->prepare();
             $this->stepUntil($runner, fn (): bool => count($this->launches()) === 1);
@@ -83,8 +83,8 @@ final class MediaWorkerRunnerPageTest extends TestCase
     public function testADeploymentDrawsOneBatchAtATimeAndTheNextAsSoonAsTheSlotIsFree(): void
     {
         $batches = [
-            new PagePictureBatch(self::source(), 1600, 1, 8, 1),
-            new PagePictureBatch(self::source(), 1600, 9, 16, 9),
+            new PagePictureBatch(self::source(), 1600, 1, 8),
+            new PagePictureBatch(self::source(), 1600, 9, 16),
         ];
         array_walk($batches, $this->pages->admit(...));
         // The cadence is longer than the test, so only the free slot can start the second batch.

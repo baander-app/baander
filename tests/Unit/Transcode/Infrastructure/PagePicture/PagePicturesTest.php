@@ -16,6 +16,7 @@ use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\BatchWait;
 use App\Transcode\Infrastructure\PagePicture\PagePictures;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
+use App\Transcode\Infrastructure\PagePicture\WaitingClient;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Connection;
@@ -24,7 +25,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
+use SwooleBundle\SwooleBundle\Server\HttpServer;
+use SwooleBundle\SwooleBundle\Server\HttpServerConfiguration;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 final class PagePicturesTest extends TestCase
 {
@@ -50,12 +54,17 @@ final class PagePicturesTest extends TestCase
 
     public function testAReaderGetsThePageAsSoonAsItIsDrawnWhileTheRestOfTheBatchIsStillDue(): void
     {
-        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->draw(12));
+        $awaited = [];
+        $this->batches->beforeWatch = $this->afterLooks(3, function () use (&$awaited): void {
+            $awaited = array_values($this->batches->waiting[self::KEY . '-1600-9']);
+            $this->draw(12);
+        });
 
         self::assertStringEndsWith('/1600/12.jpg', $this->page(12));
 
+        self::assertSame([12], $awaited);
         self::assertSame([self::KEY . '-1600-9'], array_keys($this->batches->works));
-        self::assertSame(12, $this->batches->works[self::KEY . '-1600-9']->batch->requestedPage);
+        self::assertSame([], $this->batches->waiting[self::KEY . '-1600-9'], 'A reader who has the page waits no more.');
     }
 
     public function testAPageThatIsThereNeedsNoBatch(): void
@@ -124,13 +133,16 @@ final class PagePicturesTest extends TestCase
     public function testAnEarlierFailureIsTriedOnceMoreFromThePageThatIsAskedFor(): void
     {
         $this->failBatch(9, DocumentOutcome::LimitReached);
-        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->draw(14));
+        $awaited = [];
+        $this->batches->beforeWatch = $this->afterLooks(3, function () use (&$awaited): void {
+            $awaited = array_values($this->batches->waiting[self::KEY . '-1600-9']);
+            $this->draw(14);
+        });
 
         self::assertStringEndsWith('/14.jpg', $this->page(14));
 
-        $work = $this->batches->works[self::KEY . '-1600-9'];
-        self::assertFalse($work->failed);
-        self::assertSame(14, $work->batch->requestedPage);
+        self::assertFalse($this->batches->works[self::KEY . '-1600-9']->failed);
+        self::assertSame([14], $awaited);
     }
 
     public function testAFailureThatComesWhileAReaderWaitsEndsTheWaitWithItsReason(): void
@@ -142,6 +154,7 @@ final class PagePicturesTest extends TestCase
             self::fail('The page was never drawn.');
         } catch (PagePictureFailedException $failure) {
             self::assertSame(DocumentOutcome::LimitReached, $failure->outcome);
+            self::assertSame([], $this->batches->waiting[self::KEY . '-1600-9'], 'The next reader begins with a page of their own.');
         }
     }
 
@@ -174,6 +187,7 @@ final class PagePicturesTest extends TestCase
             self::fail('No worker drew the page.');
         } catch (PagePictureBusyException) {
             self::assertArrayHasKey(self::KEY . '-1600-9', $this->batches->works);
+            self::assertSame([12], array_values($this->batches->waiting[self::KEY . '-1600-9']), 'The client asks again soon.');
         }
     }
 
@@ -212,7 +226,9 @@ final class PagePicturesTest extends TestCase
     {
         $database = new PooledDatabase(self::createStub(EntityManagerInterface::class), self::createStub(Connection::class), new EventManager(), new Swoole());
 
-        return new PagePictures($this->files, $this->batches, new BatchWait($this->batches, $database, $waitSeconds, $lookSeconds));
+        $client = new WaitingClient(new RequestStack(), new HttpServer(self::createStub(HttpServerConfiguration::class)));
+
+        return new PagePictures($this->files, $this->batches, new BatchWait($this->batches, $database, $client, $waitSeconds, $lookSeconds));
     }
 
     private static function source(): DocumentSource

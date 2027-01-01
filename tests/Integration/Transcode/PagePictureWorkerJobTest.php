@@ -11,6 +11,8 @@ use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Tests\Integration\MediaRuntimePersistenceHarness;
 use App\Tests\Support\NativeExecutionFixture;
 use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\DTO\PagePictureRequest;
+use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
@@ -66,21 +68,44 @@ final class PagePictureWorkerJobTest extends TestCase
         $texts = array_map(static fn (int $page): string => 'page ' . $page, range(1, 44));
         $pdf = SamplePdf::document($texts) |> $this->pdf(...);
         $batch = PagePictureBatch::around($pdf, 44, 40, 1600);
-        $this->batches->admit($batch);
+        $this->batches->join(new PagePictureRequest($batch, 40, 'reader'));
         $firstSeen = [];
 
         [$exit, $errors] = $this->runJob($batch->key(), function () use ($batch, &$firstSeen): void {
+            $this->mark(new PagePictureRequest($batch, 40, 'reader'));
             $firstSeen[] = array_filter(range(33, 40), fn (int $page): bool => $this->files->holds($batch, $page));
         });
 
         self::assertSame(0, $exit, $errors);
         $withPictures = array_filter($firstSeen);
         self::assertSame([40], array_values(reset($withPictures) ?: []), 'The page that is asked for comes before the seven before it.');
-        self::assertNull($this->batches->watch($batch->key()));
+        self::assertNull($this->row($batch));
         foreach (range(33, 40) as $page) {
             $picture = (string) $this->files->read($batch, $page);
             self::assertSame([1600, 2265, IMAGETYPE_JPEG], array_slice((array) getimagesize($picture), 0, 3));
         }
+        self::assertDirectoryDoesNotExist($this->root . '/storage/page-pictures/scratch');
+    }
+
+    public function testAJobGivesWayToAReaderOfOtherPagesOnceItsOwnReaderHasThePage(): void
+    {
+        $texts = array_map(static fn (int $page): string => 'page ' . $page, range(1, 70));
+        $pdf = SamplePdf::document($texts) |> $this->pdf(...);
+        $opened = PagePictureBatch::around($pdf, 70, 1, 1600);
+        $jumped = PagePictureBatch::around($pdf, 70, 61, 1600);
+        $readers = [new PagePictureRequest($opened, 1, 'reader of 1'), new PagePictureRequest($jumped, 61, 'reader of 61')];
+        array_walk($readers, $this->batches->join(...));
+        $mark = function () use ($readers): void {
+            array_walk($readers, $this->mark(...));
+        };
+
+        [$exit, $errors] = $this->runJob($opened->key(), $mark);
+
+        self::assertSame(0, $exit, $errors);
+        self::assertTrue($this->files->holds($opened, 1));
+        self::assertFalse($this->files->holds($opened, 8));
+        $mark();
+        self::assertEquals([$jumped, $opened], array_map(static fn (PagePictureWork $work): PagePictureBatch => $work->batch, $this->batches->pending(10)));
         self::assertDirectoryDoesNotExist($this->root . '/storage/page-pictures/scratch');
     }
 
@@ -105,12 +130,12 @@ final class PagePictureWorkerJobTest extends TestCase
         $texts = array_map(static fn (int $page): string => $page === 2 ? '' : 'side ' . $page, range(1, 60));
         $pdf = SamplePdf::document($texts) |> $this->pdf(...);
         $batch = PagePictureBatch::around($pdf, 60, 40, null);
-        $this->batches->admit($batch);
+        $this->batches->join(new PagePictureRequest($batch, 40, 'reader'));
 
         [$exit, $errors] = $this->runJob($batch->key());
 
         self::assertSame(0, $exit, $errors);
-        self::assertNull($this->batches->watch($batch->key()));
+        self::assertNull($this->row($batch));
         $words = array_map(fn (int $page): array => PageWordsFile::read((string) $this->files->read($batch, $page)) ?? [['text' => 'missing']], [1, 2, 40, 50]);
         self::assertSame([['side', '1'], [], ['side', '40'], ['side', '50']], array_map(static fn (array $page): array => array_column($page, 'text'), $words));
         self::assertFalse($this->files->holds($batch, 51));
@@ -129,7 +154,7 @@ final class PagePictureWorkerJobTest extends TestCase
         [$exit, $errors] = $this->runJob($batch->key());
 
         self::assertSame(0, $exit, $errors);
-        self::assertNull($this->batches->watch($batch->key()));
+        self::assertNull($this->row($batch));
         $folder = $this->preparedBooks()->read($batch->source);
         self::assertStringEqualsFile($folder . '/s/1.css', 'p{color:red;}');
         self::assertStringContainsString('<p>Fyret</p>', (string) file_get_contents($folder . '/1.xhtml'));
@@ -148,7 +173,7 @@ final class PagePictureWorkerJobTest extends TestCase
         [$exit, $errors] = $this->runJob($batch->key());
 
         self::assertSame(0, $exit, $errors);
-        self::assertSame(DocumentOutcome::LimitReached, $this->batches->watch($batch->key())?->outcome);
+        self::assertSame(DocumentOutcome::LimitReached, $this->row($batch)?->outcome);
         self::assertNull($this->preparedBooks()->read($batch->source));
     }
 
@@ -160,7 +185,7 @@ final class PagePictureWorkerJobTest extends TestCase
         [$exit, $errors] = $this->runJob($batch->key());
 
         self::assertSame(0, $exit, $errors);
-        self::assertSame(DocumentOutcome::Damaged, $this->batches->watch($batch->key())?->outcome);
+        self::assertSame(DocumentOutcome::Damaged, $this->row($batch)?->outcome);
     }
 
     public function testAJobLeavesABatchThatAnotherWorkerDraws(): void
@@ -173,6 +198,18 @@ final class PagePictureWorkerJobTest extends TestCase
 
         self::assertSame(0, $exit, $errors);
         self::assertFalse($this->files->holds($batch, 1));
+    }
+
+    /** What a request of the web server does while it waits. */
+    private function mark(PagePictureRequest $request): void
+    {
+        $this->files->holds($request->batch, $request->page) ? $this->batches->leave($request) : $this->batches->watch($request);
+    }
+
+    /** The batch as the web server would find it; null once it is done. */
+    private function row(PagePictureBatch $batch): ?PagePictureWork
+    {
+        return $this->batches->watch(new PagePictureRequest($batch, $batch->firstPage, 'test'));
     }
 
     private function pdf(string $document): DocumentSource

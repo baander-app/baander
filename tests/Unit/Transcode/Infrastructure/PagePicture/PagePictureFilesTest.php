@@ -89,7 +89,7 @@ final class PagePictureFilesTest extends TestCase
 
     public function testWordsLieBesideThePicturesAndCountTowardTheSameLimit(): void
     {
-        $words = new PagePictureBatch(self::batch()->source, null, 1, 50, 9);
+        $words = new PagePictureBatch(self::batch()->source, null, 1, 50);
         $this->publish(self::batch(), 9, 'four');
         $this->publish($words, 9, 'words!');
 
@@ -145,6 +145,6 @@ final class PagePictureFilesTest extends TestCase
 
     private static function batch(string $path = '/media/a.pdf', int $width = 1600): PagePictureBatch
     {
-        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', 1000, 1_798_500_000), $width, 9, 16, 9);
+        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', 1000, 1_798_500_000), $width, 9, 16);
     }
 }

@@ -7,6 +7,8 @@ namespace App\Transcode\Infrastructure\Doctrine;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
+use App\Transcode\Application\DTO\PagePictureDemand;
+use App\Transcode\Application\DTO\PagePictureRequest;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\PagePicturesInterface;
@@ -33,10 +35,28 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     private const string OWNED = 'batch_key = :key AND claim_token = :token AND lease_expires_at > clock_timestamp()';
 
     /**
-     * Null for a batch drawn ahead. A waiting request marks its row each second, and a client that was told
-     * to ask again does so after two.
+     * An older mark in `waiting` counts for nothing. A request that waits renews its own each second, and a client
+     * that was told to ask again does so after two.
      */
-    private const string WAITED_FOR = "page_picture_batches.requested_at > statement_timestamp() - interval '5 seconds'";
+    private const string OLDEST_MARK = "jsonb_build_object('oldest', extract(epoch FROM statement_timestamp()) - 5)";
+
+    private const string WAITED_FOR = "COALESCE(jsonb_path_exists(waiting, '\$[*] ? (@.at > \$oldest)', " . self::OLDEST_MARK . '), false)';
+
+    /** The entries of the other requests, without those whose web worker died. */
+    private const string OTHERS = "jsonb_path_query_array(COALESCE(page_picture_batches.waiting, '[]'), '\$[*] ? (@.at > \$oldest && @.token != \$token)', "
+        . self::OLDEST_MARK . " || jsonb_build_object('token', :token::text))";
+
+    private const string ENTRY = "jsonb_build_object('token', :token::text, 'page', :page::integer, 'at', extract(epoch FROM clock_timestamp()))";
+
+    /** A job keeps the file that it draws. */
+    private const string TAKE_FILE_OVER = <<<'SQL'
+        source_path = CASE WHEN page_picture_batches.state = 'pending' THEN :path ELSE page_picture_batches.source_path END,
+        source_size = CASE WHEN page_picture_batches.state = 'pending' THEN :size::bigint ELSE page_picture_batches.source_size END,
+        source_modified_at = CASE WHEN page_picture_batches.state = 'pending' THEN :modified_at::bigint ELSE page_picture_batches.source_modified_at END
+        SQL;
+
+    /** A statement that waits for a lock stops the whole web worker, so a request writes only a row that is free. */
+    private const string FREE_ROW = 'batch_key = (SELECT batch_key FROM page_picture_batches WHERE batch_key = :key FOR NO KEY UPDATE SKIP LOCKED)';
 
     public function __construct(private Connection $connection)
     {
@@ -45,43 +65,42 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     #[\Override]
     public function admit(PagePictureBatch $batch): void
     {
-        $waitedFor = self::WAITED_FOR;
-        $this->connection->executeStatement(
-            <<<SQL
-                INSERT INTO page_picture_batches (
-                    batch_key, source_path, source_key, source_size, source_modified_at, width, first_page, last_page,
-                    requested_page, requested_at, state, generation, updated_at)
-                VALUES (
-                    :key, :path, :source_key, :size, :modified_at, :width, :first, :last,
-                    :requested, CASE WHEN :requested::integer IS NOT NULL THEN clock_timestamp() END, 'pending', 0, clock_timestamp())
-                ON CONFLICT (batch_key) DO UPDATE SET
-                    source_path = EXCLUDED.source_path, source_size = EXCLUDED.source_size, source_modified_at = EXCLUDED.source_modified_at,
-                    requested_page = CASE WHEN {$waitedFor} THEN page_picture_batches.requested_page
-                        ELSE COALESCE(EXCLUDED.requested_page, page_picture_batches.requested_page) END,
-                    requested_at = COALESCE(EXCLUDED.requested_at, page_picture_batches.requested_at)
-                WHERE page_picture_batches.state = 'pending'
-                SQL,
-            [
-                ...self::file($batch),
-                'key' => $batch->key(),
-                'source_key' => $batch->source->key,
-                'width' => $batch->width,
-                'first' => $batch->firstPage,
-                'last' => $batch->lastPage,
-                'requested' => $batch->requestedPage,
-            ],
+        $this->queue($batch, 'NULL', 'page_picture_batches.waiting');
+    }
+
+    #[\Override]
+    public function join(PagePictureRequest $request): void
+    {
+        $this->queue(
+            $request->batch,
+            'jsonb_build_array(' . self::ENTRY . ')',
+            self::OTHERS . ' || ' . self::ENTRY,
+            ['token' => $request->token, 'page' => $request->page],
         );
     }
 
     #[\Override]
-    public function watch(string $key): ?PagePictureWork
+    public function watch(PagePictureRequest $request): ?PagePictureWork
     {
+        $key = ['key' => $request->batch->key()];
         $row = $this->connection->fetchAssociative(
-            'UPDATE page_picture_batches SET requested_at = clock_timestamp() WHERE batch_key = :key RETURNING *',
-            ['key' => $key],
+            'UPDATE page_picture_batches SET waiting = ' . self::OTHERS . ' || ' . self::ENTRY . ', ' . self::TAKE_FILE_OVER . ' WHERE ' . self::FREE_ROW . ' RETURNING *',
+            [...self::file($request->batch), ...$key, 'token' => $request->token, 'page' => $request->page],
         );
+        if ($row === false) {
+            $row = $this->connection->fetchAssociative('SELECT * FROM page_picture_batches WHERE batch_key = :key', $key);
+        }
 
         return $row === false ? null : self::work($row);
+    }
+
+    #[\Override]
+    public function leave(PagePictureRequest $request): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE page_picture_batches SET waiting = ' . self::OTHERS . ' WHERE ' . self::FREE_ROW,
+            ['key' => $request->batch->key(), 'token' => $request->token],
+        );
     }
 
     /**
@@ -97,8 +116,8 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
         $rows = $this->connection->fetchAllAssociative(
             <<<SQL
                 SELECT * FROM page_picture_batches WHERE {$claimable}
-                ORDER BY {$waitedFor} DESC NULLS LAST, width IS NOT DISTINCT FROM :overview, CASE WHEN {$waitedFor} THEN updated_at END,
-                    requested_at DESC NULLS LAST, updated_at, batch_key
+                ORDER BY {$waitedFor} DESC, width IS NOT DISTINCT FROM :overview, CASE WHEN {$waitedFor} THEN updated_at END,
+                    waiting IS NULL, CASE WHEN waiting IS NOT NULL THEN updated_at END DESC, updated_at, batch_key
                 LIMIT :limit
                 SQL,
             ['limit' => $limit, 'overview' => PagePicturesInterface::OVERVIEW_WIDTH],
@@ -110,9 +129,10 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     #[\Override]
     public function removeAbandoned(): void
     {
-        $this->connection->executeStatement(<<<'SQL'
+        $waitedFor = self::WAITED_FOR;
+        $this->connection->executeStatement(<<<SQL
             DELETE FROM page_picture_batches
-            WHERE (state = 'pending' AND COALESCE(requested_at, updated_at) < clock_timestamp() - interval '1 hour')
+            WHERE (state = 'pending' AND updated_at < clock_timestamp() - interval '1 hour' AND NOT {$waitedFor})
                OR (state = 'failed' AND updated_at < clock_timestamp() - interval '1 day')
             SQL);
     }
@@ -146,6 +166,23 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     }
 
     #[\Override]
+    public function demand(PagePictureClaim $claim): PagePictureDemand
+    {
+        $oldestMark = self::OLDEST_MARK;
+        $waitedFor = self::WAITED_FOR;
+        $claimable = self::CLAIMABLE;
+        $row = $this->connection->fetchAssociative(
+            <<<SQL
+                SELECT (SELECT jsonb_path_query_array(waiting, '\$[*] ? (@.at > \$oldest).page', {$oldestMark}) FROM page_picture_batches WHERE batch_key = :key) AS pages,
+                    EXISTS (SELECT FROM page_picture_batches WHERE batch_key <> :key AND {$claimable} AND {$waitedFor}) AS elsewhere
+                SQL,
+            ['key' => $claim->work->batch->key()],
+        );
+
+        return new PagePictureDemand(json_decode($row['pages'] ?? '[]', flags: JSON_THROW_ON_ERROR), $row['elsewhere']);
+    }
+
+    #[\Override]
     public function complete(PagePictureClaim $claim): bool
     {
         return $this->connection->executeStatement(
@@ -173,17 +210,44 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
             <<<'SQL'
                 UPDATE page_picture_batches
                 SET state = 'pending', outcome = NULL, source_path = :path, source_size = :size, source_modified_at = :modified_at,
-                    requested_page = :requested, requested_at = clock_timestamp(), updated_at = clock_timestamp()
+                    updated_at = clock_timestamp()
                 WHERE batch_key = :key AND state = 'failed' AND generation = :generation AND lost_claims < :most
                 SQL,
             [
                 'most' => self::MAX_LOST_CLAIMS,
                 ...self::file($batch),
-                'requested' => $batch->requestedPage,
                 'key' => $batch->key(),
                 'generation' => $failed->generation,
             ],
         ) === 1;
+    }
+
+    /**
+     * @param string                    $waiting    of a new row
+     * @param string                    $waitingNow of a row that is there
+     * @param array<string, int|string> $parameters of both
+     */
+    private function queue(PagePictureBatch $batch, string $waiting, string $waitingNow, array $parameters = []): void
+    {
+        $takeFileOver = self::TAKE_FILE_OVER;
+        $this->connection->executeStatement(
+            <<<SQL
+                INSERT INTO page_picture_batches (
+                    batch_key, source_path, source_key, source_size, source_modified_at, width, first_page, last_page,
+                    waiting, state, generation, updated_at)
+                VALUES (:key, :path, :source_key, :size, :modified_at, :width, :first, :last, {$waiting}, 'pending', 0, clock_timestamp())
+                ON CONFLICT (batch_key) DO UPDATE SET waiting = {$waitingNow}, {$takeFileOver}
+                SQL,
+            [
+                ...self::file($batch),
+                ...$parameters,
+                'key' => $batch->key(),
+                'source_key' => $batch->source->key,
+                'width' => $batch->width,
+                'first' => $batch->firstPage,
+                'last' => $batch->lastPage,
+            ],
+        );
     }
 
     /** Fails a batch whose last worker died as the ones before it did. */
@@ -220,7 +284,6 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
                 width: $row['width'],
                 firstPage: $row['first_page'],
                 lastPage: $row['last_page'],
-                requestedPage: $row['requested_page'],
                 isBook: PagePictureBatch::isKeyOfBook($row['batch_key']),
             ),
             generation: $row['generation'],

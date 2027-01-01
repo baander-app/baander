@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
+use App\Transcode\Application\DTO\PagePictureDemand;
+use App\Transcode\Application\DTO\PagePictureRequest;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
@@ -20,6 +22,9 @@ final class InMemoryPagePictureBatches implements PagePictureBatchesInterface
 
     /** @var array<string, string> the token of the claim, by batch */
     public array $claims = [];
+
+    /** @var array<string, array<string, int>> the page that each request waits for, by batch and token */
+    public array $waiting = [];
 
     /** @var (Closure(string): void)|null runs before each look of a reader, as a worker beside the reader would */
     public ?Closure $beforeWatch = null;
@@ -35,11 +40,41 @@ final class InMemoryPagePictureBatches implements PagePictureBatchesInterface
     }
 
     #[\Override]
-    public function watch(string $key): ?PagePictureWork
+    public function join(PagePictureRequest $request): void
     {
-        $this->beforeWatch?->__invoke($key);
+        $this->admit($request->batch);
+        $this->waiting[$request->batch->key()][$request->token] = $request->page;
+    }
 
-        return $this->works[$key] ?? null;
+    #[\Override]
+    public function watch(PagePictureRequest $request): ?PagePictureWork
+    {
+        $key = $request->batch->key();
+        $this->beforeWatch?->__invoke($key);
+        if (!isset($this->works[$key])) {
+            return null;
+        }
+        $this->waiting[$key][$request->token] = $request->page;
+
+        return $this->works[$key];
+    }
+
+    #[\Override]
+    public function leave(PagePictureRequest $request): void
+    {
+        unset($this->waiting[$request->batch->key()][$request->token]);
+    }
+
+    #[\Override]
+    public function demand(PagePictureClaim $claim): PagePictureDemand
+    {
+        $key = $claim->work->batch->key();
+        $others = array_filter(
+            $this->pending(PHP_INT_MAX),
+            fn (PagePictureWork $work): bool => ($this->waiting[$work->batch->key()] ?? []) !== [],
+        );
+
+        return new PagePictureDemand(array_values($this->waiting[$key] ?? []), $others !== []);
     }
 
     #[\Override]
@@ -129,7 +164,7 @@ final class InMemoryPagePictureBatches implements PagePictureBatchesInterface
 
     public function finish(PagePictureBatch $batch): void
     {
-        unset($this->works[$batch->key()], $this->claims[$batch->key()]);
+        unset($this->works[$batch->key()], $this->claims[$batch->key()], $this->waiting[$batch->key()]);
     }
 
     private function owns(PagePictureClaim $claim): bool

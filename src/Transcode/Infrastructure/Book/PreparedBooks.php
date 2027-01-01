@@ -12,7 +12,6 @@ use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
 use App\Transcode\Application\Port\Document\PreparedBookFile;
 use App\Transcode\Application\Port\Document\PreparedBooksInterface;
-use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Infrastructure\PagePicture\BatchWait;
 use App\Transcode\Infrastructure\Storage\PreparedBookFiles;
 
@@ -40,7 +39,6 @@ final readonly class PreparedBooks implements PreparedBooksInterface
 
     public function __construct(
         private PreparedBookFiles $files,
-        private PagePictureBatchesInterface $batches,
         private BatchWait $wait,
     ) {
     }
@@ -69,10 +67,8 @@ final readonly class PreparedBooks implements PreparedBooksInterface
         if ($folder !== null) {
             return $folder;
         }
-        $batch = PagePictureBatch::ofBook($source);
-        $this->batches->admit($batch);
         try {
-            return $this->wait->for($batch, fn (): ?string => $this->files->read($source));
+            return $this->wait->for(PagePictureBatch::ofBook($source), 1, fn (): ?string => $this->files->read($source));
         } catch (PagePictureBusyException) {
             throw new BookBusyException();
         } catch (PagePictureFailedException $failure) {

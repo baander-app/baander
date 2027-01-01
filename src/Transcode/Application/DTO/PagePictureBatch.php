@@ -30,16 +30,14 @@ final readonly class PagePictureBatch
     public const string KEY_PATTERN = '/\A[a-f0-9]{16}-(?:240|1600|2400|words|book)-[1-9][0-9]{0,8}\z/D';
 
     /**
-     * @param int|null $width         null for the words of the pages and for a book
-     * @param int|null $requestedPage the page a reader waits for, done first; null while nobody waits
-     * @param bool     $isBook        whether a book is prepared, which has no pages and counts as one
+     * @param int|null $width  null for the words of the pages and for a book
+     * @param bool     $isBook whether a book is prepared, which has no pages and counts as one
      */
     public function __construct(
         public DocumentSource $source,
         public ?int $width,
         public int $firstPage,
         public int $lastPage,
-        public ?int $requestedPage,
         public bool $isBook = false,
     ) {
         if (!str_starts_with($source->path, '/')
@@ -47,25 +45,24 @@ final readonly class PagePictureBatch
             || ($width !== null && !in_array($width, PagePicturesInterface::WIDTHS, true))
             || $firstPage % self::pagesAt($width) !== 1
             || $lastPage < $firstPage || $lastPage >= $firstPage + self::pagesAt($width)
-            || ($requestedPage !== null && ($requestedPage < $firstPage || $requestedPage > $lastPage))
             || preg_match(self::KEY_PATTERN, $this->key()) !== 1
         ) {
             throw new InvalidArgumentException('A batch of page pictures requires a file, a width that is offered or none, and the pages of one batch.');
         }
     }
 
-    /** The batch that holds a page which a reader waits for. */
+    /** The batch that holds a page. */
     public static function around(DocumentSource $source, int $pageCount, int $page, ?int $width): self
     {
         $first = $page - ($page - 1) % self::pagesAt($width);
 
-        return new self($source, $width, $first, min($first + self::pagesAt($width) - 1, $pageCount), $page);
+        return new self($source, $width, $first, min($first + self::pagesAt($width) - 1, $pageCount));
     }
 
     /** The preparation of a book that a reader opens. */
     public static function ofBook(DocumentSource $source): self
     {
-        return new self($source, null, 1, 1, 1, isBook: true);
+        return new self($source, null, 1, 1, isBook: true);
     }
 
     /** Whether a key() is that of a book. */
@@ -74,14 +71,14 @@ final readonly class PagePictureBatch
         return str_contains($key, '-' . self::BOOK . '-');
     }
 
-    /** The batch after this one, for which nobody waits yet; null at the end of the file. */
+    /** The batch after this one; null at the end of the file. */
     public function following(int $pageCount): ?self
     {
         $first = $this->lastPage + 1;
 
         return $first > $pageCount
             ? null
-            : new self($this->source, $this->width, $first, min($first + self::pagesAt($this->width) - 1, $pageCount), null);
+            : new self($this->source, $this->width, $first, min($first + self::pagesAt($this->width) - 1, $pageCount));
     }
 
     public function key(): string
