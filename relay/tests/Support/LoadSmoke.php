@@ -74,7 +74,15 @@ final class LoadSmoke
                     $latency = Runtime::now() - $started;
                     Runtime::requireThat(
                         $status === 200 && ($body['data']['publicId'] ?? null) === $item['publicId'],
-                        "{$kind} failed for {$item['publicId']}: HTTP {$status}",
+                        sprintf(
+                            '%s failed for %s after %.3fs, with %d requests open: HTTP %d, %s',
+                            $kind,
+                            $item['publicId'],
+                            $latency,
+                            $pending,
+                            $status,
+                            json_encode($body['error'] ?? null, JSON_THROW_ON_ERROR),
+                        ),
                     );
                     $latencies[$kind][] = $latency;
                 } catch (\Throwable $failure) {
