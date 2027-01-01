@@ -985,8 +985,7 @@ plays music, radio, films and series online. Open:
   were changed without a build.
 - **Magazines, newspapers and comics.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
-  memory. The desktop app forgets a page that it could not report before it quit. The TV
-  modes leave Reading out. The words of scanned pages are recognized in five languages; a
+  memory. The TV modes leave Reading out. The words of scanned pages are recognized in five languages; a
   choice of others, words that stand on their side or upside down, and pages whose text
   layer is nonsense are open. Nothing in the apps shows how far the recognition is. The search can find a page and mark
   nothing on it: the text that an import stores has words outside of the crop box too,
