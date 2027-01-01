@@ -170,7 +170,7 @@ final class ReadingSearchTest extends TestCase
         $this->issueWithText(
             $this->publication($this->library($member), 'Harbour Weekly'),
             'Harbour.Weekly.Week.52.2026.pdf',
-            ['Kaffemaskinen på Ærø koster 1500 kroner. Übergröße: Straße in Malmö. EU-idéer, o' . "\u{FB03}" . "ce, or COVID-19 and covid19.\nGrøn\nenergi, sol og vind."],
+            ['Kaffemaskinen på Ærø koster 1500 kroner. Übergröße: Straße in Malmö. EU-idéer, คุณอยู่ที่ไหน, o' . "\u{FB03}" . "ce, or COVID-19 and covid19.\nGrøn\nenergi, sol og vind."],
         );
 
         self::assertSame($found ? 1 : 0, $this->read('/api/reading/search?q=' . rawurlencode($query), $member)['total']);
@@ -184,6 +184,10 @@ final class ReadingSearchTest extends TestCase
         yield 'a transcription' => ['aeroe', true];
         yield 'Swedish letters' => ['malmoe', true];
         yield 'German letters' => ['uebergroesse', true];
+        yield 'without the accent' => ['ideer', true];
+        yield 'with another accent' => ['idèer', true];
+        yield 'a letter that is no other with an accent' => ['malmo', false];
+        yield 'a Thai word inside of a sentence' => ['ที่ไหน', true];
         yield 'sharp s' => ['strasse', true];
         yield 'a short word' => ['eu', true];
         yield 'the beginning of a word in two letters' => ['ka', false];

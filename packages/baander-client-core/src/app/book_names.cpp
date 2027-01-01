@@ -218,7 +218,7 @@ void addAllMarks(NamedRoutes &routes, const Shared &books)
     routes.read("books.allMarks", [](Json &parameters) {
         const std::string words(trimmed(parameters.take("q").string()));
         if (!words.empty()) parameters.set("q", words);
-        return listOf("/api/user/book-marks", "activity", describeListedBookMark, "The bookmarks could not be loaded.");
+        return listOf("/api/user/book-marks", "marks", describeListedBookMark, "The bookmarks could not be loaded.");
     }, {
         .follow = [books](const Json &, Resource &resource, Scope &scope) { books->marks.changes().follow(resource, scope); },
         .complete = [books](Json &state, const Json &given) {

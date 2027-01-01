@@ -24,6 +24,7 @@ use App\Reading\Infrastructure\Doctrine\Entity\PublicationEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\PublicationIssueEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\IndexedText;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -235,12 +236,12 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
         // SQL because the unit of work would insert the pages of an issue one statement each.
         $this->entityManager->getConnection()->executeStatement(
             <<<'SQL'
-                INSERT INTO issue_page_texts (copy_id, page, text)
-                SELECT :copy, page.number, page.text
-                FROM jsonb_array_elements_text(CAST(:pages AS jsonb)) WITH ORDINALITY AS page (text, number)
-                WHERE page.text ~ '\S'
+                INSERT INTO issue_page_texts (copy_id, page, text, searched)
+                SELECT :copy, page.number, page.forms->>0, page.forms->>1
+                FROM jsonb_array_elements(CAST(:pages AS jsonb)) WITH ORDINALITY AS page (forms, number)
+                WHERE page.forms->>0 ~ '\S'
                 SQL,
-            ['copy' => $copy->getId()->toString(), 'pages' => $pages],
+            ['copy' => $copy->getId()->toString(), 'pages' => array_map(static fn (string $text): array => [$text, IndexedText::ofAny($text)], $pages)],
             ['pages' => Types::JSON],
         );
     }

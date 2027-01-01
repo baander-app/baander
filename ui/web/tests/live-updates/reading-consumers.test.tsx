@@ -38,9 +38,8 @@ describe('live updates of the reading library', () => {
       readingKeys.issuesNamed({ q: 'harbour week 52', limit: 12 }),
       readingKeys.pageSearch('ferry'),
       readingKeys.continueReading(FIRST_PAGE),
-      readingKeys.marks('spring'),
-      readingKeys.allMarks({ page: 1, q: 'harbour' }),
     ]) expect(familiesOf(key), JSON.stringify(key)).toEqual(['activity'])
+    for (const key of [readingKeys.marks('spring'), readingKeys.allMarks({ page: 1, q: 'harbour' })]) expect(familiesOf(key)).toEqual(['marks'])
     expect(familiesOf(readingKeys.review(FIRST_PAGE))).toEqual(['catalog'])
   })
 
@@ -78,8 +77,8 @@ describe('live updates of the reading library', () => {
     expect(get.mock.calls.some(([url]) => url === '/api/admin/reading/review')).toBe(refreshesReview)
   })
 
-  it('shows a bookmark from another device in the open issue and in the list of all issues', async () => {
-    const { client, coordinator, release } = startLiveClient(['catalog', 'activity'])
+  it('shows a bookmark from another device in the open issue and in the list of all issues, and reads none for a position', async () => {
+    const { client, coordinator, release } = startLiveClient(['catalog', 'activity', 'marks'])
     releases.push(release)
     const stored: MarkInIssue[] = []
     vi.mocked(readingIssueMarks).mockImplementation(async () => ({ data: [...stored] }))
@@ -102,7 +101,11 @@ describe('live updates of the reading library', () => {
     })
     act(() => coordinator.hint(['activity']))
     await settle()
+    expect(readingIssueMarks).toHaveBeenCalledTimes(1)
+    expect(getReadingMarks).toHaveBeenCalledTimes(1)
 
+    act(() => coordinator.hint(['marks']))
+    await settle()
     expect(reads.result.current.marks).toMatchObject([{ page: 40 }])
     expect(reads.result.current.all.marks).toMatchObject([{ page: 40 }])
   })

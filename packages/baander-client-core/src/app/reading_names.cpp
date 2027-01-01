@@ -286,14 +286,14 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             .failure = kPagesNotSearched,
         };
     }, rulesFor(reading));
-    routes.read("reading.allMarks", [families](Json &parameters) -> ResourceRequest {
+    routes.read("reading.allMarks", [](Json &parameters) -> ResourceRequest {
         const std::string words(trimmed(parameters.take("q").string()));
         if (!words.empty()) parameters.set("q", words);
         return {
             .path = "/api/user/reading-marks",
             .parts = Parts::Page,
             .size = kRows,
-            .families = families,
+            .families = {"marks"},
             .describeRow = [words = dateWordsOf(parameters.take("dates"))](Json &mark) { describeListedMark(mark, words); },
             .failure = "The bookmarks could not be loaded.",
         };

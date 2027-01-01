@@ -28,7 +28,7 @@ QtObject {
         id: session
         property string state: "current"
         property bool ready: true
-        property var families: ["activity", "catalog", "libraries", "admin-runtime", "admin-jobs", "admin-metadata",
+        property var families: ["activity", "marks", "catalog", "libraries", "admin-runtime", "admin-jobs", "admin-metadata",
             "admin-media", "admin-security", "admin-users", "admin-alerts", "admin-settings", "radio"]
         signal changed(var families)
         function isFamily(name) { return session.families.indexOf(name) >= 0 }

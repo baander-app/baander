@@ -63780,6 +63780,7 @@
                 "enum": [
                     "catalog",
                     "activity",
+                    "marks",
                     "playlists",
                     "libraries",
                     "notifications",

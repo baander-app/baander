@@ -13,7 +13,7 @@ export const libraryLiveCoverage = [
     deploymentTables: [],
     sources: ["'/api/libraries'", "apiPath`/api/libraries/${id}`", "apiPath`/api/libraries/${id}/stats`"],
     keyVariants: ["libraryKeys.list(type)", "libraryKeys.stats(id)", "libraryKeys.detail(id)"],
-    dependentFamilies: ["catalog", "activity", "recommendations"],
+    dependentFamilies: ["catalog", "activity", "marks", "recommendations"],
     mirrors: [],
     responseCaches: ["authoritative-read"],
     consumers: [

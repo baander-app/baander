@@ -40,9 +40,9 @@ export const LIVE_FAMILY_DEPENDENCIES: Readonly<Partial<Record<LiveFamily, reado
   'admin-users': ['account', 'libraries'],
   'admin-alerts': ['notifications'],
   account: ['admin-users'],
-  catalog: ['activity', 'playlists', 'libraries', 'recommendations', 'lyrics'],
+  catalog: ['activity', 'marks', 'playlists', 'libraries', 'recommendations', 'lyrics'],
   activity: ['recommendations'],
-  libraries: ['catalog', 'activity', 'recommendations'],
+  libraries: ['catalog', 'activity', 'marks', 'recommendations'],
   notifications: ['admin-alerts'],
 }
 

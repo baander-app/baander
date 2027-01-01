@@ -37,6 +37,7 @@ final class FoundLineTest extends TestCase
     {
         self::assertSame(['Harbourmasters', 'Århus'], self::marked('Harbourmasters of Århus, unlike the unharboured', 'harbour aarhus'));
         self::assertSame(['EU'], self::marked('A neutral Europe and the EU', 'eu'));
+        self::assertSame(['Café', 'café'], self::marked('Café Norden and another café', 'cafe'));
     }
 
     public function testTheTextOfAPdfStaysPlainAndLosesWhatWouldChangeTheTextAroundIt(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Domain\ValueObject;
 
+use App\Shared\Domain\Service\UnaccentedText;
 use Normalizer;
 
 /** One line of a text around what a search found there, cut into plain pieces so that no client reads markup. */
@@ -22,10 +23,10 @@ final readonly class FoundLine
     public static function around(string $text, SearchedWords $words): self
     {
         $plain = self::plain($text);
+        $compared = UnaccentedText::of($plain);
+        $character = mb_strlen(substr($compared, 0, self::bestMatch($compared, $words->patterns())));
 
-        $character = mb_strlen(substr($plain, 0, self::bestMatch($plain, $words->patterns())));
-
-        return self::at($plain, $plain, $character, $words);
+        return self::at($plain, $compared, $character, $words);
     }
 
     /**

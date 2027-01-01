@@ -11,7 +11,10 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 
-/** Looks up what a member searches in a PGroonga index with the tokenizer TokenNgram and the normalizer NormalizerNFKC150. */
+/**
+ * Looks up what a member searches in a PGroonga index of an IndexedText, with the tokenizer TokenNgram and the normalizer
+ * NormalizerNFKC150.
+ */
 final readonly class WordIndex
 {
     /**
@@ -19,15 +22,13 @@ final readonly class WordIndex
      * with a word; the word itself stands beside it, which counts whole words twice and finds a word of
      * letters and digits, whose parts the index keeps apart. A quoted term is a phrase, whose words follow
      * one another in the index. Letters and digits need no escape, and the operator OR is in upper case.
-     *
-     * @param bool $isIndexedText whether the table keeps the text as an IndexedText has it
      */
-    public static function query(SearchedWords $words, bool $isIndexedText = false): string
+    public static function query(SearchedWords $words): string
     {
-        $anySpelling = static function (SearchedTerm $term) use ($isIndexedText): string {
+        $anySpelling = static function (SearchedTerm $term): string {
             $terms = [];
             foreach ($term->spellings as $spelling) {
-                $stored = $isIndexedText ? IndexedText::of($spelling) : $spelling;
+                $stored = IndexedText::of($spelling);
                 $terms[] = $term->isQuoted || str_contains($stored, ' ') ? '"' . addcslashes($stored, '"\\') . '"' : $stored;
                 if ($term->findsBeginnings($spelling) && !str_contains($stored, ' ')) {
                     $terms[] = $stored . '*';

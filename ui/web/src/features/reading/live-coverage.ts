@@ -58,10 +58,10 @@ export const readingLiveCoverage = [
   },
   {
     id: 'reading.marks',
-    family: 'activity',
+    family: 'marks',
     policy: {
       kind: 'stored',
-      reason: 'A member\'s bookmark or highlight on one device shows on the others, in the open issue and in the list of all issues. A join of issues and a change of access move marks too.',
+      reason: 'A member\'s bookmark or highlight on one device shows on the others, in the open issue and in the list of all issues. A join of issues and a change of access move marks too, and arrive as catalog and library changes, which marks depend on. Positions are apart, because each turn of a page changes them.',
     },
     audiences: ['library', 'user'],
     sourceTables: ['page_marks', 'publications', 'publication_issues', 'issue_copies'],

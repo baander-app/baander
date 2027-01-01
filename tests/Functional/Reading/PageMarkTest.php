@@ -438,7 +438,7 @@ final class PageMarkTest extends TestCase
     {
         $announced = fn (): array => $this->connection()->fetchAllNumeric('DELETE FROM query_change_inbox RETURNING family, scope_kind, scope_id');
         $announced();
-        $expected = [['activity', 'user', $this->member->getId()->toString()]];
+        $expected = [['marks', 'user', $this->member->getId()->toString()]];
 
         $this->bookmark(40);
         self::assertSame($expected, $announced());

@@ -75,7 +75,7 @@ final readonly class PassageSearchQuery implements PassageSearchInterface
                 ORDER BY place, section, start_index
                 SQL,
             [
-                'words' => WordIndex::query($words, isIndexedText: true),
+                'words' => WordIndex::query($words),
                 'libraries' => $scope->getLibraryIds(),
                 'limit' => $options->getLimit(),
                 'offset' => $options->getOffset(),

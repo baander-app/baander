@@ -15,6 +15,8 @@ enum LiveFamily: string
 {
     case Catalog = 'catalog';
     case Activity = 'activity';
+    /** Bookmarks and highlights in magazines, comics and books. */
+    case Marks = 'marks';
     case Playlists = 'playlists';
     case Libraries = 'libraries';
     case Notifications = 'notifications';

@@ -10,11 +10,12 @@ TEST_CASE("A family reaches the families that depend on it, in the protocol's or
 {
     CHECK(withDependents({"playlists"}) == Names{"playlists"});
     CHECK(withDependents({"activity"}) == Names{"activity", "recommendations"});
+    CHECK(withDependents({"marks"}) == Names{"marks"});
     CHECK(withDependents({"admin-alerts"}) == Names{"notifications", "admin-alerts"});
-    CHECK(withDependents({"catalog"}) == Names{"catalog", "activity", "playlists", "libraries", "lyrics", "recommendations"});
+    CHECK(withDependents({"catalog"}) == Names{"catalog", "activity", "marks", "playlists", "libraries", "lyrics", "recommendations"});
     // Through the libraries to what depends on the catalog, although the two depend on each other.
     CHECK(withDependents({"admin-users"})
-          == Names{"catalog", "activity", "playlists", "libraries", "account", "lyrics", "recommendations", "admin-users"});
+          == Names{"catalog", "activity", "marks", "playlists", "libraries", "account", "lyrics", "recommendations", "admin-users"});
     CHECK(withDependents({"account"}) == withDependents({"admin-users"}));
     CHECK(withDependents({"libraries"}) == withDependents({"catalog"}));
     CHECK(withDependents({"notifications"}) == withDependents({"admin-alerts"}));

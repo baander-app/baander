@@ -18,6 +18,7 @@ use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Shared\Infrastructure\Doctrine\IndexedText;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Application\DTO\PagePictureBatch;
@@ -316,8 +317,8 @@ final class IssuePageTest extends TestCase
     private function storeText(int $page, string $text): void
     {
         $this->connection()->executeStatement(
-            'INSERT INTO issue_page_texts (copy_id, page, text) SELECT id, ?, ? FROM issue_copies WHERE issue_id = ?',
-            [$page, $text, $this->issue->getId()->toString()],
+            'INSERT INTO issue_page_texts (copy_id, page, text, searched) SELECT id, ?, ?, ? FROM issue_copies WHERE issue_id = ?',
+            [$page, $text, IndexedText::ofAny($text), $this->issue->getId()->toString()],
         );
     }
 

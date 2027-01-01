@@ -38,7 +38,7 @@ struct Fixture : test::LiveDataFixture
 {
     Fixture()
     {
-        families = {"catalog", "activity"};
+        families = {"catalog", "activity", "marks"};
         addAll();
         goLive();
         clock.settle();
@@ -1022,14 +1022,17 @@ TEST_CASE_FIXTURE(Fixture, "a note that two joined issues made longer than one m
 TEST_CASE_FIXTURE(Fixture, "a mark of another device arrives while the issue is open, and none while it is out of sight")
 {
     const auto reader = open(64, "40");
-    change("activity");
+    change("marks");
     pass(1s);
     answer(kMarks, (std::string("[") + kMark40 + "]").c_str());
     CHECK(reader->value()["bookmark"]["set"] == Json(true));
 
     const auto isAsking = [this] { return std::ranges::contains(asking(), kMarks); };
-    (*reader->commands)(WatchCommand::Hide);
     change("activity");
+    pass(1s);
+    CHECK_FALSE(isAsking());
+    (*reader->commands)(WatchCommand::Hide);
+    change("marks");
     pass(1s);
     CHECK_FALSE(isAsking());
     (*reader->commands)(WatchCommand::Show);
@@ -1040,13 +1043,13 @@ TEST_CASE_FIXTURE(Fixture, "a mark of another device arrives while the issue is 
 TEST_CASE_FIXTURE(Fixture, "a read that began before a press does not take the press back")
 {
     const auto reader = open(64, "40");
-    change("activity");
+    change("marks");
     pass(1s);
     auto &early = asked(kMarks);
     call("reading.setBookmark", R"({"issueId": "winter", "page": 40})");
     CHECK(early.cancelled);
     // The server tells of the change before it has answered.
-    change("activity");
+    change("marks");
     pass(1s);
     CHECK_FALSE(std::ranges::contains(asking(), kMarks));
     answer("PUT /api/reading/issues/winter/bookmarks/40", kMark40);
@@ -2156,7 +2159,7 @@ TEST_CASE_FIXTURE(Fixture, "a new highlight keeps its key when it gets its id, a
     answer("POST /api/reading/issues/winter/highlights", kHighlight, 201);
     CHECK(list->row(0)["key"] == key);
     CHECK(list->row(0)["markId"] == Json("h1"));
-    change("activity");
+    change("marks");
     pass(1s);
     answer(kMarks, (std::string("[") + kHighlight + "]").c_str());
     CHECK(list->value()["rows"].size() == 1);

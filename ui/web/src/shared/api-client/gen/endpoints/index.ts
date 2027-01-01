@@ -5230,6 +5230,7 @@ export type LiveFamily = typeof LiveFamily[keyof typeof LiveFamily];
 export const LiveFamily = {
   catalog: 'catalog',
   activity: 'activity',
+  marks: 'marks',
   playlists: 'playlists',
   libraries: 'libraries',
   notifications: 'notifications',

@@ -1458,7 +1458,7 @@ TestCase {
         // A bookmark from another device leaves it where it is.
         const kept = grid.itemAt(10, place + 200), number = kept.row.page;
         f.kept.marks = { [number]: "" };
-        f.client.change(["activity"]);
+        f.client.change(["marks"]);
         tryVerify(() => kept.row.bookmarked);
         compare(grid.contentY, place);
         compare(grid.itemAt(10, place + 200), kept);
@@ -1760,7 +1760,7 @@ TestCase {
         tryCompare(list.message, "text", "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.");
         // One from another device comes while the panel is open.
         f.kept.marks = { 4: "Kirsten Walther, back page" };
-        f.client.change(["activity"]);
+        f.client.change(["marks"]);
         tryCompare(list.list, "count", 1);
         verify(!list.message.visible);
         compare(rowOf(list.list, 0).noteText.text, "Kirsten Walther, back page");
@@ -1863,7 +1863,7 @@ TestCase {
 
         // One with a note can be brought back, also after the issue has closed.
         f.kept.marks = { 1: "", 4: "Judy Gringer" };
-        f.client.change(["activity"]);
+        f.client.change(["marks"]);
         tryVerify(() => list.list.itemAtIndex(1).noteText.text === "Judy Gringer");
         list.list.itemAtIndex(1).forceActiveFocus();
         keyClick(Qt.Key_F10, Qt.ShiftModifier);

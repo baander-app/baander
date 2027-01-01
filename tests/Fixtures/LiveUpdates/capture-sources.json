@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "families": ["catalog", "activity", "playlists", "libraries", "notifications", "account", "preferences", "devices", "downloads", "sessions", "radio", "lyrics", "recommendations", "admin-users", "admin-settings", "admin-jobs", "admin-runtime", "admin-alerts", "admin-security", "admin-metadata", "admin-media", "deployment-definitions"],
+  "families": ["catalog", "activity", "marks", "playlists", "libraries", "notifications", "account", "preferences", "devices", "downloads", "sessions", "radio", "lyrics", "recommendations", "admin-users", "admin-settings", "admin-jobs", "admin-runtime", "admin-alerts", "admin-security", "admin-metadata", "admin-media", "deployment-definitions"],
   "client_dependencies": {
     "admin-users": ["account", "libraries"],
     "admin-alerts": ["notifications"],
     "account": ["admin-users"],
-    "catalog": ["activity", "playlists", "libraries", "recommendations", "lyrics"],
+    "catalog": ["activity", "marks", "playlists", "libraries", "recommendations", "lyrics"],
     "activity": ["recommendations"],
-    "libraries": ["catalog", "activity", "recommendations"],
+    "libraries": ["catalog", "activity", "marks", "recommendations"],
     "notifications": ["admin-alerts"]
   },
   "scope_routes": {
@@ -1973,7 +1973,7 @@
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "user_id", "book_id", "numbering", "section", "char_index", "note", "text", "color", "created_at", "updated_at"],
       "excluded_columns": ["text_before", "text_after", "share", "passage"],
-      "families": ["activity"],
+      "families": ["marks"],
       "scope_routes": ["user"],
       "readers": ["src/Books/Infrastructure/Doctrine/Query/BookMarkQuery.php"],
       "response_cache": "authoritative-read"
@@ -3345,7 +3345,7 @@
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "user_id", "issue_id", "page", "note", "text", "color", "lines", "created_at", "updated_at"],
       "excluded_columns": [],
-      "families": ["activity"],
+      "families": ["marks"],
       "scope_routes": ["user"],
       "readers": ["src/Reading/Infrastructure/Doctrine/Query/PageMarkQuery.php"],
       "response_cache": "authoritative-read"

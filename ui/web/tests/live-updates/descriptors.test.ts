@@ -250,6 +250,7 @@ describe('query family dependencies', () => {
       new Set([
         'catalog',
         'activity',
+        'marks',
         'playlists',
         'libraries',
         'recommendations',
@@ -263,6 +264,7 @@ describe('query family dependencies', () => {
         'libraries',
         'catalog',
         'activity',
+        'marks',
         'playlists',
         'recommendations',
         'lyrics'

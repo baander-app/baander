@@ -74,7 +74,7 @@ MemberMarks::MemberMarks(Loop &loop, ApiClient &api, LiveUpdates &live, OwnChang
     , rules_(std::move(rules))
     , schedule_(loop, live, [this] { read(); })
 {
-    schedule_.follow({"activity"});
+    schedule_.follow({"marks"});
 }
 
 Connection MemberMarks::show()

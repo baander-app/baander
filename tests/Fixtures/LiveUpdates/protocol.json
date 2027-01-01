@@ -2,6 +2,7 @@
   "families": [
     "catalog",
     "activity",
+    "marks",
     "playlists",
     "libraries",
     "notifications",

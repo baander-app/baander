@@ -60,10 +60,10 @@ export const bookLiveCoverage = [
   },
   {
     id: 'books.marks',
-    family: 'activity',
+    family: 'marks',
     policy: {
       kind: 'stored',
-      reason: 'A member\'s bookmark or highlight on one device shows on the others, in the open book and in the list of all books. A join of books and a change of access move marks too.',
+      reason: 'A member\'s bookmark or highlight on one device shows on the others, in the open book and in the list of all books. A join of books and a change of access move marks too, and arrive as catalog and library changes, which marks depend on. Places are apart, because each turn of a page changes them.',
     },
     audiences: ['library', 'user'],
     sourceTables: ['book_marks', 'books', 'book_files'],

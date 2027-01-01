@@ -34,9 +34,8 @@ describe('live updates of books', () => {
       bookKeys.book('lighthouse'),
       bookKeys.passages({ q: 'harbour', ...FIRST_PAGE }),
       bookKeys.continueReading(FIRST_PAGE),
-      bookKeys.marks('lighthouse'),
-      bookKeys.allMarks({ page: 1, q: 'harbour' }),
     ]) expect(familiesOf(key), JSON.stringify(key)).toEqual(['activity'])
+    for (const key of [bookKeys.marks('lighthouse'), bookKeys.allMarks({ page: 1, q: 'harbour' })]) expect(familiesOf(key)).toEqual(['marks'])
     for (const key of [
       bookKeys.authors(FIRST_PAGE),
       bookKeys.series({ q: 'kysten' }),
@@ -81,8 +80,8 @@ describe('live updates of books', () => {
     }
   })
 
-  it('shows a bookmark from another device in the open book and in the list of all books', async () => {
-    const { client, coordinator, release } = startLiveClient(['catalog', 'activity'])
+  it('shows a bookmark from another device in the open book and in the list of all books, and reads none for a place', async () => {
+    const { client, coordinator, release } = startLiveClient(['catalog', 'activity', 'marks'])
     releases.push(release)
     let stored: BookMark[] = []
     server.on('GET', '/api/books/lighthouse/marks', () => ({ data: stored }))
@@ -95,9 +94,13 @@ describe('live updates of books', () => {
     expect(reads.result.current.marks).toEqual([])
 
     stored = [aBookmark(3, 40)]
+    server.asked.splice(0)
     act(() => coordinator.hint(['activity']))
     await settle()
+    expect(server.asked).toEqual([])
 
+    act(() => coordinator.hint(['marks']))
+    await settle()
     expect(reads.result.current.marks).toMatchObject([{ section: 3, start: 40 }])
     expect(reads.result.current.all).toMatchObject([{ section: 3, start: 40 }])
   })

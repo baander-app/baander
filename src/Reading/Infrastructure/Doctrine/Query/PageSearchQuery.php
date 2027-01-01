@@ -41,7 +41,7 @@ final readonly class PageSearchQuery implements PageSearchInterface
                 WITH hit AS MATERIALIZED (
                     SELECT copy_id, page, pgroonga_score(tableoid, ctid) AS score
                     FROM issue_page_texts
-                    WHERE text &@~ :words
+                    WHERE searched &@~ :words
                 ), issue AS MATERIALIZED (
                     SELECT issue.id, issue.public_id, issue.sort_date, issue.sort_number, best.id AS copy_id
                     FROM publication_issues issue

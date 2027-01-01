@@ -100,7 +100,7 @@ client::Json queryOf(const client::Url &url)
 
 ScriptedClient::ScriptedClient(QObject *parent)
     : ClientNames(parent)
-    , families_{u"playlists"_s, u"activity"_s, u"notifications"_s, u"catalog"_s, u"libraries"_s, u"preferences"_s, u"admin-runtime"_s,
+    , families_{u"playlists"_s, u"activity"_s, u"marks"_s, u"notifications"_s, u"catalog"_s, u"libraries"_s, u"preferences"_s, u"admin-runtime"_s,
                 u"admin-jobs"_s, u"admin-metadata"_s, u"admin-media"_s, u"admin-security"_s, u"admin-users"_s, u"admin-alerts"_s,
                 u"admin-settings"_s, u"radio"_s, u"account"_s, u"devices"_s}
     , session_(core::appLoop(), *this, *this, storage_, keyStorage_, log_)

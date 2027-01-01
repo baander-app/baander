@@ -11,14 +11,15 @@ struct Family
 {
     std::string_view name;
     /** The families that answer differently once this one has changed. */
-    std::array<std::string_view, 5> dependents{};
+    std::array<std::string_view, 6> dependents{};
 };
 
 constexpr auto kFamilies = std::to_array<Family>({
-    {"catalog", {"activity", "playlists", "libraries", "recommendations", "lyrics"}},
+    {"catalog", {"activity", "marks", "playlists", "libraries", "recommendations", "lyrics"}},
     {"activity", {"recommendations"}},
+    {"marks"},
     {"playlists"},
-    {"libraries", {"catalog", "activity", "recommendations"}},
+    {"libraries", {"catalog", "activity", "marks", "recommendations"}},
     {"notifications", {"admin-alerts"}},
     {"account", {"admin-users"}},
     {"preferences"},

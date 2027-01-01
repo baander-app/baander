@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Reading\Domain\ValueObject;
 
+use App\Shared\Domain\Service\UnaccentedText;
 use App\Shared\Domain\ValueObject\SearchedWords;
 use Normalizer;
 
@@ -97,8 +98,9 @@ final readonly class PageWords
         $text = '';
         $indexes = [];
         foreach ($words as $index => $word) {
-            $indexes += array_fill(strlen($text), strlen($word['text']), $index);
-            $text .= $word['text'] . ($word['continues'] ? '' : ' ');
+            $compared = UnaccentedText::of($word['text']);
+            $indexes += array_fill(strlen($text), strlen($compared), $index);
+            $text .= $compared . ($word['continues'] ? '' : ' ');
         }
         $ranges = [];
         foreach ($searched->patterns() as $pattern) {

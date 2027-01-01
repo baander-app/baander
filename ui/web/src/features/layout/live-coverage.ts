@@ -64,7 +64,7 @@ export const layoutLiveCoverage = [
       "[ `/api/songs/`, ...(params ? [params] : []) ]",
       "[ `/api/artists/${publicId}` ]",
     ],
-    dependentFamilies: ["activity", "playlists", "libraries", "recommendations", "lyrics"],
+    dependentFamilies: ["activity", "marks", "playlists", "libraries", "recommendations", "lyrics"],
     mirrors: [],
     responseCaches: ["authoritative-read"],
     consumers: [

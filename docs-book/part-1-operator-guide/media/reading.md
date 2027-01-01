@@ -127,7 +127,8 @@ The field on the page **Reading** searches the pages themselves. It lists each p
 
 - **Longer words:** a word of three or more letters also finds the words that begin with it, so `coffee` finds `coffeehouse`. Shorter words and numbers have to match as a whole.
 - **Phrases:** words in quotation marks are found only where they stand next to each other, so `"rød grød"` does not find a page that has the two words apart. Each of them has to match as a whole. The end of a line between them does not matter.
-- **Spellings:** `ø` counts as `oe`, `å` as `aa`, `ä` as `ae` and so on, as in titles.
+- **Spellings:** `ø` counts as `oe`, `å` as `aa`, `ä` as `ae` and so on, as in titles. Accents make no difference, so `cafe` finds `café`.
+- **Scripts without spaces:** in a text of Japanese or Thai, for example, a word is found anywhere.
 - **Long lists:** the best 50 pages are listed. Another word narrows the search.
 - **Scanned pages:** a page that is only a picture is found once the server has [recognized](#scanned-pages) its words. Until then the reader says that no words of such an issue can be searched so far.
 

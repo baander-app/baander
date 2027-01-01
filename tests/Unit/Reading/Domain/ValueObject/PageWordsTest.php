@@ -41,7 +41,7 @@ final class PageWordsTest extends TestCase
     {
         $page = self::read([
             ['Ghita Nørby om grøn', 'energi og klima-', 'forandringer.'],
-            ['Grøn, energi. Energien er', 'grøn, siger Ove.'],
+            ['Grøn, energi. Energien er', 'grøn, siger André.'],
         ], $query);
 
         $finds = [];
@@ -60,6 +60,7 @@ final class PageWordsTest extends TestCase
         yield 'nothing asked' => ['', []];
         yield 'a word and what begins with it' => ['energi', ['energi', 'energi.', 'Energien']];
         yield 'another spelling' => ['noerby', ['Nørby']];
+        yield 'without the accent' => ['andre', ['André.']];
         yield 'a divided word' => ['klimaforandringer', ['klima forandringer.']];
         yield 'a phrase over the end of a line, and nowhere else' => ['"grøn energi"', ['grøn energi']];
         yield 'a phrase with its comma' => ['„grøn, energi“', ['Grøn, energi.']];

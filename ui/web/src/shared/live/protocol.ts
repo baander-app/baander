@@ -1,6 +1,7 @@
 export const LIVE_FAMILIES = [
   'catalog',
   'activity',
+  'marks',
   'playlists',
   'libraries',
   'notifications',

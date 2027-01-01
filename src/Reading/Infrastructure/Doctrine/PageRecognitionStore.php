@@ -9,6 +9,7 @@ use App\Reading\Application\Port\PageRecognitionStoreInterface;
 use App\Reading\Infrastructure\Doctrine\Query\IssueCopyResolver;
 use App\Reading\Infrastructure\Doctrine\Query\ReadingCatalogQuery;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\IndexedText;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 
@@ -99,9 +100,9 @@ final readonly class PageRecognitionStore implements PageRecognitionStoreInterfa
         }
         // Two rounds that ran beside each other for a moment can have read the same page.
         $this->change(
-            'INSERT INTO issue_page_texts (copy_id, page, text, words) VALUES (:copy, :page, :text, :words) ON CONFLICT (copy_id, page) DO NOTHING',
+            'INSERT INTO issue_page_texts (copy_id, page, text, searched, words) VALUES (:copy, :page, :text, :searched, :words) ON CONFLICT (copy_id, page) DO NOTHING',
             $page,
-            ['page' => $page->page, 'text' => $text, 'words' => array_map(
+            ['page' => $page->page, 'text' => $text, 'searched' => IndexedText::ofAny($text), 'words' => array_map(
                 static fn (array $word): array => [$word['text'], ...$word['box'], $word['line'], $word['block']],
                 $words,
             )],

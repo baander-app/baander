@@ -151,7 +151,7 @@ TEST_CASE_FIXTURE(Fixture, "A change names its families and their dependents")
     CHECK(changes == std::vector<Names>{
         {"playlists"},
         {"notifications", "admin-alerts"},
-        {"catalog", "activity", "playlists", "libraries", "lyrics", "recommendations"},
+        {"catalog", "activity", "marks", "playlists", "libraries", "lyrics", "recommendations"},
     });
 
     changes.clear();
@@ -225,7 +225,7 @@ TEST_CASE_FIXTURE(Fixture, "A device that may not read its rights gets them with
     subscription = std::string(32, 'c');
     tell("live.ready", families);
     CHECK(status() == "current");
-    CHECK(changes == std::vector<Names>{{"catalog", "activity", "playlists", "libraries", "lyrics", "recommendations"}});
+    CHECK(changes == std::vector<Names>{{"catalog", "activity", "marks", "playlists", "libraries", "lyrics", "recommendations"}});
     clock.advance(14s);
     CHECK(webSocket.count() == 2);
 
