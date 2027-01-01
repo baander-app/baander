@@ -290,6 +290,7 @@ export class BookView implements FlowHost {
       by,
       start: sight.start,
       end: sight.end,
+      held: this.flow?.anchor ?? sight.start,
       share: { start: this.book.shareOf(sight.start), end: this.book.shareOf(sight.end) },
       chapter: this.book.chapterAt(sight.start),
       pages: sight.pages,

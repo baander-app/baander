@@ -24,6 +24,7 @@ import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
 import { useSize } from '@/features/reader/hooks/use-size'
 import { useSpoken } from '@/features/reader/hooks/use-spoken'
+import { useTimeInSight } from '@/features/reader/hooks/use-time-in-sight'
 import { copyText } from '@/features/reader/lib/copy-text'
 import type { Area } from '@/features/reader/lib/geometry'
 import {
@@ -42,9 +43,10 @@ import { useBookMarks } from '../../api/marks'
 import type { BookDetail, BookMark, BookPlace } from '../../api/types'
 import { useBookMarkActions } from '../../hooks/use-book-marks'
 import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '../../lib/book-marks'
+import { isPlaceToRead } from '../../lib/book-end'
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
-import { holds, NOTHING_SEEN, readingState } from '../../lib/reading-state'
+import { holds, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
 import { hasBookChanged } from '../../lib/refusals'
 import { useBookFinds } from '../../services/use-book-finds'
 import { useBookPosition } from '../../services/use-book-position'
@@ -175,7 +177,7 @@ export function BookReader({
   const stageSize = useSize(stage)
   const order = useMemo(() => orderOf(book), [book])
   const { look, chooseLook } = useBookLook()
-  const [{ sight, moves, jumps, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
+  const [{ sight, moves, jumps, isLooking, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
   const { hidden, wake, hide, onControlFocus } = useRestingControls()
   const [selected, setSelected] = useState<Selected | null>(null)
   const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
@@ -214,6 +216,8 @@ export function BookReader({
   useBookPosition({ book, stoodAt, onChanged })
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (hasTurned) turned() }, [hasTurned])
+  const mayStay = isLooking && sight !== null && isPlaceToRead(book, sight) && !(panel.tab !== null && coversPages)
+  useTimeInSight(mayStay ? moves : null, () => read({ type: 'stay' }))
   const isAtEnd = sight?.share.end === 1
   useEffect(() => { if (isAtEnd) wake() }, [isAtEnd, wake])
   const isNarrow = stageSize.width < ONE_ROW_FROM
@@ -231,7 +235,8 @@ export function BookReader({
   )).length
   const shown = sight && namedPlace(order, sight.start)
   /** The share is that of the last word in sight, as the lower bar has it. */
-  const shownName = sight && shown ? placeName({ ...shown, progress: sight.share.end }) : ''
+  const nameOf = ({ start, share }: Sight) => placeName({ ...namedPlace(order, start), progress: share.end })
+  const shownName = sight ? nameOf(sight) : ''
   const isFixed = book.sections.every(({ linear, size }) => !linear || size !== null)
 
   function markedNow(): Marked | null {
@@ -329,12 +334,12 @@ export function BookReader({
   const goBack = () => {
     if (!back) return
     read({ type: 'goBack' })
-    go(back)
+    go(back.held)
   }
   const toggleBookmark = () => {
     if (inSight.length > 0) actions.remove(inSight)
     else if (sight && shown) {
-      actions.addBookmark(sight.start, shown, mark => {
+      actions.addBookmark(sight.held, namedPlace(order, sight.held), mark => {
         // The notices give their focus back when they lose it, which would take it out of the dialog again.
         focusPages()
         setNoted({ kind: 'mark', mark })
@@ -480,7 +485,7 @@ export function BookReader({
             onTurn={by => send({ type: 'turn', by })}
           />
           <WayRow>
-            {back && <BackOffer onGoBack={goBack}>{`Back to ${placeName(namedPlace(order, back))}`}</BackOffer>}
+            {back && <BackOffer onGoBack={goBack}>{`Back to ${nameOf(back)}`}</BackOffer>}
           </WayRow>
           <BottomBar>
             {sight && shown && (

@@ -253,7 +253,8 @@ tell where somebody reads. `end` stands behind the last character in sight, what
 section it is the length of that section, and not the beginning of the next one. `share.start` is the place of the slider and `share.end` the share that is read. `chapter` is
 the index of the chapter that the place lies in, or `null` before the first one. `pages` has one entry for each page in
 sight, in reading order, and one for the window while the text scrolls: a bookmark hangs on the page whose `start` and
-`end` hold its place. `text` is what the page says, with a line for each paragraph and the names of its pictures. `around` has up to 32 characters before and after the place, by which it is found again when the
+`end` hold its place. `text` is what the page says, with a line for each paragraph and the names of its pictures. `held` is a character in sight that stays there when the size or the look
+of the pages changes, so a bookmark there keeps its ribbon. `around` has up to 32 characters before and after the place, by which it is found again when the
 text changes.
 
 ```json
@@ -262,6 +263,7 @@ text changes.
   "by": "turn",
   "start": { "section": 2, "character": 1386 },
   "end": { "section": 2, "character": 2810 },
+  "held": { "section": 2, "character": 1386 },
   "share": { "start": 0.268, "end": 0.545 },
   "chapter": 0,
   "pages": [{

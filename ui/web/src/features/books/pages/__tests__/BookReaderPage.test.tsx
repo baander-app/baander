@@ -254,6 +254,26 @@ describe('the place', () => {
     ])
   })
 
+  it('is reported after a look of 20 seconds, and not at the end of the book or in its notes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open()
+    say(seen('jump', { section: 3, from: 4700, to: 5600, share: [0.9, 1], chapter: 2 }))
+    await act(() => vi.advanceTimersByTimeAsync(25_000))
+    say(seen('jump', { section: 4, from: 0, to: 300, share: [1, 1], chapter: 2 }))
+    await act(() => vi.advanceTimersByTimeAsync(25_000))
+    expect(reports()).toEqual([])
+
+    say(seen('jump', HARBOUR))
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(reports()).toEqual([])
+    // Another width of the pages is no other place.
+    say(seen('layout', { ...HARBOUR, to: 500 }))
+    await act(() => vi.advanceTimersByTimeAsync(5_500))
+    // The report follows a second later.
+    await act(() => vi.advanceTimersByTimeAsync(1100))
+    expect(reports()).toMatchObject([{ section: 3, character: 0 }])
+  })
+
   it('is said at every turn, also when chapter and share stay the same', async () => {
     await open()
     const [announced] = within(screen.getByRole('region', { name: 'Fyrmesteren' })).getAllByRole('status')
@@ -298,7 +318,7 @@ describe('the place', () => {
     expect(within(pages).getByText('The Road North')).toBeVisible()
     expect(within(pages).getByText('10 %')).toBeVisible()
     expect(within(pages).getByText('1 minute left in this chapter')).toBeVisible()
-    expect(screen.getByRole('slider', { name: 'Place in the book' })).toHaveAttribute('aria-valuetext', 'The Road North, 0\u00a0%')
+    expect(screen.getByRole('slider', { name: 'Place in the book' })).toHaveAttribute('aria-valuetext', 'The Road North, 10\u00a0%')
   })
 
   it('is left by a key on the slider, which passes the pages in sight', async () => {
@@ -312,7 +332,8 @@ describe('the place', () => {
     await open()
     expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull()
     say(seen('jump', HARBOUR))
-    expect(button('Back to The Road North, 0\u00a0%')).toBeInTheDocument()
+    // The share is the one that the lower bar showed there.
+    expect(button('Back to The Road North, 10\u00a0%')).toBeInTheDocument()
 
     press('Backspace')
     expect(engine().sent('go').at(-1)?.to).toEqual({ section: 2, character: 0 })
@@ -323,6 +344,17 @@ describe('the place', () => {
 })
 
 describe('bookmarks', () => {
+  it('stand at the word that stays in sight when the pages get another width', async () => {
+    await open()
+    say(seen('layout', { section: 2, from: 400, to: 1000, share: [0.05, 0.12], held: 900 }))
+    press('b')
+
+    await screen.findByText('The page is bookmarked')
+    expect(server.requests('PUT', `${PATH}/bookmarks/2/900`)).toHaveLength(1)
+    say(seen('layout', SECOND_PAGE))
+    expect(button('Remove the bookmark')).toBeInTheDocument()
+  })
+
   it('stand at the first character in sight', async () => {
     await open()
     press('b')

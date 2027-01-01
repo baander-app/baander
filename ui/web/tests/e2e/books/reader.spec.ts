@@ -69,10 +69,13 @@ test('leads to a chapter from the contents, and back again', async ({ page }) =>
   await expect(chapter).toBeFocused()
   await expect(chapter).toHaveAttribute('aria-current', 'location')
   await expect(page.getByText('Part one')).toBeVisible()
+  // The pages beside the contents are narrower and hold less.
+  const shown = await share(page).textContent()
   await page.getByRole('button', { name: /^The Lamp/ }).click()
   await wordsInSight(page, 'The Lamp')
 
-  await expect(page.getByRole('button', { name: /^Back to The Road North, 0/ })).toBeAttached()
+  // The way back names the place as the lower bar did.
+  await expect(page.getByRole('button', { name: `Back to The Road North, ${shown}`, exact: true })).toBeAttached()
   await page.keyboard.press('Backspace')
   await wordsInSight(page, 'The letter came on a Tuesday.')
   await expect(page.getByRole('button', { name: /^Back to/ })).toHaveCount(0)

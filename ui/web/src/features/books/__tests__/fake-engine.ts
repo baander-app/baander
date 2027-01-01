@@ -41,10 +41,12 @@ interface Pages {
   /** The share of the book before the pages and up to their end. */
   share: [number, number]
   chapter?: number | null
+  /** The first character, unless a jump led to another one. */
+  held?: number
 }
 
 /** The event for one page in sight. */
-export function seen(by: BookEventOf<'place'>['by'], { section, from, to, share, chapter = 0 }: Pages): BookEventOf<'place'> {
+export function seen(by: BookEventOf<'place'>['by'], { section, from, to, share, chapter = 0, held = from }: Pages): BookEventOf<'place'> {
   const [start, end] = [{ section, character: from }, { section, character: to }]
 
   return {
@@ -52,6 +54,7 @@ export function seen(by: BookEventOf<'place'>['by'], { section, from, to, share,
     by,
     start,
     end,
+    held: { section, character: held },
     share: { start: share[0], end: share[1] },
     chapter,
     pages: [{ start, end, text: '', box: { left: 100, top: 0, width: 800, height: 900 } }],

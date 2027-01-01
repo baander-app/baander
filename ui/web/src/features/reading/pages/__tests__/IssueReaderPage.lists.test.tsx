@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -335,6 +335,45 @@ describe('the way back after a jump', () => {
     expect(announced()).toHaveTextContent('Pages 12 and 13 of 100')
     await act(() => vi.advanceTimersByTimeAsync(3000))
     expect(new Set(reader.reports())).toEqual(new Set([12]))
+  })
+})
+
+describe('a longer look at another page', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  /** The report follows the change of the page a second later. */
+  const pass = async (ms: number) => {
+    await act(() => vi.advanceTimersByTimeAsync(ms))
+    await act(() => vi.advanceTimersByTimeAsync(1100))
+  }
+
+  it('makes it the place where the member reads, and the way back restores the one before', async () => {
+    await openIssue({ ...HUNDRED_PAGES, reading: { page: 10, readAt: null, updatedAt: null } })
+    act(() => { fireEvent.keyDown(screen.getByRole('slider', { name: 'Page' }), { key: 'PageUp' }) })
+    const jumped = Number(/\d+/.exec(announced().textContent!)![0])
+    expect(jumped).toBeGreaterThan(11)
+    await pass(15_000)
+    expect(reader.reports()).toEqual([])
+    await pass(5_000)
+    expect(reader.reports()).toEqual([jumped])
+
+    press('Backspace')
+    await pass(1000)
+    expect(reader.reports().at(-1)).toBe(10)
+  })
+
+  it('calls no issue read at its last page', async () => {
+    await openIssue({ ...HUNDRED_PAGES, reading: { page: 10, readAt: null, updatedAt: null } })
+    press('End')
+    await pass(60_000)
+    expect(reader.reports()).toEqual([])
+  })
+
+  it('counts for a page that a search result opened, too', async () => {
+    await openIssue(HUNDRED_PAGES, '?page=40')
+    await pass(20_000)
+    expect(reader.reports()).toEqual([40])
   })
 })
 

@@ -129,6 +129,8 @@ test('a window of another size keeps the words, also after several changes', asy
     expect(place.pages).toHaveLength(width >= 880 ? 2 : 1)
     expect(place.start.character).toBeLessThanOrEqual(1800)
     expect(place.end.character).toBeGreaterThan(1800)
+    // Where a bookmark has to stand that is still there in the next size.
+    expect(place.held).toEqual({ section: 2, character: 1800 })
   }
   expect((await reader.next('place')).start).toEqual(start)
 })

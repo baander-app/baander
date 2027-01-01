@@ -22,3 +22,6 @@ export const SIGN_INSET = 12
 export const SIGHT_EDGE = 64
 
 export const HIDE_CONTROLS_AFTER_MS = 3000
+
+/** Who looks at a place for so long reads there, also without a turn. */
+export const STAYS_AFTER_MS = 20_000

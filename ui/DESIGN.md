@@ -860,8 +860,10 @@ bar, on Android with the system's media controls. Every client uses the values b
   that fails says so in its place, with Retry, and the other pages still turn.
 - The text of the shown page stands beside its picture for screen readers, and every turn announces the
   page.
-- A page that a link, a search result or a jump opens is no reading position until the member turns to another
-  one. A look at the last page therefore marks no issue as read.
+- A page that a link, a search result or a jump opens becomes the reading position when the member turns to another
+  one, or after 20 seconds in sight. Time does not count while the tab is hidden or the panel covers the page, nor
+  where it would call the issue or book read: a look at the last page, at the back matter of a book or at a note
+  marks nothing as read. The way back makes the page before the jump the reading position again.
 
 #### The panel
 
@@ -1032,8 +1034,8 @@ as well, except where this section says something else.
 - **Slider:** it covers the whole book in shares. While it moves, a label at its thumb names the chapter and the share,
   and the pages follow when it is let go. The page field is not there. Home and End lead to the first and the last page.
 - **Names of places:** a bookmark, a highlight, a find and the way back are named by chapter and share: "The Road
-  North, 38 %", "Back to The Road North, 38 %". A place before the first chapter has the share alone. A screen reader
-  gets the same name at a turn.
+  North, 38 %", "Back to The Road North, 38 %". The way back has the share that the lower bar showed there. A place
+  before the first chapter has the share alone. A screen reader gets the same name at a turn.
 - **Scrolling:** the third choice beside one page and two. The text runs on without pages, and the next section follows
   below a space of two margins. Arrows move by a quarter of the window, and Page keys, Space and the turn buttons by
   85 % of it. The place is the first line that is wholly in sight.
@@ -1048,7 +1050,8 @@ The panel has the tabs Contents, Bookmarks and Search.
 
 Bookmarks stand at words and not at pages.
 
-- A new bookmark stands at the first character in sight. Its ribbon hangs on the page that shows this character,
+- A new bookmark stands at the character that the pages hold on to when their size changes: the first one in sight
+  after a turn, and after a jump the one that it led to. Its ribbon hangs on the page that shows this character,
   whatever the size of the text, and is away when the character is out of sight.
 - The button and the key `B` say what they do: "Bookmark this page" sets one, and "Remove the bookmark" takes all
   bookmarks in sight away. Undo brings all of them back.

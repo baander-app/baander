@@ -11,10 +11,12 @@ export interface ReadingState {
   sight: Sight | null
   /** How often other pages came into sight by a turn or a jump. */
   moves: number
-  /** Where the jumps began, the last one at the end. */
-  jumps: readonly BookPlace[]
+  /** What was in sight where the jumps began, the last one at the end. */
+  jumps: readonly Sight[]
   /** Whether the pages that come next are those before a jump, which is none itself. */
   isReturning: boolean
+  /** Whether a jump or an address led to the pages in sight, and nobody has stayed or read on there yet. */
+  isLooking: boolean
   /** Whether the member has read on from where the book opened. */
   hasTurned: boolean
   /** Null until there is something to report. */
@@ -25,18 +27,25 @@ export type ReadingAction =
   /** @param opensWhereRead whether the book opened where the member stopped, and not at a place that was asked for */
   | { type: 'see'; sight: Sight; opensWhereRead: boolean }
   | { type: 'goBack' }
+  /** Somebody has looked at the pages in sight for a while. */
+  | { type: 'stay' }
 
 export const NOTHING_SEEN: ReadingState = {
   sight: null,
   moves: 0,
   jumps: [],
   isReturning: false,
+  isLooking: false,
   hasTurned: false,
   stoodAt: null,
 }
 
 export function isSamePlace(one: BookPlace, other: BookPlace): boolean {
   return one.section === other.section && one.character === other.character
+}
+
+function standing({ start, end }: Sight): StoodAt {
+  return { ...start, end }
 }
 
 function isBehind(one: BookPlace, other: BookPlace): boolean {
@@ -49,26 +58,35 @@ export function holds({ start, end }: { start: BookPlace; end: BookPlace }, plac
 }
 
 /**
- * What follows from the pages that are in sight now. Only a turn and a scroll tell where somebody reads: a look
- * at the last page is no reason to call the book read, except when the book opens there and has nowhere to turn.
+ * What follows from the pages that are in sight now. A turn, a scroll and a longer stay tell where somebody reads,
+ * and so does the way back to where they read before. A look at the last page is no reason to call the book read,
+ * except when the book opens there and has nowhere to turn.
  */
 export function readingState(state: ReadingState, action: ReadingAction): ReadingState {
   if (action.type === 'goBack') return { ...state, jumps: state.jumps.slice(0, -1), isReturning: true }
+  if (action.type === 'stay') {
+    if (!state.sight) return state
+
+    return { ...state, isLooking: false, hasTurned: true, stoodAt: standing(state.sight) }
+  }
 
   const { sight, opensWhereRead } = action
-  const { by, start, end, share } = sight
+  const { by, start, share } = sight
   // Another layout shows the same words, and can come while a jump is on its way.
   if (by === 'layout') return { ...state, sight }
   const hasRead = by === 'turn' || by === 'scroll'
   const isJump = by === 'jump' && !state.isReturning && state.sight !== null && !isSamePlace(state.sight.start, start)
   const isWhole = by === 'open' && opensWhereRead && share.end === 1
+  const isBack = by === 'jump' && state.isReturning
+  const isLooking = isJump || (by === 'open' && !opensWhereRead) || (state.isLooking && !hasRead && !isBack)
 
   return {
     sight,
     moves: by === 'scroll' ? state.moves : state.moves + 1,
-    jumps: isJump ? [...state.jumps, state.sight!.start] : state.jumps,
+    jumps: isJump ? [...state.jumps, state.sight!] : state.jumps,
     isReturning: false,
+    isLooking,
     hasTurned: state.hasTurned || hasRead,
-    stoodAt: hasRead || isWhole ? { ...start, end } : state.stoodAt,
+    stoodAt: hasRead || isWhole || (isBack && state.stoodAt) ? standing(sight) : state.stoodAt,
   }
 }

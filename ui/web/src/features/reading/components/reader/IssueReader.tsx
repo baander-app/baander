@@ -11,6 +11,7 @@ import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
 import { useSize } from '@/features/reader/hooks/use-size'
 import { useSpoken } from '@/features/reader/hooks/use-spoken'
+import { useTimeInSight } from '@/features/reader/hooks/use-time-in-sight'
 import { copyText } from '@/features/reader/lib/copy-text'
 import {
   BOOKMARKED_NOTICE,
@@ -49,6 +50,7 @@ import {
   shiftPairs,
   showsTwoPages,
   spreadsAround,
+  stayHere,
   turnPage,
   type ReaderChange,
   type ReaderState,
@@ -197,6 +199,9 @@ export function IssueReader({
   // A look at the last page is no reason to call the issue read. One that opens there has nowhere to turn.
   const opensAtEnd = asked === null && state.jumps.length === 0 && stoodAt === pageCount
   useIssuePosition(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
+  // The last page in sight would call the issue read.
+  const isLooking = !state.turned && (asked !== null || state.jumps.length > 0) && !shown.includes(pageCount)
+  useTimeInSight(isLooking && !(panel.tab !== null && coversPages) ? shown[0] : null, () => change(stayHere()))
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (state.turned) turned() }, [state.turned])
 

@@ -27,6 +27,22 @@ test('hangs the ribbon of a bookmark on the page of its words, whatever the size
   await expect.poll(() => server.marks).toEqual([])
 })
 
+test('keeps a bookmark in sight that was set beside the open contents', async ({ page }) => {
+  await page.setViewportSize({ width: 1150, height: 800 })
+  const server = await openBook(page, { place: { section: 2, character: 0 } })
+  for (let turn = 0; turn < 2; turn++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('o')
+  await expect(page.getByRole('complementary')).toBeVisible()
+  await page.keyboard.press('b')
+  await expect.poll(() => server.marks).toHaveLength(1)
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('complementary')).toHaveCount(0)
+  await expect(sign(page)).toHaveCount(1)
+  await page.keyboard.press('b')
+  await expect.poll(() => server.marks).toEqual([])
+})
+
 test('highlights what the mouse selects, and opens its bar again at a press', async ({ page }) => {
   const server = await openBook(page, { place: { section: 2, character: 0 } })
   await selectWords(page, PASSAGE)

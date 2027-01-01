@@ -8,6 +8,7 @@ function sightAt(section: number, from: number, to: number, by: Sight['by'], sha
     by,
     start,
     end,
+    held: start,
     share,
     chapter: 0,
     pages: [{ start, end, text: '', box: { left: 0, top: 0, width: 800, height: 900 } }],
@@ -45,12 +46,34 @@ describe('what follows from the pages in sight', () => {
   it('leads back through several jumps, one after the other', () => {
     const first = see(opened(), sightAt(3, 0, 400, 'jump'))
     const second = see(first, sightAt(4, 0, 300, 'jump'))
-    expect(second.jumps).toEqual([{ section: 2, character: 0 }, { section: 3, character: 0 }])
+    expect(second.jumps.map(({ held }) => held)).toEqual([{ section: 2, character: 0 }, { section: 3, character: 0 }])
 
     const returning = readingState(second, { type: 'goBack' })
     const returned = see(returning, sightAt(3, 0, 400, 'jump'))
-    expect(returned.jumps).toEqual([{ section: 2, character: 0 }])
+    expect(returned.jumps.map(({ held }) => held)).toEqual([{ section: 2, character: 0 }])
     expect(see(returned, sightAt(2, 0, 500, 'jump')).jumps).toHaveLength(2)
+  })
+
+  it('takes a longer stay for reading, after a jump and where a search result opened', () => {
+    const looked = see(opened(), sightAt(3, 0, 400, 'jump'))
+    expect(opened().isLooking).toBe(false)
+    expect(looked.isLooking).toBe(true)
+    expect(opened(false).isLooking).toBe(true)
+    expect(see(looked, sightAt(3, 0, 200, 'layout')).isLooking).toBe(true)
+    expect(see(looked, sightAt(3, 400, 800, 'turn')).isLooking).toBe(false)
+
+    const stayed = readingState(looked, { type: 'stay' })
+    expect(stayed).toMatchObject({ isLooking: false, hasTurned: true, stoodAt: { section: 3, character: 0 } })
+  })
+
+  it('stands again where somebody read before a jump once they are back there', () => {
+    const read = see(opened(), sightAt(2, 500, 900, 'turn'))
+    const readElsewhere = see(see(read, sightAt(3, 0, 400, 'jump')), sightAt(3, 400, 800, 'turn'))
+    const returned = see(readingState(readElsewhere, { type: 'goBack' }), sightAt(2, 500, 900, 'jump'))
+    expect(returned).toMatchObject({ isLooking: false, stoodAt: { section: 2, character: 500 } })
+
+    const onlyLooked = see(readingState(see(opened(), sightAt(3, 0, 400, 'jump')), { type: 'goBack' }), sightAt(2, 0, 500, 'jump'))
+    expect(onlyLooked.stoodAt).toBeNull()
   })
 
   it('takes a jump to the pages in sight, a turn and another layout for no jump', () => {

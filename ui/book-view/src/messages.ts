@@ -147,6 +147,8 @@ export type BookEvent =
     readonly start: Place
     /** Behind the last character in sight. At the end of a section it is the section's length, not the start of the next one. */
     readonly end: Place
+    /** A character in sight that stays there when the size or the look of the pages changes. */
+    readonly held: Place
     /** The share of the book before `start`, and up to `end`, from 0 to 1. */
     readonly share: { readonly start: number; readonly end: number }
     /** The index of the chapter that `start` lies in, or null before the first one. */

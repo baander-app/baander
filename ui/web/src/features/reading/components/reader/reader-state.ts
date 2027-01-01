@@ -358,6 +358,11 @@ export function goBack(): ReaderChange {
   }
 }
 
+/** Somebody who has looked at the pages for a while reads there, also without a turn. */
+export function stayHere(): ReaderChange {
+  return state => ({ ...state, turned: true })
+}
+
 export function chooseFit(fit: PageFit): ReaderChange {
   return state => ({ ...state, fit, view: seen({ ...state, fit }, FITTED), settles: true })
 }

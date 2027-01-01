@@ -144,7 +144,7 @@ export function BookPlaceBar({ sight: { share }, shown, language, minutes, right
         <Slider
           aria-label="Place in the book"
           dir={rightToLeft ? 'rtl' : 'ltr'}
-          aria-valuetext={label ?? placeName(shown)}
+          aria-valuetext={label ?? placeName({ ...shown, progress: share.end })}
           min={0}
           max={STEPS}
           value={[Math.round(value * STEPS)]}
