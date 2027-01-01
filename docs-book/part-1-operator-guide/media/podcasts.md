@@ -26,6 +26,16 @@ The member who subscribed and every administrator can end the subscription in th
 
 A super administrator can take the right to subscribe from an account, with the setting **May subscribe to podcasts** (`podcast.subscribe`) of the user. Guests cannot subscribe.
 
+### Bring your podcasts from another app
+
+Other podcast apps export their subscriptions as a file, which they call OPML. **Bring a list** in the same dialog takes that file. Bånder says at once how many podcasts it adds, and then subscribes to one every six seconds, so a list of 40 takes about four minutes. Nobody has to wait for it: the page or the app can be closed meanwhile. **Podcasts** says how many are still to come, with **Stop** beside it.
+
+Each podcast counts as if its address had been entered, with the same rights and the same limit. What the library has already stays as it is. What could not be added is listed with its reason, until the member removes the note. An address at which nothing answers gets two more tries, each after 10 minutes or more. Bringing the same list again adds only what is missing.
+
+A list has at most 1,000 podcasts and 4 MiB, and an account has at most 1,000 that are still to come or could not be added. Groups are left out, because Bånder has no folders for podcasts. What the other app knows of heard episodes is not in such a file.
+
+**Save my subscriptions** on the page of all shows gives the member's own podcasts as a file of the same kind, for another app. It holds the addresses, and with them the keys of paid podcasts.
+
 ### New episodes
 
 Bånder asks a feed every hour while the show had an episode in the last 30 days, every 6 hours while the last one is at most 180 days old, and once a day after that. A [scan](../commands/app-library-scan.md) of the library asks all its feeds at once.

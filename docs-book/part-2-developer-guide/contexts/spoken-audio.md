@@ -194,20 +194,30 @@ An episode without a file has the condition `awaited`, no path and no digest. It
 
 [`FeedDownload`](../../../src/SpokenAudio/Infrastructure/Feed/FeedDownload.php) fetches through `PublicDownload` of `baander-http-client`: HTTPS alone, each redirect resolved and checked again, 32 MiB after decompression and 15 seconds. An address whose answer is a web page is followed once, to the feed that its first `link rel="alternate"` names.
 
-`FeedFile` reads with `XMLReader`, without a document type and without the network. It reads the dates of up to 20,000 entries first and gives out the newest 5,000, one at a time. [`FeedRepair`](../../../src/SpokenAudio/Infrastructure/Feed/FeedRepair.php) mends what strict XML refuses, such as `&nbsp;`, part by part. Four limits keep a crafted feed from taking a worker:
+`FeedFile` reads with `XMLReader`, without a document type and without the network. It reads the dates of up to 20,000 entries first and gives out the newest 5,000, one at a time. [`FeedRepair`](../../../src/SpokenAudio/Infrastructure/Feed/FeedRepair.php) mends what strict XML refuses, such as `&nbsp;`, part by part. `FeedRepair::toUtf8()` comes before everything else: it writes the file in UTF-8 and without its declaration. libxml then reads the bytes that were measured, and not what an encoding such as UTF-7 or UTF-16 makes of them. UTF-16 and the encodings of its list, such as ISO-8859-1 and Shift JIS, are converted, and every other one is refused. Four limits keep a crafted feed from taking a worker:
 
 - **No tree.** `XMLReader::expand()` and `readString()` build one, and libxml takes 75 MiB for each MiB of small elements, outside of the count of `memory_limit`. Texts are put together from the nodes.
-- **A tag has at most 8 KiB.** libxml 2.9, which Debian has, compares each attribute with all others: 40,000 of them take 2 seconds, and 32 MiB would take hours.
+- **A tag has at most 8 KiB and 100 attributes.** libxml 2.9, which Debian has, compares each attribute with all others: 40,000 of them take 2 seconds, and 32 MiB would take hours.
 - **A text has at most 50,000 entities, and a feed 1 million tags.** libxml measures a text again for each entity that it adds.
 - **The reading pauses** for a millisecond every 100 elements, so that a web worker answers others while a member subscribes.
 
-`FeedRepair::cutCrafted()` ends the file before the first place that passes a limit, and the feed then breaks off there. `CraftedFeedTest` reads 15 crafted files of 32 MiB, each in a process of its own, because PHP does not see the memory of libxml. Eight feeds of real publishers were read in a trial; the largest has 20 MB and 3,084 episodes and took 1.1 seconds.
+`FeedRepair::cutCrafted()` ends the file before the first place that passes a limit, and the feed then breaks off there. `CraftedFeedTest` reads crafted files of up to 32 MiB, each in a process of its own, because PHP does not see the memory of libxml. Eight feeds of real publishers were read in a trial; the largest has 20 MB and 3,084 episodes and took 1.1 seconds.
 
 [`FeedFiling`](../../../src/SpokenAudio/Application/Service/FeedFiling.php) writes them in batches of 250 with one statement per table. `FeedMatching` decides which entry is which episode: by the ID that the feed gives it, then by the address of its file, then by title and day when the former ID is not in the feed any more. Entries without a date keep the order of the feed. A show keeps at most 10,000 episodes. What the feed does not say stays as the file or an administrator said it.
 
 The address of a feed can hold a key. No message, log entry or exception contains one, and the routes that answer it are first-party routes. Texts go through `withoutFeed()` for every address that led to the feed and for that of the episode's file, also those in the tags of an arrived file. Beside the address itself it removes a word that holds a key from it, which is a value of the query of 16 characters or a long part of the path.
 
 `ReadDueFeedsCommand` runs every 15 minutes and sends one message for each feed whose time has come. [`FeedSchedule`](../../../src/SpokenAudio/Domain/Service/FeedSchedule.php) says when the next time is. A reading writes only when the feed still has the time with which it began, so a message that is delivered twice files once.
+
+### Lists from other apps
+
+`POST /api/podcasts/subscriptions/list` takes an OPML file. [`OpmlFile`](../../../src/SpokenAudio/Infrastructure/Feed/OpmlFile.php) reads it behind the same guard as a feed. Its tags may be as long as the file, because OPML has its texts in attributes and some programs write whole descriptions there. The name of a podcast is its `title`, else its `text`, else the host of its address.
+
+What the library does not have goes into `podcast_awaited_subscriptions`, where it waits or was refused. An address that `FeedAddress` does not accept can hold a password, so its row has the reason and no address. `SubscribeFromListHandler` works through the rows in a round of `WorkRounds` for each account, one podcast in each message, with six seconds in between. That is the pace of ten attempts a minute that a member has who enters addresses, and lets other work of a single consumer come in between.
+
+[`ListSubscribing`](../../../src/SpokenAudio/Application/Service/ListSubscribing.php) takes the row whose turn has come longest ago, counts a try and moves the next one ten minutes ahead, all in one transaction. Then it sends `SubscribeToPodcastCommand` with the libraries that the member can open at that moment, and ends the row or records the refusal in a second transaction. A worker that dies in between leaves a row whose turn comes again. After three tries without an outcome a row is refused with `no_answer`, whatever ended them. A refusal of the account or of the library ends the other rows that it concerns too, without asking their publishers. `ReadDueFeedsCommand` starts a round for accounts whose rows are due and that have none.
+
+Triggers announce changes of these rows to the account alone, in the family `catalog`. A try changes no column that they watch.
 
 ### Fetching files
 
@@ -242,6 +252,8 @@ Every statement about a turn names the address with which it began and the state
 | `PUT /api/podcasts/episodes/{publicId}/position`, `/finished` | The member's state in the episode |
 | `GET`, `POST /api/podcasts/episodes/{publicId}/file` | How far the server is with the file of the episode, and the request to get it |
 | `GET`, `POST /api/podcasts/subscriptions` | The member's subscriptions with the libraries that take another one, and a new one. First-party apps only |
+| `GET`, `POST /api/podcasts/subscriptions/list` | The member's subscriptions as an OPML file, and a list from another app. First-party apps only |
+| `DELETE /api/podcasts/subscriptions/list/{part}` | Stops what is still to come of the lists (`waiting`), or removes the note about what could not be added (`refused`). First-party apps only |
 | `DELETE /api/podcasts/shows/{publicId}/subscription` | Ends a subscription. First-party apps only |
 | `GET /api/user/continue-listening/episodes` | Started episodes, and the next ones of shows with the oldest episode first |
 
@@ -285,6 +297,8 @@ Episodes of feeds cost less, because nobody has to ask for the file of an awaite
 | Correction | The library's row `FOR KEY SHARE`; the advisory lock; the book; a join or a split as an import from the changed books on |
 | Import of podcasts | The same up to the file-index rows; then the shows; the episodes; the chapters; the emptied shows, in the order of their IDs, each with the choices for it |
 | New subscription | The member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the library's row `FOR KEY SHARE`; the advisory lock; the show; the feed; the episodes; their enclosures |
+| Bringing a list | The member's row `FOR SHARE`; the advisory lock of the member's subscriptions; the library's row `FOR KEY SHARE`; the advisory lock; the awaited subscriptions |
+| Turn of a list, its outcome, and its end | The member's row `FOR SHARE`; the awaited subscriptions. A statement for several of them passes those that the deletion of their library holds |
 | Reading a feed | The library's row `FOR KEY SHARE`; the advisory lock; the show; the episodes; their enclosures; the feed |
 | Arrival of a file, or its removal for room | The library's row `FOR KEY SHARE`; the advisory lock; the enclosure and the episode; the file index; the chapters |
 | End of a subscription | The member's row `FOR SHARE`; the library's row `FOR KEY SHARE`; the advisory lock; the episodes `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of episodes and members; the choices for the show; the feed; the file index; the show with its cascade |
@@ -298,4 +312,4 @@ Episodes of feeds cost less, because nobody has to ask for the file of an awaite
 - An import of podcasts locks no position, because an episode takes its positions with it. A report holds one episode and then waits for nothing that the import holds.
 - [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions and choices before the cascade does, whose order no plan promises.
 
-`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder. `AccountDeletionPodcastLockTest` does the same for reports in episodes, choices, and imports that rename or remove a show, and `AccountDeletionSubscriptionLockTest` for a new subscription and the end of one.
+`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder. `AccountDeletionPodcastLockTest` does the same for reports in episodes, choices, and imports that rename or remove a show, `AccountDeletionSubscriptionLockTest` for a new subscription and the end of one, and `AccountDeletionPodcastListLockTest` for a list, its turns and its end.

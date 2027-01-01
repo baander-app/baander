@@ -963,6 +963,12 @@ The list of episodes that a publisher keeps at an address. A member subscribes t
 reads it again at regular times. One feed is one [podcast show](#podcast-show) of a
 [kept library](#kept-library). Its address can hold the key of a subscriber.
 
+### Awaited subscription
+
+A podcast from a list that a member brought from another app, until Bånder has subscribed to it. One
+that could not be added keeps its reason until the member removes the note. When it is added, it is a
+[podcast feed](#podcast-feed) like any other.
+
 ### Awaited episode
 
 A [podcast episode](#podcast-episode) from a [feed](#podcast-feed) whose file is not on the server:

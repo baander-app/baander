@@ -119,11 +119,12 @@ timer, and a book continues where you stopped, on whichever device you go on.
 The [audiobook guide](docs-book/part-1-operator-guide/media/audiobooks.md) lists the
 folders it understands.
 
-Subscribe to a podcast with its address, and Bånder looks for new episodes every hour and
-fetches the newest ones. They play in the same apps with the same player, from your server, so
-its publisher does not learn who listens. Episodes that another program put on the disk become
-shows too. A show runs from its newest or its oldest episode and keeps its own speed. The
-[podcast guide](docs-book/part-1-operator-guide/media/podcasts.md) has the details.
+Subscribe to a podcast with its address, or bring the list of your podcasts from another app.
+Bånder looks for new episodes every hour and fetches the newest ones. They play in the same apps
+with the same player, from your server, so the publisher does not learn who listens. Episodes that
+another program put on the disk become shows too. A show runs from its newest or its oldest episode
+and keeps its own speed. The [podcast guide](docs-book/part-1-operator-guide/media/podcasts.md) has
+the details.
 
 ### Move your music to another browser
 

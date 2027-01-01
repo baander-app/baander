@@ -87,7 +87,7 @@ Each limiter counts requests per key:
 | `batch_cover_extract` | `POST /api/albums/covers/extract` (10 per minute) | Client IP |
 | `musicbrainz` | Every MusicBrainz request and every Cover Art Archive cover fetch, from workers and web requests alike (1 per second) | One bucket shared by all callers |
 | `musicbrainz_user` | `GET /api/metadata/browse/*`, and `GET /api/metadata/search/*` when it searches MusicBrainz, the default source (1 per 10 seconds) | User ID |
-| `podcast_subscribe_user` | `POST /api/podcasts/subscriptions` (10 attempts per minute) | User ID |
+| `podcast_subscribe_user` | `POST /api/podcasts/subscriptions` and `POST /api/podcasts/subscriptions/list` together (10 attempts per minute). The podcasts of a list follow in the background, one every 6 seconds | User ID |
 | `podcast_fetch_user` | `POST /api/podcasts/episodes/{publicId}/file` when it starts a fetch (30 per hour) | User ID |
 | `metadata_provider_user` | `GET /api/metadata/search/*` when it searches Discogs or Last.fm (10 per minute for both providers together) | User ID |
 | `lrclib` | Every LRCLIB request, from workers and web requests alike (1 per 2 seconds) | One bucket shared by all callers |
