@@ -29,7 +29,7 @@ final class SendPushToSubscriptionHandler
     public function __construct(
         private readonly PushDeliveryPortInterface $delivery,
         private readonly LoggerInterface $logger,
-        private readonly string $appDomain,
+        private readonly string $origin,
         private readonly JsonEncoder $jsonEncoder,
         private readonly SystemSettingsPortInterface $systemSettings,
     ) {
@@ -82,7 +82,7 @@ final class SendPushToSubscriptionHandler
         return new PushPayload($this->jsonEncoder)->encode(
             $command->title,
             $command->body,
-            "https://{$this->appDomain}/notifications/{$command->notificationPublicId}",
+            rtrim($this->origin, '/') . "/notifications/{$command->notificationPublicId}",
         );
     }
 }

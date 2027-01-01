@@ -42,8 +42,8 @@ from there.
   within that day.
 - **The lock screen** can show the text, such as the name of a podcast or of the host of
   a party, depending on the settings of the device.
-- **Limit.** A user gets at most ten push notifications of one kind in ten minutes, security
-  left out. The others are in the list.
+- **Limit.** At most ten invitations in ten minutes reach a user by push. The others are in
+  the list, also where the user has turned invitations off there.
 
 To keep the server from contacting any push service, turn off the server setting
 [`notifications.push_enabled`](#server-settings). Leaving out the keys below does not do

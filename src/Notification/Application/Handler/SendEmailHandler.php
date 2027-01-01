@@ -32,7 +32,7 @@ final class SendEmailHandler
         private readonly Environment $twig,
         private readonly TranslatorInterface $translator,
         private readonly LoggerInterface $logger,
-        private readonly string $appDomain,
+        private readonly string $origin,
         private readonly string $appName,
     ) {
     }
@@ -59,7 +59,7 @@ final class SendEmailHandler
                 'category' => $command->category->value,
                 'createdAt' => $command->createdAt->format(\DateTimeInterface::ATOM),
                 'appName' => $this->appName,
-                'appDomain' => $this->appDomain,
+                'address' => rtrim($this->origin, '/') . "/notifications/{$command->notificationPublicId}",
                 'notificationPublicId' => $command->notificationPublicId,
                 'headerColor' => $command->category->headerColor(),
                 'headerTitle' => $this->translate($command->category->headerTitle(), ['appName' => $this->appName], $locale),

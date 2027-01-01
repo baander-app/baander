@@ -59,11 +59,11 @@ final class KindsOfMessagesTest extends TestCase
     public function testOnlyChoicesThatDoSomethingAreOffered(): void
     {
         $member = $this->createTestUser(name: 'Ghita Nørby');
-        $all = ['background_jobs:email', 'background_jobs:in_app', 'background_jobs:push', 'party:email', 'party:in_app', 'party:push', 'podcasts:email', 'podcasts:in_app', 'podcasts:push', 'security:email', 'security:push'];
-        self::assertSame($all, $this->offered($member));
+        $all = ['background_jobs:in_app', 'background_jobs:push', 'party:in_app', 'party:push', 'podcasts:in_app', 'podcasts:push', 'security:push'];
+        self::assertSame($all, $this->offeredWithoutEmail($member));
 
         static::getContainer()->get(MessageBusInterface::class)->dispatch(new UpdateSystemSettingsCommand([NotificationSettingDefinitions::PUSH_ENABLED => false]));
-        self::assertSame(array_values(array_filter($all, static fn (string $choice): bool => !str_ends_with($choice, ':push'))), $this->offered($member));
+        self::assertSame(['background_jobs:in_app', 'party:in_app', 'podcasts:in_app'], $this->offeredWithoutEmail($member));
 
         // A guest who was let in without an address.
         $this->entityManager->getConnection()->executeStatement('UPDATE users SET guest = TRUE, email = NULL WHERE id = :id', ['id' => $member->getId()->toString()]);
@@ -91,6 +91,12 @@ final class KindsOfMessagesTest extends TestCase
     private function unread(User $member): int
     {
         return $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/notifications/unread-count', $member), 200)['data']['count'];
+    }
+
+    /** @return list<string> without those that depend on the mail server of the environment */
+    private function offeredWithoutEmail(User $member): array
+    {
+        return array_values(array_filter($this->offered($member), static fn (string $choice): bool => !str_ends_with($choice, ':email')));
     }
 
     /** @return list<string> */

@@ -42,7 +42,7 @@ Services in `src/Notification/Application/Service/`:
 | `CreateNotificationCommand` | `CreateNotificationHandler` | Create an in-app notification |
 | `SeedDefaultPreferencesCommand` | `SeedDefaultPreferencesHandler` | Initialize default preferences for a user |
 | `SendEmailCommand` | `SendEmailHandler` | Deliver an email notification in the recipient's email language |
-| `SendPushCommand` | `SendPushHandler` | Queue one `SendPushToSubscriptionCommand` per subscription of the user, the newest 20, while `notifications.push_enabled` is on, at most ten of a category in ten minutes |
+| `SendPushCommand` | `SendPushHandler` | Queue one `SendPushToSubscriptionCommand` per subscription of the user, the newest 20, while `notifications.push_enabled` is on. Of the Party category, which one user raises for another, at most ten in ten minutes; it lists the others instead |
 | `SendPushToSubscriptionCommand` | `SendPushToSubscriptionHandler` | Deliver a Web Push notification to one subscription; see [Push delivery](#push-delivery) |
 | `SendWebhookCommand` | `SendWebhookHandler` | Deliver a notification to an external webhook |
 | `ListWebhooksQuery` | `ListWebhooksHandler` | List the configured webhooks, oldest first, without secrets (`GET /api/webhooks` and `app:webhook:list`) |
@@ -69,7 +69,7 @@ Create and rotate each generate a secret of 64 hex characters from `random_bytes
 | `PushSubscriptionRegistrationPortInterface` | Register a push endpoint for a user or rotate its owner's credentials | `PushSubscriptionRepository` |
 | `PushSubscriptionRemovalPortInterface` | Remove one or all of a user's push subscriptions | `PushSubscriptionRepository` |
 | `PushServerKeysInterface` | The VAPID pair in use: the operator's, otherwise the server's own | `StoredPushServerKeys` |
-| `PushPaceInterface` | Count a user's push messages per category | `RateLimiterPushPace` |
+| `PushPaceInterface` | Count a user's push messages about parties | `RateLimiterPushPace` |
 
 The context reads the recipient's email language through UserPreference's `UserSettingsContractInterface`.
 
@@ -116,7 +116,7 @@ A listed notification carries `party`, the public ID of the party a Party notifi
 | GET | `/api/notifications/preferences` | `PreferenceController` | List notification preferences |
 | PUT | `/api/notifications/preferences` | `PreferenceController` | Update notification preferences |
 
-`NotificationCategory::enabledByDefault()` decides a channel for a user with no stored preference: every category in the app, Security also by email, and Party and Podcasts also by push. New accounts are seeded with it, the preference list shows it, and every channel but webhooks applies it. `CreateNotificationHandler` stores a notification whose category is off in the app with `listed = false`: the list and the unread count leave it out, and `PATCH …/read` still answers it, because a push message or an email leads to it. Each entry of the preference list has `isOffered`, false where a choice changes nothing: webhooks, administration and new albums, security in the app, email for an account without a confirmed address, and push while the server has it off. Webhooks ask the preference for Podcasts alone; for every other category the filter of the webhook decides. An account that is gone by the time of the replay gets no notification.
+`NotificationCategory::enabledByDefault()` decides a channel for a user with no stored preference: every category in the app, Security also by email, and Party and Podcasts also by push. New accounts are seeded with it, the preference list shows it, and every channel but webhooks applies it. `CreateNotificationHandler` stores a notification whose category is off in the app with `listed = false`: the list and the unread count leave it out, and `PATCH …/read` still answers it, because a push message or an email leads to it. Each entry of the preference list has `isOffered`, false where a choice changes nothing: webhooks, administration and new albums, security in the app, email for an account without a confirmed address, and push while the server has it off. Email is not offered either while `MAILER_DSN` names the null mailer. Webhooks ask the preference for Podcasts alone; for every other category the filter of the webhook decides. An account that is gone by the time of the replay gets no notification.
 
 ### Push Subscriptions
 
@@ -131,7 +131,7 @@ A user keeps at most 20 subscriptions. A registration that creates the 21st dele
 
 A subscription belongs to a sign-in. Each registration stores the refresh-token chain of its access token, from `SignInSessionsInterface`, and the public key of the server. Right before it sends, `WebPushDelivery` removes a subscription whose chain is no longer live, or that was made with another key than the present one. It deletes the row only while chain and key are those it has read, so that a registration made in between stays. A subscription without a chain, which only a client without a refresh token can have, is served until it is removed.
 
-`StoredPushServerKeys` takes the pair from `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` when both are set. Otherwise the first call inserts a pair into `push_server_keys`, which holds one row, with the private key sealed by `WebhookSecretPortInterface`. A private key that no longer opens is replaced on the condition of its public key, so of several processes one wins.
+`StoredPushServerKeys` takes the pair from `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` when both are set. Otherwise the first call inserts a pair into `push_server_keys`, which holds one row, with the private key sealed by `WebhookSecretPortInterface`. A private key that no longer opens is replaced on the condition of its public key, so of several processes one wins. A pair made within the last hour is not replaced, so that a process that still has an earlier `APP_SECRET` does not undo the replacement; its push fails and is retried. A client can name the key it subscribed with as `applicationServerKey`, and gets `409` when it is not the present one.
 
 #### Push delivery
 

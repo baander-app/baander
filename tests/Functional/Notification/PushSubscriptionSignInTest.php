@@ -94,6 +94,17 @@ final class PushSubscriptionSignInTest extends TestCase
         self::assertSame(['publicKey' => $isPushOn ? static::getContainer()->get(PushServerKeysInterface::class)->current()->publicKey : null], $answer);
     }
 
+    public function testABrowserThatSubscribedWithAnotherKeyHasToSubscribeAgain(): void
+    {
+        $member = $this->createTestUser();
+        $subscription = ['endpoint' => self::ENDPOINT, 'keys' => ['p256dh' => 'key', 'auth' => 'auth'], 'contentEncoding' => 'aes128gcm'];
+        $present = static::getContainer()->get(PushServerKeysInterface::class)->current()->publicKey;
+
+        self::assertSame(409, $this->authenticatedRequest('POST', '/api/push/subscribe', $member, [...$subscription, 'applicationServerKey' => 'an-earlier-key'])->getStatusCode());
+        self::assertNull($this->storedEndpoint());
+        self::assertSame(201, $this->authenticatedRequest('POST', '/api/push/subscribe', $member, [...$subscription, 'applicationServerKey' => $present])->getStatusCode());
+    }
+
     public function testTheKeyNeedsASignIn(): void
     {
         $this->assertJsonResponse($this->anonymousRequest('GET', '/api/push/key'), 401);

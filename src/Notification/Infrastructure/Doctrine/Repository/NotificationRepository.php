@@ -138,6 +138,11 @@ final class NotificationRepository implements NotificationRepositoryInterface
         }
     }
 
+    public function showInList(string $publicId): void
+    {
+        $this->entityManager->getConnection()->executeStatement('UPDATE notifications SET listed = TRUE WHERE public_id = :id', ['id' => $publicId]);
+    }
+
     public function markAllAsRead(Uuid $userId): void
     {
         $this->entityManager->createQueryBuilder()

@@ -14,6 +14,7 @@ use App\Notification\Application\Handler\SendPushHandler;
 use App\Notification\Application\Handler\SendPushToSubscriptionHandler;
 use App\Notification\Application\Settings\NotificationSettingDefinitions;
 use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
+use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Notification\Infrastructure\Doctrine\Entity\PushSubscriptionEntity;
 use App\Notification\Infrastructure\Push\PushSubscriptionRepositoryInterface;
@@ -184,8 +185,8 @@ final class PushRetryDeliveryTest extends TestCase
                 new ServiceLocator(['async' => static fn () => $async]),
             )),
             new HandleMessageMiddleware(new HandlersLocator([
-                SendPushCommand::class => [new SendPushHandler($preferences, $delivery, $dispatcher, new NullLogger(), $settings, $this->withinPace())],
-                SendPushToSubscriptionCommand::class => [new SendPushToSubscriptionHandler($delivery, new NullLogger(), 'baander.app', new JsonEncoder(), $settings)],
+                SendPushCommand::class => [new SendPushHandler($preferences, $delivery, $dispatcher, new NullLogger(), $settings, $this->withinPace(), $this->createStub(NotificationRepositoryInterface::class))],
+                SendPushToSubscriptionCommand::class => [new SendPushToSubscriptionHandler($delivery, new NullLogger(), 'https://baander.app', new JsonEncoder(), $settings)],
             ])),
         ]);
         $dispatcher->bus = $bus;

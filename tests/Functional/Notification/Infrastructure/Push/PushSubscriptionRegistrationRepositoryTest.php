@@ -17,6 +17,7 @@ use App\Notification\Application\Handler\SendPushHandler;
 use App\Notification\Application\Handler\SendPushToSubscriptionHandler;
 use App\Notification\Application\Port\PushSubscriptionRegistrationPortInterface;
 use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
+use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Notification\Infrastructure\Doctrine\Entity\PushSubscriptionEntity;
 use App\Notification\Infrastructure\Push\PushSubscriptionRepositoryInterface;
@@ -88,12 +89,12 @@ final class PushSubscriptionRegistrationRepositoryTest extends TestCase
             return new Envelope($message);
         });
         $delivery = new WebPushDelivery($subscriptions, $webPush, $this->serverKeys(), $this->createStub(SignInSessionsInterface::class), 'mailto:push@baander.app');
-        (new SendPushHandler($preferences, $delivery, $bus, new NullLogger(), $settings, $this->withinPace()))(
+        (new SendPushHandler($preferences, $delivery, $bus, new NullLogger(), $settings, $this->withinPace(), $this->createStub(NotificationRepositoryInterface::class)))(
             new SendPushCommand($owner->getId(), NotificationCategory::Security, 'Title', 'Body', 'rotation'),
         );
         $this->assertCount(1, $queued);
         $this->assertInstanceOf(SendPushToSubscriptionCommand::class, $queued[0]);
-        (new SendPushToSubscriptionHandler($delivery, new NullLogger(), 'baander.app', new JsonEncoder(), $settings))($queued[0]);
+        (new SendPushToSubscriptionHandler($delivery, new NullLogger(), 'https://baander.app', new JsonEncoder(), $settings))($queued[0]);
         $after = $connection->fetchAssociative('SELECT * FROM push_subscriptions WHERE endpoint = :endpoint', ['endpoint' => $endpoint]);
         $this->assertIsArray($after);
         $this->assertSame($before['id'], $after['id']);

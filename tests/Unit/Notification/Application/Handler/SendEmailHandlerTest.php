@@ -47,7 +47,7 @@ final class SendEmailHandlerTest extends TestCase
             $this->twig,
             self::translator(),
             $this->logger,
-            'baander.app',
+            'https://baander.app:8443',
             'TestApp',
         );
     }
@@ -170,7 +170,7 @@ final class SendEmailHandlerTest extends TestCase
                         && $context['title'] === 'Library scan completed'
                         && $context['body'] === 'Scan completed: 150 files discovered, 120 processed.'
                         && $context['appName'] === 'TestApp'
-                        && $context['appDomain'] === 'baander.app'
+                        && $context['address'] === "https://baander.app:8443/notifications/{$context['notificationPublicId']}"
                         && $context['headerColor'] === '#16213e'
                         && $context['headerTitle'] === 'TestApp'
                         && $context['locale'] === 'en';

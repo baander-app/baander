@@ -48,6 +48,8 @@ final class NotificationEmailLanguageTest extends TestCase
 
         $html = $this->htmlText($email);
         $this->assertStringContainsString('<html lang="da">', $html);
+        $origin = rtrim($_SERVER['DEFAULT_URI'] ?? $_ENV['DEFAULT_URI'], '/');
+        $this->assertStringContainsString("href=\"{$origin}/notifications/", (string) $email->getHtmlBody());
         $this->assertStringContainsString('Sikkerhedsadvarsel fra ' . $this->appName(), $html);
         $this->assertStringContainsString('Adgangsnøgle registreret', $html);
         $this->assertStringContainsString('En ny adgangsnøgle "YubiKey" blev registreret på din konto.', $html);

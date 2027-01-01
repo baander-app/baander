@@ -37,7 +37,7 @@ final class ChannelFailurePropagationTest extends TestCase
         $mailer = $this->createStub(MailerInterface::class);
         $mailer->method('send')->willThrowException($failure);
 
-        $handler = new SendEmailHandler($preferences, $this->userSettings(), $mailer, $twig, new IdentityTranslator(), new NullLogger(), 'baander.app', 'Baander');
+        $handler = new SendEmailHandler($preferences, $this->userSettings(), $mailer, $twig, new IdentityTranslator(), new NullLogger(), 'https://baander.app', 'Baander');
 
         $this->expectExceptionObject($failure);
         $handler($this->emailCommand());
@@ -53,7 +53,7 @@ final class ChannelFailurePropagationTest extends TestCase
         $mailer = $this->createMock(MailerInterface::class);
         $mailer->expects($this->never())->method('send');
 
-        $handler = new SendEmailHandler($preferences, $this->userSettings(), $mailer, $twig, new IdentityTranslator(), new NullLogger(), 'baander.app', 'Baander');
+        $handler = new SendEmailHandler($preferences, $this->userSettings(), $mailer, $twig, new IdentityTranslator(), new NullLogger(), 'https://baander.app', 'Baander');
 
         $this->expectExceptionObject($failure);
         $handler($this->emailCommand());
@@ -68,7 +68,7 @@ final class ChannelFailurePropagationTest extends TestCase
         $mailer = $this->createMock(MailerInterface::class);
         $mailer->expects($this->never())->method('send');
 
-        $handler = new SendEmailHandler($preferences, $this->userSettings(), $mailer, $twig, new IdentityTranslator(), new NullLogger(), 'baander.app', 'Baander');
+        $handler = new SendEmailHandler($preferences, $this->userSettings(), $mailer, $twig, new IdentityTranslator(), new NullLogger(), 'https://baander.app', 'Baander');
         $handler($this->emailCommand());
     }
 

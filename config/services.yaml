@@ -9,7 +9,6 @@ parameters:
     env(BAANDER_LOG_NODES): '[]'
     env(WEBHOOK_LAN_ALLOWLIST): ''
     env(TVDB_API_KEY): ''
-    app.domain: '%env(APP_DOMAIN)%'
     app.name: 'Bånder'
     # Files that the server writes itself, such as covers and fetched episodes; the web server and the workers share it.
     app.storage_path: '%kernel.project_dir%/storage'
@@ -1136,7 +1135,7 @@ services:
     # --- Notification Email ---
     App\Notification\Application\Handler\SendEmailHandler:
         arguments:
-            $appDomain: '%app.domain%'
+            $origin: '%env(DEFAULT_URI)%'
             $appName: '%app.name%'
 
     # --- Notification Push ---
@@ -1169,7 +1168,7 @@ services:
 
     App\Notification\Application\Handler\SendPushToSubscriptionHandler:
         arguments:
-            $appDomain: '%app.domain%'
+            $origin: '%env(DEFAULT_URI)%'
 
     # --- Notification Webhook ---
     App\Notification\Infrastructure\Webhook\WebhookDeliveryService: ~

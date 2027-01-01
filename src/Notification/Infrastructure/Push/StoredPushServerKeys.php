@@ -61,14 +61,15 @@ final class StoredPushServerKeys implements PushServerKeysInterface
     }
 
     /**
-     * For a private key sealed under an earlier APP_SECRET. Of processes that replace it at once the first wins.
+     * For a private key sealed under an earlier APP_SECRET. Of processes that replace it at once the first wins. A pair
+     * made in the last hour stays, so that a process that still has the earlier secret does not replace it in turn.
      *
      * @return array{public_key: string, sealed_private_key: string}
      */
     private function replaced(string $unreadable): array
     {
         $this->connection->executeStatement(
-            'UPDATE push_server_keys SET public_key = :public, sealed_private_key = :private, created_at = now() WHERE public_key = :unreadable',
+            'UPDATE push_server_keys SET public_key = :public, sealed_private_key = :private, created_at = now() WHERE public_key = :unreadable AND created_at < now() - INTERVAL \'1 hour\'',
             [...$this->newPair(), 'unreadable' => $unreadable],
         );
 

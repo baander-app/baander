@@ -16286,6 +16286,11 @@ export type PostPushSubscribeBody = {
   endpoint: string;
   keys: PostPushSubscribeBodyKeys;
   contentEncoding: PostPushSubscribeBodyContentEncoding;
+  /**
+     * The key of `GET /api/push/key` that the browser subscribed with. With another one than the present key the answer is 409.
+     * @maxLength 128
+     */
+  applicationServerKey?: string;
 };
 
 export type PostPushSubscribe200Status = typeof PostPushSubscribe200Status[keyof typeof PostPushSubscribe200Status];

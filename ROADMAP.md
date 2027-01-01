@@ -626,6 +626,8 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   every installation, or a service such as UnifiedPush; that choice is the owner's. Push in Safari,
   and on an iPhone or iPad from the Home Screen, was built from the documentation of Apple and WebKit
   and has not been tried on a device. The choice of webhooks for the kind "podcasts" has no page.
+  Nothing removes old notifications, and a member cannot delete those of a kind that is off in the
+  app, because no list shows them.
 - **Subsonic-compatible API** ([operator
   guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open:
   qualification with mobile and desktop applications and AirPlay, Chromecast or DLNA

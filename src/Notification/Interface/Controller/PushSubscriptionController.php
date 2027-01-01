@@ -123,6 +123,11 @@ final class PushSubscriptionController
                             type: 'string',
                             enum: ['aesgcm', 'aes128gcm'],
                         ),
+                        'applicationServerKey' => new OA\Schema(
+                            description: 'The key of `GET /api/push/key` that the browser subscribed with. With another one than the present key the answer is 409.',
+                            type: 'string',
+                            maxLength: PushSubscriptionRegistrationPortInterface::PUBLIC_KEY_LENGTH,
+                        ),
                     ],
                     required: ['endpoint', 'keys', 'contentEncoding'],
                 ),
@@ -212,6 +217,10 @@ final class PushSubscriptionController
         if (!$user instanceof AuthenticatedUserIdentityInterface) {
             return $this->errorResponse('Authentication required.', 401);
         }
+        $serverKey = $this->serverKeys->current()->publicKey;
+        if (($data['applicationServerKey'] ?? $serverKey) !== $serverKey) {
+            return $this->errorResponse('The key of this server has changed. Subscribe again.', 409);
+        }
         $registration = new PushSubscriptionRegistration(
             endpoint: $endpoint,
             publicKey: $data['keys']['p256dh'],
@@ -219,7 +228,7 @@ final class PushSubscriptionController
             contentEncoding: $data['contentEncoding'],
             userAgent: self::userAgent($request),
             chainId: $this->signIns->currentChain(),
-            serverKey: $this->serverKeys->current()->publicKey,
+            serverKey: $serverKey,
         );
         $result = $this->subscriptionRegistration->registerForUser(Uuid::fromString($user->getId()), $registration);
         if ($result === PushSubscriptionRegistrationResult::Conflict) {
@@ -332,6 +341,7 @@ final class PushSubscriptionController
                 ]),
             ]),
             'contentEncoding' => new Assert\Sequentially([new Assert\Type('string'), new Assert\NotBlank(), new Assert\Choice(choices: ['aesgcm', 'aes128gcm'])]),
+            'applicationServerKey' => new Assert\Optional([new Assert\Type('string'), new Assert\Length(max: PushSubscriptionRegistrationPortInterface::PUBLIC_KEY_LENGTH)]),
         ]);
 
         $violations = $this->validator->validate($data, $constraints);

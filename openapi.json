@@ -24452,6 +24452,11 @@
                                             "aesgcm",
                                             "aes128gcm"
                                         ]
+                                    },
+                                    "applicationServerKey": {
+                                        "type": "string",
+                                        "description": "The key of `GET /api/push/key` that the browser subscribed with. With another one than the present key the answer is 409.",
+                                        "maxLength": 128
                                     }
                                 },
                                 "required": [

@@ -21,7 +21,6 @@ final readonly class RateLimiterPushPace implements PushPaceInterface
 
     public function allows(Uuid $userId, NotificationCategory $category): bool
     {
-        return $category === NotificationCategory::Security
-            || $this->limiter->create("{$userId->toString()}.{$category->value}")->consume()->isAccepted();
+        return $category !== NotificationCategory::Party || $this->limiter->create($userId->toString())->consume()->isAccepted();
     }
 }

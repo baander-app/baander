@@ -33,12 +33,12 @@ final class SendPushToSubscriptionHandlerTest extends TestCase
                     'title' => 'Title',
                     'body' => 'Body',
                     'icon' => '/icons/notification.png',
-                    'url' => 'https://baander.app/notifications/notification-1',
+                    'url' => 'https://baander.app:8443/notifications/notification-1',
                     'web_push' => 8030,
                     'notification' => [
                         'title' => 'Title',
                         'body' => 'Body',
-                        'navigate' => 'https://baander.app/notifications/notification-1',
+                        'navigate' => 'https://baander.app:8443/notifications/notification-1',
                         'lang' => 'en',
                         'mutable' => true,
                     ],
@@ -151,7 +151,7 @@ final class SendPushToSubscriptionHandlerTest extends TestCase
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturnMap([[NotificationSettingDefinitions::PUSH_ENABLED, $pushEnabled]]);
 
-        return new SendPushToSubscriptionHandler($delivery, $logger ?? new NullLogger(), 'baander.app', new JsonEncoder(), $settings);
+        return new SendPushToSubscriptionHandler($delivery, $logger ?? new NullLogger(), 'https://baander.app:8443/', new JsonEncoder(), $settings);
     }
 
     private function answering(?int $status): PushDeliveryPortInterface&MockObject

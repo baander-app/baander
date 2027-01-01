@@ -31,6 +31,8 @@ interface NotificationRepositoryInterface
 
     public function markAsRead(Uuid $id): void;
 
+    public function showInList(string $publicId): void;
+
     public function markAllAsRead(Uuid $userId): void;
 
     public function delete(Notification $notification): void;

@@ -10,6 +10,7 @@ use App\Notification\Application\Port\PushDeliveryPortInterface;
 use App\Notification\Application\Port\PushPaceInterface;
 use App\Notification\Application\Settings\NotificationSettingDefinitions;
 use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
+use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\ValueObject\NotificationChannel;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use Psr\Log\LoggerInterface;
@@ -31,6 +32,7 @@ final class SendPushHandler
         private readonly LoggerInterface $logger,
         private readonly SystemSettingsPortInterface $systemSettings,
         private readonly PushPaceInterface $pace,
+        private readonly NotificationRepositoryInterface $notifications,
     ) {
     }
 
@@ -62,6 +64,8 @@ final class SendPushHandler
             return;
         }
         if (!$this->pace->allows($command->userId, $command->category)) {
+            // It must not get lost where the member has this kind off in the app.
+            $this->notifications->showInList($command->notificationPublicId);
             $this->logger->info('Push delivery skipped because the user got too many of this kind in a short time.', [
                 'channel' => 'notification.push',
                 'notification_id' => $command->notificationPublicId,

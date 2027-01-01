@@ -9,6 +9,7 @@ use App\Notification\Application\DTO\SendPushToSubscriptionCommand;
 use App\Notification\Application\Handler\SendPushHandler;
 use App\Notification\Application\Settings\NotificationSettingDefinitions;
 use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
+use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Notification\Application\Port\PushDeliveryPortInterface;
 use App\Notification\Application\Port\PushPaceInterface;
@@ -89,8 +90,10 @@ final class SendPushHandlerTest extends TestCase
         $this->handler($delivery, $bus, pushEnabled: false, logger: $logger)($this->command());
     }
 
-    public function testAMessageTooManyIsNotPushedAndTheSkipIsRecorded(): void
+    public function testAMessageTooManyIsListedInsteadOfPushedAndTheSkipIsRecorded(): void
     {
+        $notifications = $this->createMock(NotificationRepositoryInterface::class);
+        $notifications->expects(self::once())->method('showInList')->with('notification-1');
         $command = $this->command();
         $delivery = $this->createStub(PushDeliveryPortInterface::class);
         $delivery->method('subscriptionsOf')->willReturn([Uuid::generate()]);
@@ -104,7 +107,7 @@ final class SendPushHandlerTest extends TestCase
             self::callback(static fn (array $context): bool => $context['notification_id'] === 'notification-1'),
         );
 
-        $this->handler($delivery, $bus, logger: $logger, pace: $pace)($command);
+        $this->handler($delivery, $bus, logger: $logger, pace: $pace, notifications: $notifications)($command);
     }
 
     public function testAMemberWithoutABrowserUsesNothingUp(): void
@@ -130,7 +133,7 @@ final class SendPushHandlerTest extends TestCase
             ->willReturnOnConsecutiveCalls(false, true);
         $preferences = $this->createStub(NotificationPreferenceRepositoryInterface::class);
         $preferences->method('isEnabled')->willReturn(true);
-        $handler = new SendPushHandler($preferences, $delivery, $bus, new NullLogger(), $settings, $this->withinPace());
+        $handler = new SendPushHandler($preferences, $delivery, $bus, new NullLogger(), $settings, $this->withinPace(), $this->createStub(NotificationRepositoryInterface::class));
 
         $handler($command);
         $handler($command);
@@ -153,13 +156,14 @@ final class SendPushHandlerTest extends TestCase
         bool $pushEnabled = true,
         ?LoggerInterface $logger = null,
         ?PushPaceInterface $pace = null,
+        ?NotificationRepositoryInterface $notifications = null,
     ): SendPushHandler {
         $preferences = $this->createStub(NotificationPreferenceRepositoryInterface::class);
         $preferences->method('isEnabled')->willReturn($enabled);
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturnMap([[NotificationSettingDefinitions::PUSH_ENABLED, $pushEnabled]]);
 
-        return new SendPushHandler($preferences, $delivery, $bus, $logger ?? new NullLogger(), $settings, $pace ?? $this->withinPace());
+        return new SendPushHandler($preferences, $delivery, $bus, $logger ?? new NullLogger(), $settings, $pace ?? $this->withinPace(), $notifications ?? $this->createStub(NotificationRepositoryInterface::class));
     }
 
     private function withinPace(): PushPaceInterface

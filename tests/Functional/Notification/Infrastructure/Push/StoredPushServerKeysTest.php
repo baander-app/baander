@@ -36,6 +36,7 @@ final class StoredPushServerKeysTest extends TestCase
     public function testAPairSealedUnderAnEarlierSecretIsReplacedOnce(): void
     {
         $earlier = $this->keys()->current();
+        $this->letItAge();
 
         $replaced = $this->keys('second secret')->current();
 
@@ -43,10 +44,27 @@ final class StoredPushServerKeysTest extends TestCase
         self::assertEquals($replaced, $this->keys('second secret')->current());
     }
 
+    public function testAProcessThatStillHasTheEarlierSecretDoesNotReplaceTheNewPair(): void
+    {
+        $this->keys()->current();
+        $this->letItAge();
+        $replaced = $this->keys('second secret')->current();
+
+        try {
+            $this->keys()->current();
+            self::fail('The earlier secret opens nothing.');
+        } catch (\RuntimeException $refusal) {
+            self::assertStringNotContainsString($replaced->publicKey, $refusal->getMessage());
+        }
+
+        self::assertEquals($replaced, $this->keys('second secret')->current());
+    }
+
     /** The other process comes in between the reading and the writing of this one. */
     public function testOfTwoProcessesThatMakeOrReplaceThePairAtOnceOneWins(): void
     {
         foreach (['first secret', 'second secret'] as $secret) {
+            $this->letItAge();
             $theirs = null;
             $mine = new StoredPushServerKeys($this->connection(), $this->sealingAfter($secret, function () use ($secret, &$theirs): void {
                 $theirs = $this->keys($secret)->current();
@@ -65,6 +83,11 @@ final class StoredPushServerKeysTest extends TestCase
 
         self::assertNotEquals($before, $after);
         self::assertEquals($after, $running->current());
+    }
+
+    private function letItAge(): void
+    {
+        $this->connection()->executeStatement("UPDATE push_server_keys SET created_at = now() - INTERVAL '2 hours'");
     }
 
     private function keys(string $secret = 'first secret'): StoredPushServerKeys
