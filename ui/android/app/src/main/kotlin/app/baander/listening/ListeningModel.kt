@@ -18,7 +18,6 @@ import app.baander.core.shown
 import app.baander.core.utcOffset
 import app.baander.playing.Playing
 import kotlinx.coroutines.Job
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /** The audiobooks and podcasts of an account. Each list is read when its page opens, and stays for the way back. */
@@ -114,38 +113,51 @@ class ShowModel(private val core: ClientCore, private val news: News, private va
     fun setOrder(oldestFirst: Boolean) = news.work { core.perform("podcasts.setOrder", "showId" to id, "oldestFirst" to oldestFirst) }
 
     /** What the member has just chosen. Once the server has it, [before] is the reading of the show that does not say so yet. */
-    private class ChosenSpeed(val speed: Double?, val before: Reading? = null)
-
-    private var chosenSpeed by mutableStateOf<ChosenSpeed?>(null)
+    private class Chosen<Value>(val value: Value, val before: Reading? = null)
 
     /**
-     * The speed of this show, or null while it follows the default one. What the member has chosen counts at once, until the
-     * show has been read again or the server has refused it.
+     * One of the member's choices for this show, which the operation [name] changes. What they have chosen counts at once, until
+     * the show has been read again or the server has refused it.
      */
-    val speed: Double?
-        get() {
-            val chosen = chosenSpeed
-            val counts = chosen != null && (chosen.before == null || chosen.before === show.reading)
-            return if (counts) chosen.speed else speedIn(show.reading)
-        }
+    private inner class Choice<Value>(private val name: String, private val parameter: String, private val valueOf: (Item) -> Value) {
+        private var latest by mutableStateOf<Chosen<Value>?>(null)
 
-    private fun speedIn(reading: Reading) =
-        reading.value?.item("choice")?.takeIf { choice -> choice.json["speed"].let { it != null && it != JsonNull } }?.number("speed")
+        val value: Value
+            get() {
+                val chosen = latest
+                val counts = chosen != null && (chosen.before == null || chosen.before === show.reading)
+                return if (counts) chosen.value else valueIn(show.reading)
+            }
 
-    /** Without a [speed] the show follows the default one again. */
-    fun setSpeed(speed: Double?): Job {
-        val chosen = ChosenSpeed(speed)
-        chosenSpeed = chosen
-        return news.work {
-            try {
-                core.perform("podcasts.setSpeed", "showId" to id, "speed" to speed)
-                if (chosenSpeed === chosen) chosenSpeed = ChosenSpeed(speed, show.reading).takeIf { speedIn(show.reading) != speed }
-            } catch (failure: ClientFailure) {
-                if (chosenSpeed === chosen) chosenSpeed = null
-                throw failure
+        private fun valueIn(reading: Reading) = valueOf(reading.value?.item("choice") ?: Item())
+
+        fun choose(value: Value): Job {
+            val chosen = Chosen(value)
+            latest = chosen
+            return news.work {
+                try {
+                    core.perform(name, "showId" to id, parameter to value)
+                    if (latest === chosen) latest = Chosen(value, show.reading).takeIf { valueIn(show.reading) != value }
+                } catch (failure: ClientFailure) {
+                    if (latest === chosen) latest = null
+                    throw failure
+                }
             }
         }
     }
+
+    private val ownSpeed = Choice("podcasts.setSpeed", "speed") { choice -> choice.number("speed").takeIf { it > 0 } }
+    private val messages = Choice("podcasts.setMessages", "notify") { it.isTrue("notify") }
+
+    /** The speed of this show, or null while it follows the default one. */
+    val speed: Double? get() = ownSpeed.value
+
+    /** Without a [speed] the show follows the default one again. */
+    fun setSpeed(speed: Double?) = ownSpeed.choose(speed)
+
+    /** Whether the member gets a message about new episodes of this show. */
+    val hasMessages: Boolean get() = messages.value
+    fun setMessages(on: Boolean) = messages.choose(on)
 
     /** What the member has to answer before the subscription ends, or null. */
     var question by mutableStateOf<Item?>(null)

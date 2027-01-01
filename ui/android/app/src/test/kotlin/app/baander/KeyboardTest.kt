@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -123,6 +124,37 @@ class KeyboardTest {
         compose.awaitGone("Train home")
         assertTrue(focused, focused.startsWith("Antenna Hill"))
     }
+
+    private fun turnOnTheMessagesOfAShow() {
+        SampleListening(core).into(app)
+        open()
+        giveFocusTo("Podcasts")
+        enter()
+        compose.await("Continue listening")
+        giveFocusTo("All shows")
+        enter()
+        compose.await("Order: Title")
+        giveFocusTo("Harbour Talk")
+        enter()
+        compose.await("Words of a title")
+        giveFocusTo("Speed: 1.25×")
+        tab()
+        assertTrue(focused, focused.startsWith("Tell me about new episodes"))
+        enter()
+        compose.onNodeWithText("Tell me about new episodes").assertIsOn()
+        assertEquals("""{"showId":"harbour-talk","notify":true}""", core.last("podcasts.setMessages"))
+        assertTrue(focused, focused.startsWith("Tell me about new episodes"))
+        tab()
+        assertTrue(focused, focused.startsWith("The winter that the bay froze"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theMessagesOfAShowTurnOnWithAKey() = turnOnTheMessagesOfAShow()
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theMessagesOfAShowTurnOnWithAKeyOnATablet() = turnOnTheMessagesOfAShow()
 
     @Test
     @Config(qualifiers = PHONE)

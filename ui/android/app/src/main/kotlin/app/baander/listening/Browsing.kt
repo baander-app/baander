@@ -97,6 +97,9 @@ class Browsed(
     }
 }
 
+/** The field for words grows no wider than this. */
+internal val FieldWidth = 480.dp
+
 /** The field that looks for words in a list. */
 @Composable
 internal fun WordsOf(field: TextFieldState, hint: String, modifier: Modifier = Modifier, icon: Lucide? = Lucide.Search) {
@@ -104,7 +107,7 @@ internal fun WordsOf(field: TextFieldState, hint: String, modifier: Modifier = M
     Field(
         field,
         hint,
-        Modifier.widthIn(max = 480.dp).then(modifier),
+        Modifier.widthIn(max = FieldWidth).then(modifier),
         showLabel = false,
         placeholder = hint,
         icon = icon,

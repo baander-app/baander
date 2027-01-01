@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -54,6 +55,7 @@ import app.baander.design.SectionTitle
 import app.baander.design.Shelf
 import app.baander.design.Skeleton
 import app.baander.design.Space
+import app.baander.design.SwitchRow
 import app.baander.design.shelfWidth
 import app.baander.library.LongCards
 import app.baander.library.LongRows
@@ -69,6 +71,7 @@ import app.baander.library.rowPadding
 import app.baander.playing.Speeds
 import app.baander.playing.rateText
 import app.baander.search.wordsAtPauses
+import app.baander.start.outdented
 
 /** What somebody can go on with and the shows on a shelf each, and all episodes below them, the newest first. What the [tools] have stands above them. */
 @Composable
@@ -176,11 +179,12 @@ private fun ShowOf(show: Item, model: ShowModel, ways: Ways, onBack: () -> Unit)
             item("head") {
                 Column(Modifier.acrossPage()) {
                     first?.invoke()
-                    Box(Modifier.padding(horizontal = BaanderTheme.pageMargin)) {
+                    Column(Modifier.padding(horizontal = BaanderTheme.pageMargin), Arrangement.spacedBy(4.dp)) {
                         FieldAndButtons({ WordsOf(field, stringResource(R.string.episodes_hint), it) }) {
                             OrderOfShow(model, show)
                             SpeedOfShow(model, ways)
                         }
+                        MessagesOfShow(model)
                     }
                 }
             }
@@ -240,6 +244,22 @@ private fun SpeedOfShow(model: ShowModel, ways: Ways) {
     ChoiceButton(Lucide.Gauge, stringResource(R.string.speed_of, rateText(speed)), stringResource(R.string.speed_of_show)) { onDone ->
         SpeedsOfShow(model, speed, own != null, default, ways, onDone)
     }
+}
+
+/**
+ * The switch stays near its words in a wide window: it ends where the field above it can end, or with the page where that is
+ * little wider.
+ */
+@Composable
+private fun MessagesOfShow(model: ShowModel) = BoxWithConstraints(Modifier.outdented()) {
+    val fieldWidth = FieldWidth + Space.Sm * 2
+    SwitchRow(
+        stringResource(R.string.show_messages),
+        model.hasMessages,
+        model::setMessages,
+        Modifier.widthIn(max = if (maxWidth < fieldWidth * 1.25f) maxWidth else fieldWidth),
+        subtitle = stringResource(R.string.show_messages_where),
+    )
 }
 
 /** Who may end the subscription has the way to do so below the notes. */

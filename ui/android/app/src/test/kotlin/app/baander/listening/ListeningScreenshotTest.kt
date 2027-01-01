@@ -108,6 +108,7 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
         Show("Podcasts", "Words of a title", { pressTab("All shows"); press("Harbour Talk") }),
         ShowOrder("Podcasts", "Oldest first", { pressTab("All shows"); press("Harbour Talk"); press("Newest first") }),
         ShowSpeed("Podcasts", "Use the default speed", { pressTab("All shows"); press("Harbour Talk"); press("Speed: 1.25×"); press("1.5×") }),
+        ShowMessages("Podcasts", "Tell me about new episodes", { pressTab("All shows"); press("Harbour Talk"); press("Tell me about new episodes") }),
         ShowDetails("Podcasts", "somebody", { pressTab("All shows"); press("Harbour Talk"); press("Details") }),
         ShowNotReached("Podcasts", "Not reached since", { openAtlas() }),
         ShowOwnDetails("Podcasts", "End subscription", { openAtlas(); press("Details") }),

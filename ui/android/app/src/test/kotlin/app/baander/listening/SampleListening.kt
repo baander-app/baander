@@ -69,6 +69,10 @@ class SampleListening(private val core: FakeCore) {
     private val stoppedIn = mapOf("lamp-1" to 3, "ropes" to 1)
     private val oldestFirst = mutableSetOf<String>()
     private val speeds = mutableMapOf<String, String>()
+    private val withMessages = mutableSetOf<String>()
+
+    /** Whether the server tells the member of new episodes of the [show]. */
+    fun hasMessages(show: String) = show in withMessages
 
     fun into(app: TestApp) {
         SampleLibrary.into(app)
@@ -151,6 +155,11 @@ class SampleListening(private val core: FakeCore) {
             changed()
             "null"
         }
+        answer("podcasts.setMessages") { asked ->
+            if (asked.text("notify") == "true") withMessages += asked.text("showId") else withMessages -= asked.text("showId")
+            changed()
+            "null"
+        }
         answer("podcasts.subscribe") { """{"show":"atlas"}""" }
         answer("podcasts.bringList") {
             val size = given?.size ?: 0
@@ -215,7 +224,7 @@ class SampleListening(private val core: FakeCore) {
 
     private fun row(show: Show) = """{"publicId":"${show.id}","title":"${show.title}","author":"${show.author}","episodesText":"${episodes.count { it.show == show }} episodes",
         "coverUrl":"${coverOf(show)}","notes":$NOTES,"mayEnd":${show == atlas},"unansweredText":"${if (show == atlas) "Not reached since 24 December" else ""}",
-        "choice":{"oldestFirst":${show.id in oldestFirst},"speed":${speeds[show.id]}}}"""
+        "choice":{"oldestFirst":${show.id in oldestFirst},"speed":${speeds[show.id]},"notify":${hasMessages(show.id)}}}"""
 
     private fun coverOf(show: Show) = if (show.hue == null) "" else "/shows/${show.id}"
 

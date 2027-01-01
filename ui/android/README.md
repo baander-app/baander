@@ -525,8 +525,10 @@ Their pages are in `app/src/main/kotlin/app/baander/listening`. An item is an ep
   episodes. Where the page is lower than 480 dp at the person's text size, only the way back stays, and the head scrolls.
 - **Chapters.** The list opens at the chapter that plays, or otherwise at `chapterIndex`. A press calls `spoken.start`
   with the `start` of the chapter.
-- **Episodes of a show.** `GroupedList` reads them, as it does the issues of a title. The order and the speed are the
-  member's, and the server keeps them.
+- **Episodes of a show.** `GroupedList` reads them, as it does the issues of a title. The order, the speed and the
+  messages about new episodes are the member's, and the server keeps them.
+- **Messages about new episodes.** This app has no list of messages, so the line below the switch names the apps that show
+  them. The switch moves at once and goes back when the server refuses the change, as the speed does.
 - **Notes.** They come from outside and are untrusted. `LinkedText` reads no markup, and only the parts to which the core
   has given an `address` are links. Android opens them in the person's browser.
 - **New podcast.** `Subscribable` offers the sheet while `podcasts.subscriptions` has `canSubscribe`. The button stands in the

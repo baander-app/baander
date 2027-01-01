@@ -154,6 +154,9 @@
     <string name="order_title">Title</string>
     <string name="speed_of_show">Speed of this podcast</string>
     <string name="speed_default">Use the default speed, %1$s</string>
+    <!-- A switch on the page of a podcast. This app has no list of messages, so the line below it says where they are. -->
+    <string name="show_messages">Tell me about new episodes</string>
+    <string name="show_messages_where">The messages appear in the web app and the desktop app.</string>
     <!-- The button for a new podcast, and its sheet. -->
     <string name="subscribe">Subscribe</string>
     <string name="subscribe_title">Subscribe to a podcast</string>

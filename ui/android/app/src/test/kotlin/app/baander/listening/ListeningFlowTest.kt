@@ -2,16 +2,22 @@ package app.baander.listening
 
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -36,9 +42,11 @@ import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.strip
 import app.baander.press
 import app.baander.pressTab
+import app.baander.readingOrder
 import app.baander.search.answerSearches
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -355,6 +363,67 @@ class ListeningFlowTest {
         compose.press("1.5×")
         compose.await("Could not change the speed of the show. Try again.")
         compose.await("Speed: 1.25×")
+    }
+
+    private val messages get() = compose.onNode(hasText("Tell me about new episodes") and hasClickAction())
+    private fun askedFor(messages: Boolean) = """{"showId":"harbour-talk","notify":$messages}"""
+
+    @Test
+    fun aMemberTurnsTheMessagesAboutNewEpisodesOnAndOff() {
+        openHarbourTalk()
+        messages.assertIsOff().assertTextContains("The messages appear in the web app and the desktop app.")
+        messages.performClick().assertIsOn()
+        assertEquals(askedFor(true), core.last("podcasts.setMessages"))
+
+        // It belongs to this show, and is there for whoever comes back.
+        back()
+        compose.press("Atlas of Small Inventions")
+        compose.await("Not reached since")
+        messages.assertIsOff()
+        back()
+        compose.press("Harbour Talk")
+        compose.await("Season 4")
+        messages.assertIsOn().performClick().assertIsOff()
+        assertEquals(askedFor(false), core.last("podcasts.setMessages"))
+    }
+
+    @Test
+    fun theMessagesEndAsTheLastOfQuickPressesLeftThem() {
+        openHarbourTalk()
+        // The server has yet to answer.
+        core.isAnswering = false
+        messages.performClick().assertIsOn()
+        messages.performClick().assertIsOff()
+        assertEquals(listOf(true, false).map { "podcasts.setMessages ${askedFor(it)}" }, core.calls.filter { it.startsWith("podcasts.setMessages") })
+        core.isAnswering = true
+        compose.waitForIdle()
+        messages.assertIsOff()
+        assertFalse(listening.hasMessages("harbour-talk"))
+
+        // Another device has turned them on since.
+        runBlocking { core.perform("podcasts.setMessages", "showId" to "harbour-talk", "notify" to true) }
+        compose.waitUntil { count(hasText("Tell me about new episodes") and isOn()) == 1 }
+    }
+
+    @Test
+    fun messagesThatTheServerRefusesGoBack() {
+        core.refuse("podcasts.setMessages", "Could not change the messages of the show. Try again.")
+        openHarbourTalk()
+        core.isAnswering = false
+        messages.performClick().assertIsOn()
+        core.isAnswering = true
+        compose.await("Could not change the messages of the show. Try again.")
+        messages.assertIsOff()
+    }
+
+    @Test
+    fun aScreenReaderHearsTheSwitchOfTheMessagesBetweenTheSpeedAndTheEpisodes() {
+        openHarbourTalk()
+        messages.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        val order = compose.readingOrder()
+        val places = listOf("Newest first", "Speed: 1.25×", "Tell me about new episodes", "Season 4").map { words -> order.indexOfFirst { it.startsWith(words) } }
+        assertEquals("$order", places.sorted(), places)
+        assertTrue("$order", -1 !in places)
     }
 
     @Test
