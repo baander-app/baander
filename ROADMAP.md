@@ -978,10 +978,10 @@ plays music, radio, films and series online. Open:
 - **Audiobooks and podcasts.** Subscriptions to feeds leave out a search in a directory of podcasts
   (it would tell another company what the household looks for, so the owner decides), chapters and
   transcripts that a feed links to, messages about new episodes, listening offline, and following
-  the feed of a show on the disk. [Lists from other apps](docs/plans/2027-01-01-0926-feat-podcast-lists-plan.md)
-  were tried with real podcasts in the web app, and not yet in the desktop app and on an Android
-  emulator. Two podcasts of real publishers were tried on a trial server, in the web app, the desktop app and the
-  Android app on an emulator, and eight feeds were read. Subsonic clients see neither kind, and
+  the feed of a show on the disk. A list from another app brings neither its groups nor what was
+  heard there; the lists that were tried were written by hand and not exported by such an app.
+  Podcasts of real publishers were tried on a trial server, in
+  the web app, the desktop app and the Android app on an emulator. Subsonic clients see neither kind, and
   Android TV leaves both out. The Android app has played them on emulators only, never on a real phone or tablet or with a
   screen reader. Safari has not been tried; WebKit plays at normal speed while the server
   still converts a file. A new show is made when a folder is renamed, all of its files are
