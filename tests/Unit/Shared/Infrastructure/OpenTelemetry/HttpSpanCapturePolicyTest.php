@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\OpenTelemetry;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Infrastructure\OpenTelemetry\HttpSpanCapturePolicy;
+use App\Tests\Fixtures\Swoole\CoroutineProbe;
 use Fiber;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -57,32 +58,48 @@ final class HttpSpanCapturePolicyTest extends TestCase
         self::assertTrue($policy->enabled());
     }
 
-    public function testOverlappingRefreshesSkipCaptureEvenAfterTheDeadline(): void
+    public function testARequestDuringALookupGetsTheLastDecisionAndStartsNoSecondLookup(): void
     {
         $now = 0.0;
+        $answers = [true, false];
         $settings = $this->createMock(SystemSettingsPortInterface::class);
-        $settings->expects(self::exactly(2))->method('get')->willReturnCallback(static function (): bool {
+        $settings->expects(self::exactly(2))->method('get')->willReturnCallback(static function () use (&$answers): bool {
             Fiber::suspend();
 
-            return true;
+            return array_shift($answers);
         });
         $policy = new HttpSpanCapturePolicy($settings, static function () use (&$now): float {
             return $now;
         });
-        $refresh = new Fiber($policy->enabled(...));
-        $refresh->start();
-        self::assertFalse($policy->enabled());
-        $now = 6.0;
-        self::assertFalse($policy->enabled());
-        $refresh->resume();
-        self::assertTrue($refresh->getReturn());
-        // Completing a slow read still gives the worker a bounded quiet interval.
+        $lookup = new Fiber($policy->enabled(...));
+        $lookup->start();
+        self::assertFalse($policy->enabled(), 'Nothing was decided yet.');
+        $lookup->resume();
+        self::assertTrue($policy->enabled());
+
+        $now = 5.0;
+        $lookup = new Fiber($policy->enabled(...));
+        $lookup->start();
         self::assertTrue($policy->enabled());
         $now = 11.0;
-        $refresh = new Fiber($policy->enabled(...));
-        $refresh->start();
+        self::assertTrue($policy->enabled());
+        $lookup->resume();
         self::assertFalse($policy->enabled());
-        $refresh->resume();
-        self::assertTrue($refresh->getReturn());
+        // A slow lookup still gives the worker a quiet interval from its end.
+        $now = 15.999;
+        self::assertFalse($policy->enabled());
+    }
+
+    public function testARequestInACoroutineDoesNotWaitForItsOwnLookup(): void
+    {
+        $probe = CoroutineProbe::create([dirname(__DIR__, 4) . '/Fixtures/Swoole/span-policy-lookup.php']);
+        $probe->setTimeout(10);
+        $probe->run();
+
+        self::assertTrue($probe->isSuccessful(), $probe->getOutput() . $probe->getErrorOutput());
+        self::assertSame(
+            ['atOnce' => [false, true], 'afterTheLookup' => true],
+            json_decode($probe->getOutput(), true, flags: JSON_THROW_ON_ERROR),
+        );
     }
 }

@@ -21,6 +21,7 @@ use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Swoole\CoroutineProbe;
+use App\Tests\Fixtures\Swoole\YieldingQueries;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -40,6 +41,7 @@ trait WebWorkerWithTwoConnections
     private UserEntity $member;
     private Library $library;
     private AccessTokenTestKey $tokenKey;
+    private bool $queriesYield = false;
 
     /** @return K */
     abstract private function kernel(string $directory, string $databaseUrl): ProductionOAuthKernel;
@@ -90,6 +92,9 @@ trait WebWorkerWithTwoConnections
             'BAANDER_DEPLOYMENT_PROFILE' => new DeploymentProfile(doctrinePoolSlots: 2)->toJson(),
             'CONVERT_STORAGE_PATH' => $this->directory . '/storage',
         ]);
+        if ($this->queriesYield) {
+            YieldingQueries::demandOf($probe);
+        }
         $probe->setTimeout(90);
         $probe->run();
         self::assertTrue($probe->isSuccessful(), $probe->getOutput() . $probe->getErrorOutput());
@@ -98,14 +103,15 @@ trait WebWorkerWithTwoConnections
     }
 
     /** @return array{string, string} the path of the member's DPoP key, and an access token bound to it */
-    private function signIn(): array
+    private function signIn(?UserEntity $member = null): array
     {
+        $member ??= $this->member;
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         self::assertNotFalse($key);
         self::assertTrue(openssl_pkey_export($key, $pem));
-        $path = $this->directory . '/dpop.pem';
+        $path = $this->directory . '/dpop-' . $member->getPublicId()->toString() . '.pem';
         file_put_contents($path, $pem);
-        $token = FirstPartyOAuthClient::accessToken($this->kernel->getContainer(), $this->manager, $this->member, SignInGrant::Password, new SignedDpopProof($pem)->thumbprint());
+        $token = FirstPartyOAuthClient::accessToken($this->kernel->getContainer(), $this->manager, $member, SignInGrant::Password, new SignedDpopProof($pem)->thumbprint());
         $this->manager->persist($token);
         $this->manager->flush();
 

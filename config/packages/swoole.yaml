@@ -119,7 +119,9 @@ swoole:
             # 100 was too low — browsing + streaming easily exhausted it.
             # 2x the coroutine limit per worker (10k / 4 workers = 2500) is safe.
             max_service_instances: 2500
-            stateful_services: [ ]
+            stateful_services:
+                # Holds whether a dispatch is running and the messages that wait for its end.
+                - messenger.middleware.dispatch_after_current_bus
             compile_processors:
                 - App\Shared\Infrastructure\Swoole\TagInterfaceServicesProcessor
             doctrine_processor_config:

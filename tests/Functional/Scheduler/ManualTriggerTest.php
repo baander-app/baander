@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Scheduler;
 use App\Auth\Domain\Model\User;
 use App\Scheduler\Application\Port\SchedulerManualOccurrenceRecorderInterface;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder;
+use App\Scheduler\Infrastructure\Doctrine\PerCallManualOccurrenceRecorder;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -46,7 +47,7 @@ final class ManualTriggerTest extends TestCase
         $this->scheduler->executeStatement('DELETE FROM scheduled_jobs');
 
         $recorder = new DoctrineSchedulerManualOccurrenceRecorder($this->scheduler);
-        static::getContainer()->set(DoctrineSchedulerManualOccurrenceRecorder::class, $recorder);
+        static::getContainer()->set(PerCallManualOccurrenceRecorder::class, $recorder);
         self::assertSame($recorder, static::getContainer()->get(SchedulerManualOccurrenceRecorderInterface::class));
     }
 

@@ -17,6 +17,7 @@ declare(strict_types=1);
 use App\Tests\Fixtures\Auth\RequestSuspension;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\SuspendedRequestOAuthKernel;
+use App\Tests\Fixtures\Swoole\YieldingQueries;
 use Swoole\Coroutine;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper;
 use Symfony\Component\Dotenv\Dotenv;
@@ -75,6 +76,7 @@ $profile = static function (string $keyPath, string $accessToken, bool $suspend)
 
 $answers = [];
 Coroutine\run(static function () use ($coroutines, $suspension, $profile, $suspendedKeyPath, $suspendedToken, $completedKeyPath, $completedToken, &$answers): void {
+    YieldingQueries::startIfDemanded();
     $coroutines->go(static function () use ($profile, $suspendedKeyPath, $suspendedToken, &$answers): void {
         $answers['suspended'] = $profile($suspendedKeyPath, $suspendedToken, true);
     });

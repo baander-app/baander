@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceDispatchStore;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceExecutionStore;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceMaterializer;
@@ -68,7 +67,6 @@ final class InstantRuntimeConfigurationTest extends TestCase
     {
         self::assertSame([
             'default' => 'UTC',
-            DoctrineSchedulerManualOccurrenceRecorder::class => 'UTC',
             DoctrineSchedulerOccurrenceDispatchStore::class => 'UTC',
             DoctrineSchedulerOccurrenceExecutionStore::class => 'UTC',
             DoctrineSchedulerOccurrenceMaterializer::class => 'UTC',
@@ -82,7 +80,6 @@ final class InstantRuntimeConfigurationTest extends TestCase
     {
         self::assertSame([
             'default' => 0,
-            DoctrineSchedulerManualOccurrenceRecorder::class => 0,
             DoctrineSchedulerOccurrenceDispatchStore::class => 0,
             DoctrineSchedulerOccurrenceExecutionStore::class => 0,
             DoctrineSchedulerOccurrenceMaterializer::class => 0,

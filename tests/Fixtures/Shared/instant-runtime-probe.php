@@ -12,7 +12,6 @@ declare(strict_types=1);
  */
 
 use App\Kernel;
-use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceDispatchStore;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceExecutionStore;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceMaterializer;
@@ -57,7 +56,6 @@ $databaseUrl = (string) getenv('DATABASE_URL');
 $zones = ['default' => $default->fetchOne('SHOW TimeZone')];
 $statements = ['default' => $named($default)];
 foreach ([
-    DoctrineSchedulerManualOccurrenceRecorder::class,
     DoctrineSchedulerOccurrenceDispatchStore::class,
     DoctrineSchedulerOccurrenceExecutionStore::class,
     DoctrineSchedulerOccurrenceMaterializer::class,

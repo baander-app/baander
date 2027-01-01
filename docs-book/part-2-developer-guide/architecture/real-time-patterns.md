@@ -83,6 +83,8 @@ The controller dispatches messages by `type` field:
 
 Rate limiting is enforced per connection: 30 messages per second. Exceeding this returns an `error` with the `reason` `rate_limited`, and the excess messages are dropped.
 
+The messages of one connection are handled in the order they arrive, one at a time, its opening first and its close last (`ConnectionTurns`). Each message runs in a coroutine, so without these turns one that waits would be overtaken by the next. Connections do not wait for each other. While one message is handled, 32 more may wait; a further one is refused with `rate_limited`.
+
 A `party.*` message that names a party, from a signed-in user without a member row, is answered as the same message is for a party that does not exist, and it changes and broadcasts nothing. The one exception is `party.join`, which admits a user the host has invited and tells any other user why it refused them. `party.leave`, `party.command`, `party.step`, `party.return` and `party.report` resolve the party through `WebSocketIdentityLookupInterface::partyIdForMember()`, a member-scoped lookup that returns nothing for a non-member, so the missing-party branch sends its text; a lookup that cannot tell a non-member from a missing party cannot leak the difference. A member whose participation ends before their message's turn gets the same `Invalid public identity`. Each message validates its whole payload before that lookup, so a malformed payload gets the same answer whether or not the party exists. The [Party context page](../contexts/party.md#answers-by-caller) gives the matching HTTP answers.
 
 ### Error frames
@@ -93,7 +95,7 @@ A frame echoes the `requestId` of the message it answers when that message decod
 
 | `reason` | Cause | `message` |
 |----------|-------|-----------|
-| `rate_limited` | More than 30 messages in one second | `Rate limit exceeded` |
+| `rate_limited` | More than 30 messages in one second, or 32 messages waiting behind one that is handled | `Rate limit exceeded`, `Too many messages are waiting` |
 | `invalid_json` | The frame is not JSON | `Invalid JSON` |
 | `invalid_message` | No `type` or an empty one; a field that is missing, empty or not a string, such as `sessionId` or `room`; a `transcode.position` whose `sessionId` is not a public ID; a party message, live subscription or transcode position that fails validation, including a malformed request ID | The field's own text, such as `party.join requires a "sessionId" field` or `Invalid sessionId format` |
 | `not_authenticated` | The connection has no user | `Not authenticated` |

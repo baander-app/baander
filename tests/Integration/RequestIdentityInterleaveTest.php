@@ -12,7 +12,9 @@ use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\SuspendedRequestOAuthKernel;
 use App\Tests\Fixtures\Swoole\CoroutineProbe;
+use App\Tests\Fixtures\Swoole\YieldingQueries;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -64,7 +66,9 @@ final class RequestIdentityInterleaveTest extends TestCase
         parent::tearDown();
     }
 
-    public function testARequestSuspendedAfterAuthenticationResumesAsItsOwnUser(): void
+    #[TestWith([false], 'queries hold the worker')]
+    #[TestWith([true], 'queries let other requests run')]
+    public function testARequestSuspendedAfterAuthenticationResumesAsItsOwnUser(bool $queriesYield): void
     {
         $suspended = $this->session('suspended');
         $completed = $this->session('completed');
@@ -77,6 +81,9 @@ final class RequestIdentityInterleaveTest extends TestCase
             $completed['keyPath'],
             $completed['accessToken'],
         ]);
+        if ($queriesYield) {
+            YieldingQueries::demandOf($probe);
+        }
         $probe->setTimeout(60);
         $probe->run();
 

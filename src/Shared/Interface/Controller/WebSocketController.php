@@ -20,6 +20,7 @@ use App\Shared\Application\Port\WebSocketIdentityLookupInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Messenger\Stamp\PartyMemberResultStamp;
+use App\Shared\Infrastructure\Swoole\ConnectionTurns;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use App\Shared\Infrastructure\Swoole\WebSocketRegistrationRefused;
@@ -54,6 +55,9 @@ final class WebSocketController extends AbstractWebSocketController
      */
     private const int MAX_FRAME_BYTES = 65536;
 
+    /** Frames of one socket that wait while an earlier one is handled; the next is refused as over the rate limit. */
+    private const int MAX_WAITING_FRAMES = 32;
+
     private const int CLOSE_POLICY_VIOLATION = 1008;
     private const int CLOSE_MESSAGE_TOO_BIG = 1009;
 
@@ -75,6 +79,8 @@ final class WebSocketController extends AbstractWebSocketController
     /** @var array<int, string> FD => paired companion id for companion channel connections */
     private array $companionIds = [];
 
+    private readonly ConnectionTurns $turns;
+
     public function __construct(
         private readonly WebSocketConnectionRegistry $registry,
         private readonly WebSocketPusher $pusher,
@@ -87,10 +93,18 @@ final class WebSocketController extends AbstractWebSocketController
         private readonly PartySocketInterface $parties,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?CompanionAssociationInterface $companions = null,
-    ) {}
+    ) {
+        $this->turns = new ConnectionTurns();
+    }
 
     /** @param list<string>|null $scopes the scopes a delegated token holds; null for a first-party token */
     public function onOpen(int $fd, string $userId, string $accessTokenId, ?array $scopes): void
+    {
+        $this->turns->run($fd, fn () => $this->open($fd, $userId, $accessTokenId, $scopes));
+    }
+
+    /** @param list<string>|null $scopes */
+    private function open(int $fd, string $userId, string $accessTokenId, ?array $scopes): void
     {
         $companionId = str_starts_with($accessTokenId, 'companion:') ? substr($accessTokenId, 10) : null;
         if ($companionId !== null) {
@@ -160,6 +174,7 @@ final class WebSocketController extends AbstractWebSocketController
         return true;
     }
 
+    /** Size and rate are judged when a frame arrives; its work waits for the work of the socket's earlier frames. */
     public function onMessage(int $fd, string $data): void
     {
         if (isset($this->closingFds[$fd])) {
@@ -186,6 +201,19 @@ final class WebSocketController extends AbstractWebSocketController
 
             $this->pushError($fd, WebSocketErrorReason::RateLimited, 'Rate limit exceeded');
 
+            return;
+        }
+
+        if (!$this->turns->run($fd, fn () => $this->handle($fd, $data), self::MAX_WAITING_FRAMES)) {
+            $this->logger?->warning('WebSocket frame refused behind waiting ones', ['fd' => $fd]);
+            $this->pushError($fd, WebSocketErrorReason::RateLimited, 'Too many messages are waiting');
+        }
+    }
+
+    private function handle(int $fd, string $data): void
+    {
+        // An earlier frame may have closed the socket.
+        if (isset($this->closingFds[$fd])) {
             return;
         }
 
@@ -797,6 +825,11 @@ final class WebSocketController extends AbstractWebSocketController
     }
 
     public function onClose(int $fd): void
+    {
+        $this->turns->run($fd, fn () => $this->close($fd));
+    }
+
+    private function close(int $fd): void
     {
         $userId = $this->fdUsers[$fd] ?? null;
         $this->liveSubscriptions->unsubscribe($fd);

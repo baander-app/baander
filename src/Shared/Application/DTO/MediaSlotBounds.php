@@ -25,7 +25,7 @@ final readonly class MediaSlotBounds
     /** PgBouncer's `max_client_conn` in docker/postgres/pooler/pgbouncer.ini; a tooling test keeps the two equal. */
     public const int POOLER_CLIENT_LIMIT = 500;
 
-    /** Each web worker's control connection for manual scheduler occurrences, beside its Doctrine pool. */
+    /** A web worker's control connection while it records a manual scheduler occurrence, beside its Doctrine pool. */
     public const int WEB_WORKER_DEDICATED_CONNECTIONS = 1;
     /** An ordinary consumer's Doctrine connection. */
     public const int ORDINARY_CONSUMER_CONNECTIONS = 1;

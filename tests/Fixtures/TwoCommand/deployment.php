@@ -17,7 +17,7 @@ use App\Kernel;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
 use App\Media\Infrastructure\Doctrine\Entity\ImageEntity;
-use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder;
+use App\Scheduler\Infrastructure\Doctrine\PerCallManualOccurrenceRecorder;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
 use App\Shared\Domain\Model\Email;
@@ -911,7 +911,7 @@ if ($mode === 'prepare') {
     $feed();
     $schedulerJob = $db->fetchOne("SELECT id FROM scheduled_jobs WHERE command='app:transcode:cache-sweep'");
     ensure(is_string($schedulerJob), 'Capacity scheduler fixture missing.');
-    $recorder = DoctrineSchedulerManualOccurrenceRecorder::fromDsn((string) getenv('DATABASE_URL'));
+    $recorder = PerCallManualOccurrenceRecorder::fromDsn((string) getenv('DATABASE_URL'));
     $occurrences = []; $nextOccurrence = 0.0; $backlog = [];
     file_put_contents(ROOT . '/capacity-ready', 'ready');
     await(static fn (): bool => is_file(ROOT . '/capacity-pressure-start'), 'capacity pressure barrier', 60);

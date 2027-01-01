@@ -1754,13 +1754,13 @@ services:
         alias: App\Scheduler\Infrastructure\Service\ScheduledJobService
 
     # Manual ingress records durable intent before publication.
-    App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder:
-        factory: ['App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder', 'fromDsn']
+    App\Scheduler\Infrastructure\Doctrine\PerCallManualOccurrenceRecorder:
+        factory: ['App\Scheduler\Infrastructure\Doctrine\PerCallManualOccurrenceRecorder', 'fromDsn']
         arguments:
             $databaseUrl: '%env(DATABASE_CONTROL_URL)%'
 
     App\Scheduler\Application\Port\SchedulerManualOccurrenceRecorderInterface:
-        alias: App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder
+        alias: App\Scheduler\Infrastructure\Doctrine\PerCallManualOccurrenceRecorder
 
     # Recovery and relay run only in the admitted scheduler child.
     App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceMaterializer:

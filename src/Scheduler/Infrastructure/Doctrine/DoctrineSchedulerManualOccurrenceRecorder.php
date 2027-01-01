@@ -12,7 +12,6 @@ use App\Scheduler\Application\Port\SchedulerManualOccurrenceRecorderInterface;
 use App\Scheduler\Domain\ValueObject\JobType;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\PublicId;
-use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -29,14 +28,6 @@ final class DoctrineSchedulerManualOccurrenceRecorder implements SchedulerManual
         if ($lockTimeoutMs < 1 || $statementTimeoutMs < $lockTimeoutMs || $statementTimeoutMs > 60000) {
             throw new \InvalidArgumentException('Scheduler manual recording requires positive lock/statement timeouts bounded to 60 seconds.');
         }
-    }
-
-    public static function fromDsn(string $databaseUrl): self
-    {
-        if ($databaseUrl === '' || str_contains($databaseUrl, "\0")) {
-            throw new \InvalidArgumentException('Scheduler manual recording requires an explicit database URL.');
-        }
-        return new self(DedicatedConnectionFactory::fromUrl($databaseUrl));
     }
 
     public function recordByPublicId(PublicId $jobPublicId, Uuid $requestId): ?SchedulerOccurrence

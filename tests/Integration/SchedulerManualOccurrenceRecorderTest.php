@@ -10,6 +10,7 @@ use App\Scheduler\Application\DTO\SchedulerOccurrenceOrigin;
 use App\Scheduler\Domain\ValueObject\JobType;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceStore;
+use App\Scheduler\Infrastructure\Doctrine\PerCallManualOccurrenceRecorder;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
@@ -438,47 +439,48 @@ CHILD;
         }
     }
 
-    public function testDsnFactoryAndContainerResolveDedicatedAutocommitConnection(): void
+    public function testTheContainersRecorderCommitsBesideAnOpenTransactionOfTheApplication(): void
     {
-        $url = getenv('OUTBOX_TEST_DATABASE_URL');
-        self::assertIsString($url);
-        $factory = DoctrineSchedulerManualOccurrenceRecorder::fromDsn($url);
-        $property = new \ReflectionProperty(DoctrineSchedulerManualOccurrenceRecorder::class, 'connection');
-        $factoryConnection = $property->getValue($factory);
-        self::assertInstanceOf(Connection::class, $factoryConnection);
-        $this->extras[] = $factoryConnection;
-        self::assertTrue($factoryConnection->isAutoCommit());
-        self::assertSame(0, $factoryConnection->getTransactionNestingLevel());
-        self::assertNotSame($this->first, $factoryConnection);
         $kernel = new Kernel('test', false);
+        $job = Uuid::v7();
         try {
             $kernel->boot();
             $container = $kernel->getContainer()->get('test.service_container');
-            $resolved = $container->get('test.scheduler_manual_recorder');
-            self::assertInstanceOf(DoctrineSchedulerManualOccurrenceRecorder::class, $resolved);
-            $dedicated = $property->getValue($resolved);
-            self::assertInstanceOf(Connection::class, $dedicated);
-            $this->extras[] = $dedicated;
+            $recorder = $container->get('test.scheduler_manual_recorder');
+            self::assertInstanceOf(PerCallManualOccurrenceRecorder::class, $recorder);
             $shared = $container->get('doctrine')->getConnection();
-            self::assertNotSame($shared, $dedicated);
-            self::assertTrue($dedicated->isAutoCommit());
-            self::assertSame(0, $dedicated->getTransactionNestingLevel());
-            self::assertSame($this->second->fetchOne('SELECT current_database()'), $dedicated->fetchOne('SELECT current_database()'));
-            $dedicated->executeStatement('SET search_path TO ' . $this->schema . ', public');
-            $job = $this->job();
             $shared->beginTransaction();
             try {
-                $recorded = $resolved->record($job, Uuid::v7());
-                self::assertNotNull($recorded);
-                self::assertSame(1, $this->countOccurrences());
+                // The application's database has no such job; the answer comes from a connection of its own.
+                self::assertNull($recorder->record($job, Uuid::v7()));
                 self::assertSame(1, $shared->getTransactionNestingLevel());
             } finally {
                 $shared->rollBack();
             }
-            self::assertSame(1, $this->countOccurrences());
         } finally {
             $kernel->shutdown();
         }
+    }
+
+    public function testEachCallHasAConnectionOfItsOwnThatEndsWithIt(): void
+    {
+        $opened = [];
+        $recorder = new PerCallManualOccurrenceRecorder(function () use (&$opened): Connection {
+            $connection = RecordedConnection::open($this->params);
+            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+
+            return $opened[] = $connection;
+        });
+        $job = $this->job();
+
+        self::assertNotNull($recorder->record($job, Uuid::v7()));
+        self::assertNotNull($recorder->record($job, Uuid::v7()));
+
+        self::assertSame(2, $this->countOccurrences());
+        self::assertCount(2, $opened);
+        self::assertNotSame($opened[0], $opened[1]);
+        self::assertFalse($opened[0]->isConnected());
+        self::assertFalse($opened[1]->isConnected());
     }
 
     private function recorder(): DoctrineSchedulerManualOccurrenceRecorder

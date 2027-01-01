@@ -76,6 +76,7 @@ Outside a coroutine a signal ends that `usleep()` early, and a Messenger consume
 |-----------|---------|
 | `WebSocketConnectionRegistry` | Tracks active WebSocket connections by user |
 | `WebSocketPusher` | Pushes messages to connected clients |
+| `ConnectionTurns` | Runs the work of each connection in the order it arrived |
 
 ## Job Monitoring
 

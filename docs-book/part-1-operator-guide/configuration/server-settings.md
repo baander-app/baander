@@ -68,7 +68,7 @@ Every setting in the table is enforced. Four features arrived with server settin
 
 **Admin → Settings → Diagnostics → HTTP request spans** controls capture. It starts enabled only with `APP_ENV=dev`; staging, production and test environments start with it disabled. The setting can also be changed or reset through the [settings commands](../commands/app-settings.md).
 
-Each web worker caches its decision for five seconds and refreshes it on the next request after expiry. Requests arriving during a lookup skip capture. A failed lookup disables capture until a request retries after five seconds. Spans already started finish, and disabling capture keeps retained spans until they are cleared or overwritten. Export requires capture to be enabled as well as `OTEL_ENABLED=true`.
+Each web worker caches its decision for five seconds. The next request after that starts a lookup beside itself; until the lookup answers, requests follow the last decision. A failed lookup disables capture until a request retries after five seconds. Spans already started finish, and disabling capture keeps retained spans until they are cleared or overwritten. Export requires capture to be enabled as well as `OTEL_ENABLED=true`.
 
 See [`app:server:spans`](../commands/app-server-spans.md#enabling-capture) for commands and buffer behavior. The defaults and refresh rules are defined in [`DiagnosticsSettingDefinitions`](../../../src/Shared/Application/Settings/DiagnosticsSettingDefinitions.php) and [`HttpSpanCapturePolicy`](../../../src/Shared/Infrastructure/OpenTelemetry/HttpSpanCapturePolicy.php).
 

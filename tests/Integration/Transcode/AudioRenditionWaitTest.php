@@ -11,6 +11,7 @@ use App\Tests\Fixtures\Media\InMemorySpokenItems;
 use App\Tests\Fixtures\Transcode\SpokenListenersKernel;
 use App\Tests\Fixtures\Transcode\WebWorkerWithTwoConnections;
 use Doctrine\DBAL\ArrayParameterType;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /** Requests that wait for a copy or play a conversion while it is written. They run in a child process (spoken-listeners.php). */
@@ -40,8 +41,11 @@ final class AudioRenditionWaitTest extends TestCase
         return new SpokenListenersKernel($directory, $databaseUrl);
     }
 
-    public function testMoreListenersThanConnectionsDoNotHoldUpAnotherRequestAndGetTheirAudio(): void
+    #[TestWith([false], 'queries hold the worker')]
+    #[TestWith([true], 'queries let other requests run')]
+    public function testMoreListenersThanConnectionsDoNotHoldUpAnotherRequestAndGetTheirAudio(bool $queriesYield): void
     {
+        $this->queriesYield = $queriesYield;
         $this->openLibrary(LibraryType::Audiobook);
         $lengths = [];
         foreach (['part 1.mp3', 'part 2.mp3', 'part 3.mp3', 'part 4.mp3', 'part 5.wma'] as $name) {

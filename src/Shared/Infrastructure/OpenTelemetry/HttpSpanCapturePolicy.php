@@ -6,7 +6,9 @@ namespace App\Shared\Infrastructure\OpenTelemetry;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Settings\DiagnosticsSettingDefinitions;
+use App\Shared\Infrastructure\Swoole\Async;
 use Closure;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper;
 use Throwable;
 
 final class HttpSpanCapturePolicy
@@ -19,25 +21,36 @@ final class HttpSpanCapturePolicy
     private bool $enabled = false;
 
     /** @param (Closure(): float)|null $clock */
-    public function __construct(private readonly SystemSettingsPortInterface $settings, ?Closure $clock = null)
-    {
+    public function __construct(
+        private readonly SystemSettingsPortInterface $settings,
+        ?Closure $clock = null,
+        private readonly ?CoWrapper $coWrapper = null,
+    ) {
         $this->clock = $clock ?? static fn (): float => hrtime(true) / 1e9;
     }
 
+    /** The last decision. Every request asks, `/live` included, so none waits for the lookup of a new one. */
     public function enabled(): bool
     {
-        if ($this->refreshing) {
-            return false;
+        if (!$this->refreshing && ($this->clock)() >= $this->refreshAt) {
+            $this->refreshing = true;
+            try {
+                if ($this->coWrapper !== null && Async::inCoroutine()) {
+                    $this->coWrapper->go($this->refresh(...));
+                } else {
+                    $this->refresh();
+                }
+            } catch (Throwable) {
+                // The worker has no coroutine left; a later request tries again.
+                $this->refreshing = false;
+            }
         }
 
-        $now = ($this->clock)();
-        if ($now < $this->refreshAt) {
-            return $this->enabled;
-        }
+        return $this->enabled;
+    }
 
-        // Publish both guards before a settings read can yield to another request.
-        $this->refreshing = true;
-        $this->refreshAt = $now + self::REFRESH_SECONDS;
+    private function refresh(): void
+    {
         try {
             $this->enabled = $this->settings->get(DiagnosticsSettingDefinitions::SPANS_ENABLED) === true;
         } catch (Throwable) {
@@ -46,7 +59,5 @@ final class HttpSpanCapturePolicy
             $this->refreshAt = ($this->clock)() + self::REFRESH_SECONDS;
             $this->refreshing = false;
         }
-
-        return $this->enabled;
     }
 }

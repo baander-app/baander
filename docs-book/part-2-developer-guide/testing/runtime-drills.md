@@ -266,6 +266,18 @@ a coroutine of its own. `RequestSuspension` holds the first request on a channel
 between the firewall and its controller until the coroutine of the second has
 ended and released its pooled services. Each answer must name its own user.
 
+Two more tests look for state that requests of one worker share by accident.
+`tests/Integration/SharedRequestStateTest.php` sends every read route without a
+parameter, and some writes, through the production container. Before the
+statements of each request it compares the objects that all requests use with
+their state at rest, which another member's request left. A difference fails the
+test, unless its list of values shared on purpose names it with a reason, and so
+does a shared object that holds the ID, the address or the token of one of the two
+at rest. `tests/Integration/OverlappingMembersTest.php` lets four members use the
+API at once while each of their queries lets the others run (`YieldingQueries`),
+which the web server does not do. Both also run against a container with such
+defects on purpose, a shared token storage among them, and must find them.
+
 Both checks were run on 2026-11-24 against the code before the three fixes they
 guard: the pool resetter that runs every `kernel.reset` method of a service, the
 per-coroutine token storage and authorization checker, and `StaleTokenListener`.
