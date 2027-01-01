@@ -20,9 +20,9 @@ final class CraftedFeedTest extends TestCase
     #[DataProvider('kinds')]
     public function testItIsReadInSecondsAndWithLittleMemory(string $kind, string $outcome): void
     {
-        // The measuring of coverage would take most of the time.
-        $command = [PHP_BINARY, '-d', 'memory_limit=256M', '-d', 'pcov.enabled=0', '-d', 'xdebug.mode=off', dirname(__DIR__, 4) . '/Fixtures/Podcasts/crafted-feed.php', $kind];
-        $child = new Process($command, timeout: 15 * self::MOST_SECONDS);
+        // The measuring of coverage would take most of the time. The environment outranks the settings of Xdebug.
+        $command = [PHP_BINARY, '-d', 'memory_limit=256M', '-d', 'pcov.enabled=0', dirname(__DIR__, 4) . '/Fixtures/Podcasts/crafted-feed.php', $kind];
+        $child = new Process($command, env: ['XDEBUG_MODE' => 'off'], timeout: 15 * self::MOST_SECONDS);
         $child->mustRun();
         [$read, $seconds, $mebibytes] = json_decode($child->getOutput(), true, flags: JSON_THROW_ON_ERROR);
 
