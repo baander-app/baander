@@ -11,6 +11,11 @@ TestCase {
     width: 1440
     height: 900
 
+    ScreenReader { id: screenReader }
+
+    /** The client that pages find under its name in the application. */
+    property var desktopClient: null
+
     Component {
         id: fakeAuthComponent
         QtObject {
@@ -356,6 +361,50 @@ TestCase {
         compare(f.shell.router.query.tab, "users");
         verify(!f.shell.notificationCenter.panelOpen);
         compare(notification.isRead, true);
+    }
+
+    function podcastMessage(id, body, episode) {
+        return { publicId: id, category: "podcasts", eventType: "podcast.new_episodes", title: "Harbour Talk", body: body, parameters: null, party: null,
+            podcast: { show: "talk", episode: episode }, isRead: false, createdAt: "2026-12-19T08:00:00+00:00" };
+    }
+
+    function test_a_message_about_new_episodes_opens_the_episode_or_the_show() {
+        const notifications = [podcastMessage("one", "The Old Pier", "pier"),
+            podcastMessage("several", "3 new episodes, the newest: The Lighthouse", null), podcastMessage("gone", "The Fog", "fog")];
+        const routes = {
+            "GET /api/notifications/unread-count": () => ok({ count: notifications.filter(one => !one.isRead).length }),
+            "GET /api/notifications/": () => ok({ data: notifications, nextCursor: null }),
+            "GET /api/podcasts/episodes/pier": ok({ data: { publicId: "pier", title: "The Old Pier", show: { publicId: "talk", title: "Harbour Talk" }, chapters: [] } })
+        };
+        for (const one of notifications) routes["PATCH /api/notifications/" + one.publicId + "/read"] = () => {
+            one.isRead = true;
+            return ok({});
+        };
+        const f = createRoot(routes);
+        testCase.desktopClient = f.client;
+        const panel = f.shell.notificationsPanel, center = f.shell.notificationCenter;
+        center.openPanel();
+        const button = id => findChild(panel, "desktopNotificationOpen-" + id);
+        const row = id => findChild(panel, "desktopNotification-" + id);
+        tryVerify(() => row("one") !== null && row("one").parent.height > 0);
+        compare(screenReader.read(row("several")).name.split(", ").slice(0, 4), ["Unread", "Harbour Talk", "3 new episodes", "the newest: The Lighthouse"]);
+        compare(screenReader.read(button("one")).name, "Open: Harbour Talk");
+        mouseClick(row("one"), row("one").width / 2, 12);
+        tryCompare(f.shell.router, "path", "/podcasts/episodes/pier");
+        verify(!center.panelOpen);
+        verify(notifications[0].isRead);
+
+        center.openPanel();
+        button("several").forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryCompare(f.shell.router, "path", "/podcasts/shows/talk");
+        verify(notifications[1].isRead);
+
+        center.openPanel();
+        button("gone").activate();
+        tryCompare(f.shell.router, "path", "/podcasts/episodes/fog");
+        tryVerify(() => f.shell.routeView.currentScreen !== null && f.shell.routeView.currentScreen.episodeId === "fog");
+        tryCompare(f.shell.routeView.currentScreen.stateView, "errorMessage", "This episode is no longer in your libraries.");
     }
 
     function test_the_key_for_the_tv_mode_works_before_the_sign_in() {

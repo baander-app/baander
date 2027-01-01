@@ -1410,7 +1410,8 @@ step-up dialogs, security status, setting up and turning off two-factor sign-in 
 QR code the client core makes), the passkey list with deletion after the same step-up, registered-device rename/forget, signed-in-device revocation, companion pairing codes and unpairing,
 personal OAuth connection management, sidebar configuration editing and application per media type, and a
 notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
-goes to the page it is about.
+goes to the page it is about. `notifications.list` names the party, the podcast or the episode with `openKind` and
+`openId`. For every other kind the panel chooses the page by the `eventType`, or offers none.
 `DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size and whether the theme
 follows the system under "Appearance", and under "Desktop app" hardware decoding, refresh rate matching, whether the
 music goes on when the window is closed, and whether notifications appear on the desktop. With hardware decoding off,
@@ -1600,6 +1601,10 @@ splitting books take a second step that says what stays.
 feed before it answers, so the dialog stays open until then, and a refusal stands at the field. `PodcastSubscriptionEnd`
 asks before a subscription ends; the menu of the page of a show has the entry for those who may end it. The details of a
 show tell an administrator the address of its feed, when it is read and what went wrong.
+
+`PodcastShowPage` shows the speed of the show and the switch "Tell me about new episodes" as the member chose them until
+the show was read again after the last change, and then as the server has them. So a second press counts at once, and a
+refused change goes back.
 
 `PodcastNotes` shows the text of a feed. It escapes every piece of it before it adds markup, and only the addresses that
 the core names become links. Return or a right click opens a menu with these links, because Qt gives a link in a text no

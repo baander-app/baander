@@ -1052,6 +1052,7 @@
           "data.description",
           "data.choice.oldestFirst",
           "data.choice.speed",
+          "data.choice.notify",
           "data.feed.isOwn",
           "data.feed.unansweredSince"
         ]
@@ -1086,6 +1087,16 @@
       "path": "/api/podcasts/shows/{publicId}/order",
       "request": [
         "oldestFirst"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/podcasts/shows/{publicId}/messages",
+      "request": [
+        "notify"
       ],
       "responses": {
         "200": []
@@ -4936,6 +4947,8 @@
           "data",
           "data.eventType",
           "data.party",
+          "data.podcast.show",
+          "data.podcast.episode",
           "data.isRead",
           "nextCursor",
           "data.publicId",

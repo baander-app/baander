@@ -157,6 +157,7 @@ TestCase {
             body: "Details for " + title,
             parameters: null,
             party: null,
+            podcast: null,
             isRead: isRead,
             createdAt: "2026-12-19T08:00:00+00:00"
         }
@@ -372,20 +373,22 @@ TestCase {
 
     function test_each_notification_names_its_page_data() {
         return [
-            { tag: "party", eventType: "party.invited", party: "party 1", path: "/party/party%201" },
-            { tag: "party without id", eventType: "party.invited", party: null, path: "/party/invitations" },
-            { tag: "security", eventType: "security.new_login", party: null, path: "/admin/security?tab=users" },
-            { tag: "jobs", eventType: "background_jobs.failed", party: null, path: "/admin?tab=jobs" },
-            { tag: "library", eventType: "library.scan_finished", party: null, path: "/admin/library" },
-            { tag: "user", eventType: "user.registered", party: null, path: "/admin" },
-            { tag: "operations", eventType: "admin_operations.backup", party: null, path: "/admin" },
-            { tag: "other", eventType: "something.else", party: null, path: "" }
+            { tag: "party", eventType: "party.invited", openKind: "party", openId: "party 1", path: "/party/party%201" },
+            { tag: "party without id", eventType: "party.invited", path: "/party/invitations" },
+            { tag: "one new episode", eventType: "podcast.new_episodes", openKind: "podcastEpisode", openId: "the pier", path: "/podcasts/episodes/the%20pier" },
+            { tag: "several new episodes", eventType: "podcast.new_episodes", openKind: "podcastShow", openId: "talk", path: "/podcasts/shows/talk" },
+            { tag: "security", eventType: "security.new_login", path: "/admin/security?tab=users" },
+            { tag: "jobs", eventType: "background_jobs.failed", path: "/admin?tab=jobs" },
+            { tag: "library", eventType: "library.scan_finished", path: "/admin/library" },
+            { tag: "user", eventType: "user.registered", path: "/admin" },
+            { tag: "operations", eventType: "admin_operations.backup", path: "/admin" },
+            { tag: "other", eventType: "something.else", path: "" }
         ]
     }
 
     function test_each_notification_names_its_page(data) {
         const panel = createTemporaryObject(panelComponent, testCase.Window.window.contentItem)
-        compare(panel.subjectPath({ eventType: data.eventType, party: data.party }), data.path)
+        compare(panel.subjectPath({ eventType: data.eventType, openKind: data.openKind || "", openId: data.openId || "" }), data.path)
     }
 
     ScreenReader { id: reader }

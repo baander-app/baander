@@ -47,10 +47,20 @@ std::string pathOf(const Json &given)
     return "/api/notifications/" + percentEncoded(given["publicId"].string());
 }
 
+/** What a message leads to. One about several new episodes leads to their show. */
+void describeSubject(Json &notification)
+{
+    const std::string party = notification["party"].string();
+    const std::string show = notification["podcast"]["show"].string();
+    const std::string episode = notification["podcast"]["episode"].string();
+    notification.set("openKind", !party.empty() ? "party" : !episode.empty() ? "podcastEpisode" : !show.empty() ? "podcastShow" : "");
+    notification.set("openId", !party.empty() ? party : !episode.empty() ? episode : show);
+}
+
 ResourceRequest listRequest()
 {
-    return {.path = "/api/notifications/", .parts = Parts::Cursor, .size = 50, .families = {"notifications"}, .arrange = eachOnce,
-            .failure = "Could not load notifications.", .moreFailure = "Could not load more notifications."};
+    return {.path = "/api/notifications/", .parts = Parts::Cursor, .size = 50, .families = {"notifications"}, .describeRow = describeSubject,
+            .arrange = eachOnce, .failure = "Could not load notifications.", .moreFailure = "Could not load more notifications."};
 }
 
 /** One message about notifications that came together. */

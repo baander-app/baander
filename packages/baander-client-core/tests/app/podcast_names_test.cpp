@@ -249,6 +249,61 @@ TEST_CASE_FIXTURE(Fixture, "a member turns a show around and gives it a speed, w
     CHECK(followed.size() == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "a member turns messages about new episodes on and off")
+{
+    const std::string read = "GET /api/podcasts/shows/talk", save = "PUT /api/podcasts/shows/talk/messages";
+    const auto with = [](const char *notify) {
+        return std::string(R"({"publicId": "talk", "title": "Harbour Talk", "choice": {"oldestFirst": false, "speed": null, "notify": )") + notify + "}}";
+    };
+    const auto show = watch("podcasts.show", R"({"showId": "talk"})");
+    const auto notify = [&] { return show->value()["value"]["choice"]["notify"]; };
+    answer(read, with("false"));
+    CHECK(notify() == Json(false));
+
+    SUBCASE("and the last of two quick changes stays")
+    {
+        call("podcasts.setMessages", R"({"showId": "talk", "notify": true})");
+        call("podcasts.setMessages", R"({"showId": "talk", "notify": false})");
+        CHECK(asking() == std::vector<std::string>{save});
+        CHECK(asked(save).json() == *Json::parse(R"({"notify": true})"));
+        answer(save, R"({"oldestFirst": false, "speed": null, "notify": true})");
+        CHECK(asked(save).json() == *Json::parse(R"({"notify": false})"));
+        CHECK(asking() == std::vector<std::string>{save});
+        answer(save, R"({"oldestFirst": false, "speed": null, "notify": false})");
+        REQUIRE(answers.back());
+        CHECK(answers.back()->value["notify"] == Json(false));
+        answer(read, with("false"));
+        CHECK(notify() == Json(false));
+    }
+    SUBCASE("on another device too")
+    {
+        change("activity");
+        pass(1s);
+        answer(read, with("true"));
+        CHECK(notify() == Json(true));
+    }
+    SUBCASE("unless the server cannot save it")
+    {
+        call("podcasts.setMessages", R"({"showId": "talk", "notify": true})");
+        asked(save).answer(500, Json::object());
+        CHECK(answers.back().error().message == "Could not change the messages of the show. Try again.");
+        CHECK(notify() == Json(false));
+        CHECK(asking().empty());
+    }
+    SUBCASE("for a show that is still there")
+    {
+        call("podcasts.setMessages", R"({"showId": "talk", "notify": true})");
+        answer(save, R"({"message": "Not found"})", 404);
+        answer(read, R"({"message": "Not found"})", 404);
+        CHECK(show->value()["failure"]["message"] == Json("This show is no longer in your libraries."));
+    }
+    SUBCASE("with a show and a choice")
+    {
+        call("podcasts.setMessages", R"({"showId": "talk"})");
+        CHECK(answers.back().error().code == "missing_parameter");
+    }
+}
+
 TEST_CASE_FIXTURE(Fixture, "an administrator corrects shows and episodes")
 {
     const auto review = watch("podcasts.review");

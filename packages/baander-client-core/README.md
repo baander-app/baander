@@ -128,7 +128,7 @@ layout and the theme, so those names fail there with its answer.
 | `radio.stations` | A list, with `country` and `q`. A row also has `streamText`, `formatText` and `placeText` |
 | `radio.starred` | The starred stations, each with its `stationId` |
 | `radio.starredStations` | The same as rows of `radio.stations` |
-| `notifications.list` | A list, the newest first |
+| `notifications.list` | A list, the newest first. A row also has `openKind` and `openId`, which say what it leads to: a `party`, a `podcastEpisode`, or the `podcastShow` of several new episodes. Both are empty for every other notification |
 | `notifications.unreadCount` | `count` |
 | `notifications.arrived` | One message about the unread notifications that have come since the watch began, or since the message before: `count`, `title` and `text`. It says nothing before the first, and goes on while its screen is hidden |
 | `recommendations.forYou` | Suggested songs, at most `limit`: `song`, `explanation` |
@@ -183,7 +183,7 @@ layout and the theme, so those names fail there with its answer.
 | `podcasts.continueListening` | A list of the episodes to continue with: those that were begun, and the next one of a show with the oldest first |
 | `podcasts.episodes` | A list of the episodes of all shows, the newest first, with `q` and `library` |
 | `podcasts.shows` | A list of the shows, with `q`, `library` and `sort`: `title_asc`, `title_desc` or `latest_desc` |
-| `podcasts.show` | The show `showId`, with the member's `choice`: `oldestFirst`, and `speed`, which is null for their default one. With the parameter `administrator`, which says whether the account is one, `mayEnd` says whether it may end the subscription. `dates` and `utcOffset`, the minutes that the member's clock is ahead of UTC, are for the day in `unansweredText` |
+| `podcasts.show` | The show `showId`, with the member's `choice`: `oldestFirst`, `speed`, which is null for their default one, and `notify`, whether they get messages about new episodes. With the parameter `administrator`, which says whether the account is one, `mayEnd` says whether it may end the subscription. `dates` and `utcOffset`, the minutes that the member's clock is ahead of UTC, are for the day in `unansweredText` |
 | `podcasts.subscriptions` | Whether the member `maySubscribe` to podcasts, the `libraries` that take them, each with `publicId`, `name` and `sharedText`, which says who will see a podcast in it, and their own `subscriptions` as the server has them. A page offers to subscribe while `canSubscribe` is true, which takes the right and a library. `emptyText` is what a page without podcasts says. The parameter `administrator` says whether the account is one; `canCreateLibrary` is true for an administrator while no library takes podcasts, and the page leads to the libraries then. `canExport` says whether the member has subscriptions to save. The `list` is what is left of the lists from other apps: how many podcasts are `waiting` with the sentence `waitingText`, those `refused`, each with `name` and `message`, with the sentence `refusedText`, and `refusedAction`, the words of the button that shows them. Each of the three texts is empty without such podcasts |
 | `podcasts.episodesBySeason` | The episodes of `showId` in the member's order, 50 in a part, with `q` for words of a title. A row is a season with `key`, `season`, `label` and `episodes`. An episode without a season stays among those around it, and a `label` is empty before the first season |
 | `podcasts.episode` | The episode `episodeId` with its `chapters` |
@@ -815,6 +815,7 @@ again after a failure.
 | `podcasts.endQuestion` | `show` as `podcasts.show` has it, and the `libraries` of `podcasts.subscriptions` | `question`, `text`, `confirmText` and `cancelText`, without asking the server |
 | `podcasts.endSubscription` | `showId` | nothing. The show is gone with its episodes, their files and everybody's places in them |
 | `podcasts.setOrder` | `showId`, `oldestFirst` | the member's choice for the show |
+| `podcasts.setMessages` | `showId`, `notify` | the same |
 | `podcasts.setSpeed` | `showId`, `speed`, or null for the member's default one | the same. An episode of the show that is open in the player goes on at that speed |
 | `podcasts.showForm`, `podcasts.episodeForm` | `show` or `episode` as `podcasts.administeredShow` or `podcasts.administeredEpisode` has it; `fields` with what was entered as text: `title`, `author` and `description`; or `title`, `date` as `2026-12-17`, `season`, `number` and `description` | as for `audiobooks.form`. A date that only the time of the file tells is empty in the form |
 | `podcasts.correctShow`, `podcasts.correctEpisode` | `showId`, `show`, `fields`; or `episodeId`, `episode`, `fields` | the show; the episode |

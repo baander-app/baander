@@ -19,10 +19,15 @@ FocusScope {
     property string queryText: ""
     /** The speed that was chosen, null for the default one, until the server's answer has it. A second step starts from it. */
     property var chosenSpeed: undefined
+    /** Whether the member gets messages, as they chose it, until the server's answer has it. */
+    property var chosenMessages: undefined
 
     readonly property string showId: String(root.params.publicId || "")
     readonly property var podcast: showRead.value || ({})
-    readonly property var choice: root.podcast.choice || ({ oldestFirst: false, speed: null })
+    readonly property var choice: root.podcast.choice || ({ oldestFirst: false, speed: null, notify: false })
+    readonly property bool notifies: root.chosenMessages === undefined ? root.choice.notify === true : root.chosenMessages
+    /** No change is on its way, and the show was read after the last one. */
+    readonly property bool settled: !changing.busy && !showRead.refreshing && !showRead.outdated
     readonly property string title: root.podcast.title || "Podcast"
 
     readonly property alias showRead: showRead
@@ -36,6 +41,7 @@ FocusScope {
     readonly property alias searchField: searchField
     readonly property alias orderBox: orderBox
     readonly property alias speed: speed
+    readonly property alias messagesSwitch: messagesSwitch
     readonly property alias seasons: seasons
     readonly property alias stateView: stateView
     readonly property alias pager: pager
@@ -73,10 +79,19 @@ FocusScope {
     function change(name, choice, then) {
         changing.call(name, Object.assign({ showId: root.showId }, choice), answer => {
             if (answer.ok) return then ? then() : undefined;
-            root.chosenSpeed = undefined;
+            // While the show cannot be read again, nothing settles.
+            if (!changing.busy && !showRead.refreshing) root.showSaved();
             DesktopToasts.refused(answer);
         });
     }
+
+    /** Shows what the server has in place of what was chosen. */
+    function showSaved() {
+        root.chosenSpeed = undefined;
+        root.chosenMessages = undefined;
+    }
+
+    onSettledChanged: if (root.settled) root.showSaved()
 
     Component.onCompleted: root.readRoute()
 
@@ -85,7 +100,6 @@ FocusScope {
         client: root.client
         name: root.showId.length > 0 ? "podcasts.show" : ""
         parameters: ({ showId: root.showId, administrator: root.auth !== null && root.auth.isAdmin === true, dates: SystemDates.words, utcOffset: SystemDates.utcOffset() })
-        onChanged: if (!changing.busy) root.chosenSpeed = undefined
     }
 
     ClientRead {
@@ -242,6 +256,21 @@ FocusScope {
                     onChosen: speed => {
                         root.chosenSpeed = speed;
                         root.change("podcasts.setSpeed", { speed: speed });
+                    }
+                }
+
+                DesktopSwitch {
+                    id: messagesSwitch
+                    objectName: "showMessages"
+                    width: Math.min(implicitWidth, parent.width)
+                    height: speed.height
+                    text: "Tell me about new episodes"
+                    checked: root.notifies
+                    onToggled: notify => {
+                        root.chosenMessages = notify;
+                        // The press has ended the binding.
+                        messagesSwitch.checked = Qt.binding(() => root.notifies);
+                        root.change("podcasts.setMessages", { notify: notify });
                     }
                 }
             }

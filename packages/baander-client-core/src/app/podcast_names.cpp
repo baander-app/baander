@@ -136,6 +136,9 @@ void addListening(Registry &names, const SpokenLibrary::Shared &podcasts)
     SpokenLibrary::addChange(names, podcasts, "podcasts.setOrder", {"showId", "oldestFirst"}, "PUT", std::string(kShow) + "/order",
                              [](const Json &given) { return Json::object({{"oldestFirst", given["oldestFirst"].boolean()}}); },
                              [](const Json &) { return "Could not change the order of the show. Try again."; });
+    SpokenLibrary::addChange(names, podcasts, "podcasts.setMessages", {"showId", "notify"}, "PUT", std::string(kShow) + "/messages",
+                             [](const Json &given) { return Json::object({{"notify", given["notify"].boolean()}}); },
+                             [](const Json &) { return "Could not change the messages of the show. Try again."; });
     // Only a client that plays has the operation. The speed is saved in any case.
     SpokenLibrary::addChange(names, podcasts, "podcasts.setSpeed", {"showId"}, "PUT", std::string(kShow) + "/speed",
                              [](const Json &given) { return Json::object({{"speed", given["speed"]}}); },

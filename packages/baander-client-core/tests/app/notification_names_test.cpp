@@ -100,6 +100,21 @@ TEST_CASE_FIXTURE(Fixture, "older notifications follow, each once")
     CHECK(list["complete"] == Json(true));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a notification says what it leads to")
+{
+    change("notifications");
+    pass(std::chrono::seconds(1));
+    answerList(R"([{"publicId": "a", "party": null, "podcast": {"show": "talk", "episode": "pier"}},
+                   {"publicId": "b", "party": null, "podcast": {"show": "talk", "episode": null}},
+                   {"publicId": "c", "party": "evening", "podcast": null},
+                   {"publicId": "d", "party": null, "podcast": null}])");
+    const auto leadsTo = [this](std::size_t index) { return list["rows"].at(index)["openKind"].string() + ' ' + list["rows"].at(index)["openId"].string(); };
+    CHECK(leadsTo(0) == "podcastEpisode pier");
+    CHECK(leadsTo(1) == "podcastShow talk");
+    CHECK(leadsTo(2) == "party evening");
+    CHECK(leadsTo(3) == " ");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a notification is read at once, and the number follows")
 {
     call("notifications.markRead", R"({"publicId": "a"})");

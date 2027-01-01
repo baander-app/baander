@@ -70,7 +70,11 @@ FocusScope {
 
     /** The page a notification is about, or an empty string. */
     function subjectPath(notification) {
-        if (notification.party) return "/party/" + encodeURIComponent(notification.party)
+        switch (notification.openKind) {
+        case "party": return "/party/" + encodeURIComponent(notification.openId)
+        case "podcastEpisode": return PodcastRoutes.episode(notification.openId)
+        case "podcastShow": return PodcastRoutes.show(notification.openId)
+        }
         switch (String(notification.eventType).split(".")[0]) {
         case "security": return "/admin/security?tab=users"
         case "background_jobs": return "/admin?tab=jobs"

@@ -74,6 +74,7 @@ TestCase {
         DesktopSelection.host = null;
         DesktopSelection.clicked = null;
         DesktopToasts.host = null;
+        DesktopTheme.textScale = 1;
     }
 
     // ---- What the server says ----
@@ -105,7 +106,7 @@ TestCase {
     }
 
     function shown(id, over) {
-        return Object.assign(show(id), { description: "Every week from the harbour.", choice: { oldestFirst: false, speed: null } }, over || {});
+        return Object.assign(show(id), { description: "Every week from the harbour.", choice: { oldestFirst: false, speed: null, notify: false } }, over || {});
     }
 
     function paged(rows, over) {
@@ -818,6 +819,109 @@ TestCase {
         compare(speed.text, "Speed: 1.4×");
         tryCompare(speed, "text", "Speed: 1.35×");
         compare(f.host.toasts, ["Could not change the speed of the show. Try again."]);
+    }
+
+    // ---- Messages about new episodes ----
+
+    readonly property string messagesPath: "/api/podcasts/shows/talk/messages"
+
+    /** What the server answers once it has this choice. */
+    function notifying(notify) {
+        const choice = { oldestFirst: false, speed: null, notify: notify };
+        return { "GET /api/podcasts/shows/talk": shown("talk", { choice: choice }), ["PUT " + testCase.messagesPath]: choice };
+    }
+
+    function isOn(toggle) { return screenReader.read(toggle).states.includes("checked"); }
+
+    function test_a_member_asks_to_be_told_of_new_episodes() {
+        const f = openShow();
+        const toggle = f.page.messagesSwitch;
+        compare([screenReader.read(toggle).role, screenReader.read(toggle).name], ["Switch", "Tell me about new episodes"]);
+        verify(!isOn(toggle));
+        f.page.speed.forceActiveFocus();
+        keyClick(Qt.Key_Tab);
+        verify(toggle.activeFocus);
+        change(f, notifying(true));
+        f.server.slow = [testCase.messagesPath];
+        keyClick(Qt.Key_Space);
+        // It does not wait for the server.
+        verify(isOn(toggle));
+        tryVerify(() => f.server.last("PUT", testCase.messagesPath) !== null);
+        compare(f.server.last("PUT", testCase.messagesPath).body, { notify: true });
+        f.server.release();
+        tryVerify(() => f.page.choice.notify === true);
+        verify(isOn(toggle));
+        verify(toggle.activeFocus);
+        compare(f.host.toasts, []);
+
+        // Another device turns it off.
+        change(f, notifying(false));
+        f.client.change(["activity"]);
+        tryVerify(() => !isOn(toggle));
+
+        click(toggle.label);
+        verify(isOn(toggle));
+    }
+
+    function test_two_quick_presses_leave_the_messages_as_they_were() {
+        const f = openShow({}, notifying(false));
+        const toggle = f.page.messagesSwitch;
+        f.server.slow = [testCase.messagesPath];
+        toggle.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Return);
+        verify(!isOn(toggle));
+        const reads = f.server.reads("/api/podcasts/shows/talk");
+        tryVerify(() => f.server.last("PUT", testCase.messagesPath) !== null);
+        f.server.release();
+        tryVerify(() => f.server.reads("/api/podcasts/shows/talk") > reads);
+        tryCompare(f.page, "settled", true);
+        compare(f.server.calls("PUT", testCase.messagesPath).map(call => call.body.notify), [true, false]);
+        verify(!isOn(toggle));
+        compare(f.host.toasts, []);
+    }
+
+    function test_the_switch_goes_back_when_the_messages_cannot_be_saved() {
+        const f = openShow();
+        change(f, { ["PUT " + testCase.messagesPath]: f.server.refusal(500, "") });
+        const toggle = f.page.messagesSwitch;
+        f.server.slow = [testCase.messagesPath];
+        click(toggle);
+        verify(isOn(toggle));
+        tryVerify(() => f.server.last("PUT", testCase.messagesPath) !== null);
+        f.server.release();
+        tryVerify(() => !isOn(toggle));
+        tryCompare(f.host, "toasts", ["Could not change the messages of the show. Try again."]);
+    }
+
+    function test_the_switch_shows_what_the_server_has_after_a_change_elsewhere() {
+        const f = openShow({}, { ["PUT " + testCase.messagesPath]: { oldestFirst: false, speed: null, notify: true } });
+        const toggle = f.page.messagesSwitch;
+        const reads = f.server.reads("/api/podcasts/shows/talk");
+        // Another device turns the messages off again before the show is read.
+        click(toggle);
+        tryVerify(() => f.server.reads("/api/podcasts/shows/talk") > reads);
+        tryCompare(f.page, "settled", true);
+        verify(!isOn(toggle));
+    }
+
+    function test_the_switch_keeps_its_label_in_a_narrow_window_data() {
+        return [{ tag: "text as it is", scale: 1 }, { tag: "the largest text", scale: 1.3 }];
+    }
+
+    function test_the_switch_keeps_its_label_in_a_narrow_window(data) {
+        DesktopTheme.textScale = data.scale;
+        const f = openShow();
+        const place = create(hostComponent, { width: 600, height: 480 });
+        f.page.parent = place;
+        waitForPolish(testCase.Window.window);
+        const toggle = f.page.messagesSwitch;
+        verify(!toggle.label.truncated);
+        const end = toggle.mapToItem(f.page, toggle.width, 0);
+        verify(end.x <= f.page.width - DesktopTheme.layout.pageMargin, "ends at " + end.x);
+        const speedEnd = f.page.speed.mapToItem(f.page, f.page.speed.width, f.page.speed.height);
+        const start = toggle.mapToItem(f.page, 0, 0);
+        verify(start.x >= speedEnd.x || start.y >= speedEnd.y);
     }
 
     function test_a_show_that_is_gone_says_so() {
