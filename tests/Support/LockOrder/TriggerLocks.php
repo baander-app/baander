@@ -42,7 +42,7 @@ final class TriggerLocks
         ],
         // These insert into query_change_inbox, which has no parent.
         'query_live_capture_row' => [],
-        'query_live_capture_songs_update' => [],
+        'query_live_capture_songs_statement' => [],
         'query_live_capture_statement' => [],
         'query_live_capture_users_statement' => [],
     ];

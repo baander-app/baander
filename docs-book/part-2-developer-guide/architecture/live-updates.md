@@ -192,12 +192,31 @@ in the same transaction. A rollback therefore removes the hint as well as the
 write. Triggers compare the relevant fields, retain old and new audiences, and
 resolve deletion dependencies before their parent rows disappear. Bulk personal
 updates use statement transition tables to record each affected recipient once.
-Playlist entries, changed genre links, and deleted recommendations and job records do
-the same, because one statement can change thousands of rows with the same audience.
-`query_live_capture_statement()` resolves each distinct value of the columns that the
-table's routes read, such as `playlist_id`, once per statement.
-`query_live_capture_songs_update()` resolves the songs of all changed genre links
-together.
+The same holds for new and changed songs and podcast episodes, for artist credits, plays and
+playlist entries, for changed and deleted recommendations, and for deleted job records and
+album match states, because one statement can change thousands of rows with the same
+audience. Three functions serve these tables:
+
+- `query_live_capture_songs_statement()` collects the songs, albums and artists that the
+  changed songs, credits and genre links name, and resolves them together. It reads the
+  tables after the statement, and finds an album or artist that a row named before in the
+  old rows.
+- `query_live_capture_users_statement()` records the members whose rows changed, and the
+  administrators when the families include one of theirs, as for plays.
+- `query_live_capture_statement()` resolves each distinct value of the columns that the
+  table's routes read, such as `playlist_id`, once per statement.
+
+The other tables have row triggers. Most of their writers change one row per statement, for
+which a statement trigger saves nothing. The deletion of a song, an album or another parent
+in [Cascades](#cascades) always needs a row trigger: it has to run before the foreign keys
+delete the rows that lead to the readers, and a trigger sees all rows of its statement only
+after that. A statement that deletes several songs or albums therefore records a shared
+reader once for each of them.
+
+`StatementCaptureTest` runs the same random statements with the statement triggers and with
+row triggers in their place, and fails when they reach different readers. Add a table to it
+when you convert one. A trigger on `UPDATE OF` columns cannot have transition tables, so the
+functions compare the relevant columns themselves.
 
 Two audiences are wider than the change needs. Deleting shared recommendations reaches
 everyone who can read a library, and changing a library reaches every member who has
@@ -247,7 +266,16 @@ parent whose foreign key can change its rows:
 `CommittedCaptureTest` checks the first two for each trigger that has the condition,
 so a new foreign key to an unsuitable parent fails there. It cannot check the third.
 The condition also skips the rows that any other trigger writes to such a table, so
-that trigger has to record its change itself.
+that trigger has to record its change itself. For a statement trigger with the condition,
+PostgreSQL still collects the rows that a cascade changes. Deleting 12,000 songs with their
+credits and plays took no longer than with row triggers.
+
+Never change rows of a table with such a statement trigger in the statement that deletes one
+of their parents, as `WITH dropped AS (DELETE FROM media_activities …) DELETE FROM users …`
+does. PostgreSQL calls a statement trigger once for a table and an event, after the cascades:
+the cascade drops the call that the statement had queued for its own rows, and the condition
+refuses the new one. The change of those rows is then recorded nowhere. Two statements in one
+transaction record both.
 
 A parent can name a family only for its deletion, which the source catalog lists under
 `families_on_delete`. Most tables that belong to an account keep their triggers, because
@@ -256,11 +284,29 @@ account names `activity` and `admin-metadata`.
 
 ### Cost of a changed row
 
-A scan writes song and credit rows one by one, so their row triggers decide much of its
-database time. `query_live_capture()` therefore runs only the queries that can find an
-audience for the changed table and its families, keeps each on one index, and forces
-generic plans, since PostgreSQL otherwise plans each of them again for every row. In a
-database with 827 accounts, the triggers and the insert of 1,000 songs take about 0.5 s.
+A scan writes song and credit rows one by one, so the triggers decide much of its database
+time, and plays and loves of these titles wait until its transaction ends.
+`query_live_capture()` and `query_live_dependents()` therefore run only the queries that can
+find an audience for the changed table and its families, keep each on one index, and force
+generic plans, since PostgreSQL otherwise plans each of them again for every row.
+
+An artist can have thousands of plays by a few members. `query_live_dependents()` therefore
+steps from one member to the next in the index on `(artist_id, user_id)`, and its time grows
+with the listeners and not with the plays. In a database with 60,000 songs, 200,000 plays and
+40 members, merging an artist with 1,200 songs into another takes about 0.5 s, and an import
+of 50 changed songs of an artist with 20,000 plays about 0.3 s. Such an import writes each
+song with statements of its own, so it still records the shared readers once for each of them.
+
+Be careful with `LIMIT` in these functions. Their plans are kept for all artists and expect
+each to have plays, so PostgreSQL may look for the first ones in the whole table or in another
+index, and for an artist without plays it reads that to the end. Each step therefore asks for
+the next entry in the order of both columns, which only the one index has.
+
+The capture functions build the comparison of old and new rows from the trigger's arguments,
+and PostgreSQL plans such a statement each time. `query_live_changed_rows()` therefore
+compares each row as one value: `EXCEPT` over the 35 columns of a song takes 2 ms to plan,
+which every changed song would pay. `query_live_capture_users_statement()` compares fewer
+than 100 rows as `jsonb`, in a statement whose plan PostgreSQL keeps.
 
 The capture of a changed item does not look up the shared recommendations that name it.
 Whoever reads such a recommendation can read the libraries of both its items, and the
