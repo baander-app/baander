@@ -8,6 +8,10 @@ use App\Auth\Domain\Model\User;
 use App\Download\Application\Command\PurgeDownloadsCommand;
 use App\Download\Application\CommandHandler\PurgeDownloadsHandler;
 use App\Download\Application\Message\ComputeOriginalChecksum;
+use App\Download\Application\Port\DownloadFilesInterface;
+use App\Download\Application\Service\DownloadEligibility;
+use App\Download\Application\Service\OriginalChecksums;
+use App\Download\Application\Service\StorageAdmission;
 use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\EstimateRequest;
@@ -17,6 +21,9 @@ use App\Download\Domain\Model\SourcePin;
 use App\Download\Domain\Repository\DownloadEstimateRepositoryInterface;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Library\Application\Port\LibraryAccessPortInterface;
+use App\Shared\Application\Port\JobCancellationCheckpointInterface;
+use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
@@ -86,6 +93,43 @@ final class DownloadPurgeTest extends TestCase
         );
         self::assertSame([false, true, true], [is_dir($orphan), is_dir($recentOrphan), is_dir($unnamed)], 'A directory without a download goes once nothing changed it for an hour.');
         self::assertStringStartsWith('Expired 1 and released 2 unfetched, video-less or no-longer-eligible downloads;', $outcome);
+    }
+
+    /** Removing gigabytes takes seconds, in which the member may ask for the download again. */
+    public function testTheFilesGoAfterTheCommit(): void
+    {
+        $failed = $this->download($this->member(), "state = 'failed', reason = 'encode_failed'");
+        $steps = [];
+        $step = function (string $step) use (&$steps): void {
+            $steps[] = [$step, $this->connection->isTransactionActive()];
+        };
+        $files = $this->createStub(DownloadFilesInterface::class);
+        $files->method('downloadDirectories')->willReturn([$failed->toString() => time() - 7200]);
+        $files->method('discardDownload')->willReturnCallback(static fn () => $step('put aside'));
+        $files->method('removeDiscarded')->willReturnCallback(static fn () => $step('remove'));
+
+        new PurgeDownloadsHandler(
+            $this->downloads,
+            self::getContainer()->get(DownloadEstimateRepositoryInterface::class),
+            $files,
+            self::getContainer()->get(SystemSettingsPortInterface::class),
+            self::getContainer()->get(StorageAdmission::class),
+            self::getContainer()->get(OriginalChecksums::class),
+            self::getContainer()->get(DownloadEligibility::class),
+            self::getContainer()->get(TransactionPortInterface::class),
+            self::getContainer()->get(JobCancellationCheckpointInterface::class),
+        )(new PurgeDownloadsCommand());
+
+        self::assertSame([['remove', false], ['put aside', true], ['remove', false]], $steps);
+    }
+
+    public function testTheNextRunRemovesWhatABrokenOneHadPutAside(): void
+    {
+        $left = $this->directory($this->root . '/discarded/' . new PublicId()->toString() . '-0123456789ab', time());
+
+        $this->purge();
+
+        self::assertDirectoryDoesNotExist($left);
     }
 
     public function testTheUnfetchedDaysSettingDecidesWhenAPreparedFileIsReleased(): void

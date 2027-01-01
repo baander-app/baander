@@ -26,15 +26,19 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * skipping the rows another transaction holds, so a cancellation or an account departure is not
  * waited for and the next run takes what it skipped. The disk pass lists the directories before it
  * reads their downloads, since a download's row exists before its directory: a directory goes when
- * its download ended and no work child holds a lease on it, under the row's lock so a retry cannot
- * queue the download again in between, or when it has no download and nothing changed it for an
- * hour. Estimate directories go the same way once their estimates ended, and the estimates
- * themselves once their results no longer answer a request. The storage the run freed admits the
- * downloads waiting for it, after the run's transactions committed.
+ * its download ended and no work child holds a lease on it, or when it has no download and nothing
+ * changed it for an hour. It is put aside under the row's lock, so a retry cannot queue the download
+ * again in between, and its files are removed after the commit, or by the next run when this one
+ * breaks off. Estimate directories go once their estimates ended, and the estimates themselves once
+ * their results no longer answer a request. The storage the run freed admits the downloads waiting
+ * for it, after the run's transactions committed.
  */
 final readonly class PurgeDownloadsHandler
 {
     public const int BATCH = 100;
+
+    /** Each takes a few queries, while its member may be fetching it. */
+    private const int CHECKED_AT_ONCE = 20;
 
     /** How long a directory without a download stays unchanged before it goes: a work child whose download was deleted stops within a lease. */
     public const int ORPHAN_SECONDS = 3600;
@@ -100,7 +104,7 @@ final readonly class PurgeDownloadsHandler
             $fetched = 0;
             $released += $this->transaction->run(function () use (&$afterId, &$fetched): int {
                 $changed = 0;
-                $downloads = $this->downloads->lockHeldFilesAfter($afterId, self::BATCH);
+                $downloads = $this->downloads->lockHeldFilesAfter($afterId, self::CHECKED_AT_ONCE);
                 $fetched = count($downloads);
                 foreach ($downloads as $download) {
                     $afterId = $download->getId();
@@ -113,7 +117,7 @@ final readonly class PurgeDownloadsHandler
 
                 return $changed;
             });
-        } while ($fetched === self::BATCH);
+        } while ($fetched === self::CHECKED_AT_ONCE);
 
         return $released;
     }
@@ -134,21 +138,23 @@ final readonly class PurgeDownloadsHandler
     private function removeDownloadDirectories(): int
     {
         $removed = 0;
+        // What a run left that ended before it came to this.
+        $this->files->removeDiscarded();
         foreach (array_chunk($this->files->downloadDirectories(), self::BATCH, true) as $directories) {
             $this->checkpoint->check();
             $ids = self::ids($directories);
             $removed += $this->transaction->run(function () use ($ids): int {
                 $ended = $this->downloads->lockEndedWithFiles($ids);
-                foreach ($ended as $download) {
-                    $this->files->removeDownload($download);
-                }
+                array_walk($ended, $this->files->discardDownload(...));
 
                 return count($ended);
             });
             foreach (self::orphans($directories, $this->downloads->existing($ids)) as $orphan) {
-                $this->files->removeDownload($orphan);
+                $this->files->discardDownload($orphan);
                 ++$removed;
             }
+            // Gigabytes take seconds to go, in which no transaction is open.
+            $this->files->removeDiscarded();
         }
 
         return $removed;
@@ -161,9 +167,10 @@ final readonly class PurgeDownloadsHandler
             $this->checkpoint->check();
             $ids = self::ids($directories);
             foreach ([...$this->estimates->settled($ids, self::SETTLED_ESTIMATE_SECONDS), ...self::orphans($directories, $this->estimates->existing($ids))] as $estimate) {
-                $this->files->removeEstimate($estimate);
+                $this->files->discardEstimate($estimate);
                 ++$removed;
             }
+            $this->files->removeDiscarded();
         }
 
         return $removed;

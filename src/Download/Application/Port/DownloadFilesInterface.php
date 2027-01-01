@@ -11,7 +11,8 @@ use RuntimeException;
 /**
  * The download storage under the convert storage: a directory per download, named by its public
  * ID, that holds its work and its prepared file; a directory per measured estimate under
- * `estimates`; and the cached byte indexes of the sources under `sources`.
+ * `estimates`; the cached byte indexes of the sources under `sources`; and what is to be removed
+ * under `discarded`.
  */
 interface DownloadFilesInterface
 {
@@ -39,9 +40,14 @@ interface DownloadFilesInterface
     /** The bytes the whole download storage holds. */
     public function storedBytes(): int;
 
-    public function removeDownload(PublicId $download): void;
+    /** Puts the download's directory aside at once. Its bytes go with removeDiscarded(), and a retry starts with an empty one. */
+    public function discardDownload(PublicId $download): void;
 
-    public function removeEstimate(PublicId $estimate): void;
+    /** Puts the estimate's directory aside, as discardDownload() does. */
+    public function discardEstimate(PublicId $estimate): void;
+
+    /** Removes what was put aside, also what a run left that was killed while it removed files. */
+    public function removeDiscarded(): void;
 
     /**
      * Removes the cached source byte indexes not written for the given seconds; a later sample or

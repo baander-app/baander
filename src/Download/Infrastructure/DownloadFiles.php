@@ -23,6 +23,7 @@ final readonly class DownloadFiles implements DownloadFilesInterface
 {
     private const string ESTIMATES = 'estimates';
     private const string SOURCES = 'sources';
+    private const string DISCARDED = 'discarded';
     private const int CHECKSUM_PIECE_BYTES = 8 << 20;
 
     private string $root;
@@ -65,14 +66,48 @@ final readonly class DownloadFiles implements DownloadFilesInterface
         return self::bytes($this->root);
     }
 
-    public function removeDownload(PublicId $download): void
+    public function discardDownload(PublicId $download): void
     {
-        new Filesystem()->remove($this->root . '/' . $download->toString());
+        $this->discard($this->root . '/' . $download->toString());
     }
 
-    public function removeEstimate(PublicId $estimate): void
+    public function discardEstimate(PublicId $estimate): void
     {
-        new Filesystem()->remove($this->root . '/' . self::ESTIMATES . '/' . $estimate->toString());
+        $this->discard($this->root . '/' . self::ESTIMATES . '/' . $estimate->toString());
+    }
+
+    public function removeDiscarded(): void
+    {
+        $filesystem = new Filesystem();
+        // Not the directory itself: Filesystem::remove() first renames a directory into a hidden one beside it, which
+        // stays when the process is killed. Beside these it is in here, and the next run removes it.
+        $filesystem->remove(self::entries($this->root . '/' . self::DISCARDED));
+        foreach ([$this->root, $this->root . '/' . self::ESTIMATES] as $parent) {
+            $filesystem->remove(array_filter(self::entries($parent), self::isLeftByRemoval(...)));
+        }
+    }
+
+    private function discard(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+        $filesystem = new Filesystem();
+        $filesystem->mkdir($this->root . '/' . self::DISCARDED);
+        // Within one file system, so this takes no time however large the files are.
+        $filesystem->rename($directory, $this->root . '/' . self::DISCARDED . '/' . basename($directory) . '-' . bin2hex(random_bytes(6)));
+    }
+
+    /** @return list<string> the paths, hidden ones included */
+    private static function entries(string $directory): array
+    {
+        return is_dir($directory) ? iterator_to_array(new FilesystemIterator($directory, FilesystemIterator::CURRENT_AS_PATHNAME | FilesystemIterator::SKIP_DOTS), false) : [];
+    }
+
+    /** Whether Filesystem::remove() gave the directory its name. */
+    private static function isLeftByRemoval(string $path): bool
+    {
+        return preg_match('/^\.[\w-]{3}$/', basename($path)) === 1 && is_dir($path) && !is_link($path);
     }
 
     public function removeSourceIndexesOlderThan(int $seconds): int
