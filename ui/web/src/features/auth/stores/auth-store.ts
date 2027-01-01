@@ -24,6 +24,7 @@ import {
 } from '@/shared/crypto/auth-db'
 import { publishAuthEvent, subscribeAuthEvents, withAuthLock, type AuthEvent } from '@/features/auth/services/auth-coordination'
 import { drainPendingLogouts, recordLogout, sendLogoutOnce } from '@/features/auth/services/pending-logout'
+import { endPushOnSignOut } from '@/features/notification/push/push-subscription'
 import { REFRESH_BUDGET_MS } from '@/shared/auth/refresh-budget'
 import { createLogger } from '@/shared/lib/logger'
 import { synchronizeOwnership } from '@/shared/live/ownership'
@@ -90,7 +91,8 @@ interface AuthState {
   /**
    * Ends the session in this tab at once: the logout is recorded beside the credential tombstone and
    * delivered to the server afterwards, so the returned promise settles after the local clear, whether
-   * or not the server can be reached.
+   * or not the server can be reached. Only an account with push messages in this browser waits up to a
+   * second more, for the browser to drop its subscription.
    */
   logout: () => Promise<void>
   /**
@@ -329,7 +331,7 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
 
     logout: async () => {
       const keyPair = getDpopKeyPair()
-      const { accessToken, refreshToken } = get()
+      const { accessToken, refreshToken, user } = get()
       set({ isLoading: true })
       if (isMockAuth() || !keyPair || !accessToken || !refreshToken) {
         if (isMockAuth()) await new Promise((resolve) => setTimeout(resolve, 100))
@@ -342,6 +344,8 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
       // Without an entry nothing would send the logout later, so it is sent now, once, before the
       // tab clears: the same bounded wait a logout had before entries existed.
       if (epoch === null) await sendLogoutOnce({ keyPair, accessToken })
+      // The service worker already finds the tombstone. This waits a second at most, and never rejects.
+      await endPushOnSignOut(user?.publicId ?? null)
       dropCredentials()
       if (epoch !== null) publishAuthEvent({ type: 'cleared', epoch })
       else tombstoneAndBroadcast()
@@ -379,6 +383,7 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
       dropCredentials()
       // A refresh holding the lock fails its write against the tombstone.
       tombstoneAndBroadcast()
+      endPushOnSignOut(null)
     },
 
     adoptStoredAuth: async () => {

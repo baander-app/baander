@@ -14,7 +14,7 @@ import {
   type WorkerCoroutines,
   type WorkerStats,
 } from '../../api/debug-api'
-import { formatDateTime } from '../../components/users/format-date-time'
+import { formatDateTime } from '@/shared/utils/format-date-time'
 import { ServerDiagnosticsPage } from '../ServerDiagnosticsPage'
 import { OwnedQueryClient } from '@/shared/live/query-client'
 import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'

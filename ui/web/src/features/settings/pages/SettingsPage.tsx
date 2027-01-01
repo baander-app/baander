@@ -18,6 +18,7 @@ import { ListeningSpeedSetting } from '../components/ListeningSpeedSetting';
 import { SubtitleDefaults } from '../components/SubtitleDefaults';
 import { EpisodeAutoplaySetting } from '../components/EpisodeAutoplaySetting';
 import { EmailLanguageSetting } from '../components/EmailLanguageSetting';
+import { MessagesSection } from '../components/MessagesSection';
 import { PartyHistorySetting } from '../components/PartyHistorySetting';
 import { DeviceManagement } from '@/features/session/components/DeviceManagement';
 import { useIsAdmin } from '@/features/auth/hooks/use-admin-check';
@@ -196,6 +197,8 @@ export function SettingsPage() {
           </Section>
 
           <DesktopAppSection />
+
+          <MessagesSection />
 
           {/* Account Section */}
           <Section>

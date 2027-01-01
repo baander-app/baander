@@ -83,6 +83,10 @@ vi.mock('@/features/auth/services/pending-logout', () => ({
   sendLogoutOnce: vi.fn(async () => {}),
 }))
 
+vi.mock('@/features/notification/push/push-subscription', () => ({
+  endPushOnSignOut: vi.fn(async () => {}),
+}))
+
 vi.mock('@/shared/lib/logger', () => ({
   createLogger: () => ({
     debug: vi.fn(),
@@ -94,6 +98,7 @@ vi.mock('@/shared/lib/logger', () => ({
 
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { drainPendingLogouts, recordLogout, sendLogoutOnce } from '@/features/auth/services/pending-logout'
+import { endPushOnSignOut } from '@/features/notification/push/push-subscription'
 import { postTokenToWorker } from '@/features/player/services/service-worker-bridge'
 import { generateDpopKeyPair } from '@/shared/crypto/dpop-key-pair'
 import {
@@ -121,6 +126,7 @@ const mockSetDpopNonce = vi.mocked(setDpopNonce)
 const mockRecordLogout = vi.mocked(recordLogout)
 const mockSendLogoutOnce = vi.mocked(sendLogoutOnce)
 const mockDrainPendingLogouts = vi.mocked(drainPendingLogouts)
+const mockEndPushOnSignOut = vi.mocked(endPushOnSignOut)
 
 const FAKE_KEY_PAIR = {
   publicKey: {} as CryptoKey,
@@ -595,6 +601,57 @@ describe('useAuthStore', () => {
       expect(storage.pendingLogouts).toEqual([expect.objectContaining({ accessToken: 'r1-access', refreshToken: 'r1-access-refresh' })])
       expect(storage.record).toEqual({ epoch: 3, cleared: true })
       expect(postedEvents()).toContainEqual({ type: 'cleared', epoch: 3 })
+    })
+  })
+
+  describe('push messages', () => {
+    it('end after the tombstone that the service worker reads, and before the tab gives up its credentials', async () => {
+      await hydrateFrom(liveRecord(4, 'access-token-123'))
+      mockEndPushOnSignOut.mockImplementationOnce(async () => {
+        expect(storage.record).toEqual({ epoch: 5, cleared: true })
+        expect(useAuthStore.getState().isAuthenticated).toBe(true)
+        expect(postedEvents()).toEqual([])
+      })
+
+      await useAuthStore.getState().logout()
+
+      expect(mockEndPushOnSignOut).toHaveBeenCalledExactlyOnceWith(VALID_USER.publicId)
+      expect(useAuthStore.getState().isAuthenticated).toBe(false)
+      expect(postedEvents()).toEqual([{ type: 'cleared', epoch: 5 }])
+    })
+
+    it('keep the tab signed in until the browser has dropped them', async () => {
+      await hydrateFrom(liveRecord(4, 'access-token-123'))
+      let dropped!: () => void
+      mockEndPushOnSignOut.mockReturnValueOnce(new Promise((resolve) => { dropped = resolve }))
+
+      const logout = useAuthStore.getState().logout()
+      await vi.waitFor(() => expect(mockEndPushOnSignOut).toHaveBeenCalled())
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(useAuthStore.getState().isAuthenticated).toBe(true)
+
+      dropped()
+      await logout
+      expect(useAuthStore.getState().isAuthenticated).toBe(false)
+    })
+
+    it('end as well when the logout could not be recorded', async () => {
+      await hydrateFrom(liveRecord(4, 'access-token-123'))
+      mockRecordLogout.mockResolvedValueOnce(null)
+
+      await useAuthStore.getState().logout()
+
+      expect(mockEndPushOnSignOut).toHaveBeenCalledExactlyOnceWith(VALID_USER.publicId)
+    })
+
+    it('end behind a sign-in that the server has ended, which waits for nothing', async () => {
+      await hydrateFrom(liveRecord(4, 'access-token-123'))
+      mockEndPushOnSignOut.mockReturnValueOnce(new Promise(() => {}))
+
+      useAuthStore.getState().clearAuth()
+
+      expect(mockEndPushOnSignOut).toHaveBeenCalledOnce()
+      expect(useAuthStore.getState().isAuthenticated).toBe(false)
     })
   })
 

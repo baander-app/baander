@@ -26,5 +26,9 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["src/features/player/services/auth-stream-worker.ts"]
+  "exclude": [
+    "src/features/player/services/service-worker.ts",
+    "src/features/player/services/auth-stream-worker.ts",
+    "src/features/notification/push/push-worker.ts"
+  ]
 }

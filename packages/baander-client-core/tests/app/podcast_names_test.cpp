@@ -286,7 +286,7 @@ TEST_CASE_FIXTURE(Fixture, "a member turns messages about new episodes on and of
     {
         call("podcasts.setMessages", R"({"showId": "talk", "notify": true})");
         asked(save).answer(500, Json::object());
-        CHECK(answers.back().error().message == "Could not change the messages of the show. Try again.");
+        CHECK(answers.back().error().message == "Could not change the notifications of the show. Try again.");
         CHECK(notify() == Json(false));
         CHECK(asking().empty());
     }

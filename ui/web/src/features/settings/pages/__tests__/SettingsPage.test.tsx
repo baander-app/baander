@@ -39,6 +39,11 @@ vi.mock('../../components/EmailLanguageSetting', () => ({
   EmailLanguageSetting: () => <div data-testid="email-language-setting">Email language Mock</div>,
 }));
 
+// The notifications have tests of their own
+vi.mock('../../components/MessagesSection', () => ({
+  MessagesSection: () => <div data-testid="messages-section">Notifications Mock</div>,
+}));
+
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { useSidebarStore } from '@/features/layout/stores/sidebar-store';
 import { SettingsPage } from '../SettingsPage';

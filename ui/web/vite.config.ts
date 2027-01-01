@@ -9,7 +9,7 @@ import { writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 
-const WORKER_SRC = resolve(import.meta.dirname, 'src/features/player/services/auth-stream-worker.ts');
+const WORKER_SRC = resolve(import.meta.dirname, 'src/features/player/services/service-worker.ts');
 const WORKER_DEST = resolve(import.meta.dirname, '../../public/auth-stream-worker.js');
 const devOrigin = process.env.BAANDER_DEV_ORIGIN
   ? new URL(process.env.BAANDER_DEV_ORIGIN)
@@ -20,17 +20,23 @@ if (devOrigin && (devOrigin.protocol !== 'https:' || devOrigin.username || devOr
   throw new Error('BAANDER_DEV_ORIGIN must be an HTTPS origin on port 443.');
 }
 
-function compileWorker() {
+/** Bundles the service worker, and answers the absolute paths of the sources in it. */
+async function compileWorker(): Promise<string[]> {
   mkdirSync(resolve(import.meta.dirname, '../../public'), { recursive: true });
-  return build({
+  const { metafile } = await build({
+    absWorkingDir: import.meta.dirname,
     entryPoints: [WORKER_SRC],
     outfile: WORKER_DEST,
-    bundle: false,
+    tsconfig: resolve(import.meta.dirname, 'tsconfig.worker.json'),
+    bundle: true,
+    metafile: true,
     format: 'iife',
     target: 'es2020',
     write: true,
     logLevel: 'silent',
   });
+
+  return Object.keys(metafile.inputs).map(path => resolve(import.meta.dirname, path));
 }
 
 function copyServiceWorker(): import('vite').Plugin {
@@ -40,10 +46,15 @@ function copyServiceWorker(): import('vite').Plugin {
       return compileWorker().then(() => undefined);
     },
     async configureServer(server) {
-      await compileWorker();
+      let sources = new Set<string>();
+      const compile = async () => {
+        sources = new Set(await compileWorker());
+        server.watcher.add([...sources]);
+      };
+      await compile();
       server.watcher.on('change', (file) => {
-        if (file === WORKER_SRC) {
-          compileWorker().catch(error => server.config.logger.error(String(error)));
+        if (sources.has(file)) {
+          compile().catch(error => server.config.logger.error(String(error)));
         }
       });
     },

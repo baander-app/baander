@@ -3257,6 +3257,9 @@ jobs:
             -   name: The audiobook and podcast pages in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:audiobooks
+            -   name: Push notifications in Chromium, Firefox and WebKit
+                working-directory: ui/web
+                run: yarn test:push
             -   name: Typography in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:typography

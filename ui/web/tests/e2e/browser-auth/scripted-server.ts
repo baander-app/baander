@@ -20,9 +20,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer, type ServerOptions } from 'node:https'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { transformSync } from 'esbuild'
+import { bundleServiceWorker } from '../helpers/service-worker'
 import type { FixtureBundles, StoreKind } from './fixture-bundles'
 import { RefreshState } from './refresh-state'
 
@@ -91,7 +89,6 @@ export interface ScriptedServer {
 
 const RETRY_AFTER_SECONDS = 5
 
-const workerPath = fileURLToPath(new URL('../../../src/features/player/services/auth-stream-worker.ts', import.meta.url))
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jYZkAAAAASUVORK5CYII=', 'base64')
 
 interface ParsedProof {
@@ -157,7 +154,7 @@ function fixtureHtml(apiOrigin: string): string {
 }
 
 export async function startScriptedServer(bundles: FixtureBundles, hosts: SiteHosts = NAMED_HOSTS, tls?: ServerOptions): Promise<ScriptedServer> {
-  const worker = transformSync(readFileSync(workerPath, 'utf8'), { loader: 'ts' }).code
+  const worker = await bundleServiceWorker()
   const knownHosts = [hosts.web, hosts.api, hosts.foreign].filter((host): host is string => host !== null)
   let nonces = new Set<string>()
   let issuedNonces = 0

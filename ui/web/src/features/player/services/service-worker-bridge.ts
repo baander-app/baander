@@ -2,6 +2,8 @@ import { getAuthSnapshot } from '@/features/auth/stores/auth-store';
 import { getDpopKeyPair, getDpopNonce, setDpopNonce } from '@/shared/crypto/dpop-store';
 import { createDpopProof } from '@/shared/crypto/dpop-proof';
 import { ensureFreshAccessToken, getAuthSession } from '@/shared/api-client/axios-instance';
+import { messagePath } from '@/features/notification/push/message-address';
+import type { OpenMessageReply, OpenMessageRequest } from '@/features/notification/push/worker-messages';
 import { noteStreamRetryAfter } from './stream-retry-after';
 
 /** Push credentials only while they still belong to this window's current session. */
@@ -52,6 +54,20 @@ function isAllowedSignUrl(url: string): boolean {
   } catch { return false; }
 }
 
+let openPage: ((path: string) => void) | null = null;
+
+/** Registers how this window goes to the page of a pressed message. Until then the worker opens another window. */
+export function onPressedMessage(open: (path: string) => void): void {
+  openPage = open;
+}
+
+function openPressedMessage({ path, until }: OpenMessageRequest, replyPort: MessagePort | undefined): void {
+  const page = messagePath(path, window.location.origin);
+  if (!page || !openPage || !replyPort || !(until >= Date.now())) return;
+  openPage(page);
+  replyPort.postMessage({ type: 'SW_MESSAGE_OPENED' } satisfies OpenMessageReply);
+}
+
 let listenerRegistered = false;
 
 export function initServiceWorkerListener(): void {
@@ -69,6 +85,10 @@ export function initServiceWorkerListener(): void {
       if (!registration?.active || event.source !== registration.active) return;
       if (event.data?.type === 'SW_REQUEST_TOKEN') {
         sendAuthState(registration.active);
+        return;
+      }
+      if (event.data?.type === 'SW_OPEN_MESSAGE') {
+        openPressedMessage(event.data, replyPort);
         return;
       }
       if (pulling) {

@@ -19,7 +19,7 @@ import {
 } from '@/shared/components/ui/dialog'
 import type { AdminUser } from '../../api/user-admin-api'
 import { useIssueGuestSetupLink } from '../../hooks/use-users'
-import { formatDateTime } from './format-date-time'
+import { formatDateTime } from '@/shared/utils/format-date-time'
 
 
 const Stack = styled.div`

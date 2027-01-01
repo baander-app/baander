@@ -178,6 +178,7 @@ before you raise that budget.
 | `yarn test:audio-graph` | Run the Playwright Web Audio graph and media recovery suite |
 | `yarn test:store-debug` | Run the Playwright store isolation and debugger suite |
 | `yarn test:typography` | Run the Playwright multi-script typography suite |
+| `yarn test:push` | Run the Playwright push notification suite |
 | `yarn e2e` | Run Playwright headed against an explicitly configured disposable app |
 | `yarn e2e:headless` | Run Playwright against an explicitly configured disposable app |
 | `yarn e2e:ui` | Open Playwright UI mode against an explicitly configured disposable app |

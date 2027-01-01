@@ -20,6 +20,7 @@
     "test:browser-auth": "playwright test -c tests/e2e/browser-auth/playwright.config.ts",
     "test:audio-graph": "playwright test -c tests/e2e/audio-graph/playwright.config.ts",
     "test:audiobooks": "playwright test -c tests/e2e/audiobooks/playwright.config.ts",
+    "test:push": "playwright test -c tests/e2e/push/playwright.config.ts",
     "test:reading": "playwright test -c tests/e2e/reading/playwright.config.ts",
     "test:books": "playwright test -c tests/e2e/books/playwright.config.ts",
     "test:store-debug": "playwright test -c tests/e2e/store-debug/playwright.config.ts",

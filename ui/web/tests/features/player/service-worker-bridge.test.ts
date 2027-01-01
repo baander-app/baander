@@ -203,3 +203,49 @@ it('does not answer a credential pull from an unrelated worker', async () => {
   expect(port.postMessage).not.toHaveBeenCalled();
   expect(port.close).toHaveBeenCalledOnce();
 });
+
+const MESSAGE_PATH = '/notifications/abcdefghijklmnopqrstu';
+
+function press(overrides: Record<string, unknown> = {}, source: unknown = active) {
+  const port = { postMessage: vi.fn(), close: vi.fn() };
+  const data = { type: 'SW_OPEN_MESSAGE', path: MESSAGE_PATH, until: Date.now() + 700, ...overrides };
+  return { port, done: listener({ source, data, ports: [port] }) };
+}
+
+it('goes to a pressed message, then confirms it to the worker', async () => {
+  const open = vi.fn();
+  bridge.onPressedMessage(open);
+  const { port, done } = press();
+  await done;
+  expect(open).toHaveBeenCalledExactlyOnceWith(MESSAGE_PATH);
+  expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SW_MESSAGE_OPENED' });
+  expect(open.mock.invocationCallOrder[0]).toBeLessThan(port.postMessage.mock.invocationCallOrder[0]!);
+  expect(port.close).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['for another page', { path: '/admin/security' }],
+  ['for another origin', { path: `https://foreign.baander.app${MESSAGE_PATH}` }],
+  ['after the worker has opened another window', { until: Date.now() - 1 }],
+  ['without a time', { until: undefined }],
+])('stays where it is at a press %s', async (_, overrides) => {
+  const open = vi.fn();
+  bridge.onPressedMessage(open);
+  const { port, done } = press(overrides);
+  await done;
+  expect(open).not.toHaveBeenCalled();
+  expect(port.postMessage).not.toHaveBeenCalled();
+  expect(port.close).toHaveBeenCalledOnce();
+});
+
+it('obeys no other worker, and confirms nothing while it has no pages', async () => {
+  const early = press();
+  await early.done;
+  expect(early.port.postMessage).not.toHaveBeenCalled();
+
+  const open = vi.fn();
+  bridge.onPressedMessage(open);
+  const foreign = press({}, new ServiceWorker());
+  await foreign.done;
+  expect(open).not.toHaveBeenCalled();
+});

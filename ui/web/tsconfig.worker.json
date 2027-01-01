@@ -6,9 +6,12 @@
     "module": "ESNext",
     "moduleDetection": "force",
     "moduleResolution": "Bundler",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src/features/player/services/auth-stream-worker.ts"]
+  "include": ["src/features/player/services/service-worker.ts"]
 }

@@ -9,6 +9,7 @@ import '@fontsource-variable/noto-sans-mono'
 import './index.css'
 import './shared/i18n'
 import { initServiceWorkerListener, initWorkerApiUrl } from '@/features/player/services/service-worker-bridge'
+import { startPushMessages } from '@/features/notification/push/push-messages'
 import { registerAllHandlers } from '@/shared/lib/mediator/handlers'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { drainPendingLogouts, installPendingLogoutTriggers } from '@/features/auth/services/pending-logout'
@@ -27,6 +28,7 @@ async function bootstrap() {
 
   registerAllHandlers()
   initServiceWorkerListener()
+  startPushMessages()
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/auth-stream-worker.js').then(() => {

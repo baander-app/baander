@@ -1,0 +1,241 @@
+// @vitest-environment node
+import { runInNewContext } from 'node:vm'
+import { build } from 'esbuild'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeIndexedDb } from '../../shared/auth/auth-fakes'
+
+const ORIGIN = 'https://web.baander.app'
+const PATH = '/notifications/abcdefghijklmnopqrstu'
+const MESSAGE = { title: 'Tea with Ghita Nørby', body: 'The old pier', url: ORIGIN + PATH }
+const WITHOUT_TEXT = 'New notification in Bånder'
+
+interface FakeWindow {
+  visibilityState: 'visible' | 'hidden'
+  frameType: 'top-level' | 'nested'
+  focus: ReturnType<typeof vi.fn>
+  postMessage: ReturnType<typeof vi.fn>
+}
+
+let code: string
+let handlers: Record<string, (event: unknown) => void>
+let signIn: FakeIndexedDb
+let subscribed: FakeIndexedDb
+let isStorageBroken: boolean
+let windows: FakeWindow[]
+const showNotification = vi.fn(async () => {})
+const openWindow = vi.fn(async () => {})
+const unsubscribe = vi.fn(async () => true)
+
+beforeAll(async () => {
+  const { outputFiles } = await build({
+    entryPoints: ['src/features/notification/push/push-worker.ts'],
+    tsconfig: 'tsconfig.worker.json',
+    bundle: true,
+    write: false,
+    format: 'iife',
+  })
+  code = outputFiles[0]!.text
+})
+
+function signedInAs(publicId: string) {
+  signIn.seed('auth', {
+    id: 'current',
+    epoch: 3,
+    cleared: false,
+    cryptoKeyPair: {},
+    user: { publicId },
+  })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  unsubscribe.mockResolvedValue(true)
+  handlers = {}
+  windows = []
+  isStorageBroken = false
+  signIn = new FakeIndexedDb()
+  subscribed = new FakeIndexedDb()
+  signedInAs('ghita')
+  subscribed.seed('push', { id: 'subscribed-account', account: 'ghita' })
+  const indexedDB = {
+    open: (name: string) => {
+      if (isStorageBroken) throw new DOMException('The storage is broken', 'UnknownError')
+      return (name === 'baander-push' ? subscribed : signIn).open()
+    },
+  }
+  const self = {
+    addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler },
+    location: { origin: ORIGIN },
+    registration: { showNotification, pushManager: { getSubscription: async () => ({ unsubscribe }) } },
+    clients: { matchAll: async () => windows, openWindow },
+  }
+  runInNewContext(code, { self, indexedDB, URL, MessageChannel, setTimeout, clearTimeout })
+})
+
+/** Sends an event to the worker, and waits for all that it keeps the worker alive for. */
+async function dispatch(type: string, event: object): Promise<void> {
+  const work: Promise<unknown>[] = []
+  handlers[type]!({ ...event, waitUntil: (promise: Promise<unknown>) => { work.push(promise) } })
+  await Promise.all(work)
+}
+
+const arrives = (payload: unknown) => dispatch('push', { data: { json: () => structuredClone(payload) } })
+const pressed = (data: unknown = { path: PATH }) => dispatch('notificationclick', { notification: { close: vi.fn(), data } })
+
+describe('a push message', () => {
+  it('shows its text to the account that asked for it', async () => {
+    await arrives(MESSAGE)
+
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(MESSAGE.title, {
+      body: MESSAGE.body,
+      icon: '/icons/notification.png',
+      lang: 'en',
+      data: { path: PATH },
+      tag: PATH,
+    })
+    expect(unsubscribe).not.toHaveBeenCalled()
+  })
+
+  it('shows the text that the browser has read itself from the declarative form', async () => {
+    await dispatch('push', { data: null, notification: { title: MESSAGE.title, body: MESSAGE.body, navigate: MESSAGE.url } })
+
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(MESSAGE.title, expect.objectContaining({ body: MESSAGE.body, data: { path: PATH } }))
+  })
+
+  it.each([
+    ['another origin', 'https://foreign.baander.app/notifications/abcdefghijklmnopqrstu'],
+    ['another page', `${ORIGIN}/admin/security`],
+    ['a page beside the messages', `${ORIGIN}/notifications/../settings`],
+    ['a script', 'javascript:alert(1)'],
+    ['nothing', undefined],
+  ])('keeps no address of %s', async (_, url) => {
+    await arrives({ ...MESSAGE, url })
+
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(MESSAGE.title, {
+      body: MESSAGE.body,
+      icon: '/icons/notification.png',
+      lang: 'en',
+      data: { path: null },
+    })
+  })
+
+  it.each([
+    ['is no JSON', { data: { json: () => JSON.parse('{') } }],
+    ['has no title', { data: { json: () => ({ body: 'The old pier' }) } }],
+    ['is null', { data: { json: () => null } }],
+    ['is empty', { data: null }],
+  ])('says only that there is one when it %s, and stays subscribed', async (_, event) => {
+    await dispatch('push', event)
+
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(WITHOUT_TEXT, expect.not.objectContaining({ body: expect.anything() }))
+    expect(unsubscribe).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the sign-in was cleared', () => signIn.seed('auth', { id: 'current', epoch: 4, cleared: true })],
+    ['there is no sign-in', () => { signIn = new FakeIndexedDb() }],
+    ['another account is signed in', () => signedInAs('ove')],
+    ['nobody knows who asked for it', () => { subscribed = new FakeIndexedDb() }],
+  ])('keeps its text to itself when %s, and drops the subscription', async (_, change) => {
+    change()
+    await arrives(MESSAGE)
+
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(WITHOUT_TEXT, { icon: '/icons/notification.png', lang: 'en', tag: 'baander' })
+    expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('keeps its text to itself while the sign-in cannot be read, and stays subscribed', async () => {
+    isStorageBroken = true
+    await arrives(MESSAGE)
+
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(WITHOUT_TEXT, expect.anything())
+    expect(unsubscribe).not.toHaveBeenCalled()
+  })
+
+  it('is shown although the browser does not drop the subscription', async () => {
+    signedInAs('ove')
+    unsubscribe.mockRejectedValue(new Error('Not now'))
+
+    await expect(arrives(MESSAGE)).resolves.toBeUndefined()
+    expect(showNotification).toHaveBeenCalledOnce()
+  })
+})
+
+function addWindow(changes: Partial<FakeWindow> & { answers?: boolean } = {}): FakeWindow {
+  const { answers = true, ...state } = changes
+  const added: FakeWindow = {
+    visibilityState: 'visible',
+    frameType: 'top-level',
+    focus: vi.fn(async () => {}),
+    postMessage: vi.fn((_: unknown, [port]: [MessagePort]) => {
+      if (answers) port.postMessage({ type: 'SW_MESSAGE_OPENED' })
+    }),
+    ...state,
+  }
+  windows.push(added)
+  return added
+}
+
+describe('a press on a push message', () => {
+  it('goes to the message in the window that is seen, and focuses it once it has answered', async () => {
+    const hidden = addWindow({ visibilityState: 'hidden' })
+    const seen = addWindow()
+    await pressed()
+
+    expect(seen.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'SW_OPEN_MESSAGE', path: PATH, until: expect.any(Number) },
+      [expect.anything()],
+    )
+    expect(seen.focus).toHaveBeenCalledOnce()
+    expect(seen.postMessage.mock.invocationCallOrder[0]).toBeLessThan(seen.focus.mock.invocationCallOrder[0]!)
+    expect(hidden.postMessage).not.toHaveBeenCalled()
+    expect(openWindow).not.toHaveBeenCalled()
+  })
+
+  it('takes a hidden window when there is no other', async () => {
+    const hidden = addWindow({ visibilityState: 'hidden' })
+    await pressed()
+
+    expect(hidden.focus).toHaveBeenCalledOnce()
+    expect(openWindow).not.toHaveBeenCalled()
+  })
+
+  it('leaves the pages of a book inside the reader alone', async () => {
+    const page = addWindow({ frameType: 'nested' })
+    const reader = addWindow({ visibilityState: 'hidden' })
+    await pressed()
+
+    expect(page.postMessage).not.toHaveBeenCalled()
+    expect(reader.focus).toHaveBeenCalledOnce()
+  })
+
+  it('opens a window when none answers in time, and uses the one permission of the press for it', async () => {
+    const silent = addWindow({ answers: false })
+    const startedAt = Date.now()
+    await pressed()
+
+    expect(openWindow).toHaveBeenCalledExactlyOnceWith(PATH)
+    expect(silent.focus).not.toHaveBeenCalled()
+    // Firefox takes that permission away one second after the press.
+    expect(Date.now() - startedAt).toBeLessThan(950)
+    const [{ until }] = silent.postMessage.mock.calls[0] as [{ until: number }]
+    expect(until).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('opens a window when there is none', async () => {
+    await pressed()
+
+    expect(openWindow).toHaveBeenCalledExactlyOnceWith(PATH)
+  })
+
+  it.each([[{ path: null }], [{ path: '/admin/security' }], [null]])('brings the app alone to the front for %j', async data => {
+    await pressed(data)
+    expect(openWindow).toHaveBeenCalledExactlyOnceWith('/')
+
+    const open = addWindow()
+    await pressed(data)
+    expect(open.focus).toHaveBeenCalledOnce()
+    expect(open.postMessage).not.toHaveBeenCalled()
+    expect(openWindow).toHaveBeenCalledOnce()
+  })
+})

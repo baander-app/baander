@@ -111,7 +111,7 @@ describe('messages about new episodes of a show', () => {
     expect(control).toBeChecked()
     await after(refuse)
 
-    expect(await screen.findByText('Could not change the messages of the show. Try again.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not change the notifications of the show. Try again.')).toBeInTheDocument()
     expect(control).not.toBeChecked()
     expect(control).toBeEnabled()
   })

@@ -1663,6 +1663,7 @@ SH;
             'design token build' => ['frontend-quality', 'Web design token checks', 'node build.mjs --check'],
             'design token unit' => ['frontend-quality', 'Web design token checks', 'node --test tests/*.test.mjs'],
             'DSP regeneration' => ['frontend-quality', 'DSP regeneration script', 'node --test packages/dsp/tests/build-wasm.test.ts'],
+            'push notifications' => ['frontend-quality', 'Push notifications in Chromium, Firefox and WebKit', 'yarn test:push'],
             'typography' => ['frontend-quality', 'Typography in Chromium, Firefox and WebKit', 'yarn test:typography'],
             'DSP' => ['dsp-quality', 'Build and qualify analysis modules', 'php scripts/test.php run dsp-analysis'],
             'registry' => ['registry-quality', 'Build and qualify registry', 'php scripts/test.php run registry '],

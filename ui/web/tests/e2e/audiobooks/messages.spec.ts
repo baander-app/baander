@@ -5,7 +5,7 @@ import { MESSAGES, serveSampleMessages } from './sample-messages'
 import { EPISODE, serveSamplePodcasts, SHOW } from './sample-podcasts'
 
 const SHOW_PATH = `/podcasts/shows/${SHOW}`
-const REFUSED = 'Could not change the messages of the show. Try again.'
+const REFUSED = 'Could not change the notifications of the show. Try again.'
 
 test.beforeEach(async ({ context, baseURL }, testInfo) => {
   if (testInfo.project.name === 'webkit') await reachLoopback(context, baseURL!)

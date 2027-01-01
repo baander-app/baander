@@ -594,6 +594,10 @@
     }
   },
   "notification": {
+    "choose": "Choose notifications",
+    "gone": "This notification is gone.",
+    "opening": "Opening the notification…",
+    "openFailed": "Could not open this notification.",
     "party": {
       "join": "Join"
     }
@@ -963,6 +967,50 @@
       "loadFailed": "Your speed could not be loaded.",
       "retry": "Retry",
       "saveFailed": "Your change was not saved. Try again."
+    },
+    "notifications": {
+      "section": "Notifications",
+      "loading": "Loading the kinds of notifications…",
+      "loadFailed": "Could not load the kinds of notifications.",
+      "changeFailed": "Could not change this choice. Try again.",
+      "push": {
+        "label": "Push notifications in this browser",
+        "description": "They arrive when Bånder is closed, too.",
+        "obstacle": {
+          "unsupported": "This browser cannot show push notifications.",
+          "needsHomeScreen": "On iPhone and iPad, push notifications need Bånder on the Home Screen. Open the share menu, choose “Add to Home Screen”, and open Bånder from there.",
+          "blocked": "You have blocked notifications from Bånder in this browser. Allow them in the browser's settings for this site.",
+          "serverOff": "Push notifications are turned off on this server."
+        },
+        "failure": {
+          "turnOn": "Could not turn on push notifications. Try again.",
+          "turnOff": "Could not turn off push notifications. Try again.",
+          "unknownService": "Bånder does not know the push service of this browser."
+        }
+      },
+      "channel": {
+        "in_app": "In the app",
+        "push": "Push",
+        "email": "Email"
+      },
+      "kind": {
+        "podcasts": {
+          "title": "New episodes",
+          "about": "Of the podcasts where you turned on “Tell me about new episodes”."
+        },
+        "party": {
+          "title": "Invitations",
+          "about": "When somebody invites you to a party or lets you in."
+        },
+        "background_jobs": {
+          "title": "Library scans",
+          "about": "When Bånder has finished reading a library."
+        },
+        "security": {
+          "title": "Security",
+          "about": "Changes to your password, passkeys and signed-in devices. They always appear in the app."
+        }
+      }
     }
   }
 }

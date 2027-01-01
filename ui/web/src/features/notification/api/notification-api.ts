@@ -32,8 +32,9 @@ export const notificationApi = {
   unreadCount: (signal?: AbortSignal) =>
     AXIOS_INSTANCE.get<UnreadCountResponse>('/api/notifications/unread-count', { signal }).then((r) => r.data.data.count),
 
+  /** Answers the message, also one that the list leaves out. */
   markRead: (publicId: string) =>
-    AXIOS_INSTANCE.patch(apiPath`/api/notifications/${publicId}/read`),
+    AXIOS_INSTANCE.patch<{ data: NotificationItem }>(apiPath`/api/notifications/${publicId}/read`).then((r) => r.data.data),
 
   markAllRead: () =>
     AXIOS_INSTANCE.patch('/api/notifications/read-all'),

@@ -407,12 +407,12 @@ class ListeningFlowTest {
 
     @Test
     fun messagesThatTheServerRefusesGoBack() {
-        core.refuse("podcasts.setMessages", "Could not change the messages of the show. Try again.")
+        core.refuse("podcasts.setMessages", "Could not change the notifications of the show. Try again.")
         openHarbourTalk()
         core.isAnswering = false
         messages.performClick().assertIsOn()
         core.isAnswering = true
-        compose.await("Could not change the messages of the show. Try again.")
+        compose.await("Could not change the notifications of the show. Try again.")
         messages.assertIsOff()
     }
 

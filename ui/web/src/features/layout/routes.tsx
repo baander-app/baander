@@ -48,6 +48,7 @@ import { ConcertsHomePage } from '../concerts/pages/ConcertsHomePage'
 import { PlaylistsPage } from '../playlist/pages/PlaylistsPage'
 import { PlaylistDetailPage } from '../playlist/pages/PlaylistDetailPage'
 import { EqualizerPage } from '../equalizer/pages/EqualizerPage'
+import { NotificationPage } from '../notification/pages/NotificationPage'
 import { SettingsPage } from '../settings/pages/SettingsPage'
 import { RadioPage } from '../radio/pages/RadioPage'
 import { PartyLinkPage } from '../party/pages/PartyLinkPage'
@@ -206,6 +207,7 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/search', element: <SearchPage /> },
           { path: '/equalizer', element: <EqualizerPage /> },
           { path: '/settings', element: <SettingsPage /> },
+          { path: '/notifications/:notificationId', element: <NotificationPage /> },
 
           // -- Party routes: the party link, the invitations a guest lands on after setup, and party rooms --
           { path: '/party/invitations', element: <PartyInvitationsPage /> },

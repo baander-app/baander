@@ -34,15 +34,14 @@ export function useNotificationActions() {
       queryClient.invalidateQueries({ queryKey: ['admin-alerts'] }),
     ])
 
-  const performRead = async (publicId?: string) => {
+  /** Sends a request that marks one message or all as read, and answers what the server answered. */
+  const performRead = async <T>(request: () => Promise<T>, publicId?: string): Promise<T | undefined> => {
     const owner = captureOwnership()
     const release = coordinator?.beginMutation(['notifications', 'admin-alerts'])
     try {
       await cancelReads()
-      if (!isCurrentOwnership(owner)) return
-      const response = publicId === undefined
-        ? await notificationApi.markAllRead()
-        : await notificationApi.markRead(publicId)
+      if (!isCurrentOwnership(owner)) return undefined
+      const response = await request()
       if (!isCurrentOwnership(owner)) return response
       await cancelReads()
       if (isCurrentOwnership(owner)) updateRead(publicId)
@@ -51,13 +50,14 @@ export function useNotificationActions() {
       release?.()
     }
   }
+  const readMessage = (publicId: string) => performRead(() => notificationApi.markRead(publicId), publicId)
   const markRead = useMutation({
-    mutationFn: (publicId: string) => performRead(publicId),
+    mutationFn: readMessage,
     onSettled: () => { if (!coordinator) return invalidate() },
   })
   const markAllRead = useMutation({
-    mutationFn: () => performRead(),
+    mutationFn: () => performRead(notificationApi.markAllRead),
     onSettled: () => { if (!coordinator) return invalidate() },
   })
-  return { markRead, markAllRead }
+  return { markRead, markAllRead, readMessage }
 }

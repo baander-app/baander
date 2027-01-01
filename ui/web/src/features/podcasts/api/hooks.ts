@@ -357,7 +357,7 @@ export function useSetShowMessages(showId: string) {
       return invalidateShow(client, showId)
     },
     onError: () => {
-      toast.error('Could not change the messages of the show. Try again.')
+      toast.error('Could not change the notifications of the show. Try again.')
     },
   })
 }

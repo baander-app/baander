@@ -7,7 +7,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useGetAdminActionsList } from '@/shared/api-client/gen/endpoints'
 import { AdminPageHeader } from '../components/layout/AdminPageHeader'
 import { describeAdministratorAction } from '../components/security/describe-administrator-action'
-import { formatDateTime } from '../components/users/format-date-time'
+import { formatDateTime } from '@/shared/utils/format-date-time'
 
 const PAGE_SIZE = 25
 

@@ -1,7 +1,7 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { useInterfaceLanguage, useTranslation } from '@/shared/i18n'
-import { formatDateTime } from './format-date-time'
+import { formatDateTime } from '@/shared/utils/format-date-time'
 
 const Badge = styled.span<{ $bg: string; $text: string }>`
   display: inline-flex;

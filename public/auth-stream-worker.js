@@ -1,13 +1,15 @@
+"use strict";
 (() => {
-  const clientAuth = /* @__PURE__ */ new Map();
-  const MAX_CLIENTS = 128;
-  const MAX_PENDING_PROOFS = 32;
-  const MAX_PENDING_REFRESHES = 32;
-  const PROOF_DEADLINE_MS = 3e3;
-  const REFRESH_DEADLINE_MS = 35e3;
-  let pendingProofs = 0;
-  let pendingRefreshes = 0;
-  const pendingPulls = /* @__PURE__ */ new Map();
+  // src/features/player/services/auth-stream-worker.ts
+  var clientAuth = /* @__PURE__ */ new Map();
+  var MAX_CLIENTS = 128;
+  var MAX_PENDING_PROOFS = 32;
+  var MAX_PENDING_REFRESHES = 32;
+  var PROOF_DEADLINE_MS = 3e3;
+  var REFRESH_DEADLINE_MS = 35e3;
+  var pendingProofs = 0;
+  var pendingRefreshes = 0;
+  var pendingPulls = /* @__PURE__ */ new Map();
   self.addEventListener("install", (event) => {
     event.waitUntil(self.skipWaiting());
   });
@@ -181,7 +183,7 @@
     headers.set("DPoP", proof);
     return fetch(request, { headers, mode: "cors", credentials: "omit", redirect: "error" });
   }
-  const RETRYABLE_AUDIO_PATHS = /* @__PURE__ */ new Set(["/api/stream/track", "/api/stream/original/track", "/api/stream/original/spoken"]);
+  var RETRYABLE_AUDIO_PATHS = /* @__PURE__ */ new Set(["/api/stream/track", "/api/stream/original/track", "/api/stream/original/spoken"]);
   function relayRetryAfter(clientId, url, response) {
     if (response.status !== 503 || !RETRYABLE_AUDIO_PATHS.has(url.pathname)) return;
     const header = response.headers.get("retry-after")?.trim() ?? "";
@@ -267,5 +269,453 @@
     }
     if (!event.clientId || event.request.mode === "navigate") return;
     event.respondWith(serveAfterPull(event, url));
+  });
+
+  // ../shared/crypto/auth-db.ts
+  var DB_NAME = "baander-auth";
+  var DB_VERSION = 1;
+  var STORE_NAME = "auth";
+  var RECORD_ID = "current";
+  var PENDING_LOGOUTS_ID = "pending-logouts";
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: "id" });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  function hasEpoch(record) {
+    return typeof record === "object" && record !== null && typeof record.epoch === "number";
+  }
+  function recordToAuth(record) {
+    if (record.cleared) {
+      return { epoch: record.epoch, cleared: true };
+    }
+    return {
+      epoch: record.epoch,
+      accessToken: record.accessToken,
+      refreshToken: record.refreshToken,
+      user: record.user,
+      nonce: record.nonce,
+      keyPair: {
+        publicKey: record.cryptoKeyPair.publicKey,
+        privateKey: record.cryptoKeyPair.privateKey,
+        jwk: record.publicJwk,
+        jkt: record.jkt
+      }
+    };
+  }
+  function liveRecord(data, epoch) {
+    if (!data.keyPair) {
+      throw new Error("Cannot save auth without key pair to IndexedDB");
+    }
+    return {
+      id: RECORD_ID,
+      epoch,
+      cleared: false,
+      cryptoKeyPair: {
+        publicKey: data.keyPair.publicKey,
+        privateKey: data.keyPair.privateKey
+      },
+      publicJwk: data.keyPair.jwk,
+      jkt: data.keyPair.jkt,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+      user: data.user,
+      nonce: data.nonce
+    };
+  }
+  function toStoredPendingLogout(entry) {
+    return {
+      id: entry.id,
+      createdAt: entry.createdAt,
+      cryptoKeyPair: {
+        publicKey: entry.keyPair.publicKey,
+        privateKey: entry.keyPair.privateKey
+      },
+      publicJwk: entry.keyPair.jwk,
+      jkt: entry.keyPair.jkt,
+      accessToken: entry.accessToken,
+      refreshToken: entry.refreshToken,
+      accessTokenExpiresAt: entry.accessTokenExpiresAt,
+      origin: entry.origin,
+      attempts: entry.attempts
+    };
+  }
+  function toPendingLogoutEntry(stored) {
+    return {
+      id: stored.id,
+      createdAt: stored.createdAt,
+      keyPair: {
+        publicKey: stored.cryptoKeyPair?.publicKey,
+        privateKey: stored.cryptoKeyPair?.privateKey,
+        jwk: stored.publicJwk,
+        jkt: stored.jkt
+      },
+      accessToken: stored.accessToken,
+      refreshToken: stored.refreshToken,
+      accessTokenExpiresAt: stored.accessTokenExpiresAt ?? null,
+      origin: stored.origin,
+      attempts: stored.attempts ?? 0
+    };
+  }
+  function pendingEntries(raw) {
+    const entries = raw?.entries;
+    if (!Array.isArray(entries)) return [];
+    return entries.filter((entry) => typeof entry === "object" && entry !== null && typeof entry.id === "string");
+  }
+  var IndexedDbAuthStorage = class {
+    async load() {
+      const raw = await this.read(RECORD_ID);
+      if (raw === void 0 || raw === null) return null;
+      if (hasEpoch(raw)) return recordToAuth(raw);
+      await this.wipe();
+      return null;
+    }
+    async save(data, expectedEpoch) {
+      const record = liveRecord(data, (expectedEpoch ?? 0) + 1);
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        let mismatch;
+        const read = store.get(RECORD_ID);
+        read.onsuccess = () => {
+          const current = read.result;
+          const currentEpoch = hasEpoch(current) ? current.epoch : null;
+          if (currentEpoch !== expectedEpoch) {
+            mismatch = hasEpoch(current) ? recordToAuth(current) : null;
+            tx.abort();
+            return;
+          }
+          store.put(record);
+        };
+        tx.oncomplete = () => {
+          db.close();
+          resolve({ ok: true, epoch: record.epoch });
+        };
+        tx.onabort = () => {
+          db.close();
+          if (mismatch !== void 0) resolve({ ok: false, current: mismatch });
+          else reject(tx.error ?? new Error("Auth record write aborted"));
+        };
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error);
+        };
+      });
+    }
+    async clear() {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        let epoch = 0;
+        const read = store.get(RECORD_ID);
+        read.onsuccess = () => {
+          const current = read.result;
+          epoch = (hasEpoch(current) ? current.epoch : 0) + 1;
+          const tombstone = { id: RECORD_ID, epoch, cleared: true };
+          store.put(tombstone);
+        };
+        tx.oncomplete = () => {
+          db.close();
+          resolve(epoch);
+        };
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error ?? new Error("Auth record clear aborted"));
+        };
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error);
+        };
+      });
+    }
+    async beginLogout(entry) {
+      const stored = toStoredPendingLogout(entry);
+      let epoch = 0;
+      await this.readwrite((store) => {
+        const readCurrent = store.get(RECORD_ID);
+        readCurrent.onsuccess = () => {
+          epoch = (hasEpoch(readCurrent.result) ? readCurrent.result.epoch : 0) + 1;
+        };
+        const readList = store.get(PENDING_LOGOUTS_ID);
+        readList.onsuccess = () => {
+          const entries = pendingEntries(readList.result).filter((existing) => existing.id !== stored.id);
+          entries.push(stored);
+          store.put({ id: PENDING_LOGOUTS_ID, entries });
+          const tombstone = { id: RECORD_ID, epoch, cleared: true };
+          store.put(tombstone);
+        };
+      });
+      return epoch;
+    }
+    async listPendingLogouts() {
+      return pendingEntries(await this.read(PENDING_LOGOUTS_ID)).map(toPendingLogoutEntry);
+    }
+    async updatePendingLogout(id, patch) {
+      let found = false;
+      await this.readwrite((store) => {
+        const read = store.get(PENDING_LOGOUTS_ID);
+        read.onsuccess = () => {
+          const entries = pendingEntries(read.result);
+          const index = entries.findIndex((entry) => entry.id === id);
+          if (index === -1) return;
+          found = true;
+          entries[index] = { ...entries[index], ...patch };
+          store.put({ id: PENDING_LOGOUTS_ID, entries });
+        };
+      });
+      return found;
+    }
+    async removePendingLogout(id) {
+      await this.readwrite((store) => {
+        const read = store.get(PENDING_LOGOUTS_ID);
+        read.onsuccess = () => {
+          const entries = pendingEntries(read.result);
+          if (!entries.some((entry) => entry.id === id)) return;
+          store.put({ id: PENDING_LOGOUTS_ID, entries: entries.filter((entry) => entry.id !== id) });
+        };
+      });
+    }
+    /** The record stored under `id`, in one readonly transaction; undefined when there is none. */
+    async read(id) {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const request = tx.objectStore(STORE_NAME).get(id);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => {
+          db.close();
+          reject(request.error);
+        };
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error);
+        };
+      });
+    }
+    /** Runs `work` against the store in one readwrite transaction; resolves once it committed. */
+    async readwrite(work) {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        work(tx.objectStore(STORE_NAME));
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error ?? new Error("Auth store write aborted"));
+        };
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error);
+        };
+      });
+    }
+    wipe() {
+      return this.readwrite((store) => {
+        store.delete(RECORD_ID);
+      });
+    }
+  };
+
+  // ../shared/crypto/auth-storage.ts
+  function isClearedRecord(record) {
+    return "cleared" in record && record.cleared === true;
+  }
+
+  // src/shared/crypto/auth-db.ts
+  var storage = new IndexedDbAuthStorage();
+  function authToLegacy(auth) {
+    if (!auth.keyPair) {
+      throw new Error("Stored auth record has no key pair");
+    }
+    return {
+      epoch: auth.epoch,
+      cryptoKeyPair: {
+        publicKey: auth.keyPair.publicKey,
+        privateKey: auth.keyPair.privateKey
+      },
+      publicJwk: auth.keyPair.jwk,
+      jkt: auth.keyPair.jkt,
+      accessToken: auth.accessToken,
+      refreshToken: auth.refreshToken,
+      user: auth.user,
+      nonce: auth.nonce
+    };
+  }
+  function recordToLegacy(record) {
+    if (record === null) return null;
+    if (isClearedRecord(record)) return record;
+    return authToLegacy(record);
+  }
+  async function loadStoredAuth() {
+    return recordToLegacy(await storage.load());
+  }
+
+  // src/shared/utils/time-limit.ts
+  var TimeLimitError = class extends Error {
+    constructor(ms) {
+      super(`No answer within ${ms} ms`);
+      this.name = "TimeLimitError";
+    }
+  };
+  function within(ms, work) {
+    let timer;
+    const limit = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new TimeLimitError(ms)), ms);
+    });
+    return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+  }
+
+  // src/features/notification/push/message-address.ts
+  var MESSAGE_PATH = /^\/notifications\/[\w-]+$/;
+  function messagePath(address, origin) {
+    if (typeof address !== "string") return null;
+    let url;
+    try {
+      url = new URL(address, origin);
+    } catch {
+      return null;
+    }
+    return url.origin === origin && MESSAGE_PATH.test(url.pathname) ? url.pathname : null;
+  }
+
+  // src/features/notification/push/subscribed-account.ts
+  var DB_NAME2 = "baander-push";
+  var DB_VERSION2 = 1;
+  var STORE_NAME2 = "push";
+  var RECORD_ID2 = "subscribed-account";
+  function openDb2() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME2, DB_VERSION2);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore(STORE_NAME2, { keyPath: "id" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  async function inStore(mode, work) {
+    const db = await openDb2();
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME2, mode);
+        const request = work(transaction.objectStore(STORE_NAME2));
+        transaction.oncomplete = () => resolve(request.result);
+        transaction.onabort = () => reject(transaction.error);
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+  async function readSubscribedAccount() {
+    const record = await inStore("readonly", (store) => store.get(RECORD_ID2));
+    return record?.account ?? null;
+  }
+
+  // src/features/notification/push/push-worker.ts
+  var ICON = "/icons/notification.png";
+  var LANGUAGE = "en";
+  var TITLE_WITHOUT_TEXT = "New notification in B\xE5nder";
+  var READ_LIMIT_MS = 3e3;
+  var DROP_LIMIT_MS = 5e3;
+  var CONFIRM_LIMIT_MS = 700;
+  function messageFrom(title, body, address) {
+    if (typeof title !== "string" || title === "") return null;
+    return {
+      title,
+      body: typeof body === "string" ? body : "",
+      path: messagePath(address, self.location.origin)
+    };
+  }
+  function readMessage({ data, notification }) {
+    if (!data) return notification ? messageFrom(notification.title, notification.body, notification.navigate) : null;
+    try {
+      const { title, body, url } = data.json();
+      return messageFrom(title, body, url);
+    } catch {
+      return null;
+    }
+  }
+  async function currentReader() {
+    try {
+      const [signIn, account] = await within(READ_LIMIT_MS, Promise.all([loadStoredAuth(), readSubscribedAccount()]));
+      if (signIn === null || isClearedRecord(signIn)) return "somebody-else";
+      return signIn.user.publicId === account ? "subscriber" : "somebody-else";
+    } catch {
+      return "unknown";
+    }
+  }
+  function showMessage(message) {
+    if (message === null) {
+      return self.registration.showNotification(TITLE_WITHOUT_TEXT, { icon: ICON, lang: LANGUAGE, tag: "baander" });
+    }
+    const { title, body, path } = message;
+    return self.registration.showNotification(title, {
+      body,
+      icon: ICON,
+      lang: LANGUAGE,
+      data: { path },
+      // A message that arrives twice replaces itself.
+      ...path === null ? {} : { tag: path }
+    });
+  }
+  async function dropSubscription() {
+    const subscription = await self.registration.pushManager.getSubscription();
+    await subscription?.unsubscribe();
+  }
+  async function receive(event) {
+    const reader = await currentReader();
+    await showMessage(reader === "subscriber" ? readMessage(event) : null);
+    if (reader === "somebody-else") await within(DROP_LIMIT_MS, dropSubscription()).catch(() => {
+    });
+  }
+  async function nearestWindow() {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const pages = windows.filter(({ frameType }) => frameType !== "nested");
+    return pages.find(({ visibilityState }) => visibilityState === "visible") ?? pages[0];
+  }
+  function opensMessage(page, path) {
+    return new Promise((resolve) => {
+      const { port1: answers, port2: replyPort } = new MessageChannel();
+      const finish = (isOpened) => {
+        clearTimeout(timer);
+        answers.close();
+        resolve(isOpened);
+      };
+      const timer = setTimeout(() => finish(false), CONFIRM_LIMIT_MS);
+      answers.onmessage = ({ data }) => finish(data?.type === "SW_MESSAGE_OPENED");
+      const request = { type: "SW_OPEN_MESSAGE", path, until: Date.now() + CONFIRM_LIMIT_MS };
+      page.postMessage(request, [replyPort]);
+    });
+  }
+  async function openMessage(path) {
+    const page = await nearestWindow();
+    if (page && (path === null || await opensMessage(page, path))) {
+      await page.focus();
+      return;
+    }
+    await self.clients.openWindow(path ?? "/");
+  }
+  self.addEventListener("push", (event) => {
+    event.waitUntil(receive(event));
+  });
+  self.addEventListener("notificationclick", (event) => {
+    event.notification.close();
+    const { path } = event.notification.data ?? {};
+    event.waitUntil(openMessage(messagePath(path, self.location.origin)));
   });
 })();

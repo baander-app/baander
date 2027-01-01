@@ -6,6 +6,7 @@ namespace App\Tests\Unit\SwooleBundle\Server\RequestHandler;
 
 use ArrayObject;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Swoole\Http\{Request, Response};
@@ -207,18 +208,20 @@ final class AdvancedStaticFilesServerTest extends TestCase
         self::assertSame($type, $headers['Content-Type'] ?? null);
     }
 
-    public function testTheConfiguredTypesServeTheDspModulesAsWebAssembly(): void
+    #[TestWith(['/dsp/loudness_r128.wasm', 'application/wasm'])]
+    #[TestWith(['/manifest.webmanifest', 'application/manifest+json'])]
+    public function testTheConfigurationNamesTheTypesThatBrowsersInsistOn(string $uri, string $type): void
     {
         $configuration = Yaml::parseFile(dirname(__DIR__, 5) . '/config/packages/swoole.yaml', Yaml::PARSE_CUSTOM_TAGS);
-        new Filesystem()->dumpFile($this->public . '/dsp/loudness_r128.wasm', 'asset');
+        new Filesystem()->dumpFile($this->public . $uri, 'asset');
         $response = $this->createMock(Response::class);
         $headers = $this->recordHeaders($response);
-        $response->expects(self::once())->method('sendfile')->with($this->public . '/dsp/loudness_r128.wasm')->willReturn(true);
+        $response->expects(self::once())->method('sendfile')->with($this->public . $uri)->willReturn(true);
 
         $this->server($this->neverReached(), $configuration['swoole']['http_server']['static']['mime_types'])
-            ->handle(self::get('/dsp/loudness_r128.wasm'), $response);
+            ->handle(self::get($uri), $response);
 
-        self::assertSame('application/wasm', $headers['Content-Type'] ?? null);
+        self::assertSame($type, $headers['Content-Type'] ?? null);
     }
 
     public function testAnAssetPathThatResolvesOutsideThePublicDirectoryIsRefused(): void

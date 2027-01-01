@@ -891,7 +891,7 @@ TestCase {
         tryVerify(() => f.server.last("PUT", testCase.messagesPath) !== null);
         f.server.release();
         tryVerify(() => !isOn(toggle));
-        tryCompare(f.host, "toasts", ["Could not change the messages of the show. Try again."]);
+        tryCompare(f.host, "toasts", ["Could not change the notifications of the show. Try again."]);
     }
 
     function test_the_switch_shows_what_the_server_has_after_a_change_elsewhere() {

@@ -2,28 +2,16 @@ import { focusVisibleRing, textRole } from '@/shared/theme'
 import { useTranslation } from '@/shared/i18n'
 import { ContentText } from '@/shared/typography'
 import { notificationCategoryColors } from '@/features/notification/category-colors'
-import { partyRoute } from '@/features/party/party-route'
-import { episodeRoute, showRoute } from '@/features/podcasts/lib/podcast-routes'
+import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import styled, { css } from 'styled-components'
 import { useNotificationStore } from '../stores/notification-store'
 import { useNotificationActions } from '../hooks/use-notification-actions'
 import type { NotificationItem as NotificationItemType } from '../api/notification-api'
+import { messageDestination } from '../lib/message-destination'
+import { messageRoute } from '../push/message-address'
 import { formatRelativeTime } from '@/shared/utils/format-relative-time'
-
-function navigateFor({ eventType, party, podcast }: NotificationItemType): string | null {
-  if (party !== null) return partyRoute(party)
-  if (podcast) return podcast.episode === null ? showRoute(podcast.show) : episodeRoute(podcast.episode)
-  if (eventType.startsWith('security.')) return '/admin/security?tab=users'
-  if (eventType.startsWith('background_jobs.')) return '/admin?tab=jobs'
-  if (eventType.startsWith('library.')) return '/admin/library'
-  if (eventType.startsWith('user.')) return '/admin'
-  if (eventType.startsWith('admin_operations.')) return '/admin'
-  // A party notification that names no party opens the invitations, where each has Join.
-  if (eventType.startsWith('party.')) return '/party/invitations'
-  return null
-}
 
 const ItemButton = styled.button<{ $unread: boolean }>`
   ${focusVisibleRing}
@@ -96,6 +84,7 @@ const Join = styled.span`
 export function NotificationItem({ notification }: { notification: NotificationItemType }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const isAdmin = useIsAdmin()
   const { markRead } = useNotificationActions()
   const barColor = notificationCategoryColors[notification.category] ?? 'var(--color-muted-foreground)'
 
@@ -109,10 +98,8 @@ export function NotificationItem({ notification }: { notification: NotificationI
       }
     }
 
-    const target = navigateFor(notification)
-    if (target) {
-      navigate(target)
-    }
+    // A message without a page for its subject has its whole text on its own page.
+    navigate(messageDestination(notification, isAdmin) ?? messageRoute(notification.publicId))
 
     // Close popout after navigation
     useNotificationStore.getState().setPopoutOpen(false)

@@ -1,8 +1,12 @@
 import { useRef, type KeyboardEvent } from 'react'
 import { Popover } from 'radix-ui'
+import { Link } from 'react-router-dom'
 import styled from 'styled-components'
+import { NOTIFICATION_SETTINGS_ROUTE } from '@/features/settings/settings-routes'
+import { useTranslation } from '@/shared/i18n'
 import { useNotificationReader } from '../hooks/use-notification-reader'
 import { useNotificationActions } from '../hooks/use-notification-actions'
+import { useNotificationStore } from '../stores/notification-store'
 import { useUnreadOutageCount } from '../stores/unread-count'
 import { Button } from '@/shared/components/ui/button'
 import { useLiveOutageStore } from '@/shared/live/outage-store'
@@ -22,7 +26,7 @@ const PopoutContent = styled(Popover.Content)`
   --well-lift: 0 4px 24px rgb(0 0 0 / 0.4);
 
   z-index: 50;
-  width: min(20rem, calc(100vw - 2rem));
+  width: min(23rem, calc(100vw - 2rem));
   overflow: hidden;
   border-radius: var(--radius-xl);
   background-color: var(--color-muted);
@@ -33,13 +37,15 @@ const PopoutContent = styled(Popover.Content)`
   &[data-state='closed'] { animation: fadeOut ${WELL_HANDOFF}; }
 `
 
+/** On the narrowest phones the actions have a line of their own. */
 const Header = styled.div`
   display: flex;
-  height: 2rem;
+  flex-wrap: wrap;
+  min-height: 2rem;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid color-mix(in srgb, var(--color-border) 30%, transparent);
-  padding: 0 0.75rem;
+  padding: 0.25rem 0.75rem;
 `
 
 const HeaderLabel = styled.span`
@@ -47,10 +53,17 @@ const HeaderLabel = styled.span`
   color: var(--well-secondary-text);
 `
 
-const MarkAllButton = styled(Button).attrs({ variant: 'ghost', size: 'sm' })`
+const HeaderActions = styled.div`
+  display: flex;
+  margin: 0 -0.5rem;
+`
+
+const HeaderButton = styled(Button).attrs({ variant: 'ghost', size: 'sm' })`
   ${textRole('caption')}
+  padding: 0 0.5rem;
   font-weight: 500;
   color: var(--well-secondary-text);
+  text-decoration: none;
   transition: color var(--duration-hover) ease-out;
 
   &:hover {
@@ -85,10 +98,24 @@ export function NotificationPopout() {
   const markOutageEntryRead = useLiveOutageStore((s) => s.markEntryRead)
   const outageUnread = useUnreadOutageCount()
   const contentRef = useRef<HTMLDivElement>(null)
+  const setOpen = useNotificationStore((s) => s.setPopoutOpen)
+  const isLeaving = useRef(false)
+  const { t } = useTranslation()
 
   const markEverythingRead = () => {
     markOutageEntryRead()
     if (unreadCount > 0) markAllRead.mutate()
+  }
+
+  const leaveForSettings = () => {
+    isLeaving.current = true
+    setOpen(false)
+  }
+
+  // The settings set the focus to their section, which the bell would take back.
+  const keepFocusInSettings = (event: Event) => {
+    if (isLeaving.current) event.preventDefault()
+    isLeaving.current = false
   }
 
   return (
@@ -101,16 +128,22 @@ export function NotificationPopout() {
         collisionPadding={8}
         aria-label="Notifications"
         onKeyDown={keepEscapeInPane}
+        onCloseAutoFocus={keepFocusInSettings}
       >
         <Header>
           <HeaderLabel>
             Notifications
           </HeaderLabel>
-          {unreadCount + outageUnread > 0 && (
-            <MarkAllButton onClick={markEverythingRead} disabled={markAllRead.isPending}>
-              Mark all read
-            </MarkAllButton>
-          )}
+          <HeaderActions>
+            <HeaderButton asChild>
+              <Link to={NOTIFICATION_SETTINGS_ROUTE} onClick={leaveForSettings}>{t('notification.choose')}</Link>
+            </HeaderButton>
+            {unreadCount + outageUnread > 0 && (
+              <HeaderButton onClick={markEverythingRead} disabled={markAllRead.isPending}>
+                Mark all read
+              </HeaderButton>
+            )}
+          </HeaderActions>
         </Header>
 
         <ScrollArea>

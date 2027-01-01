@@ -1,7 +1,7 @@
 import { KVRow } from '@/shared/components/kv-row'
 import { useInterfaceLanguage } from '@/shared/i18n'
 import type { DatabaseStats } from '../../api/server-stats-api'
-import { formatDateTime } from '../users/format-date-time'
+import { formatDateTime } from '@/shared/utils/format-date-time'
 import { DiagnosticsCard } from './DiagnosticsCard'
 
 interface DatabaseCardProps {

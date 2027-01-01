@@ -1,6 +1,7 @@
 import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { EpisodePage } from '@/features/podcasts/pages/EpisodePage'
 import { ShowPage } from '@/features/podcasts/pages/ShowPage'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
@@ -46,7 +47,7 @@ function open(message: NotificationItemData) {
 
 beforeEach(() => {
   get.mockRejectedValue(refusedWith(404, 'Not found'))
-  patch.mockResolvedValue({})
+  patch.mockResolvedValue({ data: { data: aMessage({ isRead: true }) } })
   useNotificationStore.getState().resetForPrincipal()
   useNotificationStore.getState().setPopoutOpen(true)
 })
@@ -54,7 +55,12 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  useAuthStore.setState({ user: null })
 })
+
+function signInWith(...roles: string[]) {
+  useAuthStore.setState({ user: { publicId: 'ghita', email: 'ghita@baander.app', name: 'Ghita Nørby', roles } })
+}
 
 describe('a message about new episodes', () => {
   it.each([
@@ -82,12 +88,19 @@ describe('a message about new episodes', () => {
   })
 })
 
+const SCAN = { category: 'background_jobs', eventType: 'library.scan_completed' } as const
+const PASSKEY = { category: 'security', eventType: 'security.passkey_deleted' } as const
+
 describe('a message of any kind', () => {
-  it.each<[string, Partial<NotificationItemData>, string]>([
-    ['Library scan completed', { category: 'background_jobs', eventType: 'library.scan_completed' }, '/admin/library'],
-    ['Passkey removed', { category: 'security', eventType: 'security.passkey_deleted' }, '/admin/security'],
-    ['Party invitation', { category: 'party', eventType: 'party.invited', party: 'jam' }, '/party/jam'],
-  ])('shows its text below its title, as %s, and opens what it did', async (title, changes, page) => {
+  it.each<[string, string, Partial<NotificationItemData>, string]>([
+    ['Library scan completed', 'ROLE_ADMIN', SCAN, '/admin/library'],
+    ['Passkey removed', 'ROLE_SUPER_ADMIN', PASSKEY, '/admin/security'],
+    // Its page has the whole text, which the list cuts after two lines.
+    ['Library scan completed', 'ROLE_USER', SCAN, '/notifications/message'],
+    ['Passkey removed', 'ROLE_USER', PASSKEY, '/notifications/message'],
+    ['Party invitation', 'ROLE_USER', { category: 'party', eventType: 'party.invited', party: 'jam' }, '/party/jam'],
+  ])('shows its text below its title, as %s, and opens its page for %s', async (title, role, changes, page) => {
+    signInWith(role)
     const { router } = open(aMessage({ title, body: 'What happened.', podcast: null, isRead: true, ...changes }))
     const item = screen.getByRole('button', { name: new RegExp(`^${title} What happened\\. `) })
 
