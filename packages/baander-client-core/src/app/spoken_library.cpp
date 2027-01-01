@@ -11,7 +11,7 @@ ReadRules SpokenLibrary::rules(const Shared &library, const char *gone)
     ReadRules rules;
     rules.follow = [library](const Json &, Resource &resource, Scope &scope) {
         library->changes_.follow(resource, scope);
-        scope.connect(library->coverSaved_, [&resource] { resource.expire(); });
+        scope.connect(library->uploaded_, [&resource] { resource.expire(); });
     };
     if (gone != nullptr) {
         rules.refused = [gone](Failure &failure) {
@@ -38,8 +38,17 @@ void SpokenLibrary::addChange(Registry &names, const Shared &library, const char
 void SpokenLibrary::addCover(NamedRoutes &routes, const Shared &library, std::string name, std::string path)
 {
     routes.upload(std::move(name), std::move(path), "cover", [library](const Json &, const Json &saved) {
-        library->coverSaved_();
+        library->uploaded_();
         return saved;
+    });
+}
+
+void SpokenLibrary::addFile(NamedRoutes &routes, const Shared &library, std::string name, std::string path, const FileRules &rules,
+                            std::function<Json(const Json &saved)> valueOf)
+{
+    routes.uploadFile(std::move(name), std::move(path), rules, [library, valueOf = std::move(valueOf)](const Json &, const Json &saved) {
+        library->uploaded_();
+        return valueOf(saved);
     });
 }
 

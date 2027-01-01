@@ -43,6 +43,13 @@ struct ScriptedClient::Call
         to.head({.status = 200, .headers = {{"Content-Type", core::toCore(QMimeDatabase().mimeTypeForFile(path).name())}}});
         to.done({.error = client::HttpError::None, .detail = {}, .body = file.readAll().toStdString()});
     }
+    void giveText(std::string text)
+    {
+        if (std::exchange(ended, true)) return;
+        const client::HttpHandlers to = handlers;
+        to.head({.status = 200, .headers = {{"Content-Type", "text/plain"}}});
+        to.done({.error = client::HttpError::None, .detail = {}, .body = std::move(text)});
+    }
     void fail(const std::string &detail)
     {
         if (!std::exchange(ended, true)) client::HttpHandlers(handlers).done({.error = client::HttpError::Unreachable, .detail = detail, .body = {}});
@@ -252,6 +259,7 @@ void ScriptedClient::ask(const std::shared_ptr<Call> &call)
         const auto status = static_cast<int>(response["status"].integer(response["ok"].boolean() ? 200 : 0));
         if (status == 0) return call->fail(response["error"].string());
         if (const auto file = response["file"].maybeString()) return call->give(QUrl(core::toQt(*file)).toLocalFile());
+        if (const auto text = response["text"].maybeString()) return call->giveText(*text);
         if (response["ok"].boolean() || !response["data"].isNull()) return call->answer(status, response["data"]);
         client::HttpHeaders headers;
         if (response["retryAfterSeconds"].integer() > 0) headers.emplace_back("Retry-After", std::to_string(response["retryAfterSeconds"].integer()));
@@ -262,7 +270,9 @@ void ScriptedClient::ask(const std::shared_ptr<Call> &call)
     const QJSValue callback = engine->newQObject(answer).property(u"give"_s);
     const client::Json query = queryOf(call->request.url);
     const QJSValue parameters = scriptOf(this, query);
-    const QJSValue body = scriptOf(this, client::Json::parse(call->request.body).value_or(client::Json::object()));
+    const bool isFile = client::headerValue(call->request.headers, "Content-Type") == "application/octet-stream";
+    const QJSValue body = scriptOf(this, isFile ? client::Json::object({{"text", call->request.body}})
+                                                : client::Json::parse(call->request.body).value_or(client::Json::object()));
     const QString address = core::toQt(path);
     const QString method = core::toQt(call->request.method);
 

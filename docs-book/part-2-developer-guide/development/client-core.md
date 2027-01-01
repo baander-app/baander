@@ -312,6 +312,7 @@ routes.upload("albums.setCover", "/api/albums/{albumId}/cover", "cover");
   depends on the parameters.
 - `write` adds an operation. A parameter in braces goes into the path, the others into the body.
 - `upload` adds an operation that sends a picture as a form.
+- `uploadFile` adds one that sends the bytes of any other file as they are, up to a size that the operation names.
 - `document` adds preferences that clients save over each other with a version. One save runs at a
   time. When another client saved first, `conflict` in the state has the server's version, and the
   operations `<name>.keep` and `<name>.adopt` settle it for one side.

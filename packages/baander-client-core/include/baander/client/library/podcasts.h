@@ -32,10 +32,14 @@ void describeFeed(Json &show, const ShowViewer &viewer, WallTime now);
  */
 void describeAdministeredShow(Json &show);
 /**
- * Adds to a member's subscriptions `canSubscribe`, `canCreateLibrary`, `emptyText` for a page without podcasts, and to each
- * of the `libraries` the `sharedText` that says who will see a podcast in it.
+ * Adds to a member's subscriptions `canSubscribe`, `canCreateLibrary`, `emptyText` for a page without podcasts, `canExport`,
+ * and to each of the `libraries` the `sharedText` that says who will see a podcast in it. The `list`, what is left of the
+ * lists from other apps, gets `waitingText`, `refusedText` and `refusedAction`, each empty without such podcasts, and keeps
+ * no address, which can hold the key of the member.
  */
 void describeSubscriptions(Json &subscriptions, bool isAdministrator);
+/** What becomes of the podcasts of a list, by the numbers `found`, `known` and `added` of the server. */
+std::string broughtText(const Json &brought);
 /** The `address` and the `library` to subscribe with, of what a member has entered. */
 std::expected<Json, Failure> newSubscription(const Json &entered);
 /** The question before a subscription ends, as `question`, `text`, `confirmText` and `cancelText`. One of the `libraries` is that of the show. */

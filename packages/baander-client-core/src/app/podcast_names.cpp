@@ -7,6 +7,7 @@
 #include "baander/client/library/search.h"
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
@@ -19,8 +20,12 @@ namespace {
 constexpr const char *kShow = "/api/podcasts/shows/{showId}";
 constexpr const char *kEpisode = "/api/podcasts/episodes/{episodeId}";
 constexpr const char *kSubscriptions = "/api/podcasts/subscriptions";
+constexpr const char *kList = "/api/podcasts/subscriptions/list";
 constexpr const char *kAdministeredShow = "/api/admin/podcasts/shows/{showId}";
 constexpr const char *kAdministeredEpisode = "/api/admin/podcasts/episodes/{episodeId}";
+
+/** The server takes no larger list. */
+constexpr std::size_t kLargestList = 4 * 1024 * 1024;
 
 /** Takes the words of the dates out of the parameters. */
 std::function<void(Json &)> describingWith(Json &parameters, void (*describe)(Json &, const DateWords &))
@@ -99,6 +104,31 @@ void addSubscriptions(Registry &names, NamedRoutes &routes, const SpokenLibrary:
     });
 }
 
+void addLists(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api, const SpokenLibrary::Shared &podcasts)
+{
+    SpokenLibrary::addFile(routes, podcasts, "podcasts.bringList", std::string(kList) + "?library={library}", {
+        .largest = kLargestList,
+        .tooLarge = "This file is too large for a list of podcasts.",
+        .unreadable = "This file is empty or cannot be read.",
+        .failure = "The list could not be brought. Try again.",
+    }, [](const Json &brought) { return Json::object({{"message", broughtText(brought)}}); });
+    SpokenLibrary::addChange(names, podcasts, "podcasts.endList", {"part"}, "DELETE", std::string(kList) + "/{part}", [](const Json &) { return Json::object(); },
+                             [](const Json &given) {
+                                 return given["part"].string() == "waiting" ? "The rest of the list could not be stopped. Try again."
+                                                                            : "The note could not be removed. Try again.";
+                             });
+    names.addOperation("podcasts.exportList", [&loop, &api](const NamedCall &, const Registry::Report &report) {
+        ApiRequest request;
+        request.path = kList;
+        request.headers = {{"Accept", "*/*"}};
+        return api.cancelAtEnd(api.send(std::move(request), [&loop, report](const ApiAnswer &answer) {
+            if (answer.ok()) return report(NamedReply{.body = answer.body, .bodyType = std::string(answer.header("Content-Type"))});
+            const Failure failed = failureOf(answer, loop.wallNow());
+            report(refused(failed.code, "Your subscriptions could not be saved. Try again."));
+        }));
+    });
+}
+
 void addListening(Registry &names, const SpokenLibrary::Shared &podcasts)
 {
     SpokenLibrary::addChange(names, podcasts, "podcasts.setFinished", {"episodeId", "finished"}, "PUT", std::string(kEpisode) + "/finished",
@@ -138,6 +168,7 @@ void addPodcastNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &l
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, loop, podcasts);
     addSubscriptions(names, routes, podcasts);
+    addLists(names, routes, loop, api, podcasts);
     addSearch(names, loop, api, live, "search.podcasts", {
         .lists = podcastSearch,
         .follow = SpokenLibrary::rules(podcasts).follow,

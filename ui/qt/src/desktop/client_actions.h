@@ -15,8 +15,9 @@ namespace baander::desktop {
 
 /**
  * Operations of the client core by their names. Each answers its callback once with
- * `{ok, value, error, code, status, reason}`, where `error` is a sentence to show. Nothing is called
- * back after the element has gone, though the server may still carry the operation out.
+ * `{ok, value, text, error, code, status, reason}`, where `text` is that of an operation that gives a file and
+ * `error` is a sentence to show. Nothing is called back after the element has gone, though the server may
+ * still carry the operation out.
  */
 class ClientActions : public QObject, public QQmlParserStatus
 {
@@ -38,6 +39,8 @@ public:
     Q_INVOKABLE void call(const QString &name, const QVariantMap &parameters = {}, const QJSValue &callback = {});
     /** Calls an operation that takes a picture with the one in this file. */
     Q_INVOKABLE void upload(const QString &name, const QVariantMap &parameters, const QUrl &file, const QJSValue &callback = {});
+    /** Calls an operation that takes a file with the bytes of this one, or with none when it cannot be read, which the operation refuses. */
+    Q_INVOKABLE void uploadFile(const QString &name, const QVariantMap &parameters, const QUrl &file, const QJSValue &callback = {});
     /** Calls an operation that writes a file, with the one that the person chose as its `path`. */
     Q_INVOKABLE void saveTo(const QString &name, QVariantMap parameters, const QUrl &file, const QJSValue &callback = {});
 

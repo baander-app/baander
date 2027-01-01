@@ -5,6 +5,7 @@
 #include "baander/client/library/resource.h"
 #include "baander/client/library/versioned_document.h"
 
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -74,6 +75,18 @@ struct WriteRules
     std::function<void(Failure &failure)> refused{};
 };
 
+/** What an operation that posts a file says when it cannot. */
+struct FileRules
+{
+    /** In bytes. */
+    std::size_t largest = 0;
+    std::string tooLarge{};
+    /** Of no bytes, which an app also gives in place of a file that it cannot read. */
+    std::string unreadable{};
+    /** What to say when the server gives no reason. */
+    std::string failure{};
+};
+
 struct DocumentRules
 {
     /**
@@ -108,6 +121,8 @@ public:
     using Read = std::function<std::expected<Json, Failure>(const Json &parameters, const Json &data)>;
     /** An operation that posts the picture it was given under the name of a form's field. Its value is the data of the answer. */
     void upload(std::string name, std::string path, std::string field, Read read = {});
+    /** An operation that posts the bytes it was given as the whole body. Its value is the data of the answer. */
+    void uploadFile(std::string name, std::string path, const FileRules &rules, Read read = {});
     /**
      * A state for preferences that clients save over each other. Its value is a DocumentState, and every
      * watch of it reads them again. The operations `<name>.save` with a `payload`, `<name>.keep` and
@@ -119,6 +134,9 @@ public:
                                                 DocumentRules rules = {});
 
 private:
+    /** Makes the request with the bytes of a call, or refuses them. It gets the filled path. */
+    using RequestWith = std::function<std::expected<ApiRequest, Failure>(std::string path, const NamedCall &call)>;
+    void addUpload(std::string name, std::string path, RequestWith requestWith, Read read, std::string failure = {});
     /** The accepted parameters are those of the call. */
     Connection send(ApiRequest request, Registry::Report report, const WriteRules &rules = {}, Json parameters = {});
 

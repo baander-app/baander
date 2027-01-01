@@ -34,11 +34,14 @@ public:
                           std::string path, BodyOf bodyOf, Sentence sentence, std::function<void(const Json &given)> accepted = {});
     /** An operation that posts a cover. */
     static void addCover(NamedRoutes &routes, const Shared &library, std::string name, std::string path);
+    /** An operation that posts a file. `valueOf` makes its value of the data of the answer. */
+    static void addFile(NamedRoutes &routes, const Shared &library, std::string name, std::string path, const FileRules &rules,
+                        std::function<Json(const Json &saved)> valueOf);
 
 private:
     OwnChanges changes_;
-    /** An upload does not go through the changes, so what shows the item hears of it here. */
-    Signal<> coverSaved_;
+    /** An upload does not go through the changes, so what shows the data hears of it here. */
+    Signal<> uploaded_;
 };
 
 /** The sentence for a correction that failed without a reason. */

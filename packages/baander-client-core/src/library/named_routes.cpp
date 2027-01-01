@@ -214,20 +214,37 @@ void NamedRoutes::write(std::string name, std::string method, std::string path, 
 
 void NamedRoutes::upload(std::string name, std::string path, std::string field, Read read)
 {
-    names_.addOperation(std::move(name), [this_ = *this, path = std::move(path), field = std::move(field), read = std::move(read)](
-                                             const NamedCall &call, const Registry::Report &report) mutable {
-        Json parameters = call.parameters;
-        auto filled = filledPath(path, parameters);
-        std::optional<Failure> refusal;
-        if (!filled) {
-            refusal = std::move(filled.error());
-        } else if (call.bodyType != "image/jpeg" && call.bodyType != "image/png" && call.bodyType != "image/webp") {
-            refusal = failure("image_type_unsupported", "Only JPEG, PNG and WebP images are supported.");
-        } else if (call.body.size() > kLargestPicture) {
-            refusal = failure("image_too_large", "The image must be 10 MB or smaller.");
+    addUpload(std::move(name), std::move(path), [&loop = loop_, field = std::move(field)](std::string filled, const NamedCall &call) -> std::expected<ApiRequest, Failure> {
+        if (call.bodyType != "image/jpeg" && call.bodyType != "image/png" && call.bodyType != "image/webp") {
+            return refused("image_type_unsupported", "Only JPEG, PNG and WebP images are supported.");
         }
-        if (refusal) {
-            report(std::unexpected(std::move(*refusal)));
+        if (call.body.size() > kLargestPicture) return refused("image_too_large", "The image must be 10 MB or smaller.");
+        return pictureForm(std::move(filled), field, call, "baander-" + loop.uuid());
+    }, std::move(read));
+}
+
+void NamedRoutes::uploadFile(std::string name, std::string path, const FileRules &rules, Read read)
+{
+    addUpload(std::move(name), std::move(path), [rules](std::string filled, const NamedCall &call) -> std::expected<ApiRequest, Failure> {
+        if (call.body.empty()) return refused("file_unreadable", rules.unreadable);
+        if (call.body.size() > rules.largest) return refused("file_too_large", rules.tooLarge);
+        ApiRequest request;
+        request.method = "POST";
+        request.path = std::move(filled);
+        request.contentType = "application/octet-stream";
+        request.body = call.body;
+        return request;
+    }, std::move(read), rules.failure);
+}
+
+void NamedRoutes::addUpload(std::string name, std::string path, RequestWith requestWith, Read read, std::string failure)
+{
+    names_.addOperation(std::move(name), [this_ = *this, path = std::move(path), requestWith = std::move(requestWith), read = std::move(read),
+                                          failure = std::move(failure)](const NamedCall &call, const Registry::Report &report) mutable {
+        Json parameters = call.parameters;
+        auto request = filledPath(path, parameters).and_then([&](std::string filled) { return requestWith(std::move(filled), call); });
+        if (!request) {
+            report(std::unexpected(std::move(request.error())));
             return Connection();
         }
         Registry::Report done = report;
@@ -238,7 +255,7 @@ void NamedRoutes::upload(std::string name, std::string path, std::string field, 
                 }));
             };
         }
-        return this_.send(pictureForm(std::move(*filled), field, call, "baander-" + this_.loop_.uuid()), std::move(done));
+        return this_.send(std::move(*request), std::move(done), {.failure = failure});
     });
 }
 

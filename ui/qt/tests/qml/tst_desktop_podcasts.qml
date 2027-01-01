@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -16,6 +17,7 @@ TestCase {
     height: 900
 
     ScreenReader { id: screenReader }
+    DesktopFiles { id: desktopFiles }
     Component { id: clientComponent; ScriptedClient {} }
     Component { id: serverComponent; FakeServer {} }
     Component { id: routerComponent; DesktopRouter {} }
@@ -326,6 +328,322 @@ TestCase {
         keyClick(Qt.Key_Return);
         tryCompare(subscribing.dialog, "visible", false);
         compare(f.server.last("POST", "/api/podcasts/subscriptions").body.library, "kids");
+    }
+
+    // ---- Lists from other apps ----
+
+    readonly property string listPath: "/api/podcasts/subscriptions/list"
+    /** Any file will do, because only the server reads it. */
+    readonly property url listFile: Qt.resolvedUrl("FakeServer.qml")
+
+    /** The member's subscriptions with what is left of a list; the names in `refused` could not be added. */
+    function following(waiting, refused, over) {
+        return { "GET /api/podcasts/subscriptions": Object.assign({
+            maySubscribe: true, libraries: [testCase.kept], subscriptions: [],
+            list: { waiting: waiting, refused: refused.map(name => ({ name: name, address: "https://key@baander.app/" + name, message: "Nothing answered at this address." })) }
+        }, over || {}) };
+    }
+
+    function openFollowing(component, waiting, refused, over) {
+        const f = open(component, Object.assign({}, testCase.home, following(waiting, refused, over)), component === showsComponent ? "/podcasts/shows" : "/podcasts",
+            { auth: null });
+        tryCompare(f.page.subscribing, "offered", true);
+        return f;
+    }
+
+    /** The server has come further, and tells of it. */
+    function goOn(f, waiting, refused, over) {
+        change(f, following(waiting, refused, over));
+        f.client.change(["catalog"]);
+    }
+
+    /** The platform of the tests has no window manager, which would give the focus back to the window. */
+    function cancel(chooser) {
+        chooser.close();
+        testCase.Window.window.requestActivate();
+        tryCompare(testCase.Window.window, "active", true);
+    }
+
+    function choose(dialog, file) {
+        dialog.selectedFile = file;
+        dialog.accepted();
+    }
+
+    function test_a_member_brings_the_list_of_another_app() {
+        const f = openFollowing(homeComponent, 0, [], { libraries: [testCase.kept, { publicId: "kids", name: "Children" }] });
+        const button = f.page.subscribeButton, subscribing = f.page.subscribing, dialog = subscribing.dialog;
+        tryCompare(f.page.listLines, "height", 0);
+        button.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryVerify(() => subscribing.addressField !== null && subscribing.addressField.input.activeFocus);
+        type("https://baander.app");
+        subscribing.libraryBox.optionSelected("kids");
+        keyClick(Qt.Key_Tab);
+        keyClick(Qt.Key_Tab);
+        const bring = subscribing.bringButton;
+        verify(bring.activeFocus);
+        compare(screenReader.read(bring).name, "Bring a list");
+        keyClick(Qt.Key_Return);
+        tryCompare(subscribing.listDialog, "visible", true);
+        compare(subscribing.listDialog.nameFilters[0], "Podcast lists (*.opml *.xml)");
+        cancel(subscribing.listDialog);
+
+        // While the file is on its way nothing else is sent, and the dialog stays.
+        change(f, { ["POST " + testCase.listPath]: f.server.refusal(422, "This is no list of podcasts. Look for an export as OPML in the other app.") });
+        f.server.slow = [testCase.listPath];
+        screenReader.spoken();
+        choose(subscribing.listDialog, testCase.listFile);
+        choose(subscribing.listDialog, testCase.listFile);
+        tryCompare(bring, "text", "Bringing…");
+        tryVerify(() => f.server.calls("POST", testCase.listPath).length === 1);
+        compare([bring.enabled, dialog.saveButton.enabled, dialog.cancelButton.enabled, subscribing.libraryBox.enabled], [false, false, false, false]);
+        compare(dialog.saveButton.text, "Subscribe");
+        keyClick(Qt.Key_Escape);
+        subscribing.addressField.focusInput();
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Escape);
+        mouseClick(testCase.Window.window.contentItem, 4, 4);
+        verify(dialog.opened);
+        verify(screenReader.spoken().includes("Bringing…"));
+        const sent = f.server.last("POST", testCase.listPath);
+        compare(sent.query.library, "kids");
+        compare(sent.body.text, desktopFiles.readText(testCase.listFile, 1048576).text);
+
+        f.server.release();
+        tryCompare(subscribing.listRefusalText, "text", "This is no list of podcasts. Look for an export as OPML in the other app.");
+        verify(subscribing.listRefusalText.visible);
+        tryVerify(() => subscribing.listRefusalText.y > bring.y);
+        compare(subscribing.addressField.errorText, "");
+        tryCompare(bring, "activeFocus", true);
+        compare(bring.text, "Bring a list");
+        wait(0);
+        verify(screenReader.spoken().includes(subscribing.listRefusalText.text));
+        compare(f.server.calls("POST", testCase.listPath).length, 1);
+        compare(f.server.calls("POST", "/api/podcasts/subscriptions").length, 0);
+
+        change(f, Object.assign({ ["POST " + testCase.listPath]: { found: 32, known: 0, added: 32 } }, following(32, [])));
+        choose(subscribing.listDialog, testCase.listFile);
+        tryCompare(dialog, "visible", false);
+        compare(f.host.toasts, ["Bånder adds 32 podcasts, which takes about 4 minutes. You need not wait here."]);
+        compare(f.router.route, "/podcasts");
+        tryCompare(button, "activeFocus", true);
+        tryCompare(f.page.listLines.waitingLine, "text", "32 podcasts of your list are still to come.");
+
+        // The next time nothing is left of the refusal.
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        compare(subscribing.listRefusalText.text, "");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+    }
+
+    function test_a_file_that_cannot_be_read_is_not_sent() {
+        const f = openFollowing(homeComponent, 0, []);
+        f.page.subscribing.start();
+        tryCompare(f.page.subscribing.dialog, "opened", true);
+        f.page.subscribing.bring("file:///nowhere/podcasts.opml");
+        tryCompare(f.page.subscribing.listRefusalText, "text", "This file is empty or cannot be read.");
+        verify(f.page.subscribing.bringButton.enabled);
+        compare(f.server.calls("POST", testCase.listPath).length, 0);
+        keyClick(Qt.Key_Escape);
+        tryCompare(f.page.subscribing.dialog, "visible", false);
+    }
+
+    function test_the_pages_say_how_far_a_list_is_data() {
+        return [{ tag: "home", component: homeComponent }, { tag: "all shows", component: showsComponent }];
+    }
+
+    function test_the_pages_say_how_far_a_list_is(data) {
+        const f = openFollowing(data.component, 32, []);
+        const lines = f.page.listLines, stop = lines.waitingLine.button, show = lines.refusedLine.button;
+        const subscribe = f.page.subscribeButton || f.page.actionButton;
+        tryCompare(lines.waitingLine.label, "text", "32 podcasts of your list are still to come.");
+        verify(!lines.refusedLine.button.visible);
+        compare([screenReader.read(stop).name, screenReader.read(stop).description], ["Stop", "Ends what is still to come of your list"]);
+        // A reader hears the numbers when a line comes or goes, and not with each podcast.
+        wait(0);
+        verify(screenReader.spoken().includes("32 podcasts of your list are still to come."));
+        goOn(f, 31, []);
+        tryCompare(lines.waitingLine, "text", "31 podcasts of your list are still to come.");
+        wait(0);
+        compare(screenReader.spoken(), []);
+        goOn(f, 30, ["Night Tales"]);
+        tryCompare(lines.refusedLine, "text", "1 podcast of your list could not be added.");
+        wait(0);
+        compare(screenReader.spoken(), ["30 podcasts of your list are still to come. 1 podcast of your list could not be added."]);
+        compare(show.text, "Show it");
+        goOn(f, 29, ["Night Tales", "The Bell"]);
+        tryCompare(show, "text", "Show them");
+        wait(0);
+        compare(screenReader.spoken(), []);
+
+        // Each button is a stop of its own.
+        subscribe.forceActiveFocus();
+        keyClick(Qt.Key_Tab);
+        verify(stop.activeFocus);
+        keyClick(Qt.Key_Tab);
+        verify(show.activeFocus);
+        keyClick(Qt.Key_Backtab);
+
+        // Two presses ask once. A refusal is told, and leaves the button as it was.
+        const path = testCase.listPath + "/waiting";
+        change(f, { ["DELETE " + path]: f.server.refusal(500, "") });
+        f.server.slow = [path];
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => f.server.calls("DELETE", path).length === 1);
+        f.server.release();
+        tryVerify(() => f.host.toasts.length === 1);
+        compare(f.host.toasts[0], "The rest of the list could not be stopped. Try again.");
+        compare(f.server.calls("DELETE", path).length, 1);
+        change(f, Object.assign({ ["DELETE " + path]: null }, following(0, ["Night Tales", "The Bell"])));
+        keyClick(Qt.Key_Return);
+        tryCompare(stop, "visible", false);
+        compare(f.server.calls("DELETE", path).length, 2);
+        tryCompare(subscribe, "activeFocus", true);
+        wait(0);
+        compare(screenReader.spoken(), ["2 podcasts of your list could not be added."]);
+    }
+
+    function test_the_podcasts_that_could_not_be_added_are_listed_until_the_note_is_removed() {
+        const f = openFollowing(homeComponent, 2, ["Night Tales", "The Bell"]);
+        const lines = f.page.listLines, show = lines.refusedLine.button, dialog = lines.dialog;
+        tryCompare(show, "visible", true);
+        show.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        compare(screenReader.read(dialog.frame).name, "Podcasts that could not be added");
+        const list = findChild(dialog.contentItem, "refusedPodcasts");
+        compare(list.count, 2);
+        tryCompare(list, "height", list.contentHeight);
+        compare(screenReader.read(list).name, "Podcasts that could not be added");
+        tryVerify(() => list.itemAtIndex(0).activeFocus);
+        // The address can hold the key of the member.
+        compare(screenReader.read(list.itemAtIndex(0)).name, "Night Tales. Nothing answered at this address.");
+        keyClick(Qt.Key_Down);
+        verify(list.itemAtIndex(1).activeFocus);
+        // Return is for the buttons.
+        keyClick(Qt.Key_Return);
+        verify(dialog.opened);
+
+        // One more comes while the list is read, which stays at its place.
+        goOn(f, 1, ["Night Tales", "The Bell", "Fog"]);
+        tryCompare(list, "count", 3);
+        verify(list.itemAtIndex(1).activeFocus);
+        keyClick(Qt.Key_Tab);
+        compare(dialog.alternativeButton.text, "Remove this note");
+        verify(dialog.alternativeButton.activeFocus);
+        keyClick(Qt.Key_Tab);
+        compare(dialog.confirmButton.text, "Close");
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "visible", false);
+        tryCompare(show, "activeFocus", true);
+        const path = testCase.listPath + "/refused";
+        compare(f.server.calls("DELETE", path).length, 0);
+
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        change(f, following(0, []));
+        dialog.alternativeButton.activate();
+        tryCompare(dialog, "visible", false);
+        tryVerify(() => f.server.calls("DELETE", path).length === 1);
+        tryCompare(show, "visible", false);
+        tryCompare(f.page.subscribeButton, "activeFocus", true);
+        tryCompare(lines, "height", 0);
+    }
+
+    function test_the_list_of_those_not_added_closes_when_another_device_removes_the_note() {
+        const f = openFollowing(showsComponent, 0, ["Night Tales"]);
+        const lines = f.page.listLines;
+        tryCompare(lines.refusedLine.button, "visible", true);
+        lines.refusedLine.button.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryCompare(lines.dialog, "opened", true);
+        goOn(f, 0, []);
+        tryCompare(lines.dialog, "visible", false);
+        tryCompare(f.page.actionButton, "activeFocus", true);
+    }
+
+    function test_many_that_could_not_be_added_fit_in_a_low_window() {
+        const window = testCase.Window.window, before = [window.width, window.height];
+        window.width = 480;
+        window.height = 420;
+        const names = Array.from({ length: 300 }, (_, i) => i % 3 === 0 ? "A name that is longer than one line of this narrow dialog, number " + i : "Podcast " + i);
+        const f = openFollowing(homeComponent, 0, names);
+        tryCompare(f.page.listLines.refusedLine, "text", "300 podcasts of your list could not be added.");
+        f.page.listLines.refusedLine.button.activate();
+        const dialog = f.page.listLines.dialog;
+        tryCompare(dialog, "opened", true);
+        const list = findChild(dialog.contentItem, "refusedPodcasts");
+        tryVerify(() => list.itemAtIndex(0) !== null && list.itemAtIndex(0).activeFocus);
+        verify(dialog.bodyColumn.height <= dialog.contentItem.height, "the buttons are in sight");
+        verify(list.itemAtIndex(0).height > list.itemAtIndex(1).height);
+        keyClick(Qt.Key_End);
+        tryVerify(() => list.itemAtIndex(299) !== null && list.itemAtIndex(299).activeFocus);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        [window.width, window.height] = before;
+    }
+
+    function test_an_empty_page_keeps_its_button_beside_the_line_until_a_podcast_comes_data() {
+        return [{ tag: "after the dialog", during: false }, { tag: "during the dialog", during: true }];
+    }
+
+    function test_an_empty_page_keeps_its_button_beside_the_line_until_a_podcast_comes(data) {
+        const f = open(homeComponent, Object.assign({}, testCase.nothing, following(3, [])), "/podcasts", { auth: null });
+        const button = f.page.newestState.emptyState.actionButton;
+        tryCompare(f.page.listLines.waitingLine, "text", "3 podcasts of your list are still to come.");
+        tryCompare(button, "visible", true);
+        compare(f.page.newestState.emptyState.description, "Subscribe to a podcast with its address.");
+        button.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryCompare(f.page.subscribing.dialog, "opened", true);
+        const comes = () => {
+            change(f, testCase.home);
+            goOn(f, 2, []);
+            f.client.change(["activity"]);
+            tryCompare(button, "visible", false);
+        };
+        if (data.during) comes();
+        keyClick(Qt.Key_Escape);
+        tryCompare(f.page.subscribing.dialog, "visible", false);
+        if (!data.during) {
+            tryCompare(button, "activeFocus", true);
+            comes();
+        }
+        tryCompare(f.page.subscribeButton, "activeFocus", true);
+    }
+
+    function test_a_member_saves_their_subscriptions_for_another_app() {
+        const f = openFollowing(showsComponent, 0, [], { subscriptions: [{ show: "talk" }] });
+        const page = f.page, button = page.sideActionButton, text = "<opml version=\"2.0\"><body><outline text=\"Blæst &amp; bølger\"/></body></opml>\n";
+        page.files = desktopFiles;
+        tryCompare(button, "text", "Save my subscriptions");
+        compare([button.visible, button.variant, button.iconName], [true, "secondary", ""]);
+        change(f, { ["GET " + testCase.listPath]: f.server.refusal(500, "") });
+        button.activate();
+        tryVerify(() => f.host.toasts.length === 1);
+        compare(f.host.toasts[0], "Your subscriptions could not be saved. Try again.");
+        verify(!page.exportDialog.visible);
+
+        change(f, { ["GET " + testCase.listPath]: { ok: true, status: 200, text: text } });
+        button.activate();
+        button.activate();
+        tryCompare(page.exportDialog, "visible", true);
+        button.activate();
+        compare(f.server.reads(testCase.listPath), 2);
+        compare(String(page.exportDialog.selectedFile).split("/").pop(), "podcasts.opml");
+        cancel(page.exportDialog);
+        const file = StandardPaths.writableLocation(StandardPaths.TempLocation) + "/baander-podcasts-test.opml";
+        choose(page.exportDialog, file);
+        compare(f.host.toasts[1], "Saved baander-podcasts-test.opml.");
+        compare(desktopFiles.readText(file, 1024).text, text);
+        page.saveList("file:///nowhere/podcasts.opml");
+        compare(f.host.toasts[2], "Your subscriptions could not be saved. Try again.");
+
+        // Without a subscription there is nothing to save.
+        goOn(f, 0, []);
+        tryCompare(button, "visible", false);
     }
 
     function test_the_page_of_a_show_ends_its_subscription_after_a_question() {

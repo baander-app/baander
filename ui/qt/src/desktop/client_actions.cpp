@@ -66,6 +66,15 @@ void ClientActions::upload(const QString &name, const QVariantMap &parameters, c
           callback);
 }
 
+void ClientActions::uploadFile(const QString &name, const QVariantMap &parameters, const QUrl &file, const QJSValue &callback)
+{
+    QFile source(file.toLocalFile());
+    QByteArray bytes;
+    if (source.open(QIODevice::ReadOnly)) bytes = source.read(kReadLimit);
+    if (source.error() != QFileDevice::NoError) bytes.clear();
+    start(name, {.parameters = parametersToCore(parameters), .body = bytes.toStdString()}, callback);
+}
+
 void ClientActions::saveTo(const QString &name, QVariantMap parameters, const QUrl &file, const QJSValue &callback)
 {
     parameters.insert(QStringLiteral("path"), file.toLocalFile());
@@ -103,7 +112,9 @@ void ClientActions::answer(QJSValue callback, const client::NamedOutcome &outcom
         for (const auto &[name, value] : failure.members()) result.set(name, value);
         result.set("error", core::toCore(failureText(failure)));
     }
-    const QJSValue returned = callback.call({scriptOf(this, result)});
+    QJSValue given = scriptOf(this, result);
+    given.setProperty(QStringLiteral("text"), outcome ? QString::fromStdString(outcome->body) : QString());
+    const QJSValue returned = callback.call({given});
     if (returned.isError()) qWarning().noquote() << returned.toString() << returned.property(QStringLiteral("stack")).toString();
 }
 

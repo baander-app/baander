@@ -143,6 +143,45 @@ TEST_CASE("the page without podcasts says what is missing")
     CHECK(of(guest)["emptyText"] == Json("Your account may not subscribe to podcasts."));
 }
 
+TEST_CASE("a page says what is left of a list from another app")
+{
+    const auto of = [](const char *list) {
+        Json all = json(list);
+        describeSubscriptions(all, false);
+        return all;
+    };
+    // An address can hold a key, and a server of an earlier version has no list.
+    const Json several = of(R"({"list": {"waiting": 1000, "refused": [{"name": "Harbour Talk", "address": "https://key@baander.app/harbour.xml", "message": "Nothing answered at this address."},
+        {"name": "Night Tales", "address": null, "message": "This is no address."}]}, "subscriptions": [{"show": "talk"}]})");
+    CHECK(several["list"] == json(R"({"waiting": 1000, "waitingText": "1,000 podcasts of your list are still to come.",
+        "refused": [{"name": "Harbour Talk", "message": "Nothing answered at this address."}, {"name": "Night Tales", "message": "This is no address."}],
+        "refusedText": "2 podcasts of your list could not be added.", "refusedAction": "Show them"})"));
+    CHECK(several["canExport"] == Json(true));
+    const Json one = of(R"({"list": {"waiting": 1, "refused": [{"name": "Night Tales", "address": null, "message": "This is no address."}]}, "subscriptions": []})");
+    CHECK(one["list"]["waitingText"] == Json("1 podcast of your list is still to come."));
+    CHECK(one["list"]["refusedText"] == Json("1 podcast of your list could not be added."));
+    CHECK(one["list"]["refusedAction"] == Json("Show it"));
+    CHECK(one["canExport"] == Json(false));
+    const Json nothing = json(R"({"waiting": 0, "waitingText": "", "refused": [], "refusedText": "", "refusedAction": ""})");
+    CHECK(of(R"({"list": {"waiting": 0, "refused": []}})")["list"] == nothing);
+    CHECK(of("{}")["list"] == nothing);
+}
+
+TEST_CASE("the answer to a list says what becomes of its podcasts")
+{
+    const auto brought = [](const char *counts) { return broughtText(json(counts)); };
+    CHECK(brought(R"({"found": 1, "known": 0, "added": 1})") == "Bånder adds 1 podcast. You need not wait here.");
+    CHECK(brought(R"({"found": 9, "known": 4, "added": 2})") == "Bånder adds 2 podcasts, which takes about a minute. You need not wait here.");
+    CHECK(brought(R"({"found": 10, "known": 0, "added": 10})") == "Bånder adds 10 podcasts, which takes about a minute. You need not wait here.");
+    CHECK(brought(R"({"found": 11, "known": 0, "added": 11})") == "Bånder adds 11 podcasts, which takes about 2 minutes. You need not wait here.");
+    CHECK(brought(R"({"found": 1000, "known": 0, "added": 1000})") == "Bånder adds 1,000 podcasts, which takes about 100 minutes. You need not wait here.");
+    CHECK(brought(R"({"found": 5, "known": 5, "added": 0})") == "Your library has all 5 podcasts of this list already.");
+    CHECK(brought(R"({"found": 1, "known": 1, "added": 0})") == "Your library has the podcast of this list already.");
+    CHECK(brought(R"({"found": 5, "known": 4, "added": 0})") == "No podcast of this list could be added.");
+    CHECK(brought(R"({"found": 2, "known": 0, "added": 0})") == "No podcast of this list could be added.");
+    CHECK(brought("{}") == "No podcast of this list could be added.");
+}
+
 TEST_CASE("the end of a subscription names what goes")
 {
     const Json show = json(R"({"title": "Harbour Talk", "libraryPublicId": "pod"})");

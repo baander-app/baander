@@ -17,6 +17,7 @@ struct Fixture : test::LiveDataFixture
         routes.write("rename", "PATCH", "/api/playlists/{playlistId}");
         routes.write("remove", "DELETE", "/api/playlists/{playlistId}");
         routes.upload("cover", "/api/albums/{albumId}/cover", "cover");
+        routes.uploadFile("list", "/api/lists?library={library}", {.largest = 4, .tooLarge = "Too large.", .unreadable = "Unreadable.", .failure = "Not sent."});
         document = routes.document("layout", "/api/user/layout-preferences/", {"notifications"});
         goLive();
         clock.settle();
@@ -141,6 +142,37 @@ TEST_CASE_FIXTURE(Fixture, "a picture is sent as a form")
     CHECK(outcomes.back().error().code == "image_type_unsupported");
     connection = names.call("cover", {.parameters = ids(R"({"albumId": "a"})"), .body = std::string(10 * 1024 * 1024 + 1, 'x'), .bodyType = "image/png"}, receive());
     CHECK(outcomes.back().error().code == "image_too_large");
+    CHECK(http.count() == count);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a file is sent as it is")
+{
+    const auto give = [&](const char *parameters, std::string bytes) {
+        connection = names.call("list", {.parameters = ids(parameters), .body = std::move(bytes), .bodyType = "text/plain"}, receive());
+    };
+    const std::string bytes("\0\xff\r\n", 4);
+    give(R"({"library": "a&b"})", bytes);
+    CHECK(asked() == "POST /api/lists?library=a%26b");
+    CHECK(http.last().header("Content-Type") == "application/octet-stream");
+    CHECK(http.last().request.body == bytes);
+    http.last().answer(202, ids(R"({"data": {"found": 2}})"));
+    CHECK(outcomes.back()->value["found"] == Json(2));
+
+    give(R"({"library": "a"})", bytes);
+    http.last().answer(422, ids(R"({"error": {"code": 422, "message": "This is no list.", "details": {"reason": "no_list"}}})"));
+    CHECK(outcomes.back().error().message == "This is no list.");
+    CHECK(outcomes.back().error().reason == "no_list");
+    give(R"({"library": "a"})", bytes);
+    http.last().answer(500, Json::object());
+    CHECK(outcomes.back().error().message == "Not sent.");
+
+    const auto count = http.count();
+    give(R"({"library": "a"})", "12345");
+    CHECK(outcomes.back().error() == failure("file_too_large", "Too large."));
+    give(R"({"library": "a"})", "");
+    CHECK(outcomes.back().error() == failure("file_unreadable", "Unreadable."));
+    give("{}", bytes);
+    CHECK(outcomes.back().error().code == "missing_parameter");
     CHECK(http.count() == count);
 }
 

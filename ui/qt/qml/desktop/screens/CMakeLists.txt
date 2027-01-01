@@ -143,6 +143,7 @@ qt_add_qml_module(desktop_screens
         podcasts/PodcastEpisodeList.qml
         podcasts/PodcastEpisodePage.qml
         podcasts/PodcastEpisodeRow.qml
+        podcasts/PodcastListLines.qml
         podcasts/PodcastNotes.qml
         podcasts/PodcastRoutes.qml
         podcasts/PodcastSearchResults.qml

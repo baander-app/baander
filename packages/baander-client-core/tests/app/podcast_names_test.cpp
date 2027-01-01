@@ -107,6 +107,82 @@ TEST_CASE_FIXTURE(Fixture, "a subscription has the lists read again")
     }
 }
 
+TEST_CASE_FIXTURE(Fixture, "a list from another app is brought, followed and ended")
+{
+    const std::string own = "GET /api/podcasts/subscriptions", bring = "POST /api/podcasts/subscriptions/list?library=pod";
+    const auto left = [](int waiting, const char *refused) {
+        return R"({"maySubscribe": true, "libraries": [{"publicId": "pod", "name": "Podcasts"}], "subscriptions": [], "list": {"waiting": )" + std::to_string(waiting)
+            + R"(, "refused": )" + refused + "}}";
+    };
+    const auto subscriptions = watch("podcasts.subscriptions");
+    answer(own, left(0, "[]"));
+    const auto list = [&] { return subscriptions->value()["value"]["list"]; };
+    CHECK(list()["waitingText"] == Json(""));
+
+    call("podcasts.bringList", R"({"library": "pod"})", "<opml/>");
+    CHECK(asked(bring).request.body == "<opml/>");
+    answer(bring, R"({"found": 5, "known": 1, "added": 3})", 202);
+    REQUIRE(answers.back());
+    CHECK(answers.back()->value == *Json::parse(R"({"message": "Bånder adds 3 podcasts, which takes about a minute. You need not wait here."})"));
+    pass(1s);
+    answer(own, left(3, "[]"));
+    CHECK(list()["waitingText"] == Json("3 podcasts of your list are still to come."));
+    // The server announces each of them.
+    change("catalog");
+    pass(1s);
+    answer(own, left(2, R"([{"name": "Night Tales", "address": null, "message": "This is no address."}])"));
+    CHECK(list()["waitingText"] == Json("2 podcasts of your list are still to come."));
+    CHECK(list()["refusedText"] == Json("1 podcast of your list could not be added."));
+
+    call("podcasts.endList", R"({"part": "waiting"})");
+    CHECK(asked("DELETE /api/podcasts/subscriptions/list/waiting").request.body.empty());
+    answer("DELETE /api/podcasts/subscriptions/list/waiting", "null", 204);
+    REQUIRE(answers.back());
+    answer(own, left(0, R"([{"name": "Night Tales", "address": null, "message": "This is no address."}])"));
+    CHECK(list()["waitingText"] == Json(""));
+    call("podcasts.endList", R"({"part": "waiting"})");
+    asked("DELETE /api/podcasts/subscriptions/list/waiting").answer(500, Json::object());
+    CHECK(answers.back().error().message == "The rest of the list could not be stopped. Try again.");
+    call("podcasts.endList", R"({"part": "refused"})");
+    asked("DELETE /api/podcasts/subscriptions/list/refused").answer(500, Json::object());
+    CHECK(answers.back().error().message == "The note could not be removed. Try again.");
+    call("podcasts.endList", "{}");
+    CHECK(answers.back().error().code == "missing_parameter");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a list that the server does not take says why")
+{
+    const std::string bring = "POST /api/podcasts/subscriptions/list?library=pod";
+    const auto refusal = [&](std::string file) {
+        call("podcasts.bringList", R"({"library": "pod"})", std::move(file));
+        return answers.empty() ? Failure{} : answers.back().error();
+    };
+    CHECK(refusal("").message == "This file is empty or cannot be read.");
+    CHECK(refusal(std::string(4 * 1024 * 1024 + 1, 'x')).message == "This file is too large for a list of podcasts.");
+    CHECK(asking().empty());
+    refusal(std::string(4 * 1024 * 1024, 'x'));
+    answer(bring, R"({"message": "This is no list of podcasts. Look for an export as OPML in the other app.", "code": 422, "details": {"reason": "no_list"}})", 422);
+    CHECK(answers.back().error().message == "This is no list of podcasts. Look for an export as OPML in the other app.");
+    CHECK(answers.back().error().reason == "no_list");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a member saves their own subscriptions")
+{
+    const std::string read = "GET /api/podcasts/subscriptions/list";
+    call("podcasts.exportList", "{}");
+    test::FakeHttp::Exchange &exchange = asked(read);
+    exchange.head(200, {{"Content-Type", "text/x-opml; charset=UTF-8"}});
+    exchange.done({.error = HttpError::None, .detail = {}, .body = "<opml version=\"2.0\"/>"});
+    clock.settle();
+    REQUIRE(answers.back());
+    CHECK(answers.back()->body == "<opml version=\"2.0\"/>");
+    CHECK(answers.back()->bodyType == "text/x-opml; charset=UTF-8");
+    call("podcasts.exportList", "{}");
+    asked(read).fail(HttpError::Unreachable);
+    clock.settle();
+    CHECK(answers.back().error() == failure("server_unreachable", "Your subscriptions could not be saved. Try again."));
+}
+
 TEST_CASE_FIXTURE(Fixture, "a subscription is ended after a question")
 {
     const auto show = watch("podcasts.show", R"({"showId": "talk", "administrator": true, "utcOffset": 60, "dates": {"day": "d. MMMM y"}})");

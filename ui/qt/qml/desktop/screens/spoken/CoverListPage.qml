@@ -29,6 +29,10 @@ FocusScope {
     property string emptyActionText: ""
     /** A button at the top that adds to the list. */
     property string actionText: ""
+    /** Another one before it. */
+    property string sideActionText: ""
+    /** What stands below the heading, such as how far something is. */
+    property alias lines: lines.data
     /** The same after a search. */
     property string notFoundTitle: ""
     property string notFoundDescription: ""
@@ -45,14 +49,19 @@ FocusScope {
     readonly property alias orderBox: orderBox
     readonly property alias pager: pager
     readonly property alias actionButton: actionButton
+    readonly property alias sideActionButton: sideActionButton
 
     signal actionRequested()
+    signal sideActionRequested()
     signal emptyActionRequested()
 
     focus: false
     anchors.fill: parent
 
     function focusInitial() { root.forceActiveFocus(); }
+
+    /** The button of an empty list goes with the first card, also while a dialog that it opened has the focus. */
+    function leaveEmptyState() { if (!stateView.visible) DesktopKeys.leave(stateView, actionButton); }
 
     function readRoute() {
         const query = root.router ? root.router.query : {};
@@ -150,6 +159,14 @@ FocusScope {
                 }
 
                 DesktopButton {
+                    id: sideActionButton
+                    objectName: "coverListSideAction"
+                    visible: root.sideActionText.length > 0
+                    text: root.sideActionText
+                    onClicked: root.sideActionRequested()
+                }
+
+                DesktopButton {
                     id: actionButton
                     objectName: "coverListAction"
                     visible: root.actionText.length > 0
@@ -157,6 +174,11 @@ FocusScope {
                     variant: "primary"
                     onClicked: root.actionRequested()
                 }
+            }
+
+            Column {
+                id: lines
+                width: parent.width
             }
 
             MediaStateView {
@@ -169,6 +191,7 @@ FocusScope {
                 emptyDescription: root.queryText.length > 0 ? root.notFoundDescription : root.emptyDescription
                 emptyActionText: root.queryText.length > 0 ? "" : root.emptyActionText
                 loadingText: "Loading " + root.things + "…"
+                onVisibleChanged: root.leaveEmptyState()
                 onRetryRequested: listRead.retry()
                 onEmptyActionRequested: root.emptyActionRequested()
             }

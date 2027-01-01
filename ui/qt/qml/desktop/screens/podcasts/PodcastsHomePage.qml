@@ -24,11 +24,15 @@ FocusScope {
     readonly property alias shows: showsShelf
     readonly property alias subscribeButton: subscribeButton
     readonly property alias subscribing: subscribing
+    readonly property alias listLines: listLines
 
     focus: false
     anchors.fill: parent
 
     function focusInitial() { root.forceActiveFocus(); }
+
+    /** The button of the empty page goes with the first podcast, also while the dialog that it opened has the focus. */
+    function leaveEmptyState() { if (!newestState.visible) DesktopKeys.leave(newestState, subscribeButton); }
 
     ClientRead {
         id: startedRead
@@ -56,6 +60,7 @@ FocusScope {
         client: root.client
         auth: root.auth
         router: root.router
+        onClosed: root.leaveEmptyState()
     }
 
     PodcastCorrections {
@@ -80,18 +85,30 @@ FocusScope {
             width: Math.max(0, parent.width - 2 * x)
             spacing: DesktopTheme.layout.sectionGap
 
-            DesktopPageHeader {
+            Column {
                 width: parent.width
-                title: root.title
+                spacing: 8
 
-                DesktopButton {
-                    id: subscribeButton
-                    objectName: "podcastSubscribe"
-                    visible: subscribing.offered
-                    text: "Subscribe"
-                    size: "sm"
-                    variant: "primary"
-                    onClicked: subscribing.start()
+                DesktopPageHeader {
+                    width: parent.width
+                    title: root.title
+
+                    DesktopButton {
+                        id: subscribeButton
+                        objectName: "podcastSubscribe"
+                        visible: subscribing.offered
+                        text: "Subscribe"
+                        size: "sm"
+                        variant: "primary"
+                        onClicked: subscribing.start()
+                    }
+                }
+
+                PodcastListLines {
+                    id: listLines
+                    width: parent.width
+                    client: root.client
+                    list: subscribing.list
                 }
             }
 
@@ -148,6 +165,7 @@ FocusScope {
                     emptyDescription: subscribing.emptyText
                     emptyActionText: subscribing.emptyActionText
                     loadingText: "Loading episodes…"
+                    onVisibleChanged: root.leaveEmptyState()
                     onRetryRequested: newestRead.retry()
                     onEmptyActionRequested: subscribing.leadOn()
                 }

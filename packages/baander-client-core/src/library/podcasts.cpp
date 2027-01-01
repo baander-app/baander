@@ -97,6 +97,30 @@ Json readingsOf(const Json &feed)
     return lines;
 }
 
+/** `1 podcast` or `1,234 podcasts` */
+std::string podcastsText(std::int64_t count)
+{
+    return groupedText(count) + (count == 1 ? " podcast" : " podcasts");
+}
+
+/** What a page shows of the podcasts from other apps that are still to come or could not be added. */
+Json describedList(const Json &list)
+{
+    const std::int64_t waiting = list["waiting"].integer();
+    Json refused = Json::array();
+    for (const Json &podcast : list["refused"].items()) {
+        refused.append(Json::object({{"name", podcast["name"]}, {"message", podcast["message"]}}));
+    }
+    const auto count = static_cast<std::int64_t>(refused.size());
+    return Json::object({
+        {"waiting", waiting},
+        {"waitingText", waiting == 0 ? std::string() : podcastsText(waiting) + " of your list " + (waiting == 1 ? "is" : "are") + " still to come."},
+        {"refused", std::move(refused)},
+        {"refusedText", count == 0 ? std::string() : podcastsText(count) + " of your list could not be added."},
+        {"refusedAction", count == 0 ? "" : count == 1 ? "Show it" : "Show them"},
+    });
+}
+
 /** `2026-12-24`, which is the day of the time by this clock. */
 std::string dayOf(WallTime time, std::chrono::minutes utcOffset)
 {
@@ -170,10 +194,28 @@ void describeSubscriptions(Json &subscriptions, bool isAdministrator)
         : hasLibrary                                 ? "Your account may not subscribe to podcasts."
         : isAdministrator                            ? "Subscribing needs a podcast library that Bånder keeps itself."
                                                      : "An administrator can create a podcast library that Bånder keeps itself.");
+    subscriptions.set("canExport", !subscriptions["subscriptions"].items().empty());
+    subscriptions.set("list", describedList(subscriptions["list"]));
     if (!hasLibrary) return;
     for (Json &library : subscriptions.member("libraries").mutableItems()) {
         library.set("sharedText", "Everybody who can open " + library["name"].string() + " will see this podcast.");
     }
+}
+
+std::string broughtText(const Json &brought)
+{
+    // The server subscribes to one podcast every six seconds.
+    constexpr std::int64_t kPodcastsInMinute = 10;
+    const std::int64_t added = brought["added"].integer();
+    const std::int64_t known = brought["known"].integer();
+    if (added == 1) return "Bånder adds 1 podcast. You need not wait here.";
+    if (added > 1) {
+        const std::int64_t minutes = (added + kPodcastsInMinute - 1) / kPodcastsInMinute;
+        return "Bånder adds " + podcastsText(added) + ", which takes about " + (minutes == 1 ? "a minute" : std::to_string(minutes) + " minutes")
+            + ". You need not wait here.";
+    }
+    if (known == 0 || known != brought["found"].integer()) return "No podcast of this list could be added.";
+    return known == 1 ? "Your library has the podcast of this list already." : "Your library has all " + podcastsText(known) + " of this list already.";
 }
 
 std::expected<Json, Failure> newSubscription(const Json &entered)

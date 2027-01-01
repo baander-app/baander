@@ -28,9 +28,9 @@ class ScriptedDownloads;
  * The client core over a server that a QML test writes in JavaScript, so a page test covers the names, the
  * routes behind them and how their answers are read. `server` has the functions of the `FakeServer`:
  * `get(path, callback)` or `getWithQuery(path, query, callback)`, and so on, or `request` for all of them. A
- * number in a query arrives as one, and a name such as `channels[]` holds an array. An answer with a `file` in place of
- * `data` has the bytes of that file, a picture for example. The client is signed in, and
- * answers itself what the server says of the account.
+ * number in a query arrives as one, and a name such as `channels[]` holds an array. A file in the body of a request
+ * arrives as its `text`. An answer with a `file` in place of `data` has the bytes of that file, a picture for example, and
+ * one with a `text` has that. The client is signed in, and answers itself what the server says of the account.
  */
 class ScriptedClient : public ClientNames, private client::Http, private client::WebSocket
 {
