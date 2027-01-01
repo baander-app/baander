@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\SpokenAudio\Infrastructure\Feed;
 
 /**
- * Mends in a file what programs write into feeds and XML does not allow: entities of HTML, ampersands that are not written
- * as one, and control characters. Each of them ends the reading of a feed.
+ * Makes a file from outside one that libxml reads in seconds and to its end. Programs write into feeds what XML does not
+ * allow: entities of HTML, ampersands that are not written as one, and control characters.
  */
 final readonly class FeedRepair
 {
@@ -28,6 +28,17 @@ final readonly class FeedRepair
 
     /** Tags and marked texts. A feed with 5,000 entries has about 400,000. */
     private const int MOST_TAGS = 1_000_000;
+
+    /** Encodings beside UTF-8 and UTF-16 that are read. In each of them the bytes of SPLITS are those signs and nothing else. */
+    private const array ENCODINGS = [
+        'iso-8859-1', 'iso-8859-2', 'iso-8859-3', 'iso-8859-4', 'iso-8859-5', 'iso-8859-6', 'iso-8859-7', 'iso-8859-8', 'iso-8859-9', 'iso-8859-10',
+        'iso-8859-13', 'iso-8859-14', 'iso-8859-15', 'windows-1250', 'windows-1251', 'windows-1252', 'windows-1253', 'windows-1254', 'windows-1255',
+        'windows-1256', 'windows-1257', 'windows-1258', 'koi8-r', 'koi8-u', 'shift_jis', 'euc-jp', 'euc-kr', 'gb2312', 'gbk', 'gb18030', 'big5',
+    ];
+
+    /** A file whose signs are one byte long is in UTF-8 whatever it says. */
+    private const array UTF_8 = ['utf-8', 'utf8', 'us-ascii', 'ascii', 'utf-16', 'utf-16le', 'utf-16be', 'unicode'];
+    private const string SPLITS = "\n\r\t >";
 
     private const string TAG = '~\G<[^<>"\']*+(?:"[^"]*+"[^<>"\']*+|\'[^\']*+\'[^<>"\']*+)*+>~';
 
@@ -67,14 +78,80 @@ final readonly class FeedRepair
         });
     }
 
-    /** Some programs write empty lines before the declaration, where XML allows nothing. */
-    public static function dropLeadingSpace(string $path): void
+    /**
+     * Writes the file in UTF-8, and without its declaration and the empty lines that some programs write before it. libxml
+     * then reads the signs that are measured here. It would follow a declaration to encodings such as UTF-7, in which the
+     * bytes say nothing of the tags.
+     *
+     * @param \Closure(): void $breathe called between the parts
+     *
+     * @return bool false for an encoding that is not read, and for what does not begin with a tag
+     */
+    public static function toUtf8(string $path, \Closure $breathe): bool
     {
         $head = (string) file_get_contents($path, length: 4096);
-        $space = strspn($head, " \t\r\n");
-        if ($space > 0 && $space < strlen($head)) {
-            self::rewrite($path, $space, static fn (string $part): string => $part);
+        [$encoding, $mark] = match (true) {
+            str_starts_with($head, "\xEF\xBB\xBF") => ['utf-8', 3],
+            str_starts_with($head, "\xFF\xFE") => ['utf-16le', 2],
+            str_starts_with($head, "\xFE\xFF") => ['utf-16be', 2],
+            preg_match('~\A(?:\s\x00)*+<\x00~', $head) === 1 => ['utf-16le', 0],
+            preg_match('~\A(?:\x00\s)*+\x00<~', $head) === 1 => ['utf-16be', 0],
+            default => [self::declared($head), 0],
+        };
+        if ($encoding === null) {
+            return false;
         }
+        $rest = '';
+        $isBegun = false;
+        self::rewrite($path, $mark, static function (string $part, bool $isLast) use ($encoding, $breathe, &$rest, &$isBegun): string {
+            $breathe();
+            $text = $rest . $part;
+            $whole = $isLast ? strlen($text) : self::wholeSigns($text, strlen($rest), $encoding);
+            $rest = substr($text, $whole);
+            $text = substr($text, 0, $whole);
+            if ($encoding !== 'utf-8') {
+                $text = (string) \UConverter::transcode($text, 'UTF-8', $encoding);
+            }
+            if ($isBegun || $text === '') {
+                return $text;
+            }
+            $isBegun = true;
+
+            return (string) preg_replace('~\A\s*+(?:<\?xml\s[^>]{0,1000}\?>\s*+)?~', '', $text);
+        });
+
+        return preg_match('~\A<(?!\?xml\s|\x00)~', (string) file_get_contents($path, length: 8)) === 1;
+    }
+
+    /** The encoding that a file with signs of one byte says it has. Null for one that is not read. */
+    private static function declared(string $head): ?string
+    {
+        $name = preg_match('~\A\s*+<\?xml\s[^>]*?\sencoding\s*=\s*["\']([\w.:-]+)["\']~', $head, $found) === 1 ? strtolower($found[1]) : 'utf-8';
+
+        return match (true) {
+            in_array($name, self::UTF_8, true) => 'utf-8',
+            in_array($name, self::ENCODINGS, true) => $name,
+            default => null,
+        };
+    }
+
+    /** @return int how many bytes of a text end with a whole sign; what stood before $known has no end of one */
+    private static function wholeSigns(string $text, int $known, string $encoding): int
+    {
+        if ($encoding === 'utf-8') {
+            return strlen($text);
+        }
+        if ($encoding === 'utf-16le' || $encoding === 'utf-16be') {
+            $whole = strlen($text) - strlen($text) % 2;
+            $high = $whole === 0 ? 0 : ord($text[$whole - ($encoding === 'utf-16le' ? 1 : 2)]);
+
+            // The first half of a sign that has two.
+            return $high >= 0xD8 && $high <= 0xDB ? $whole - 2 : $whole;
+        }
+        $added = substr($text, $known);
+        $open = strcspn(strrev($added), self::SPLITS);
+
+        return $open === strlen($added) ? 0 : strlen($text) - $open;
     }
 
     /**

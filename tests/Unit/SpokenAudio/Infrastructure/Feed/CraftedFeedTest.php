@@ -40,6 +40,8 @@ final class CraftedFeedTest extends TestCase
             'small entries' => '5000 read',
             'addresses of itself' => '1 read',
             'attributes of one tag' => '1 read',
+            'attributes of one tag in UTF-16' => '1 read',
+            'attributes of one tag in UTF-7' => 'none',
             'marked texts and a mistake' => 'none',
             'entities' => '1 read',
             'entities in many texts' => '1 read',

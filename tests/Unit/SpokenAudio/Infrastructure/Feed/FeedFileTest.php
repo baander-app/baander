@@ -32,7 +32,7 @@ final class FeedFileTest extends TestCase
 
     public function testAShowAndItsEpisodesAreReadAsTheFeedHasThem(): void
     {
-        $feed = FeedFile::open(dirname(__DIR__, 4) . '/Fixtures/Podcasts/feeds/havnesnak.xml', new DateTimeImmutable(self::NOW));
+        $feed = $this->open((string) file_get_contents(dirname(__DIR__, 4) . '/Fixtures/Podcasts/feeds/havnesnak.xml'));
 
         self::assertEquals(new ShowFacts('Havnesnak', 'Ghita Nørby & Ove Sprogøe', "Om skibe, kajer og kaffe.\nHver torsdag."), $feed->facts->show);
         self::assertSame('https://media.baander.app/havnesnak.jpg', $feed->facts->picture);
@@ -118,6 +118,15 @@ final class FeedFileTest extends TestCase
         $item = '<item><title>%s</title><enclosure url="https://media.baander.app/a.mp3"/></item>';
         $feed = static fn (string $title, string $head = '<?xml version="1.0" encoding="UTF-8"?>', string $root = 'rss'): string => $head . "<{$root}><channel><title>{$title}</title>" . sprintf($item, $title) . "</channel></{$root}>";
         yield 'in Latin-1' => [mb_convert_encoding($feed('Søhest', '<?xml version="1.0" encoding="ISO-8859-1"?>'), 'ISO-8859-1'), ['Søhest', 'Søhest']];
+        yield 'in Windows-1252 in single quotes' => [mb_convert_encoding($feed('Søhest – €', "<?xml version='1.0' encoding = 'Windows-1252' standalone='yes'?>"), 'Windows-1252'), ['Søhest – €', 'Søhest – €']];
+        yield 'in Shift JIS' => [mb_convert_encoding($feed('表示ソ', '<?xml version="1.0" encoding="Shift_JIS"?>'), 'SJIS'), ['表示ソ', '表示ソ']];
+        foreach (['UTF-16LE' => "\xFF\xFE", 'UTF-16BE' => "\xFE\xFF"] as $encoding => $mark) {
+            $text = mb_convert_encoding($feed('Søhest 🐎', "\n<?xml version=\"1.0\" encoding=\"utf-16\"?>\n"), $encoding);
+            yield "in {$encoding}" => [$mark . $text, ['Søhest 🐎', 'Søhest 🐎']];
+            yield "in {$encoding} without a mark" => [$text, ['Søhest 🐎', 'Søhest 🐎']];
+        }
+        yield 'in UTF-8 that is declared as UTF-16' => [$feed('Søhest', '<?xml version="1.0" encoding="utf-16"?>'), ['Søhest', 'Søhest']];
+        yield 'with a style sheet' => [$feed('Søhest', '<?xml version="1.0" encoding="UTF-8"?><?xml-stylesheet href="/feed.xsl" type="text/xsl"?>'), ['Søhest', 'Søhest']];
         yield 'with a byte order mark' => ["\u{FEFF}" . $feed('Søhest'), ['Søhest', 'Søhest']];
         yield 'behind empty lines' => ["\r\n\n  " . $feed('Søhest'), ['Søhest', 'Søhest']];
         yield 'without a declaration' => [$feed('Søhest', ''), ['Søhest', 'Søhest']];
@@ -148,6 +157,11 @@ final class FeedFileTest extends TestCase
         yield 'space' => ["\n\n"];
         yield 'words' => ['Havnesnak'];
         yield 'audio' => ["ID3\x04\x00\x00\x00\x00\x00\x00\xFF\xFB"];
+        foreach (['UTF-7', 'ISO-2022-JP', 'IBM037', 'x-unknown'] as $encoding) {
+            yield "a feed in {$encoding}" => ["<?xml version=\"1.0\" encoding=\"{$encoding}\"?><rss><channel><title>A</title>{$item}</channel></rss>"];
+        }
+        yield 'a feed in UTF-7 that says something else first' => ["<?xml version=\"1.0 encoding='utf-8' \" encoding=\"UTF-7\"?>+ADw-rss+AD4-<channel><title>A</title>{$item}</channel></rss>"];
+        yield 'two declarations' => ['<?xml version="1.0"?><?xml version="1.0" encoding="UTF-7"?><rss><channel><title>A</title>' . $item . '</channel></rss>'];
         yield 'a page' => ['<!DOCTYPE html><html><head><title>Havnesnak</title><link rel="alternate" type="application/rss+xml" href="/feed"></head><body><p>Hej<br></body></html>'];
         yield 'an Atom feed' => ['<feed xmlns="http://www.w3.org/2005/Atom"><title>Havnesnak</title><entry><title>A</title></entry></feed>'];
         yield 'a feed of news' => ['<rss><channel><title>Nyt</title><item><title>A</title><link>https://baander.app/a</link></item></channel></rss>'];

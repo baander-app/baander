@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\SpokenAudio\Infrastructure\Feed;
 
 use App\SpokenAudio\Infrastructure\Feed\FeedRepair;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class FeedRepairTest extends TestCase
@@ -26,12 +27,31 @@ final class FeedRepairTest extends TestCase
         unlink($path);
     }
 
+    /** A sign takes up to four bytes, and the end of a part can divide it. */
+    #[TestWith(['UTF-16LE', "\xFF\xFE"])]
+    #[TestWith(['UTF-16BE', "\xFE\xFF"])]
+    #[TestWith(['SJIS', '<?xml version="1.0" encoding="Shift_JIS"?>'])]
+    public function testASignStaysWholeWhereverTwoPartsOfTheFileMeet(string $encoding, string $head): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'feed-') ?: throw new \RuntimeException('No temporary file.');
+        $signs = $encoding === 'SJIS' ? 'ソ 表 示' : 'a🐎ø 🐎🐎';
+        for ($shift = 0; $shift <= 14; ++$shift) {
+            $text = '<a>' . str_repeat('x ', 65_530) . str_repeat('y', $shift) . $signs . str_repeat(' z', 65_530) . $signs;
+            file_put_contents($path, $head . mb_convert_encoding($text, $encoding, 'UTF-8'));
+
+            self::assertTrue(FeedRepair::toUtf8($path, static function (): void {}));
+            self::assertSame($text, file_get_contents($path), "{$shift} further");
+        }
+        unlink($path);
+    }
+
     public function testAnEmptyFileStaysEmpty(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'feed-') ?: throw new \RuntimeException('No temporary file.');
-        FeedRepair::dropLeadingSpace($path);
+        $isRead = FeedRepair::toUtf8($path, static function (): void {});
         FeedRepair::mend($path, static function (): void {});
 
+        self::assertFalse($isRead);
         self::assertSame('', file_get_contents($path));
         unlink($path);
     }

@@ -67,6 +67,7 @@ final readonly class FeedFile implements ReadFeedInterface
     ) {}
 
     /**
+     * @param string            $path    of a file that is changed: what ends the reading of a feed is mended in it
      * @param ?\Closure(): void $breathe called again and again while the feed is read, which can take seconds
      *
      * @throws NoPodcastException for anything but a feed with a title and an entry that has an audio file
@@ -74,7 +75,9 @@ final readonly class FeedFile implements ReadFeedInterface
     public static function open(string $path, DateTimeImmutable $now = new DateTimeImmutable(), ?\Closure $breathe = null): self
     {
         $breathe ??= static function (): void {};
-        FeedRepair::dropLeadingSpace($path);
+        if (!FeedRepair::toUtf8($path, $breathe)) {
+            throw new NoPodcastException();
+        }
         $isCut = FeedRepair::cutCrafted($path, $breathe);
         [$isWhole, $feed] = self::survey($path, $now, $breathe);
         if (!$isWhole && !$isCut) {

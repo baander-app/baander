@@ -25,10 +25,10 @@ $repeated = static function (string $head, string $part, string $tail): string {
     return $head . str_repeat($part, $times) . $tail;
 };
 $channel = "<rss><channel><title>Havnesnak</title>{$item}";
-$attributes = static function () use ($channel): string {
+$attributes = static function (string $value = '', int $bytes = BYTES) use ($channel): string {
     $tag = '<x';
-    for ($number = 0; strlen($tag) < BYTES - 1000; ++$number) {
-        $tag .= " a{$number}=\"\"";
+    for ($number = 0; strlen($tag) < $bytes - 1000; ++$number) {
+        $tag .= " a{$number}=\"{$value}\"";
     }
 
     return "{$channel}{$tag}/></channel></rss>";
@@ -41,6 +41,13 @@ $document = match ($_SERVER['argv'][1]) {
     'small entries' => $repeated($channel, '<item><enclosure url="https://a.baander.app/a"/></item>', '</channel></rss>'),
     'addresses of itself' => $repeated('<rss xmlns:a="http://www.w3.org/2005/Atom"><channel><title>Havnesnak</title>' . $item, '<a:link rel="self" href="https://a.baander.app/a"/>', '</channel></rss>'),
     'attributes of one tag' => $attributes(),
+    // Both bytes of the sign are those of a quotation mark. libxml itself ends a tag of ten million signs.
+    'attributes of one tag in UTF-16' => $attributes("\u{2222}", 2_800_000)
+        |> (static fn (string $feed): string => mb_convert_encoding($feed, 'UTF-16', 'UTF-8'))
+        |> (static fn (string $feed): string => "\xFE\xFF" . $feed),
+    'attributes of one tag in UTF-7' => $attributes(bytes: 8_000_000)
+        |> (static fn (string $feed): string => strtr($feed, ['<' => '+ADw-', '"' => '+ACI-']))
+        |> (static fn (string $feed): string => '<?xml version="1.0" encoding="UTF-7"?>' . $feed),
     'marked texts and a mistake' => $repeated("{$channel}<x>&nbsp;", '<![CDATA[]]>', '</x></channel></rss>'),
     'entities' => $repeated("{$channel}<x>", '&amp;', '</x></channel></rss>'),
     'entities in many texts' => $repeated($channel, '<x>' . str_repeat('&amp;', 49_000) . '</x>', '</channel></rss>'),
