@@ -1060,7 +1060,8 @@ as well, except where this section says something else.
 - **Page:** a plain sheet in the color of the publisher, white where the book sets none. A line of text is at most 38
   times as wide as its type is high, and the sheet stands in the middle of a wider window. Two sheets stand side by
   side from 880px on. A section begins on a new sheet, at the left one of two; the other stays empty where the last
-  one ends. A section that is one picture, such as the cover, has the whole sheet for it. Pages without words are
+  one ends. A section that is one picture, such as the cover, has the whole sheet for it, without the background of
+  the publisher's box around it. Pages without words are
   passed over. "The cover alone" and "Shift pairs" are not there.
 - **Where one is:** the lower bar shows the chapter, the share of the book that is read, and the minutes that are left
   in the chapter: "The Road North", "38 %", "12 minutes left in this chapter". The share is that of the last word in
@@ -1131,6 +1132,9 @@ The panel View has other choices for a book, in this order. They count for all b
 | Simple text | off or on |
 
 - A choice keeps the first word in sight in sight.
+- In columns narrower than 30 times the size of the text the browser divides words, where the book names its language and
+  the browser has a dictionary for it. Headings and code stay whole, and a publisher's own rule comes first.
+- A double click selects the word below it. On a link or a highlight it is two clicks.
 - "Simple text" leaves out the fonts and colors of the publisher: Geist and the fonts that follow it, black on white,
   with links underlined. Sizes, bold and italic words, pictures and tables stay.
 - The inverted paper turns the page and leaves pictures alone, on a white ground where they are transparent. A picture

@@ -515,6 +515,7 @@ export class BookView implements FlowHost {
       get rightToLeft() { return view().book.rightToLeft },
       press: (at, hand) => this.onPress(at, hand),
       hover: at => { this.layer.style.cursor = this.cursorAt(at) },
+      doublePress: at => this.onDoublePress(at),
       beginSelection: (at, hand) => this.beginSelection(at, hand),
       extendSelection: to => this.extendSelection(to),
       endSelection: () => this.endSelection(),
@@ -622,6 +623,14 @@ export class BookView implements FlowHost {
     const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? 'text').shown)
     const zone = at.x < edge ? 'left' : at.x > this.size.width - edge ? 'right' : 'middle'
     this.tell({ type: 'tap', zone, hand })
+  }
+
+  /** Selects the word, except on a link or a highlight, which takes each click for itself. */
+  private onDoublePress(at: Point): void {
+    const sheet = this.sheetAt(at)
+    const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)
+    if (isTaken || !this.beginSelection(at, 'mouse')) return this.onPress(at, 'mouse')
+    this.endSelection()
   }
 
   // Links

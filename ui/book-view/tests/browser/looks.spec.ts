@@ -329,6 +329,50 @@ test.describe('the look', () => {
     expect(await styleOf()).toMatchObject({ color: printed.color, fontFamily: printed.fontFamily })
   })
 
+  test('words are divided in a narrow column alone, and never in headings and code', async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const reader = new Reader(page)
+    await reader.open(book([STORY]))
+    const look = () => page.evaluate(() => {
+      const frame = document.querySelector<HTMLIFrameElement>('[data-section="2"] iframe')!
+      const inside = frame.contentDocument!
+      const of = (element: Element | null) => element && frame.contentWindow!.getComputedStyle(element).hyphens
+      const code = inside.body.appendChild(inside.createElement('code'))
+      const styles = { text: of(inside.querySelector('p')), heading: of(inside.querySelector('h1, h2, h3')), code: of(code) }
+      code.remove()
+      const divided: { word: string; x: number; y: number }[] = []
+      const { left, top } = frame.getBoundingClientRect()
+      const words = inside.createTreeWalker(inside.body, NodeFilter.SHOW_TEXT)
+      while (words.nextNode()) {
+        for (const { 0: word, index } of words.currentNode.textContent!.matchAll(/\p{L}{6,}/gu)) {
+          const range = inside.createRange()
+          range.setStart(words.currentNode, index)
+          range.setEnd(words.currentNode, index + word.length)
+          const parts = [...range.getClientRects()]
+          if (new Set(parts.map(part => Math.round(part.top))).size < 2) continue
+          divided.push({ word, x: left + parts[0].left + parts[0].width / 2, y: top + parts[0].top + parts[0].height / 2 })
+        }
+      }
+
+      return { ...styles, divided, hasSoftHyphen: inside.body.textContent!.includes('\u00ad') }
+    })
+    const narrow = await look()
+    expect(narrow).toMatchObject({ text: 'auto', heading: 'manual', code: 'manual', hasSoftHyphen: false })
+    // The browsers of the test image differ in the dictionaries that they bring.
+    if (browserName === 'chromium') {
+      const [{ word, x, y }] = narrow.divided.filter(part => part.x < 390 && part.y < 700)
+      await reader.forget()
+      await page.mouse.dblclick(x, y)
+      await reader.next('selection')
+      // The selection lies on both parts, and its text has no hyphen. A word takes the sign behind it along.
+      expect((await reader.events('selection')).at(-1)?.selected?.text).toMatch(new RegExp(`^${word}[.,;:!?]?$`))
+      await expect(page.locator('[data-selection] > div')).toHaveCount(2)
+    }
+
+    await reader.after('place', () => page.setViewportSize({ width: 1000, height: 800 }))
+    expect(await look()).toMatchObject({ text: 'manual', divided: [] })
+  })
+
   test('the choices for lines and margins count, and text in rem grows', async ({ page }) => {
     const reader = new Reader(page)
     await reader.open(book([STORY]))

@@ -176,7 +176,7 @@ export class SectionDocument {
     const direction = this.isVertical ? this.writing.direction : this.turnsLeft ? 'rtl' : 'ltr'
     const text = { width: page.width - 2 * margin.x, height: page.height - margin.y - margin.below }
     const isPaged = height !== 'auto'
-    const style = sectionStyle(look) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : '')
+    const style = sectionStyle(look, this.isVertical ? Infinity : text.width) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : '')
     if (this.style.textContent !== style) this.style.textContent = style
     put(this.root, {
       ...hundredths(text),

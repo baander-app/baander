@@ -40,7 +40,11 @@ test('says which words stand beside a place', async ({ page }) => {
   expect(around.before + around.after).toContain((await reader.next('place')).around.after)
   await reader.send({ type: 'look', look: { ...LOOK, size: 60 } })
   await reader.rest()
-  expect((await reader.next('place')).around.after).toMatch(/^Priser på svovlstikker/)
+  // Another size begins the page at other words, and these are the ones beside its place.
+  const larger = await reader.next('place')
+  const letters = (text: string) => text.replaceAll(/\s/g, '')
+  expect(letters(larger.around.after).startsWith(letters(larger.pages[0].text).slice(0, 12))).toBe(true)
+  expect(larger.pages[0].text).toContain('Priser på')
 })
 
 for (const pages of ['one', 'two'] as const) {
@@ -92,6 +96,14 @@ test('a section begins on a new sheet, and a picture has a whole one', async ({ 
   expect(plate.left + plate.width / 2).toBeCloseTo(plate.sheet / 2, -1)
   expect(plate.height).toBeGreaterThan(plate.window * 0.8)
   expect(plate.width / plate.height).toBeCloseTo(0.75, 1)
+
+  // A box of the publisher around the picture draws nothing beside it, and the page keeps its color.
+  const colors = await page.evaluate(() => {
+    const inside = document.querySelector<HTMLIFrameElement>('[data-section="1"] iframe')!.contentDocument!
+
+    return { box: getComputedStyle(inside.querySelector('.plate')!).backgroundColor, page: inside.body.style.background }
+  })
+  expect(colors).toEqual({ box: 'rgba(0, 0, 0, 0)', page: '' })
 
   const story = await reader.turn()
   expect(story.start).toEqual({ section: 2, character: 0 })

@@ -5,6 +5,9 @@ import { WheelTurns } from './wheel-turns.ts'
 const DRAG_FROM = 10
 const SELECT_FROM = 4
 
+/** Two clicks within this time are a double click. */
+const DOUBLE_CLICK_MS = 400
+
 /** A finger that rests this long on a word selects it. */
 const LONG_PRESS_MS = 500
 
@@ -31,6 +34,8 @@ export interface HandTasks {
   /** Whether a finger moves the pages, and not the browser the text. */
   readonly swipes: boolean
   press(at: Point, hand: 'mouse' | 'finger'): void
+  /** The second of two quick clicks at one place. */
+  doublePress(at: Point): void
   hover(at: Point): void
   /** Selects the word at a point, if one is there. */
   beginSelection(at: Point, hand: 'mouse' | 'finger'): boolean
@@ -55,6 +60,8 @@ export class Hands {
   private readonly tasks: HandTasks
   private gesture: Gesture = { kind: 'none' }
   private pointer: number | null = null
+  /** The last click of the mouse, until a second one has followed. */
+  private clicked: Moment | null = null
   private resting: ReturnType<typeof setTimeout> | undefined
   private hovering = 0
   private readonly wheel = new WheelTurns()
@@ -157,12 +164,20 @@ export class Hands {
     this.gesture = { kind: 'none' }
     clearTimeout(this.resting)
     if (gesture.kind === 'press') {
-      if (isDone) this.tasks.press(at, gesture.hand)
+      if (isDone) this.pressed(at, gesture.hand, event.timeStamp)
     } else if (gesture.kind === 'swipe') {
       this.tasks.release(isDone && this.turns(gesture, at, event.timeStamp))
     } else if (gesture.kind !== 'none') {
       this.tasks.endSelection()
     }
+  }
+
+  private pressed(at: Point, hand: 'mouse' | 'finger', time: number): void {
+    const { clicked } = this
+    const isSecond = hand === 'mouse' && clicked !== null && time - clicked.time < DOUBLE_CLICK_MS && distance(clicked.at, at) <= SELECT_FROM
+    this.clicked = hand === 'mouse' && !isSecond ? { at, time } : null
+    if (isSecond) this.tasks.doublePress(at)
+    else this.tasks.press(at, hand)
   }
 
   /** Whether a swipe is far or quick enough, and still goes the way that it went. */

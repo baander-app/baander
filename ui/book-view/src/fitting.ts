@@ -134,7 +134,7 @@ export class Fitting {
     put(element, styles)
   }
 
-  /** The picture of a plate fills the page, whatever boxes stand around it. */
+  /** The picture of a plate fills the page, whatever boxes stand around it. What these draw would stand beside it as a frame. */
   private fitPlate(room: Size): void {
     const picture = this.plate
     const own = picture && this.ownSize(picture)
@@ -152,6 +152,8 @@ export class Fitting {
         'margin': '0',
         'padding': '0',
         'border': '0',
+        'background': 'none',
+        'box-shadow': 'none',
         'transform': 'none',
       })
     }

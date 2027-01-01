@@ -18,6 +18,15 @@ const MARGINS = {
 /** Beside the text of a page that can spare it, for the button of an app that turns the page: 4 px of air and 36 of button. */
 const BUTTON_ROOM = { from: 440, least: 46 } as const
 
+/** Below this width, as a multiple of the size of the text, whole words leave holes in the lines. */
+const NARROW_COLUMN = 30
+
+/** The browser divides words where it knows the language, which each section names, and adds no character to the text. */
+const HYPHENS = `
+  body { hyphens: auto; -webkit-hyphens: auto }
+  h1, h2, h3, h4, h5, h6, pre, code, kbd, samp { hyphens: manual; -webkit-hyphens: manual }
+`
+
 const LINES = { printed: null, wide: 1.75, wider: 2.1 } as const
 
 /** Pictures below this many lines of text belong to the text, as signs and letters do. */
@@ -131,13 +140,18 @@ const SPACED = (height: number) => `
   }
 `
 
-/** What the engine adds to the styles of a section with flowing text. */
-export function sectionStyle(look: Look): string {
+/**
+ * What the engine adds to the styles of a section with flowing text.
+ *
+ * @param column how long its lines are, in CSS pixels
+ */
+export function sectionStyle(look: Look, column: number): string {
   const height = LINES[look.lines]
 
   return `
     *, *::before, *::after { transition: none !important; animation: none !important }
     body { overflow-wrap: break-word }
+    ${column < NARROW_COLUMN * look.size ? HYPHENS : ''}
     img, svg:not(svg svg), video { max-width: 100% !important; max-height: calc(100 * var(--book-height)) !important; break-inside: avoid }
     img { object-fit: contain }
     pre { white-space: pre-wrap }

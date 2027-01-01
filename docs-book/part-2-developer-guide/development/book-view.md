@@ -71,6 +71,11 @@ loaded, four things happen in order.
    smaller `zoom`, and lets a picture that is the whole section fill the sheet. It also opens boxes
    that a browser cannot divide between two pages, because their end would be cut off.
 
+In a column narrower than 30 times the size of the text the engine asks the browser to divide words, with `hyphens: auto`
+and without `important`, so that a rule of the publisher wins. The browser draws the hyphens and adds no character, so
+places and marks stay where they are. It needs the language, which the server writes into each section, and a dictionary,
+which not every browser has for every language.
+
 The last step does most of its work for Firefox, where columns can do less than in Chromium and
 WebKit:
 

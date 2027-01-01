@@ -195,6 +195,7 @@
   // src/hands.ts
   var DRAG_FROM = 10;
   var SELECT_FROM = 4;
+  var DOUBLE_CLICK_MS = 400;
   var LONG_PRESS_MS = 500;
   var TURN_SHARE = 0.2;
   var FLICK_SPEED = 0.3;
@@ -205,6 +206,8 @@
     tasks;
     gesture = { kind: "none" };
     pointer = null;
+    /** The last click of the mouse, until a second one has followed. */
+    clicked = null;
     resting;
     hovering = 0;
     wheel = new WheelTurns();
@@ -295,12 +298,19 @@
       this.gesture = { kind: "none" };
       clearTimeout(this.resting);
       if (gesture.kind === "press") {
-        if (isDone) this.tasks.press(at2, gesture.hand);
+        if (isDone) this.pressed(at2, gesture.hand, event.timeStamp);
       } else if (gesture.kind === "swipe") {
         this.tasks.release(isDone && this.turns(gesture, at2, event.timeStamp));
       } else if (gesture.kind !== "none") {
         this.tasks.endSelection();
       }
+    }
+    pressed(at2, hand, time) {
+      const { clicked } = this;
+      const isSecond = hand === "mouse" && clicked !== null && time - clicked.time < DOUBLE_CLICK_MS && distance(clicked.at, at2) <= SELECT_FROM;
+      this.clicked = hand === "mouse" && !isSecond ? { at: at2, time } : null;
+      if (isSecond) this.tasks.doublePress(at2);
+      else this.tasks.press(at2, hand);
     }
     /** Whether a swipe is far or quick enough, and still goes the way that it went. */
     turns({ start, trail }, at2, time) {
@@ -468,6 +478,11 @@
     wide: { aside: [0.15, 36, 130], above: [0.09, 40, 96] }
   };
   var BUTTON_ROOM = { from: 440, least: 46 };
+  var NARROW_COLUMN = 30;
+  var HYPHENS = `
+  body { hyphens: auto; -webkit-hyphens: auto }
+  h1, h2, h3, h4, h5, h6, pre, code, kbd, samp { hyphens: manual; -webkit-hyphens: manual }
+`;
   var LINES = { printed: null, wide: 1.75, wider: 2.1 };
   var LINES_OF_A_SIGN = 3;
   var INVERTED = "invert(1) hue-rotate(180deg)";
@@ -534,11 +549,12 @@
     line-height: ${height} !important;
   }
 `;
-  function sectionStyle(look) {
+  function sectionStyle(look, column) {
     const height = LINES[look.lines];
     return `
     *, *::before, *::after { transition: none !important; animation: none !important }
     body { overflow-wrap: break-word }
+    ${column < NARROW_COLUMN * look.size ? HYPHENS : ""}
     img, svg:not(svg svg), video { max-width: 100% !important; max-height: calc(100 * var(--book-height)) !important; break-inside: avoid }
     img { object-fit: contain }
     pre { white-space: pre-wrap }
@@ -1957,7 +1973,7 @@
       if (!this.former.has(element2)) this.former.set(element2, element2.getAttribute("style"));
       put(element2, styles);
     }
-    /** The picture of a plate fills the page, whatever boxes stand around it. */
+    /** The picture of a plate fills the page, whatever boxes stand around it. What these draw would stand beside it as a frame. */
     fitPlate(room) {
       const picture = this.plate;
       const own = picture && this.ownSize(picture);
@@ -1975,6 +1991,8 @@
           "margin": "0",
           "padding": "0",
           "border": "0",
+          "background": "none",
+          "box-shadow": "none",
           "transform": "none"
         });
       }
@@ -2306,7 +2324,7 @@
       const direction = this.isVertical ? this.writing.direction : this.turnsLeft ? "rtl" : "ltr";
       const text = { width: page.width - 2 * margin.x, height: page.height - margin.y - margin.below };
       const isPaged = height !== "auto";
-      const style = sectionStyle(look) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : "");
+      const style = sectionStyle(look, this.isVertical ? Infinity : text.width) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : "");
       if (this.style.textContent !== style) this.style.textContent = style;
       put(this.root, {
         ...hundredths(text),
@@ -3254,6 +3272,7 @@
         hover: (at2) => {
           this.layer.style.cursor = this.cursorAt(at2);
         },
+        doublePress: (at2) => this.onDoublePress(at2),
         beginSelection: (at2, hand) => this.beginSelection(at2, hand),
         extendSelection: (to) => this.extendSelection(to),
         endSelection: () => this.endSelection(),
@@ -3341,6 +3360,13 @@
       const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? "text").shown);
       const zone = at2.x < edge ? "left" : at2.x > this.size.width - edge ? "right" : "middle";
       this.tell({ type: "tap", zone, hand });
+    }
+    /** Selects the word, except on a link or a highlight, which takes each click for itself. */
+    onDoublePress(at2) {
+      const sheet = this.sheetAt(at2);
+      const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2);
+      if (isTaken || !this.beginSelection(at2, "mouse")) return this.onPress(at2, "mouse");
+      this.endSelection();
     }
     // Links
     follow(sheet, link, hand) {

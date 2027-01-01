@@ -28,6 +28,32 @@ test.describe('selecting', () => {
     expect(await reader.next('tap')).toMatchObject({ zone: 'middle', hand: 'mouse' })
   })
 
+  test('a double click selects the word below it, and one on a highlight opens that twice', async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([STORY], { marks: [{ id: 'small', section: 2, start: 0, end: 4, color: 'blue' }] }))
+    await reader.forget()
+    const word = await reader.at(2, ['sneede'])
+    await page.mouse.dblclick(word.x, word.y)
+    await reader.next('selection')
+    expect((await reader.events('selection')).at(-1)?.selected).toMatchObject({ text: 'sneede', hand: 'mouse', settled: true })
+
+    // Two clicks that are far apart in time are two clicks.
+    await reader.send({ type: 'select', passage: null })
+    await reader.forget()
+    await page.mouse.click(word.x, word.y)
+    await page.waitForTimeout(600)
+    await page.mouse.click(word.x, word.y)
+    expect(await reader.events('tap')).toHaveLength(2)
+    expect(await reader.events('selection')).toEqual([])
+
+    await reader.forget()
+    const [marked] = await page.locator('[data-highlight="small"] > div').all()
+    const { x, y, width, height } = (await marked.boundingBox())!
+    await page.mouse.dblclick(x + width / 2, y + height / 2)
+    expect(await reader.events('mark')).toHaveLength(2)
+    expect(await reader.events('selection')).toEqual([])
+  })
+
   test('a selection goes backwards, over lines and paragraphs, with a line for each paragraph', async ({ page }) => {
     const reader = new Reader(page)
     await reader.open(book([STORY]))
