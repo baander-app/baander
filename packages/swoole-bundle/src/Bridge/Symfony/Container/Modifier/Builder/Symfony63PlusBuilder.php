@@ -347,8 +347,8 @@ final class Symfony63PlusBuilder implements Builder
                         }
 
             {$sharedCheck}
+                        self::\$mutex->acquire();
                         try {
-                            self::\$mutex->acquire();
             {$sharedCheck}
 
                             \$return = parent::{$methodName}(\$container, \$lazyLoad);
@@ -387,8 +387,8 @@ final class Symfony63PlusBuilder implements Builder
         return <<<EOF
                     protected static function $methodName(\$container) {
             {$sharedCheck}
+                        self::\$mutex->acquire();
                         try {
-                            self::\$mutex->acquire();
             {$sharedCheck}
                             \$return = parent::{$methodName}(\$container);
                         } finally {
@@ -478,9 +478,8 @@ final class Symfony63PlusBuilder implements Builder
 
                     $sharedCheck
 
+                    \$container::\$mutex->acquire();
                     try {
-                        \$container::\$mutex->acquire();
-
                         $sharedCheck
 
                         \$return = parent::do(\$container, \$lazyLoad);

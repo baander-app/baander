@@ -20,8 +20,8 @@ final class Generator
 {
     /** The ladder steps in gigabytes, each with its full setting row: shared process and PostgreSQL values, remux copy slots, transcode video and audio slots, and the Redis dataset bound. */
     private const array STEPS = [
-        1 => ['webWorkers' => 1, 'databaseSlots' => 2, 'ordinaryConsumers' => 1, 'sharedBuffersMiB' => 32, 'workMemMiB' => 2, 'copySlots' => 1, 'videoSlots' => 0, 'audioSlots' => 2, 'redisMaxmemoryMiB' => 32],
-        2 => ['webWorkers' => 1, 'databaseSlots' => 3, 'ordinaryConsumers' => 1, 'sharedBuffersMiB' => 64, 'workMemMiB' => 2, 'copySlots' => 1, 'videoSlots' => 0, 'audioSlots' => 2, 'redisMaxmemoryMiB' => 32],
+        1 => ['webWorkers' => 1, 'databaseSlots' => 3, 'ordinaryConsumers' => 1, 'sharedBuffersMiB' => 32, 'workMemMiB' => 2, 'copySlots' => 1, 'videoSlots' => 0, 'audioSlots' => 2, 'redisMaxmemoryMiB' => 32],
+        2 => ['webWorkers' => 1, 'databaseSlots' => 4, 'ordinaryConsumers' => 1, 'sharedBuffersMiB' => 64, 'workMemMiB' => 2, 'copySlots' => 1, 'videoSlots' => 0, 'audioSlots' => 2, 'redisMaxmemoryMiB' => 32],
         4 => ['webWorkers' => 2, 'databaseSlots' => 4, 'ordinaryConsumers' => 1, 'sharedBuffersMiB' => 128, 'workMemMiB' => 4, 'copySlots' => 2, 'videoSlots' => 1, 'audioSlots' => 2, 'redisMaxmemoryMiB' => 192],
         8 => ['webWorkers' => 2, 'databaseSlots' => 6, 'ordinaryConsumers' => 2, 'sharedBuffersMiB' => 192, 'workMemMiB' => 8, 'copySlots' => 4, 'videoSlots' => 3, 'audioSlots' => 6, 'redisMaxmemoryMiB' => 192],
         16 => ['webWorkers' => 4, 'databaseSlots' => 10, 'ordinaryConsumers' => 4, 'sharedBuffersMiB' => 256, 'workMemMiB' => 16, 'copySlots' => 8, 'videoSlots' => 8, 'audioSlots' => 12, 'redisMaxmemoryMiB' => 192],

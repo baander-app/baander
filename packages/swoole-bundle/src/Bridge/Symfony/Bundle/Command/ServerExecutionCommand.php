@@ -11,6 +11,8 @@ use InvalidArgumentException;
 use Override;
 use Swoole\Event;
 use Swoole\WebSocket\Server;
+use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolContainer;
 use SwooleBundle\SwooleBundle\Server\Config\Socket;
 use SwooleBundle\SwooleBundle\Server\Configurator\Configurator;
 use SwooleBundle\SwooleBundle\Server\HttpServer;
@@ -52,6 +54,8 @@ abstract class ServerExecutionCommand extends Command
         private readonly Configurator $serverConfigurator,
         protected ParameterBagInterface $parameterBag,
         private readonly Bootable $bootManager,
+        private readonly ServicePoolContainer $servicePools,
+        private readonly Swoole $swoole,
     )
     {
         parent::__construct();
@@ -108,6 +112,8 @@ abstract class ServerExecutionCommand extends Command
                 $input,
             );
         $this->bootManager->boot($runtimeConfiguration);
+        // No coroutine ends here, so the workers would inherit each slot and open connection that was taken so far.
+        $this->servicePools->drain($this->swoole->getCoroutineId());
 
         $sockets = $this->serverConfiguration->getSockets();
         $serverSocket = $sockets->getServerSocket();

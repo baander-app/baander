@@ -70,14 +70,20 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
             return $this->assignedPool[$cId];
         }
 
-        if ($this->assignedCount >= $this->instancesLimit) {
-            // this will wait until a different coroutine will release the lock
+        // A free mutex is acquired at once and only marks the pool as full; the second acquire waits for a release.
+        while ($this->assignedCount >= $this->instancesLimit) {
             $this->lockPool();
         }
 
         $this->assignedCount++;
 
-        return $this->assignedPool[$cId] = $this->getServiceToAssign();
+        try {
+            return $this->assignedPool[$cId] = $this->getServiceToAssign();
+        } catch (\Throwable $error) {
+            $this->freeSlot();
+
+            throw $error;
+        }
     }
 
     public function releaseFromCoroutine(int $cId): void
@@ -122,7 +128,6 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
         }
 
         unset($this->assignedPool[$cId]);
-        $this->assignedCount--;
         try {
             if ($prepared !== null && $prepared['service'] === $service && $prepared['reusable'] && $this->isServiceStable($service)) {
                 $this->freePool[] = ['service' => $service, 'releasedAt' => hrtime(true) / 1_000_000_000];
@@ -130,7 +135,7 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
         } catch (\Throwable $error) {
             error_log(sprintf('Service pool release failed for %s: %s: %s', $service::class, $error::class, $error->getMessage()));
         } finally {
-            $this->unlockPool();
+            $this->freeSlot();
         }
     }
 
@@ -208,12 +213,11 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
         $this->mutex->acquire();
     }
 
-    private function unlockPool(): void
+    private function freeSlot(): void
     {
-        if (!$this->mutex->isAcquired()) {
-            return;
+        $this->assignedCount--;
+        if ($this->mutex->isAcquired()) {
+            $this->mutex->release();
         }
-
-        $this->mutex->release();
     }
 }

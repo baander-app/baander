@@ -4,7 +4,7 @@
     "capability": "remux",
     "size": {
         "webWorkers": 1,
-        "databaseSlots": 2,
+        "databaseSlots": 3,
         "ordinaryConsumers": 1,
         "sharedBuffersMiB": 32,
         "workMemMiB": 2,

@@ -75,7 +75,7 @@ final class DBALAliveKeeperCompilerPass implements CompilerPassInterface
             $passiveDef->setArgument('$decorated', new Reference($passiveInnerSvcId));
             $container->setDefinition($passiveSvcId, $passiveDef);
 
-            // Wrap with Optimized (priority 2) — outermost, throttles all calls
+            // The highest priority decorates first: Optimized wraps the ping alone
             if ($pingInterval > 0) {
                 $optSvcId = sprintf('%s_%s', OptimizedDBALAliveKeeper::class, $connectionName);
                 $optInnerSvcId = sprintf('%s.inner', $optSvcId);

@@ -8,6 +8,8 @@ use SwooleBundle\SwooleBundle\Bridge\Symfony\Bundle\Command\ServerRunCommand;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Bundle\Command\ServerStartCommand;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Bundle\Command\ServerStatusCommand;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Bundle\Command\ServerStopCommand;
+use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolContainer;
 use SwooleBundle\SwooleBundle\Metrics\MetricsProvider;
 use SwooleBundle\SwooleBundle\Server\Api\ApiServerClientFactory;
 use SwooleBundle\SwooleBundle\Server\Config\Sockets;
@@ -71,6 +73,8 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         ->arg('$serverConfigurator', service('swoole_bundle.server.http_server.configurator.for_server_start_command'))
         ->arg('$parameterBag', service('parameter_bag'))
         ->arg('$bootManager', service(Bootable::class))
+        ->arg('$servicePools', service(ServicePoolContainer::class))
+        ->arg('$swoole', service(Swoole::class))
         ->tag('console.command', [
             'command' => 'swoole:server:start',
         ]);
@@ -96,6 +100,8 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         ->arg('$serverConfigurator', service('swoole_bundle.server.http_server.configurator.for_server_run_command'))
         ->arg('$parameterBag', service('parameter_bag'))
         ->arg('$bootManager', service(Bootable::class))
+        ->arg('$servicePools', service(ServicePoolContainer::class))
+        ->arg('$swoole', service(Swoole::class))
         ->tag('console.command', [
             'command' => 'swoole:server:run',
         ]);
@@ -124,6 +130,8 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         )
         ->arg('$parameterBag', service('parameter_bag'))
         ->arg('$bootManager', service(Bootable::class))
+        ->arg('$servicePools', service(ServicePoolContainer::class))
+        ->arg('$swoole', service(Swoole::class))
         ->tag('console.command', [
             'command' => 'swoole:server:profile',
         ]);

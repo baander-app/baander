@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Swoole;
 
+use App\Tests\Fixtures\Swoole\CoroutineProbe;
 use Closure;
 use Error;
 use LogicException;
@@ -11,12 +12,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\Initializer;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\Resetter;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\BaseServicePool;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePool;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolContainer;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\SimpleResetter;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\StabilityChecker;
+use SwooleBundle\SwooleBundle\Component\Locking\Channel\ChannelMutex;
 use SwooleBundle\SwooleBundle\Component\Locking\Mutex;
 use Throwable;
 
@@ -232,6 +235,49 @@ final class ServicePoolLifecycleTest extends TestCase
         $pool->releaseFromCoroutine($this->cid());
     }
 
+    /** @param list<string> $ended */
+    #[DataProvider('coroutinesPerPool')]
+    public function testCoroutinesBeyondTheLimitWaitForASlotAndNoneIsLost(string $scenario, array $ended, int $peak): void
+    {
+        $probe = CoroutineProbe::create([dirname(__DIR__, 4) . '/Fixtures/Swoole/service-pool-waiters.php', $scenario]);
+        $probe->setTimeout(10);
+        $probe->run();
+
+        self::assertTrue($probe->isSuccessful(), $probe->getOutput() . $probe->getErrorOutput());
+        self::assertSame(
+            ['ended' => $ended, 'peak' => $peak, 'assigned' => 0],
+            json_decode($probe->getOutput(), true, flags: JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /** @return iterable<string, array{string, list<string>, int}> */
+    public static function coroutinesPerPool(): iterable
+    {
+        yield 'the limit is exact' => ['limit', ['first served', 'second served', 'third served', 'fourth served'], 2];
+        yield 'a waiter that gives up takes no wake-up with it' => ['giving up', ['impatient gave up', 'holder served', 'next served'], 1];
+        yield 'nor does a canceled one' => ['canceled', ['canceled one canceled', 'holder served', 'next served'], 1];
+        yield 'a waiter whose instance fails passes its slot on' => ['not ready', ['holder served', 'unlucky not ready', 'next served'], 1];
+        yield 'a slot handed over as the wait ends is taken' => ['handed over at the deadline', ['next served'], 1];
+    }
+
+    public function testAnInstanceThatCannotBeMadeReadyGivesItsSlotBack(): void
+    {
+        $initializer = $this->createStub(Initializer::class);
+        $initializer->method('initialize')->willThrowException(new RuntimeException('database is down'));
+        $mutex = new ChannelMutex();
+        $pool = $this->pool(mutex: $mutex, initializer: $initializer, limit: 1);
+
+        try {
+            $pool->get();
+            self::fail('The pool handed out an instance that is not ready.');
+        } catch (RuntimeException $error) {
+            self::assertSame('database is down', $error->getMessage());
+        }
+
+        self::assertSame(0, $pool->getAssignedCount());
+        self::assertFalse($mutex->isAcquired());
+    }
+
     private function captureErrors(Closure $operation): string
     {
         $path = tempnam(sys_get_temp_dir(), 'pool-cleanup-');
@@ -253,8 +299,13 @@ final class ServicePoolLifecycleTest extends TestCase
     }
 
     /** @return BaseServicePool<object> */
-    private function pool(?Closure $reset = null, ?Mutex $mutex = null, ?StabilityChecker $checker = null): BaseServicePool
-    {
+    private function pool(
+        ?Closure $reset = null,
+        ?Mutex $mutex = null,
+        ?StabilityChecker $checker = null,
+        ?Initializer $initializer = null,
+        int $limit = 50,
+    ): BaseServicePool {
         $resetter = $reset === null ? null : new class ($reset) implements Resetter {
             public function __construct(private readonly Closure $reset) {}
 
@@ -264,7 +315,7 @@ final class ServicePoolLifecycleTest extends TestCase
             }
         };
 
-        return new class (new Swoole(), $mutex ?? $this->createStub(Mutex::class), 50, $resetter, $checker) extends BaseServicePool {
+        return new class (new Swoole(), $mutex ?? $this->createStub(Mutex::class), $limit, $resetter, $checker, $initializer) extends BaseServicePool {
             protected function newServiceInstance(): object
             {
                 return (object) ['stable' => true];

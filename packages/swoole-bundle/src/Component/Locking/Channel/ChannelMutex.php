@@ -13,9 +13,12 @@ final class ChannelMutex implements Mutex
     private bool $isAcquired = false;
 
     /**
-     * @var array<Channel>
+     * The waiters in the order they came, each with a channel of its own. release() takes a waiter out
+     * before it wakes it; one that gives up takes itself out.
+     *
+     * @var list<Channel>
      */
-    private array $channels = [];
+    private array $waiting = [];
 
     /**
      * @param float $acquireTimeout Seconds to wait for pool availability before failing.
@@ -26,6 +29,7 @@ final class ChannelMutex implements Mutex
         private readonly float $acquireTimeout = 0,
     ) {}
 
+    /** @throws RuntimeException when the wait ended without the lock */
     public function acquire(): void
     {
         if (!$this->isAcquired) {
@@ -34,38 +38,39 @@ final class ChannelMutex implements Mutex
             return;
         }
 
-        $channel = $this->provideBlockingChannel();
+        $channel = $this->channelPool?->provideChannel() ?? new Channel(1);
+        $this->waiting[] = $channel;
+        $isWoken = $channel->pop($this->acquireTimeout > 0 ? $this->acquireTimeout : -1) === true;
+        $isCanceled = $channel->errCode === SWOOLE_CHANNEL_CANCELED;
 
-        if ($this->acquireTimeout > 0) {
-            $result = $channel->pop($this->acquireTimeout);
+        if (!$isWoken && !$this->leave($channel)) {
+            // The lock was handed over as the wait ended, and nobody else will release it.
+            $channel->pop();
+            $isWoken = true;
+        }
+        $this->channelPool?->returnChannel($channel);
 
-            if ($result === false) {
-                throw new RuntimeException(sprintf(
+        if (!$isWoken) {
+            throw new RuntimeException($isCanceled
+                ? 'The wait for the service pool mutex was canceled.'
+                : sprintf(
                     'Service pool mutex acquire timed out after %.1fs — pool is exhausted. '
                     . 'Consider increasing max_service_instances or reducing long-lived connections.',
                     $this->acquireTimeout,
                 ));
-            }
-        } else {
-            $channel->pop();
         }
     }
 
     public function release(): void
     {
-        if (count($this->channels) === 0) {
+        $next = array_shift($this->waiting);
+        if ($next === null) {
             $this->isAcquired = false;
 
             return;
         }
 
-        $nextChannel = array_shift($this->channels);
-
-        if ($this->channelPool !== null) {
-            $this->channelPool->returnChannel($nextChannel);
-        }
-
-        $nextChannel->push(true);
+        $next->push(true);
     }
 
     public function isAcquired(): bool
@@ -73,11 +78,15 @@ final class ChannelMutex implements Mutex
         return $this->isAcquired;
     }
 
-    private function provideBlockingChannel(): Channel
+    /** False when release() has taken the waiter out already. */
+    private function leave(Channel $channel): bool
     {
-        $channel = $this->channelPool?->provideChannel() ?? new Channel(1);
-        $this->channels[] = $channel;
+        $position = array_search($channel, $this->waiting, true);
+        if ($position === false) {
+            return false;
+        }
+        array_splice($this->waiting, $position, 1);
 
-        return $channel;
+        return true;
     }
 }

@@ -49,6 +49,12 @@ refused before anything starts, with the setting and its bound named.
 | PostgreSQL shared buffers | `sharedBuffersMiB` | — | 32–16,384 MiB |
 | PostgreSQL work memory per operation | `workMemMiB` | — | 1–1,024 MiB |
 
+A request that uses the database holds one connection slot of its web worker while it
+runs. A request that finds no slot free waits for one, for at most 30 seconds. Until
+January 2027 each web worker opened one connection more than its number of slots. A
+preset file of your own that started as the 1 GB or 2 GB example keeps today's number of
+connections when you raise its `databaseSlots` by one.
+
 The two PostgreSQL settings exist only in the managed preset's configuration; no
 PHP process reads them, so they are not part of the startup profile. The preset
 derives the remaining database settings from the size:
@@ -96,8 +102,8 @@ media slots differ.
 | 16 GB | 4 / 10 / 4 | 256 MiB / 16 MiB | 8 video, 12 audio | 8 copy | `example-16gb-transcode.json`, `example-16gb-remux.json` |
 | 8 GB | 2 / 6 / 2 | 192 MiB / 8 MiB | 3 video, 6 audio | 4 copy | `example-8gb-transcode.json`, `example-8gb-remux.json` |
 | 4 GB | 2 / 4 / 1 | 128 MiB / 4 MiB | 1 video, 2 audio | 2 copy | `example-4gb-transcode.json`, `example-4gb-remux.json` |
-| 2 GB | 1 / 3 / 1 | 64 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-2gb-transcode.json`, `example-2gb-remux.json` |
-| 1 GB | 1 / 2 / 1 | 32 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-1gb-transcode.json`, `example-1gb-remux.json` |
+| 2 GB | 1 / 4 / 1 | 64 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-2gb-transcode.json`, `example-2gb-remux.json` |
+| 1 GB | 1 / 3 / 1 | 32 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-1gb-transcode.json`, `example-1gb-remux.json` |
 
 The consumer limit only caps the ordinary consumers: every starting point runs
 one, as [Worker layout](#worker-layout) explains.

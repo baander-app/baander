@@ -36,9 +36,9 @@ if (version_compare(InstalledVersions::getVersion('doctrine/orm'), '3.0.0', '<')
         public function getProxy($className, array $identifier): Proxy
         {
             $mutex = $this->getMutex($className);
+            $mutex->acquire();
 
             try {
-                $mutex->acquire();
                 $proxy = $this->wrapped->getProxy($className, $identifier);
             } finally {
                 $mutex->release();
@@ -100,9 +100,9 @@ if (version_compare(InstalledVersions::getVersion('doctrine/orm'), '3.0.0', '<')
         public function getProxy(string $className, array $identifier, bool $assignIdentifiers = true): InternalProxy
         {
             $mutex = $this->getMutex($className);
+            $mutex->acquire();
 
             try {
-                $mutex->acquire();
                 $proxy = $this->wrapped->getProxy($className, $identifier, $assignIdentifiers);
             } finally {
                 $mutex->release();

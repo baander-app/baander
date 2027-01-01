@@ -276,6 +276,13 @@ When coroutines are enabled, the bundle replaces these services with proxies tha
 2. Return it to the pool when the coroutine finishes.
 3. Reset the instance between uses (via stability checkers and initializers).
 
+A pool never has more instances out than its limit. The next coroutine waits for one to
+come back, in the order of arrival, and fails after 30 seconds. An instance that cannot be
+made ready, such as a connection whose keep-alive ping fails, gives its slot back with the
+exception. The server command empties the pools after the boot and before it starts the
+server: nothing releases what code outside a coroutine takes, and each worker is a fork of
+the booted master.
+
 On release, the pool calls every `kernel.reset` method of the service, in the order
 of its tags. A method tagged `on_invalid: ignore` is left out when the service class
 does not declare it. Every method runs even when an earlier one throws; the first
@@ -290,7 +297,8 @@ erase the values a shared `ArrayAdapter` holds.
 
 `ServicePoolLifecycleTest`, `ProxifierPoolLifetimeTest` and
 `FrameworkIsolationPipelineTest` in the application's
-`tests/Unit/Shared/Infrastructure/Swoole/` cover these rules.
+`tests/Unit/Shared/Infrastructure/Swoole/` cover these rules, and
+`tests/Integration/ServerBootPoolsTest.php` the boot.
 
 Pooling isolates only the service that carries the tag, not the services it holds.
 SecurityBundle's `security.token_storage` is pooled through its `kernel.reset` tags,

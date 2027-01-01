@@ -31,8 +31,8 @@ abstract class BlockingContainer extends Container
         if (!self::$isMutexInitialized) {
             return parent::get($id, $invalidBehavior);
         }
+        self::$mutex->acquire();
         try {
-            self::$mutex->acquire();
             $service = parent::get($id, $invalidBehavior);
         } finally {
             self::$mutex->release();

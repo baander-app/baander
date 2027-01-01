@@ -11,7 +11,7 @@ symptoms:
 root_cause: memory_leak
 resolution_type: code_fix
 severity: high
-last_updated: 2026-11-25
+last_updated: 2027-01-01
 tags: [swoole, coroutine, service-pool, cowrapper, entity-manager, control-channel, resource-leak]
 ---
 
@@ -22,6 +22,15 @@ tags: [swoole, coroutine, service-pool, cowrapper, entity-manager, control-chann
 With coroutines enabled, the swoole bundle gives each coroutine its own instance of every stateful service (the EntityManager, and services tagged `kernel.reset`). It takes the instance from a per-worker pool and gives it back when the coroutine ends, but only for coroutines the bundle knows about. The server control channel's callbacks (`ControlSocketConfigurator`'s `Receive` listener and `ControlPipeMessageHandler` on `PipeMessage`) run in coroutines that Swoole starts directly. Any pooled service an operation used there was never given back.
 
 Updated 2026-11-25: the isolation described above was narrower than this page said. It covers the tagged service only, not the services it holds: every pooled `security.token_storage` wrapped the one worker-wide `security.untracked_token_storage`, so two interleaved requests shared a token. Until `fa098c23b` the pool also ran only the first `kernel.reset` method of each service, and `security.token_storage` declares `disableUsageTracking` and then `setToken`, so a released storage kept its token and a request without credentials ran as the worker's previous user. The bundle now runs every reset method of a pooled service, pools `security.untracked_token_storage` and `security.authorization_checker` per coroutine (`7e8e53ce0`), and `StaleTokenListener` clears the token at the start of every main request (`a167d2396`). The [bundle README](../../../packages/swoole-bundle/README.md#service-pooling) states the current rules.
+
+Updated 2027-01-01: two more ways to lose a slot are closed, both in the bundle. An
+instance that could not be made ready kept its slot, so each short database outage that
+met an idle worker cost that worker one connection; after three outages with two slots it
+answered every database request with an error, also once the database was back. And the
+server's boot took an EntityManager outside any coroutine (`IntroDecisionStore` reads the
+connection in its constructor), which every worker inherited as taken. The pool now gives
+the slot back with the exception, and the server command empties the pools before the
+workers are forked. `ServicePoolLifecycleTest` and `ServerBootPoolsTest` cover both.
 
 ## Symptoms
 
