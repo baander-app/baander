@@ -32,6 +32,8 @@ Services in `src/Notification/Application/Service/`:
 | `NotificationContentResolver` | Builds notification translation keys and parameters from domain events |
 | `NotificationCategoryFilter` | Validates a webhook category filter (`null` or a list of supported `NotificationCategory` values) |
 | `WebhookInput` | Validates webhook public IDs, destination URLs, and category filters |
+| `OfferedChoices` | Says which choices of channel and category do something for a user |
+| `PushPayload` | Writes the JSON of a push message, cut to what every push service takes |
 
 ## Commands and Handlers
 
@@ -40,7 +42,7 @@ Services in `src/Notification/Application/Service/`:
 | `CreateNotificationCommand` | `CreateNotificationHandler` | Create an in-app notification |
 | `SeedDefaultPreferencesCommand` | `SeedDefaultPreferencesHandler` | Initialize default preferences for a user |
 | `SendEmailCommand` | `SendEmailHandler` | Deliver an email notification in the recipient's email language |
-| `SendPushCommand` | `SendPushHandler` | Queue one `SendPushToSubscriptionCommand` per subscription of the user, the newest 20, while `notifications.push_enabled` is on |
+| `SendPushCommand` | `SendPushHandler` | Queue one `SendPushToSubscriptionCommand` per subscription of the user, the newest 20, while `notifications.push_enabled` is on, at most ten of a category in ten minutes |
 | `SendPushToSubscriptionCommand` | `SendPushToSubscriptionHandler` | Deliver a Web Push notification to one subscription; see [Push delivery](#push-delivery) |
 | `SendWebhookCommand` | `SendWebhookHandler` | Deliver a notification to an external webhook |
 | `ListWebhooksQuery` | `ListWebhooksHandler` | List the configured webhooks, oldest first, without secrets (`GET /api/webhooks` and `app:webhook:list`) |
@@ -66,6 +68,8 @@ Create and rotate each generate a secret of 64 hex characters from `random_bytes
 | `WebhookDestinationPortInterface` | Resolve a webhook URL to its host and allowed IP addresses, or null | `WebhookDestinationPolicy` |
 | `PushSubscriptionRegistrationPortInterface` | Register a push endpoint for a user or rotate its owner's credentials | `PushSubscriptionRepository` |
 | `PushSubscriptionRemovalPortInterface` | Remove one or all of a user's push subscriptions | `PushSubscriptionRepository` |
+| `PushServerKeysInterface` | The VAPID pair in use: the operator's, otherwise the server's own | `StoredPushServerKeys` |
+| `PushPaceInterface` | Count a user's push messages per category | `RateLimiterPushPace` |
 
 The context reads the recipient's email language through UserPreference's `UserSettingsContractInterface`.
 
@@ -112,17 +116,22 @@ A listed notification carries `party`, the public ID of the party a Party notifi
 | GET | `/api/notifications/preferences` | `PreferenceController` | List notification preferences |
 | PUT | `/api/notifications/preferences` | `PreferenceController` | Update notification preferences |
 
-`NotificationCategory::enabledByDefault()` decides a channel for a user with no stored preference: every category in the app, Security also by email, and Party and Podcasts also by push. New accounts are seeded with it, the preference list shows it, and email and push delivery apply it. Webhooks ask the preference for Podcasts alone; for every other category the filter of the webhook decides. An account that is gone by the time of the replay gets no notification.
+`NotificationCategory::enabledByDefault()` decides a channel for a user with no stored preference: every category in the app, Security also by email, and Party and Podcasts also by push. New accounts are seeded with it, the preference list shows it, and every channel but webhooks applies it. `CreateNotificationHandler` stores a notification whose category is off in the app with `listed = false`: the list and the unread count leave it out, and `PATCH …/read` still answers it, because a push message or an email leads to it. Each entry of the preference list has `isOffered`, false where a choice changes nothing: webhooks, administration and new albums, security in the app, email for an account without a confirmed address, and push while the server has it off. Webhooks ask the preference for Podcasts alone; for every other category the filter of the webhook decides. An account that is gone by the time of the replay gets no notification.
 
 ### Push Subscriptions
 
 | Method | Path | Controller | Purpose |
 |--------|------|------------|---------|
+| GET | `/api/push/key` | `PushSubscriptionController` | The public VAPID key, or null while push is off |
 | POST | `/api/push/subscribe` | `PushSubscriptionController` | Subscribe to Web Push |
 | DELETE | `/api/push/subscribe` | `PushSubscriptionController` | Unsubscribe from Web Push |
 | DELETE | `/api/push/subscriptions` | `PushSubscriptionController` | Remove all push subscriptions |
 
 A user keeps at most 20 subscriptions. A registration that creates the 21st deletes the user's longest-registered subscription in the same transaction; registering an endpoint the user already holds rotates its keys and keeps its age. `PushSubscriptionRepository` takes a transaction-scoped advisory lock on the user first, so concurrent registrations count in turn. The endpoint is at most 2,048 characters, `keys.p256dh` 128 and `keys.auth` 64; a longer value answers `422`. The stored User-Agent label is cut to 255 characters. Database checks hold the same lengths (`chk_push_subscriptions_*`).
+
+A subscription belongs to a sign-in. Each registration stores the refresh-token chain of its access token, from `SignInSessionsInterface`, and the public key of the server. Right before it sends, `WebPushDelivery` removes a subscription whose chain is no longer live, or that was made with another key than the present one. It deletes the row only while chain and key are those it has read, so that a registration made in between stays. A subscription without a chain, which only a client without a refresh token can have, is served until it is removed.
+
+`StoredPushServerKeys` takes the pair from `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` when both are set. Otherwise the first call inserts a pair into `push_server_keys`, which holds one row, with the private key sealed by `WebhookSecretPortInterface`. A private key that no longer opens is replaced on the condition of its public key, so of several processes one wins.
 
 #### Push delivery
 
@@ -134,6 +143,8 @@ The outbox keeps one push delivery per notification. `SendPushHandler` turns it 
 | `404`, `410` | The subscription is removed; no retry |
 | `408`, `429`, `5xx`, no answer | Retried for that subscription alone |
 | Any other `4xx` | `UnrecoverableMessageHandlingException`: no retry, the message goes to the failure transport |
+
+The push service keeps a message for a browser that is off for one day (`TTL`). The payload has the fields `title`, `body`, `icon` and `url`, and the declarative form (`web_push`, `notification`) that Safari and Firefox show by themselves; `mutable` lets the service worker of the web app handle it first.
 
 A failing endpoint therefore never makes the user's other devices receive the notification again. When dispatching the batch itself fails, Messenger retries the whole batch and may queue a subscription twice, so delivery is at least once.
 
@@ -156,6 +167,7 @@ The whole controller is gated with `#[IsGranted('ROLE_ADMIN')]`, so only admins 
 | Depends on | Shared | Uses `Uuid`, `PublicId`, `CursorPaginatedResponse`, and `SystemSettingsPortInterface` for `notifications.push_enabled` |
 | Depends on | Auth | User identification and authentication |
 | Depends on | Library | `LibraryMembershipQueryPort` for scoping media-change notification recipients |
+| Depends on | Auth | `WebPushDelivery` and `PushSubscriptionController` ask `SignInSessionsInterface` for the sign-in of a subscription (the `Auth SignIn Session Contract` layer), and `OfferedChoices` asks `EmailReachInterface` whether an email arrives (the `Auth Email Reach Contract` layer) |
 | Depends on | UserPreference | `SendEmailHandler` resolves the email language through `UserSettingsContractInterface` (the `UserPreference Settings Contract` Deptrac layer) |
 | Depends on | Auth, Library, Transcode, Catalog, Party, SpokenAudio | `EventCategoryResolver` names their event classes to map them to categories: Auth's security events to Security, `LibraryScanCompleted`, `TranscodeJobCompleted` and `TranscodeJobFailed` to BackgroundJobs, `AlbumCreated` to MediaChanges, `PartyInvitationIssued` to Party (the `Party Invitation Event Contract` Deptrac layer), and `NewEpisodesArrived` to Podcasts (the `SpokenAudio New Episodes Event Contract` layer) |
 | Depended on by | All contexts | Any context that emits domain events can trigger notifications |
@@ -169,6 +181,7 @@ The whole controller is gated with `#[IsGranted('ROLE_ADMIN')]`, so only admins 
 | `NotificationEntity` | In-app notification persistence |
 | `NotificationPreferenceEntity` | User notification preferences |
 | `PushSubscriptionEntity` | Web Push subscription data |
+| `PushServerKeysEntity` | The server's own VAPID pair |
 | `WebhookEntity` | Webhook configuration |
 | `WebhookDeliveryLogEntity` | Webhook delivery audit log |
 

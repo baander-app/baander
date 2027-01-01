@@ -126,9 +126,10 @@ Seen before and not reproduced:
   them.
 - The registry's load smoke: `lookup failed for load-057: HTTP 503` in two of three
   full runner-image release runs (four isolated runs passed) and, for `load-033`, in
-  GitHub run 51259638383, for `load-034` in run 52151113292, and "Registry workload
+  GitHub runs 51259638383 and 53140959104, for `load-034` in run 52151113292, and "Registry workload
   generated an unbounded request backlog." or "Normal latency exceeded release
-  threshold." at a host load of about 7.5. It needs a run on a quiet host.
+  threshold." at a host load of about 7.5. It needs a run on a quiet host. The next failure
+  of a lookup names the server's reason, the time it took and the requests that were open.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
 - "In-flight capacity write failed." in the same contract, in `registry-quality (release)`
@@ -621,11 +622,10 @@ endpoints: browser music and video run independently of it. Available hardware i
 an iPhone 13 and an Apple TV 4K; no Android device or suitable Chromecast or DLNA
 receiver is identified, and AirPlay hardware acceptance is outstanding.
 
-- **Messages.** The server sends push messages, and no app of Bånder subscribes to them: the web
-  app needs a service worker with the handlers, the question for the permission and the public key,
-  and a press has to open what the message is about, where the server now names the page
-  `/notifications/{id}`, which no app has. No app has a page for the kinds of messages either, and
-  the stored choice "in the app" is not applied. The Android app has no list of messages.
+- **Notifications.** Push reaches browsers only. An Android phone would need Google's Firebase in
+  every installation, or a service such as UnifiedPush; that choice is the owner's. Push in Safari,
+  and on an iPhone or iPad from the Home Screen, was built from the documentation of Apple and WebKit
+  and has not been tried on a device. The choice of webhooks for the kind "podcasts" has no page.
 - **Subsonic-compatible API** ([operator
   guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open:
   qualification with mobile and desktop applications and AirPlay, Chromecast or DLNA

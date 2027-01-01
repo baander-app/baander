@@ -59,7 +59,7 @@ transactionally and clears the token cache without a blanket Redis flush.
   secrets, and could sign in to the Subsonic-compatible API with them until you replace
   the key.
 - Rotate exposed webhook receiver credentials, external-provider credentials and
-  VAPID keys. VAPID rotation requires users to subscribe again; a webhook signing
+  VAPID keys. After a VAPID rotation each browser subscribes again when it opens Bånder; a webhook signing
   secret is independent of the receiver URL's own credentials.
 
 ### 4. Verify before reopening traffic

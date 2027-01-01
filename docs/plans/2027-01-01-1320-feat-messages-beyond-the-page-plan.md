@@ -66,7 +66,7 @@ The server sends push messages to every subscribed browser, and no app of Bånde
 - KTD8. **The server says which choices do something**: each entry of `GET /api/notifications/preferences/` also answers `isOffered`. It is false for the webhook channel, for "Administration" and "New albums", for security in the app, for email when the account has no verified address, and for push while `notifications.push_enabled` is off. `PUT` accepts what it accepted.
 - KTD9. **More push services are allowed**: `push.apple.com` with its subdomains, `notify.windows.com` for Edge, and `jmt17.google.com` for Chrome's test channels. A browser with another service gets the sentence "Bånder does not know the push service of this browser."
 - KTD10. **Names in the client core:** `notifications.kinds` answers one row for each kind with its offered channels, and `notifications.setKind` changes one. Title, explanation and order of the kinds come from the core, so that the desktop app and the Android app say the same. The list, its marks and its deletion exist.
-- KTD11. **Places and words.** Web and desktop: a section "Messages" in the settings, and the word "Choose messages" in the head of the list behind the bell. Android: "Messages" in the settings and, on tablets, in the sidebar above the account, with the number of unread ones in words; the list has "Choose messages". The kinds are "New episodes", "Invitations", "Library scans" and "Security". No new icons. The switch of a podcast show on Android then says "The messages appear in Bånder's list of messages."
+- KTD11. **Places and words.** Web and desktop: a section "Messages" in the settings, and the word "Choose messages" in the head of the list behind the bell. Android: "Messages" as the first entry of "Account and settings", with the number of unread ones in words below it, and no new entry in the navigation, which is the owner's to decide; the list has "Choose messages". The kinds are "New episodes", "Invitations", "Library scans" and "Security". No new icons. The switch of a podcast show on Android then says "The messages appear in Bånder's list of messages."
 - KTD12. **No member can make another's phone ring without end.** Inviting and taking back in a loop raises a message each time. `SendPushHandler` sends at most 10 push messages of a kind to a member in 10 minutes, except for security; the others stay in the list.
 
 ### Risks
@@ -121,7 +121,7 @@ The server sends push messages to every subscribed browser, and no app of Bånde
 
 - **Requirements:** R4, R5, R7
 - **Dependencies:** U4 (the names)
-- **Files:** `ui/android/app/src/main/kotlin/app/baander/messages/`, `settings/SettingsPages.kt`, `shell/Sidebar.kt`, `listening/PodcastPages.kt`, `App.kt`, `Shell.kt`, `Personal.kt`, the strings
+- **Files:** `ui/android/app/src/main/kotlin/app/baander/messages/`, `settings/SettingsPages.kt`, `listening/PodcastPages.kt`, `App.kt`, `Shell.kt`, `Personal.kt`, the strings
 - **Tests:** the list with its states, the way to a show and to an episode, a message without a page and one about an invitation, marking, deleting, the number in words, the kinds, keyboard order, recorded pictures on phone and tablet.
 
 ### U6. Documentation and landing

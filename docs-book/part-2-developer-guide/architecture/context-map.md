@@ -189,7 +189,7 @@ graph TD
 | **Namespace** | `App\Notification` |
 | **Aggregates** | `Notification`, `NotificationPreference` |
 | **Repositories** | `NotificationRepositoryInterface`, `NotificationPreferenceRepositoryInterface` |
-| **Ports** | `WebhookRepositoryInterface`, `WebhookSecretPortInterface`, `WebhookDestinationPortInterface`, `PushSubscriptionRegistrationPortInterface`, `PushSubscriptionRemovalPortInterface` |
+| **Ports** | `WebhookRepositoryInterface`, `WebhookSecretPortInterface`, `WebhookDestinationPortInterface`, `PushSubscriptionRegistrationPortInterface`, `PushSubscriptionRemovalPortInterface`, `PushServerKeysInterface`, `PushPaceInterface` |
 | **Events** | `NotificationEvent` (defined; no code raises it) |
 | **Value Objects** | `NotificationCategory`, `NotificationChannel` |
 | **Tech** | Web Push (VAPID), HMAC-signed webhooks, `live.changed` WebSocket hints after which the client rereads over HTTP, Discord and Slack webhook adapters |

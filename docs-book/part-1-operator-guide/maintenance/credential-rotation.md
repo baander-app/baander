@@ -232,7 +232,9 @@ a scan cannot reconstruct every lost message. See [Storage and data](../getting-
 
 ## Rotating VAPID Keys
 
-Rotating VAPID keys invalidates all existing push subscriptions. Browsers must re-subscribe.
+Rotating VAPID keys invalidates all existing push subscriptions. Each browser subscribes again by itself when it opens Bånder the next time.
+
+The steps apply to an installation with keys of its own in the configuration. Without them, Bånder uses [the pair it made itself](../administration/notifications.md#keys-of-your-own-vapid), and replaces that pair by itself when a new `APP_SECRET` no longer opens it. To replace it on purpose, set a pair of your own.
 
 ### Step-by-step
 
@@ -254,7 +256,7 @@ dc exec web php bin/console app:generate-vapid-keys
    workers. A Compose-injected value needs container recreation; restarting the
    existing container retains its environment.
 
-Users will need to re-enable push notifications in their browser/client. There is no way to migrate existing subscriptions to new keys.
+Until a browser has opened Bånder again, it gets no push notifications. Users of the web app have to do nothing else; a client of another maker may ask them to turn push on again.
 
 ## Rotating Database Credentials
 

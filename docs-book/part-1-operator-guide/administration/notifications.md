@@ -11,13 +11,52 @@ Run commands on the installation host, from its checkout, with the
 notification email, push and webhook, so keep it running once delivery is configured.
 Restarting the web service alone does not refresh the worker pair.
 
-## Push Notifications (VAPID)
+## Choosing notifications
 
-Browser push notifications use the [Web Push protocol](https://developer.mozilla.org/en-US/docs/Web/API/Push_API) with VAPID (Voluntary Application Server Identification) for server authentication. A client subscribes through `POST /api/push/subscribe` after you configure the keys. The web application has no screen that subscribes, so a browser that only runs the web application receives no push.
+Each user decides which kinds of notifications come and how: in the app, as push and by
+email. The choice is in the settings of the web app and the desktop app, in the section
+**Notifications**, and in the Android app on phones and tablets under **Account and
+settings**, **Notifications**, **Choose notifications**. An app shows only the choices that
+do something for this user. **In the app** off keeps a kind out of the list and out of the
+number of unread ones; push and email stay as chosen. Notifications about the security of
+the account are always in the list.
 
-### Setup
+## Push notifications
 
-1. **Generate a VAPID key pair:**
+With push, a notification reaches a browser while no page of Bånder is open. It works
+without any setup on the server. Each user turns it on for the browser in use, under
+**Settings**, **Notifications**, **Push notifications in this browser**. On iPhone and iPad, Apple allows push
+only to a web app on the Home Screen, so Bånder has to be added there first and opened
+from there.
+
+- **It ends with the sign-in.** A browser gets no more of them once the user has signed
+  out there, was signed out from another device, or has changed the password elsewhere. A
+  sign-in also ends after 30 days in which the browser did not open Bånder, and after 90
+  days in any case. Push comes back when the user signs in there again.
+- **Who takes part.** Bånder hands a notification to the push service of the browser's maker:
+  Google for Chrome and most browsers built on Chromium, Microsoft for Edge, Mozilla for
+  Firefox, Apple for Safari. The service learns the address of the subscription, when a
+  notification is sent and how large it is, and the address of the server. The text is
+  encrypted for the browser. The service holds a notification for a browser that is off for at
+  most a day; one that it took before the sign-in was ended elsewhere can still appear
+  within that day.
+- **The lock screen** can show the text, such as the name of a podcast or of the host of
+  a party, depending on the settings of the device.
+- **Limit.** A user gets at most ten push notifications of one kind in ten minutes, security
+  left out. The others are in the list.
+
+To keep the server from contacting any push service, turn off the server setting
+[`notifications.push_enabled`](#server-settings). Leaving out the keys below does not do
+that.
+
+### Keys of your own (VAPID)
+
+A push service recognizes a server by a pair of keys, the
+[VAPID](https://developer.mozilla.org/en-US/docs/Web/API/Push_API) pair. Bånder makes one
+when push is first used and keeps it in the database, the private key sealed under
+`APP_SECRET`. To use a pair of your own instead:
+
+1. **Generate a pair:**
 
 ```bash
 dc exec web php bin/console app:generate-vapid-keys
@@ -48,7 +87,9 @@ See the [app:generate-vapid-keys](../commands/app-generate-vapid-keys.md) comman
    deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state
    ```
 
-A client that implements the subscription can then register for push notifications; the web application does not. To rotate the keys later, follow [VAPID key rotation](../maintenance/credential-rotation.md#rotating-vapid-keys) in the security guide.
+Each browser notices another key when it opens Bånder the next time, and subscribes again
+by itself. Until then it gets no push notifications. To rotate the keys later, follow
+[VAPID key rotation](../maintenance/credential-rotation.md#rotating-vapid-keys).
 
 ## Webhooks
 
@@ -159,7 +200,7 @@ A category filter selects which notifications trigger a webhook. The available c
 | `media_changes` | New albums. Nothing raises the album-created event yet, so no notification arrives in this category |
 | `admin_operations` | Alerts to administrators: a new user registration, and a component that turns unhealthy while `notifications.admin_alerts` is on |
 | `party` | Invitations to a [watch party](../media/watch-parties.md). Unless the user chooses otherwise, they arrive in the app and by push, not by email |
-| `podcasts` | New episodes of the [shows that a user chose](../media/podcasts.md#new-episodes). In the app, and by push where a client subscribes to it, not by email. They reach a webhook only when the user turned that on, because their titles can be those of a library that is closed to others |
+| `podcasts` | New episodes of the [shows that a user chose](../media/podcasts.md#new-episodes). In the app and by push, not by email, unless the user chooses otherwise. They reach a webhook only when the user turned that on, because their titles can be those of a library that is closed to others |
 
 Set `category_filter` to `null` (or omit it when creating) to receive all categories. A webhook then gets the messages about podcasts of those users alone who turned webhooks on for them.
 

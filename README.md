@@ -169,9 +169,9 @@ can add TOTP two-factor authentication in the settings of the web app or the des
 client.
 
 Notifications appear in the app, with email and administrator-managed webhooks
-available when configured. Email needs mail-service settings. With VAPID keys,
-the server can also send Web Push to clients that subscribe through its API; the
-web app does not yet offer a way to subscribe.
+available when configured. Email needs mail-service settings. The web app can also
+show push notifications while no page of Bånder is open. Each person chooses which
+kinds come, and how.
 
 The [user-management guide](docs-book/part-1-operator-guide/administration/user-management.md),
 [notification guide](docs-book/part-1-operator-guide/administration/notifications.md)

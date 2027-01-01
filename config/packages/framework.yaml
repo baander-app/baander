@@ -31,7 +31,7 @@ parameters:
         metadata_provider_user: 'Discogs and Last.fm searches per user on the open metadata search routes'
         podcast_subscribe_user: 'Attempts to subscribe to a podcast per user'
         podcast_fetch_user: 'Podcast episodes that a user has the server fetch'
-        notification_push_user: 'Push messages of one kind to a user, security left out'
+        notification_push_user: 'Push notifications of one kind to a user, security left out'
         lrclib: 'LRCLIB requests from every process together (one every two seconds)'
         discovery_endpoint_ip: 'Discovery registration and pairing requests per IP'
         # Email verification

@@ -311,7 +311,7 @@ A quantum computer changes nothing for them.
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
 | Payload encryption | Ephemeral ECDH on P-256, HKDF-SHA-256 and AES-128-GCM, as RFC 8291 fixes them. The route accepts the `aes128gcm` encoding and the older `aesgcm`, and requires the client to name one. | A notification's title, body and link on its way through the push service. A recording can be decrypted later. | Blocked on the IETF and the push services | [`PushSubscriptionController`](../../../src/Notification/Interface/Controller/PushSubscriptionController.php), [`SendPushToSubscriptionHandler`](../../../src/Notification/Application/Handler/SendPushToSubscriptionHandler.php); `minishlink/web-push` 11.0.0, `Encryption` |
-| Server identity (VAPID) | ES256 on P-256, as RFC 8292 fixes it; the library caps a token at 12 hours | Bånder's identity toward a push service, until the key is replaced | Blocked on the IETF and the push services | [`GenerateVapidKeysCommand`](../../../src/Notification/Interface/Console/GenerateVapidKeysCommand.php); `minishlink/web-push` 11.0.0, `VAPID` |
+| Server identity (VAPID) | ES256 on P-256, as RFC 8292 fixes it; the library caps a token at 12 hours. A pair that the server made itself is stored with its private key sealed by the cipher of [webhook secrets](#encryption-at-rest). | Bånder's identity toward a push service, until the key is replaced | Blocked on the IETF and the push services | [`GenerateVapidKeysCommand`](../../../src/Notification/Interface/Console/GenerateVapidKeysCommand.php), [`StoredPushServerKeys`](../../../src/Notification/Infrastructure/Push/StoredPushServerKeys.php); `minishlink/web-push` 11.0.0, `VAPID` |
 
 The browser and its push service fix both algorithms, and the 128-bit content key is
 below the margin for the same reason. The rows reopen when a successor to RFC 8291 and
@@ -698,9 +698,6 @@ confidentiality of a password or token in transit rests on TLS alone.
 | Stored tokens | The access and refresh tokens sit beside the key as plain strings; the client encrypts nothing | The session, protected by the browser profile | Safe as it is: no primitive of the client's own | [`auth-db.ts`](../../../ui/shared/crypto/auth-db.ts) |
 | Passkey registration | The client passes the server's algorithm list to `navigator.credentials.create` unchanged | Follows [Passkeys](#passkeys) | Blocked with the server row | [`use-passkey-registration.ts`](../../../ui/web/src/features/settings/hooks/use-passkey-registration.ts) |
 | Passkey sign-in and confirmation | The client passes the server's options to `navigator.credentials.get` and posts the assertion | Follows [Passkeys](#passkeys) | Blocked with the server row | [`webauthn-utils.ts`](../../../ui/web/src/features/settings/utils/webauthn-utils.ts), [`use-passkey-login.ts`](../../../ui/web/src/features/auth/hooks/use-passkey-login.ts) |
-
-The web client has no push subscription code yet, so those server routes have no
-first-party caller.
 
 ### Native client
 

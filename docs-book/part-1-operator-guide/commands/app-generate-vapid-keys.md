@@ -1,6 +1,6 @@
 # app:generate-vapid-keys
 
-Generate a new VAPID key pair for Web Push notifications. These keys are required for sending push notifications to browsers.
+Generate a VAPID key pair for push notifications to browsers, for an installation that should not use the pair Bånder makes itself.
 
 ## Quick start
 
@@ -29,7 +29,7 @@ VAPID Keys Generated
 
 ## Details
 
-VAPID (Voluntary Application Server Identification) keys let your server authenticate itself with push services. You need these before web push notifications work.
+VAPID (Voluntary Application Server Identification) keys let your server authenticate itself with push services. Push works without this command: Bånder [makes a pair of its own](../administration/notifications.md#keys-of-your-own-vapid) when none is configured.
 
 Provision both keys through the instance's private environment configuration.
 The public key can be shared with the frontend; keep the private key secret.
@@ -39,10 +39,9 @@ active configuration or subscription.
 
 ## Important
 
-Replacing the configured VAPID pair prevents delivery to subscriptions tied to
-the old public key. Those browsers need to subscribe again with the new key.
-Generate a pair for initial setup or to replace compromised keys; running this
-command does not install it.
+Replacing the pair in use prevents delivery to subscriptions tied to the old
+public key. Each browser subscribes again when it opens Bånder the next time.
+Running this command does not install the pair.
 
 ## Exit codes
 
@@ -52,6 +51,5 @@ command does not install it.
 
 ## Tips
 
-- You only need to run this once during initial setup.
 - Keep the private key secret, and never commit it to version control.
 - Store both keys alongside your other environment secrets.

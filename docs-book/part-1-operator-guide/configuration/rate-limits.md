@@ -89,7 +89,7 @@ Each limiter counts requests per key:
 | `musicbrainz_user` | `GET /api/metadata/browse/*`, and `GET /api/metadata/search/*` when it searches MusicBrainz, the default source (1 per 10 seconds) | User ID |
 | `podcast_subscribe_user` | `POST /api/podcasts/subscriptions` and `POST /api/podcasts/subscriptions/list` together (10 attempts per minute). The podcasts of a list follow in the background, one every 6 seconds | User ID |
 | `podcast_fetch_user` | `POST /api/podcasts/episodes/{publicId}/file` when it starts a fetch (30 per hour) | User ID |
-| `notification_push_user` | Push messages of one [kind](../administration/notifications.md#notification-categories) to one user (10 in 10 minutes), except for security. Those beyond it stay in the list of messages | User ID and kind |
+| `notification_push_user` | Push notifications of one [kind](../administration/notifications.md#notification-categories) to one user (10 in 10 minutes), except for security. Those beyond it stay in the list | User ID and kind |
 | `metadata_provider_user` | `GET /api/metadata/search/*` when it searches Discogs or Last.fm (10 per minute for both providers together) | User ID |
 | `lrclib` | Every LRCLIB request, from workers and web requests alike (1 per 2 seconds) | One bucket shared by all callers |
 | `discovery_endpoint_ip` | `POST /api/discovery/register`, `POST /api/discovery/pairing-code`, `POST /api/discovery/qr-payload/{serverPublicId}`, `POST /api/discovery/complete-pairing` (30 per minute, one shared bucket) | Client IP |

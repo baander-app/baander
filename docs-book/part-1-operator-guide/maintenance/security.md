@@ -27,7 +27,7 @@ records trust boundaries, regression evidence and unresolved findings.
 - [ ] **Private secrets** — set `APP_SECRET`, `STREAM_URL_HMAC_SECRET` and `AUTH_TOTP_ENCRYPTION_KEY` to private random values. With `APP_ENV=prod`, every web, worker and console process refuses to boot while one of them is unset, still the value committed in `.env`, a `replace-with-` placeholder or below [the floor](#secret-and-password-floor): 256 bits for `APP_SECRET` and `STREAM_URL_HMAC_SECRET`, and exactly 32 bytes after base64 decoding for `AUTH_TOTP_ENCRYPTION_KEY`. The error names the variable.
 - [ ] **Strong Redis password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while `REDIS_PASSWORD` is unset, `baander` or shorter than 32 characters, or while the password in `REDIS_URL` is missing, `baander` or shorter than 32 characters.
 - [ ] **Strong database password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while the password in `DATABASE_URL`, or in `DATABASE_CONTROL_URL` when it is set, is empty, `baander` or shorter than 32 characters.
-- [ ] **Own Web Push keys** — generate the VAPID pair with `app:generate-vapid-keys`. With `APP_ENV=prod`, every process refuses to boot with a `VAPID_PRIVATE_KEY` the repository has ever committed, because anyone can read those keys from its history.
+- [ ] **Web Push keys** — leave the VAPID pair out, so that Bånder makes its own, or generate one with `app:generate-vapid-keys`. To keep the server from contacting push services at all, turn off `notifications.push_enabled`. With `APP_ENV=prod`, every process refuses to boot with a `VAPID_PRIVATE_KEY` the repository has ever committed, because anyone can read those keys from its history.
 - [ ] **`APP_ENV=prod`** in production — disables debug mode, verbose errors, and the profiler. Bånder refuses to boot under any environment name other than `dev`, `test` and `prod`.
 - [ ] **HTTPS in production** — set `DEFAULT_URI` and `APP_URL` to `https://`
 - [ ] **Reverse proxy configured** — set `TRUSTED_PROXIES` to the actual trusted proxy addresses or CIDRs. Both HTTP layers default to no trust. Proxies must replace incoming `X-Forwarded-*` headers; direct access leaves the list empty. The [deployment preset](../../../deploy/preset/README.md) derives `TRUSTED_PROXIES` to its own gateway and refuses a configured value; list a proxy in front of the gateway under `listen.frontProxies` instead.
@@ -49,9 +49,7 @@ operator:
 "environment": {
     "DB_USERNAME": "baander",
     "DB_DATABASE": "baander",
-    "MAILER_DSN": "smtp://user:pass@smtp.baander.app:587?require_tls=true",
-    "VAPID_PUBLIC_KEY": "replace-with-the-public-key-from-app:generate-vapid-keys",
-    "VAPID_PRIVATE_KEY": "replace-with-the-private-key-from-app:generate-vapid-keys"
+    "MAILER_DSN": "smtp://user:pass@smtp.baander.app:587?require_tls=true"
 }
 ```
 
@@ -60,8 +58,7 @@ The example leaves out `APP_SECRET`, `STREAM_URL_HMAC_SECRET`,
 each one a configuration leaves out and keeps it in its state directory, as the preset
 README's [Secrets](../../../deploy/preset/README.md#secrets) section describes. A value
 you supply instead must meet [the floor](#secret-and-password-floor), whose table
-gives a command that generates each one. The preset refuses the example as written
-until both VAPID keys are replaced.
+gives a command that generates each one.
 
 The preset refuses the settings it controls in `environment`: `APP_ENV` and
 `APP_DEBUG`; `APP_URL`, `DEFAULT_URI` and `APP_DOMAIN`, derived from `origin`;

@@ -295,7 +295,10 @@ the same time. The admin bell's pane does not hold the well, because the admin
 shell has no footer player to take it from.
 
 An entry has its title on one line, the text of the message below it in at most two,
-and the time. A bar in the color of its category runs beside all of them.
+and the time. A bar in the color of its category runs beside all of them. Its head has
+"Choose notifications", which leads to the section "Notifications" of the settings. That
+section has one switch for push in this browser and, for each kind of notification, a
+switch for each way in which it can come. A choice without an effect has no switch.
 
 ### Surfaces
 - Background: `var(--color-background)`
@@ -1185,7 +1188,8 @@ console. A device that the system calls a TV has the TV's.
 - A swipe from either edge goes back.
 - The settings lie behind the round button at the top right, which shows the first letter of
   the person's name. They are one list in two groups. A setting with choices of its own opens
-  them from its text, and its switch still switches it.
+  them from its text, and its switch still switches it. Their first entry is "Notifications",
+  with the number of unread ones in words below it.
 
 ### Tablet
 

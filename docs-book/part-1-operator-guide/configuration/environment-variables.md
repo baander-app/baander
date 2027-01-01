@@ -104,10 +104,10 @@ the configured retry policy; they do not impose an unconditional execution cap.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VAPID_PUBLIC_KEY` | — | VAPID public key for browser push notifications. Generate with `php bin/console app:generate-vapid-keys`. |
+| `VAPID_PUBLIC_KEY` | — | VAPID public key for browser push notifications, when the server should not use the pair it makes itself. Generate with `php bin/console app:generate-vapid-keys`. |
 | `VAPID_PRIVATE_KEY` | — | VAPID private key. Keep this secret. With `APP_ENV=prod`, Bånder refuses to boot with a private key the repository has ever committed, because anyone can read those keys from its history; generate a pair of your own. |
 
-Browser push needs both keys. When either is missing, notifications are still created, and the workers skip each browser push with a `notification.push` log entry saying that no VAPID key pair is configured.
+Both are optional, and only both together are used. Without them Bånder makes a pair of its own, as [Push notifications](../administration/notifications.md#push-notifications) describes. Missing keys do not turn push off; the server setting `notifications.push_enabled` does.
 
 ## Mail
 
