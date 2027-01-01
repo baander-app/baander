@@ -388,14 +388,14 @@ class ReaderModel(
 
     /**
      * The picture of a page in one of the widths that the server draws, made for a place of this [size] after a [rest] in
-     * milliseconds. Null when it is gone.
+     * milliseconds. Null when it is gone. It answers on the main thread, whatever dispatcher asks.
      */
     internal suspend fun picture(page: Int, drawn: Int, size: IntSize, rest: Long): PagePicture? {
         awaited++
         try {
             delay(rest)
             val bytes = core.take("reading.picture", parametersOf("issueId" to id, "page" to page, "width" to drawn))
-            return withContext(Dispatchers.Default) { PagePicture.of(bytes, size) }
+            return withContext(Dispatchers.Main.immediate) { withContext(Dispatchers.Default) { PagePicture.of(bytes, size) } }
         } catch (_: ClientFailure) {
             return null
         } catch (_: IOException) {
