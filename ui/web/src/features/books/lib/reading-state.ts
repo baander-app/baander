@@ -1,3 +1,4 @@
+import { FORGETS_JUMPS_AFTER } from '@/features/reader/lib/thresholds'
 import type { BookEventOf } from '../../../../../book-view/src/index.ts'
 import type { BookPlace } from '../api/types'
 
@@ -13,6 +14,10 @@ export interface ReadingState {
   moves: number
   /** What was in sight where the jumps began, the last one at the end. */
   jumps: readonly Sight[]
+  /** How many turns somebody has read on since the last jump, or heights of the window where the pages scroll. */
+  turnsSinceJump: number
+  /** What was in sight when the last of these heights was counted. */
+  countedAt: Sight | null
   /** Whether the pages that come next are those before a jump, which is none itself. */
   isReturning: boolean
   /** Whether a jump or an address led to the pages in sight, and nobody has stayed or read on there yet. */
@@ -34,6 +39,8 @@ export const NOTHING_SEEN: ReadingState = {
   sight: null,
   moves: 0,
   jumps: [],
+  turnsSinceJump: 0,
+  countedAt: null,
   isReturning: false,
   isLooking: false,
   hasTurned: false,
@@ -57,13 +64,20 @@ export function holds({ start, end }: { start: BookPlace; end: BookPlace }, plac
   return isSamePlace(start, place) || (isBehind(place, start) && isBehind(end, place))
 }
 
+/** Whether nothing of what was in sight is left. */
+function hasLeft(sight: Sight, before: Sight | null): boolean {
+  return before !== null && (!isBehind(before.end, sight.start) || !isBehind(sight.end, before.start))
+}
+
 /**
  * What follows from the pages that are in sight now. A turn, a scroll and a longer stay tell where somebody reads,
  * and so does the way back to where they read before. A look at the last page is no reason to call the book read,
  * except when the book opens there and has nowhere to turn.
  */
 export function readingState(state: ReadingState, action: ReadingAction): ReadingState {
-  if (action.type === 'goBack') return { ...state, jumps: state.jumps.slice(0, -1), isReturning: true }
+  if (action.type === 'goBack') {
+    return { ...state, jumps: state.jumps.slice(0, -1), turnsSinceJump: 0, isReturning: true }
+  }
   if (action.type === 'stay') {
     if (!state.sight) return state
 
@@ -78,12 +92,17 @@ export function readingState(state: ReadingState, action: ReadingAction): Readin
   const isJump = by === 'jump' && !state.isReturning && state.sight !== null && !isSamePlace(state.sight.start, start)
   const isWhole = by === 'open' && opensWhereRead && share.end === 1
   const isBack = by === 'jump' && state.isReturning
+  const isTurn = by === 'turn' || (by === 'scroll' && hasLeft(sight, state.countedAt))
+  const turnsSinceJump = isJump ? 0 : state.turnsSinceJump + (isTurn ? 1 : 0)
+  const jumpsKept = turnsSinceJump < FORGETS_JUMPS_AFTER ? state.jumps : []
   const isLooking = isJump || (by === 'open' && !opensWhereRead) || (state.isLooking && !hasRead && !isBack)
 
   return {
     sight,
     moves: by === 'scroll' ? state.moves : state.moves + 1,
-    jumps: isJump ? [...state.jumps, state.sight!] : state.jumps,
+    jumps: isJump ? [...jumpsKept, state.sight!] : jumpsKept,
+    turnsSinceJump,
+    countedAt: by === 'scroll' && !isTurn ? state.countedAt : sight,
     isReturning: false,
     isLooking,
     hasTurned: state.hasTurned || hasRead,

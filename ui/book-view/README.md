@@ -138,7 +138,8 @@ Another look. The first word that was in sight stays in sight.
     "paper": "inverted",
     "simple": true,
     "simpleFont": "\"Geist Variable\", sans-serif",
-    "still": true
+    "still": true,
+    "roomBelow": 97
   }
 }
 ```
@@ -154,6 +155,7 @@ Another look. The first word that was in sight stays in sight.
 | `simple` | leaves out the fonts and colors of the publisher |
 | `simpleFont` | the font families of simple text; the page's own `@font-face` rules for them are taken along |
 | `still` | turns without a movement; without a value the setting of the system counts |
+| `roomBelow` | what the app needs at the lower edge of the pages for its controls, in CSS pixels; the words of a page end above it, and a smaller value than the margin changes nothing |
 
 ### `marks` and `finds`
 

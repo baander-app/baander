@@ -30,8 +30,8 @@ export interface PageRoom {
   /** How many pages stand side by side. */
   readonly shown: 1 | 2
   readonly page: Size
-  /** Beside the text and above it. */
-  readonly margin: { readonly x: number; readonly y: number }
+  /** Beside the text, above it and below it. */
+  readonly margin: { readonly x: number; readonly y: number; readonly below: number }
 }
 
 function share([part, least, most]: readonly [number, number, number], of: number): number {
@@ -55,7 +55,7 @@ export function pageRoom(look: Look, stage: Size, kind: PageKind): PageRoom {
   if (kind === 'plate') {
     const { shown, page, margin } = pageRoom(look, stage, 'text')
 
-    return { shown: 1, page: { ...page, width: page.width * shown }, margin }
+    return { shown: 1, page: { ...page, width: page.width * shown }, margin: { ...margin, below: margin.y } }
   }
   const isVertical = kind === 'vertical'
   const shown = isVertical ? 1 : pagesShown(look, stage)
@@ -63,7 +63,12 @@ export function pageRoom(look: Look, stage: Size, kind: PageKind): PageRoom {
   const margins = MARGINS[look.margins]
   const aside = share(margins.aside, slot)
   const hasButtonRoom = look.margins !== 'narrow' && slot >= BUTTON_ROOM.from
-  const margin = { x: hasButtonRoom ? Math.max(aside, BUTTON_ROOM.least) : aside, y: share(margins.above, stage.height) }
+  const y = share(margins.above, stage.height)
+  const margin = {
+    x: hasButtonRoom ? Math.max(aside, BUTTON_ROOM.least) : aside,
+    y,
+    below: look.flow === 'pages' ? Math.max(y, look.roomBelow ?? 0) : y,
+  }
   const widest = isVertical ? stage.height * 1.5 : LONGEST_LINE * look.size
   const width = Math.max(1, Math.min(slot, Math.round(widest) + 2 * margin.x))
 

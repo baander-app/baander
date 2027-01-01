@@ -62,6 +62,8 @@ export interface Look {
   readonly simpleFont?: string
   /** Turns without a movement. Without a value the setting of the system counts. */
   readonly still?: boolean
+  /** What the app needs at the lower edge of the pages for its controls, in CSS pixels. The words end above it. */
+  readonly roomBelow?: number
 }
 
 /** Where a jump leads. An element is named by its `id`, as in the target of a link. */

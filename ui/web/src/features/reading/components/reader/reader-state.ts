@@ -1,5 +1,5 @@
 import type { Area, Point, Size } from '@/features/reader/lib/geometry'
-import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { FORGETS_JUMPS_AFTER, SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { edgeWidth } from '../../../../../../book-view/src/index.ts'
 import {
   FITTED,
@@ -51,6 +51,7 @@ export interface ReaderState {
   readonly turned: boolean
   /** The way back through the jumps, with the last one at the end. */
   readonly jumps: readonly LeftPage[]
+  readonly turnsSinceJump: number
 }
 
 export type ReaderChange = (state: ReaderState) => ReaderState
@@ -87,6 +88,7 @@ export function openReader({
     forward: true,
     turned: false,
     jumps: [],
+    turnsSinceJump: 0,
   }
 
   return { ...state, view: seen(state, FITTED) }
@@ -307,6 +309,8 @@ export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
       settles: true,
       forward: step > 0,
       turned: true,
+      jumps: state.turnsSinceJump + 1 < FORGETS_JUMPS_AFTER ? state.jumps : [],
+      turnsSinceJump: state.turnsSinceJump + 1,
     }
   }
 }
@@ -335,6 +339,7 @@ export function goToPage(wanted: number): ReaderChange {
       ...openAt(state, page),
       turned: false,
       jumps: [...state.jumps, { page: state.page, turned: state.turned }],
+      turnsSinceJump: 0,
     }
   }
 }
@@ -354,6 +359,7 @@ export function goBack(): ReaderChange {
       ...openAt(state, left.page),
       turned: state.turned || left.turned,
       jumps: state.jumps.slice(0, -1),
+      turnsSinceJump: 0,
     }
   }
 }

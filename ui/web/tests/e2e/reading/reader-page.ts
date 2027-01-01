@@ -23,6 +23,21 @@ export const reader = (page: Page) => page.getByRole('region', { name: /Sample (
 export const announced = (page: Page) => reader(page).getByRole('status').first()
 export const picture = (page: Page, number: number) => page.getByRole('img', { name: `Page ${number}`, exact: true })
 
+/** Brings the bars back, which rest while somebody reads, and for which a small movement is not enough. */
+export async function wake(page: Page) {
+  await page.mouse.move(400, 400)
+  await page.mouse.move(440, 440)
+}
+
+/** Presses a button that turns the page, which shows only for a mouse near it. */
+export async function pressTurn(page: Page, name: 'Next page' | 'Previous page') {
+  const button = page.getByRole('button', { name })
+  const { x, y, width, height } = await box(button)
+  await page.mouse.move(x + width / 2, y - 60)
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await button.click()
+}
+
 export async function openIssue(page: Page, issue: SampleIssue = {}) {
   const server = await serveSampleIssue(page, issue)
   await page.goto(ISSUE_PATH)

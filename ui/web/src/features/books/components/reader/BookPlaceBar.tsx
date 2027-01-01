@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import styled from 'styled-components'
+import { BackOffer } from '@/features/reader/components/BackOffer'
 import { Slider } from '@/shared/components/ui/slider'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -24,17 +25,33 @@ const Row = styled.div`
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: minmax(0, 14rem) minmax(6rem, 1fr) 2.75rem 13.5rem;
+  grid-template-columns: min(28rem, 30%) minmax(6rem, 1fr) 2.75rem 13.5rem;
   align-items: center;
   gap: var(--space-md);
 
   [data-narrow] & {
+    height: 100%;
     grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: 1.75rem 2.25rem;
     gap: 0 var(--space-sm);
+
+    @media (pointer: coarse) { grid-template-rows: 2.75rem 2.75rem; }
   }
 `
 
+/** The way back stands before the chapter. */
+const Words = styled.div`
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-md);
+
+  > button:not(:only-child) { max-width: 60%; }
+`
+
 const Chapter = styled(ContentText)`
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -52,17 +69,11 @@ const Track = styled.div`
   /* A press anywhere above or below the line counts. */
   > [data-slot='slider'] { align-self: stretch; }
 
-  /* Fingers can take the slider on the words below it as well, which have no press of their own. */
   [data-narrow] & {
+    height: 100%;
+    min-height: 0;
     grid-column: 1 / -1;
     grid-row: 1;
-    min-height: 1.75rem;
-
-    @media (pointer: coarse) {
-      z-index: 1;
-      min-height: 2.75rem;
-      margin-bottom: -1rem;
-    }
   }
 `
 
@@ -70,6 +81,8 @@ const Share = styled.span`
   ${textRole('body-sm')}
   font-variant-numeric: tabular-nums;
   text-align: end;
+
+  [data-narrow] & { grid-column: 3; }
 `
 
 const Minutes = styled.span`
@@ -77,6 +90,11 @@ const Minutes = styled.span`
   color: var(--color-muted-foreground);
   text-align: end;
   white-space: nowrap;
+
+  [data-narrow] & {
+    grid-column: 2;
+    grid-row: 2;
+  }
 `
 
 /** Stands above the thumb, and inside of the track at its ends. */
@@ -100,6 +118,9 @@ interface BookPlaceBarProps {
   sight: Sight
   /** The place in sight. */
   shown: NamedPlace
+  /** Where the last jump began, or null where nothing leads back. */
+  back: NamedPlace | null
+  isNarrow: boolean
   language: string | null
   /** How long the rest of the chapter takes, or null where that says nothing. */
   minutes: number | null
@@ -107,13 +128,28 @@ interface BookPlaceBarProps {
   /** The place that a share of the book lies at. */
   placeAt: (share: number) => NamedPlace
   onGo: (share: number) => void
+  onGoBack: () => void
 }
 
 /** Where the member is, and the slider over the whole book. The pages follow it when it is let go. */
-export function BookPlaceBar({ sight: { share }, shown, language, minutes, rightToLeft, placeAt, onGo }: BookPlaceBarProps) {
+export function BookPlaceBar({
+  sight: { share },
+  shown,
+  back,
+  isNarrow,
+  language,
+  minutes,
+  rightToLeft,
+  placeAt,
+  onGo,
+  onGoBack,
+}: BookPlaceBarProps) {
   const [dragged, setDragged] = useState<number | null>(null)
   const value = dragged ?? share.end
   const label = dragged === null ? null : placeName({ ...placeAt(dragged), progress: dragged })
+
+  /** The lower row of narrow pages has room for one thing beside the share. */
+  const isCrowded = isNarrow && back !== null
 
   const press = (event: KeyboardEvent) => {
     const along = KEY_STEPS[event.key]
@@ -126,9 +162,16 @@ export function BookPlaceBar({ sight: { share }, shown, language, minutes, right
 
   return (
     <Row>
-      {shown.chapter === null
-        ? <span />
-        : <Chapter text={shown.chapter} language={language} textRole="body-sm" />}
+      <Words>
+        {back && (
+          <BackOffer
+            to={back.chapter ?? percent(back.progress)}
+            share={back.chapter === null ? undefined : percent(back.progress)}
+            onGoBack={onGoBack}
+          />
+        )}
+        {shown.chapter !== null && !isCrowded && <Chapter text={shown.chapter} language={language} textRole="body-sm" />}
+      </Words>
       <Track onKeyDownCapture={press}>
         {label && (
           <ThumbLabel
@@ -159,7 +202,7 @@ export function BookPlaceBar({ sight: { share }, shown, language, minutes, right
         />
       </Track>
       <Share>{percent(share.end)}</Share>
-      <Minutes>{minutes !== null && minutesText(minutes)}</Minutes>
+      <Minutes>{minutes !== null && !isCrowded && minutesText(minutes)}</Minutes>
     </Row>
   )
 }

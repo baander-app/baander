@@ -15,7 +15,11 @@ import type { BookLook } from '../stores/book-look-store'
 /** What 100 % is where the publisher keeps the browser's size, in CSS pixels. */
 const ORDINARY_SIZE = 18
 
-function engineLook({ pages, size, margins, lines, simple, paper }: Omit<BookLook, 'list'>, simpleFont: string): Look {
+function engineLook(
+  { pages, size, margins, lines, simple, paper }: Omit<BookLook, 'list'>,
+  simpleFont: string,
+  roomBelow: number,
+): Look {
   return {
     flow: pages === 'scroll' ? 'scroll' : 'pages',
     pages: pages === 'scroll' ? 'fitting' : pages,
@@ -25,6 +29,7 @@ function engineLook({ pages, size, margins, lines, simple, paper }: Omit<BookLoo
     paper,
     simple,
     simpleFont,
+    roomBelow,
   }
 }
 
@@ -48,6 +53,8 @@ interface BookViewOptions {
   /** The address of the prepared files. */
   files: string
   look: BookLook
+  /** What the controls take of the lower edge of the pages, in px. */
+  roomBelow: number
   marks: readonly BookMark[]
   finds: readonly BookFind[]
   /** The highlight whose bar is open. */
@@ -57,7 +64,7 @@ interface BookViewOptions {
 }
 
 /** Shows the book with the engine for as long as the reader is open. A book with another text needs a new reader. */
-export function useBookView({ stage, book, files, look, marks, finds, chosen, at, onEvent }: BookViewOptions) {
+export function useBookView({ stage, book, files, look, roomBelow, marks, finds, chosen, at, onEvent }: BookViewOptions) {
   const view = useRef<BookView | null>(null)
   const send = useCallback((command: BookCommand) => view.current?.send(command), [])
   const hear = useEffectEvent(onEvent)
@@ -72,7 +79,7 @@ export function useBookView({ stage, book, files, look, marks, finds, chosen, at
       rightToLeft: book.rightToLeft,
       sections: numberedSections(book),
       chapters: book.chapters,
-      look: engineLook(look, interfaceFonts(element)),
+      look: engineLook(look, interfaceFonts(element), roomBelow),
       marks: highlights,
       at,
     })
@@ -97,8 +104,8 @@ export function useBookView({ stage, book, files, look, marks, finds, chosen, at
   useEffect(() => {
     if (!stage.current) return
     const chosenLook = { pages, size, margins, lines, simple, paper }
-    send({ type: 'look', look: engineLook(chosenLook, interfaceFonts(stage.current)) })
-  }, [send, stage, pages, size, margins, lines, simple, paper])
+    send({ type: 'look', look: engineLook(chosenLook, interfaceFonts(stage.current), roomBelow) })
+  }, [send, stage, pages, size, margins, lines, simple, paper, roomBelow])
   useEffect(() => send({ type: 'marks', marks: highlights }), [send, highlights])
   useEffect(() => send({ type: 'finds', finds: passagesOf(finds) }), [send, finds])
   useEffect(() => send({ type: 'choose', mark: chosen }), [send, chosen])

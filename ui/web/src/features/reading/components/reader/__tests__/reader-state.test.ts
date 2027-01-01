@@ -153,6 +153,22 @@ describe('the way back after a jump', () => {
     expect(returnPage(after(reader(PHONE, 12, 100), goToPage(60), turnPage(1), turnPage(1)))).toBe(12)
   })
 
+  it('goes away after five turns, and a second jump before that keeps the first', () => {
+    const jumped = after(reader(PHONE, 12, 100), goToPage(40))
+    const turned = after(jumped, ...Array.from({ length: 4 }, () => turnPage(1)))
+    expect(returnPage(turned)).toBe(12)
+    expect(returnPage(after(turned, turnPage(-1)))).toBeNull()
+
+    const again = after(jumped, turnPage(1), turnPage(1), goToPage(60))
+    expect(again.jumps).toHaveLength(2)
+    const stillThere = after(again, ...Array.from({ length: 4 }, () => turnPage(1)))
+    expect(stillThere.jumps).toHaveLength(2)
+    expect(after(stillThere, turnPage(1)).jumps).toEqual([])
+    // One that led back begins to count anew.
+    const back = after(stillThere, goBack(), turnPage(1), turnPage(1))
+    expect(returnPage(back)).toBe(12)
+  })
+
   it('is not needed for a page that is in sight already', () => {
     const pair = reader(DESKTOP, 40, 100)
     expect(shown(pair)).toEqual([40, 41])

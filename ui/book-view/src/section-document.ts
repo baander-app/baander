@@ -174,7 +174,7 @@ export class SectionDocument {
   private dress(room: PageRoom, look: Look, height: string): void {
     const { page, margin, shown } = room
     const direction = this.isVertical ? this.writing.direction : this.turnsLeft ? 'rtl' : 'ltr'
-    const text = { width: page.width - 2 * margin.x, height: page.height - 2 * margin.y }
+    const text = { width: page.width - 2 * margin.x, height: page.height - margin.y - margin.below }
     const isPaged = height !== 'auto'
     const style = sectionStyle(look) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : '')
     if (this.style.textContent !== style) this.style.textContent = style
@@ -193,7 +193,7 @@ export class SectionDocument {
       'max-height': 'none',
       'margin': '0',
       'border': '0',
-      'padding': this.isVertical ? `0 ${margin.x}px` : `${margin.y}px 0`,
+      'padding': this.isVertical ? `0 ${margin.x}px` : `${margin.y}px 0 ${margin.below}px`,
       'columns': 'auto',
       // A column is a whole page, and the body has the margins beside the lines in each of them. What a book places by the
       // width of the page is then measured by the page.
@@ -222,7 +222,7 @@ export class SectionDocument {
       'min-height': '0',
       'max-height': 'none',
       'margin': '0',
-      'padding': this.isVertical ? `${margin.y}px 0` : `0 ${margin.x}px`,
+      'padding': this.isVertical ? `${margin.y}px 0 ${margin.below}px` : `0 ${margin.x}px`,
       'box-sizing': 'border-box',
       'columns': 'auto',
       'overflow': 'visible',

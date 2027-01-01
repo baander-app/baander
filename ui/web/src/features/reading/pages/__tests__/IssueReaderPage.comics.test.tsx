@@ -71,7 +71,8 @@ describe.each(DIRECTIONS)('an issue that is read from $name', ({ issue, onwardKe
 
     press(onwardKey)
     expect(announced()).toHaveTextContent('Pages 2 and 3 of 12')
-    await userEvent.click(button('Next page'))
+    // It shows for a mouse that is near, which a page without a layout cannot tell.
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(button('Next page'))
     expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
     press(backKey)
     expect(announced()).toHaveTextContent('Pages 2 and 3 of 12')

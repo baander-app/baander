@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { wake } from '../reading/reader-page'
 import { READER_PATH, serveSampleBooks, type SampleOptions } from './sample-library'
 
-export { box, PHONE, reachFixture, withNavigation } from '../reading/reader-page'
+export { box, PHONE, pressTurn, reachFixture, wake, withNavigation } from '../reading/reader-page'
 
 export const reader = (page: Page) => page.locator('section[data-paper]')
 /** The element of the engine, which has the pages and their keys. */
@@ -16,12 +17,6 @@ export async function openBook(page: Page, options: SampleOptions = {}, address 
   await expect(share(page)).toBeAttached()
 
   return server
-}
-
-/** Brings the bars back, which rest while somebody reads. */
-export async function wake(page: Page) {
-  await page.mouse.move(400, 400)
-  await page.mouse.move(420, 420)
 }
 
 export async function press(page: Page, button: Locator) {

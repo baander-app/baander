@@ -416,7 +416,7 @@ export class PagesFlow implements Flow {
       left: (turnsLeft ? shown - 1 - index : index) * page.width + margin.x,
       top: margin.y,
       width: page.width - 2 * margin.x,
-      height: page.height - 2 * margin.y,
+      height: page.height - margin.y - margin.below,
     }))
   }
 

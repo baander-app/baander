@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { announced, box, openIssue, PHONE, picture, reachFixture, reader, restingBox, withNavigation } from './reader-page'
+import { announced, box, openIssue, PHONE, picture, reachFixture, reader, restingBox, wake, withNavigation } from './reader-page'
 import { ISSUE_PATH, serveSampleIssue, type PositionReport } from './sample-issue'
 
 test.beforeEach(reachFixture)
@@ -237,11 +237,44 @@ test('hides the controls while a member reads, and shows them for the pointer an
   await page.mouse.move(700, 400)
   await expect.poll(opacity).toBe(1)
   await expect.poll(opacity, rests).toBe(0)
-  await page.mouse.move(720, 420)
+  await page.mouse.move(706, 404)
+  await page.waitForTimeout(300)
+  expect(await opacity()).toBe(0)
+  await page.mouse.move(740, 440)
   await expect.poll(opacity).toBe(1)
   await expect.poll(opacity, rests).toBe(0)
   await page.keyboard.press('Tab')
   await expect.poll(opacity).toBe(1)
+})
+
+test('shows a button that turns the page for a mouse near it and for the focus, and never on the middle of a pair', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  const [previous, next] = (['Previous page', 'Next page'] as const).map(name => page.getByRole('button', { name }))
+  const seen = async () => Promise.all([previous, next].map(button => button.evaluate(element => getComputedStyle(element).opacity === '1')))
+  const stage = await box(reader(page))
+  await wake(page)
+  await expect.poll(seen).toEqual([false, false])
+  await page.mouse.move(stage.x + stage.width * 0.95, 300)
+  await expect.poll(seen).toEqual([false, true])
+  await page.mouse.move(stage.x + stage.width * 0.05, 300)
+  await expect.poll(seen).toEqual([true, false])
+  await page.mouse.move(stage.x + stage.width / 2, 300)
+  await expect.poll(seen).toEqual([false, false])
+
+  await next.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(previous).toBeFocused()
+  await expect.poll(seen).toEqual([true, false])
+})
+
+test('keeps the bars while the mouse is on a button', async ({ page }) => {
+  await openIssue(page)
+  await wake(page)
+  await page.getByRole('button', { name: 'View', exact: true }).hover()
+  await page.waitForTimeout(4500)
+  await expect(reader(page)).not.toHaveAttribute('data-rested')
+  await page.mouse.move(700, 400)
+  await expect(reader(page)).toHaveAttribute('data-rested', 'true', { timeout: 6000 })
 })
 
 test('keeps few pictures over 60 turned pages', async ({ page }) => {
@@ -292,8 +325,7 @@ test('takes a press on the slider well above and below its line', async ({ page 
   await openIssue(page)
   const line = await box(page.getByRole('slider', { name: 'Page' }).locator('xpath=ancestor::*[@data-slot="slider"]'))
   for (const [share, y] of [[0.9, line.y + 2], [0.3, line.y + line.height - 2]]) {
-    await page.mouse.move(700, 400)
-    await page.mouse.move(720, 420)
+    await wake(page)
     const before = await announced(page).textContent()
     await page.mouse.click(line.x + line.width * share, y)
     await expect(announced(page)).not.toHaveText(before!)

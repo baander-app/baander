@@ -855,7 +855,11 @@ bar, on Android with the system's media controls. Every client uses the values b
 - A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
   motion a turn has none either.
 - The controls lie on `card` over the upper and lower edge of the page. They go away after three seconds
-  without input and return for the pointer, a tap or the focus.
+  without input and return for a tap, the focus, and a mouse that moves 40px within a second or at all within 96px
+  of the upper or lower edge. A hand that only rests on the mouse does not bring them. They stay while one of them
+  has the focus or the mouse on it.
+- A button that turns the page lies on the picture, so it shows only while the mouse is in the outer eighth of its
+  side, and for the focus. A screen reader finds both at all times.
 - The place of a page has the page's proportions before its picture is there, so nothing jumps. Its small picture
   stands there enlarged until the usual one comes. Where there is none either, the place says "Drawing page 61…"
   after one second. A page that fails says so in its place, with Retry, and the other pages still turn. A pair of
@@ -952,10 +956,11 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
 
 #### The way back and the next issue
 
-- After a jump a button on `card` says "Back to page 12", above the lower bar at its start edge; the key is
-  Backspace. The slider, the page field, Home, End and the entries of the panel are jumps when they show other
-  pages. A turn is none, and the button stays. Several jumps lead back one after the other. They are forgotten
-  when the issue closes.
+- After a jump a button on `card` says "Back to page 12"; the key is Backspace. It stands at the start of the lower
+  bar, where its place is kept free so that the slider keeps its length, and above the bar where the pages are
+  narrower than 720px. The slider, the page field, Home, End and the entries of the panel are jumps when they show
+  other pages. A turn is none, and the button stays for four of them. Several jumps lead back one after the other.
+  They are forgotten with the fifth turn, and when the issue closes.
 - At the end edge the last page offers "Next issue" and the first page "Previous issue", each with the name of
   the issue. The controls come into view on the last page. Keys and swipes still end there. The new issue
   takes the place of the old one in the history and keeps full screen.
@@ -1032,7 +1037,13 @@ as well, except where this section says something else.
   passed over. "The cover alone" and "Shift pairs" are not there.
 - **Where one is:** the lower bar shows the chapter, the share of the book that is read, and the minutes that are left
   in the chapter: "The Road North", "38 %", "12 minutes left in this chapter". The share is that of the last word in
-  sight, so the last page shows 100 %.
+  sight, so the last page shows 100 %. The chapter has up to 28 rem, and no more than 30 % of the bar.
+- **Narrow pages:** below 720px the lower bar has two rows, the slider above and the words below, each 44px high for a
+  finger. The words of the page end above it, whatever the margins, so no control lies on them and nothing moves when
+  the bars come.
+- **Way back:** it stands before the chapter, and takes the place of the chapter and the minutes where the bar has two
+  rows. A long name ends with an ellipsis, and the share is never cut. Where the pages scroll it goes after five
+  heights of the window.
 - **Slider:** it covers the whole book in shares. While it moves, a label at its thumb names the chapter and the share,
   and the pages follow when it is let go. The page field is not there. Home and End lead to the first and the last page.
 - **Names of places:** a bookmark, a highlight, a find and the way back are named by chapter and share: "The Road

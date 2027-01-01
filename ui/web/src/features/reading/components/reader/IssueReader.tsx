@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
+import { BackOffer } from '@/features/reader/components/BackOffer'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
+import { BackPlace } from '@/features/reader/components/way-on-styles'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
@@ -21,7 +23,7 @@ import {
   noteLabel,
 } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
-import { TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import type { Highlight, IssueDetail, PageMark } from '../../api/types'
 import { usePageMarks } from '../../hooks/use-page-marks'
 import { issueFullName } from '../../lib/issue-label'
@@ -151,7 +153,7 @@ export function IssueReader({
     fit: view.fit,
     rightToLeft: direction.rightToLeft,
   }))
-  const { hidden, wake, hide, onControlFocus } = useRestingControls()
+  const { hidden, near, wake, hide, onControlFocus, pointer } = useRestingControls()
   const [noted, setNoted] = useState<Noted | null>(null)
   const { spoken, speak } = useSpoken()
   const coversPages = useSize(reader).width < WIDE_READER
@@ -205,6 +207,8 @@ export function IssueReader({
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (state.turned) turned() }, [state.turned])
 
+  const back = returnPage(state)
+  const isNarrow = state.stage.width < ONE_ROW_FROM
   const showsEnd = shown.includes(pageCount)
   useEffect(() => { if (showsEnd) wake() }, [showsEnd, wake])
   useNoticeRoom()
@@ -322,9 +326,8 @@ export function IssueReader({
       data-rested={hidden || undefined}
       data-paper={view.paper}
       data-panel-covers={coversPages || undefined}
-      onPointerMove={event => { if (event.pointerType === 'mouse') wake() }}
     >
-      <Pages inert={panel.tab !== null && coversPages}>
+      <Pages inert={panel.tab !== null && coversPages} {...pointer}>
         <PageStage
           issueId={issue.publicId}
           coverUrl={issue.coverUrl}
@@ -368,11 +371,12 @@ export function IssueReader({
             rightToLeft={state.rightToLeft}
             hasPrevious={before !== undefined}
             hasNext={after !== undefined}
+            near={near}
             onTurn={step => change(turnPage(step))}
           />
           <WayOn
             issue={issue}
-            returnPage={returnPage(state)}
+            returnPage={isNarrow ? back : null}
             previous={shown.includes(1) ? issue.previous : null}
             next={showsEnd ? issue.next : null}
             rightToLeft={state.rightToLeft}
@@ -380,6 +384,11 @@ export function IssueReader({
             onOpenIssue={onOpenIssue}
           />
           <BottomBar>
+            {!isNarrow && pageCount > 1 && (
+              <BackPlace>
+                {back !== null && <BackOffer to={`page ${back}`} onGoBack={() => change(goBack())} />}
+              </BackPlace>
+            )}
             <PageChooser
               page={state.page}
               pageCount={pageCount}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { box, openBook, PHONE, reachFixture, share, wordsInSight } from './book-page'
+import { box, openBook, PHONE, reachFixture, share, wake, wordsInSight } from './book-page'
 import { arabic, japanese, pictures } from './sample-book'
 
 test.beforeEach(reachFixture)
@@ -88,8 +88,7 @@ test('shows the pages of a picture book whole, side by side, with nothing to cho
   await openBook(page, { text: pictures() })
   await wordsInSight(page, 'Der var engang')
   await wordsInSight(page, 'Hun gik med bare')
-  await page.mouse.move(400, 400)
-  await page.mouse.move(420, 420)
+  await wake(page)
   await page.getByRole('button', { name: 'View', exact: true }).click()
 
   await expect(page.getByRole('menuitemradio', { name: 'Inverted' })).toBeVisible()

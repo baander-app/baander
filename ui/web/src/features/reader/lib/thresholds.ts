@@ -13,6 +13,12 @@ export const WIDE_READER = 880
 /** Below this width of the pages the upper bar leaves the download and full screen to the menu, in px. */
 export const TOOLBAR_ROOM = 600
 
+/** Below this width of the pages the lower bar has no room for the way back, and that of a book has two rows, in px. */
+export const ONE_ROW_FROM = 720
+
+/** So many turns after a jump nobody wants to go back any more. */
+export const FORGETS_JUMPS_AFTER = 5
+
 /** The sign of a bookmark on a page, and its distance from the page's outer edge, in px. */
 export const SIGN_WIDTH = 20
 export const SIGN_HEIGHT = 32

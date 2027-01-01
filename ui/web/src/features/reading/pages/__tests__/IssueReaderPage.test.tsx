@@ -328,7 +328,8 @@ describe('keys and controls', () => {
   it('turns with the buttons at the edges, which end with the issue, and leaves Space to the pages', async () => {
     await openIssue({ pageCount: 3, pageSizes: ISSUE.pageSizes.slice(0, 3) })
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    // It shows for a mouse that is near, which a page without a layout cannot tell.
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole('button', { name: 'Next page' }))
     expect(screen.getByRole('button', { name: 'Next page' })).not.toHaveFocus()
     expect(announced()).toHaveTextContent('Pages 2 and 3 of 3')
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
@@ -393,7 +394,9 @@ describe('keys and controls', () => {
       act(() => { vi.advanceTimersByTime(3000) })
       expect(reader).toHaveAttribute('data-rested')
 
-      fireEvent.pointerMove(reader, { pointerType: 'mouse' })
+      const pages = reader.firstElementChild!
+      fireEvent.pointerMove(pages, { pointerType: 'mouse', clientX: 600, clientY: 400 })
+      fireEvent.pointerMove(pages, { pointerType: 'mouse', clientX: 640, clientY: 430 })
       expect(reader).not.toHaveAttribute('data-rested')
       act(() => { vi.advanceTimersByTime(3000) })
       expect(reader).toHaveAttribute('data-rested')

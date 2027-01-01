@@ -30,7 +30,7 @@ const Name = styled.span`
 
 interface WayOnProps {
   issue: IssueDetail
-  /** The page before the last jump. */
+  /** The page before the last jump, or null where the lower bar leads back to it. */
   returnPage: number | null
   /** The issue before, offered on the first page. */
   previous: NeighbourIssue | null
@@ -50,7 +50,7 @@ export function WayOn({ issue, returnPage, previous, next, rightToLeft, onGoBack
 
   return (
     <WayRow>
-      {returnPage !== null && <BackOffer onGoBack={onGoBack}>Back to page {returnPage}</BackOffer>}
+      {returnPage !== null && <BackOffer to={`page ${returnPage}`} onGoBack={onGoBack} />}
       <AtEnd>
         {offers.map(({ label, neighbour, isToTheLeft }) => neighbour && (
           <Offer key={label} variant="ghost" onClick={() => onOpenIssue(neighbour.publicId)}>

@@ -1,4 +1,5 @@
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
+import { CONTROLS } from '../hooks/use-resting-controls'
 import { Controls } from './reader-frame'
 
 interface ReaderControlsProps {
@@ -24,8 +25,10 @@ export function ReaderControls({ onWake, onFocusChange, onDone, children }: Read
 
   return (
     <Controls
+      {...CONTROLS}
       onPointerDown={onWake}
-      onPointerMove={onWake}
+      // A finger that drags the slider has to keep it. Of a mouse the pages know where it is.
+      onPointerMove={event => { if (event.pointerType !== 'mouse') onWake() }}
       onPointerUp={release}
       onFocus={() => onFocusChange(true)}
       onBlur={loseFocus}

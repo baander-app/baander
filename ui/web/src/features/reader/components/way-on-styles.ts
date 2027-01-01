@@ -19,7 +19,15 @@ export const WayRow = styled.div`
   }
 `
 
+/** The place of the way back in the lower bar. It is kept free, so that the slider beside it keeps its length under a pointer. */
+export const BackPlace = styled.div`
+  display: flex;
+  width: 9.5rem;
+  flex: none;
+`
+
 export const Offer = styled(Button)`
+  position: relative;
   min-width: 0;
   height: auto;
   min-height: 2.25rem;
@@ -35,5 +43,12 @@ export const Offer = styled(Button)`
 
   [data-rested] & { pointer-events: none; }
 
-  @media (pointer: coarse) { min-height: 2.75rem; }
+  /* A finger gets 44 px, also in a bar whose rows are no higher. */
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -0.25rem 0;
+    }
+  }
 `

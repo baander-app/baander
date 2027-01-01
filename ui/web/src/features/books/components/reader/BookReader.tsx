@@ -12,13 +12,11 @@ import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import styled from 'styled-components'
 import { SpokenText } from '@/features/reader/components/Announcement'
-import { BackOffer } from '@/features/reader/components/BackOffer'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
-import { WayRow } from '@/features/reader/components/way-on-styles'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
@@ -35,7 +33,7 @@ import {
   noteLabel,
 } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
-import { TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
 import type { BookEvent, BookEventOf, Target } from '../../../../../../book-view/src/index.ts'
@@ -64,14 +62,18 @@ import { useLostSections } from './use-lost-sections'
 /** The most characters of a highlight that the server takes. */
 const MAX_PASSAGE_LENGTH = 4000
 
-/** Below this width of the pages the lower bar has the slider above the words, in px. */
-const ONE_ROW_FROM = 720
+/** Between the words and the lower bar of narrow pages, in px. */
+const ABOVE_BAR = 8
 
 /** The turn buttons stand in the margins of the text, and the lower bar has two rows in narrow pages. */
 const BookFrame = styled(Reader)`
   --turn-inset: var(--space-xs);
 
-  &[data-narrow] { --lower-bar: calc(3.25rem + 1px); }
+  &[data-narrow] {
+    --lower-bar: calc(4rem + 1px);
+
+    @media (pointer: coarse) { --lower-bar: calc(5.5rem + 1px); }
+  }
 `
 
 /** The layers of the engine stay below the controls. */
@@ -174,11 +176,14 @@ export function BookReader({
   const stage = useRef<HTMLDivElement>(null)
   const panelElement = useRef<HTMLElement>(null)
   const barButtons = useRef<HTMLDivElement>(null)
+  const lowerBar = useRef<HTMLDivElement>(null)
   const stageSize = useSize(stage)
+  const isNarrow = stageSize.width < ONE_ROW_FROM
+  const { height: barHeight } = useSize(lowerBar)
   const order = useMemo(() => orderOf(book), [book])
   const { look, chooseLook } = useBookLook()
   const [{ sight, moves, jumps, isLooking, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
-  const { hidden, wake, hide, onControlFocus } = useRestingControls()
+  const { hidden, near, wake, hide, onControlFocus, pointer } = useRestingControls()
   const [selected, setSelected] = useState<Selected | null>(null)
   const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
   const [note, setNote] = useState<BookNote | null>(null)
@@ -195,6 +200,7 @@ export function BookReader({
     book,
     files,
     look,
+    roomBelow: isNarrow ? barHeight + ABOVE_BAR : 0,
     marks: marks.marks,
     finds: found.finds,
     chosen: pressed?.markId ?? null,
@@ -220,8 +226,7 @@ export function BookReader({
   useTimeInSight(mayStay ? moves : null, () => read({ type: 'stay' }))
   const isAtEnd = sight?.share.end === 1
   useEffect(() => { if (isAtEnd) wake() }, [isAtEnd, wake])
-  const isNarrow = stageSize.width < ONE_ROW_FROM
-  useNoticeRoom(isNarrow ? '8rem' : undefined)
+  useNoticeRoom(isNarrow ? '6.5rem' : '4rem')
   // The notice offers a note, which only the open reader can take.
   useEffect(() => () => { toast.dismiss(BOOKMARKED_NOTICE) }, [])
   useEffect(() => focusPages(), [focusPages])
@@ -432,9 +437,8 @@ export function BookReader({
       data-narrow={isNarrow || undefined}
       data-panel-covers={coversPages || undefined}
       onPointerDown={leaveNote}
-      onPointerMove={event => { if (event.pointerType === 'mouse') wake() }}
     >
-      <Pages inert={panel.tab !== null && coversPages}>
+      <Pages inert={panel.tab !== null && coversPages} {...pointer}>
         <Stage ref={stage} lang={language ?? undefined} />
         <BookRibbons pages={ribbons} />
         <SpokenText spoken={{ count: moves, text: shownName + (inSight.length > 0 ? ', bookmarked' : '') }} />
@@ -482,21 +486,22 @@ export function BookReader({
             rightToLeft={rightToLeft}
             hasPrevious={sight !== null && sight.share.start > 0}
             hasNext={sight !== null && !isAtEnd}
+            near={near}
             onTurn={by => send({ type: 'turn', by })}
           />
-          <WayRow>
-            {back && <BackOffer onGoBack={goBack}>{`Back to ${nameOf(back)}`}</BackOffer>}
-          </WayRow>
-          <BottomBar>
+          <BottomBar ref={lowerBar}>
             {sight && shown && (
               <BookPlaceBar
                 sight={sight}
                 shown={shown}
+                back={back ? { ...namedPlace(order, back.start), progress: back.share.end } : null}
+                isNarrow={isNarrow}
                 language={language}
                 minutes={minutesLeft(book, order, sight.chapter, sight.share.end)}
                 rightToLeft={rightToLeft}
                 placeAt={share => namedPlace(order, order.placeAt(share))}
                 onGo={share => go({ share })}
+                onGoBack={goBack}
               />
             )}
           </BottomBar>

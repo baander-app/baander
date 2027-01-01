@@ -46,6 +46,18 @@ describe('the pages of a window', () => {
     expect(pageRoom(look, { width: 390, height: 844 }, 'text').margin.x).toBeLessThan(46)
   })
 
+  it('ends the words above the room that an app asks for, except below a picture and in one long page', () => {
+    const phone = { width: 390, height: 844 }
+    const below = (change: Partial<Look>, kind: 'text' | 'vertical' | 'plate' = 'text') => (
+      pageRoom({ ...look, roomBelow: 97, ...change }, phone, kind).margin.below
+    )
+    expect([below({}), below({ margins: 'narrow' }), below({}, 'vertical')]).toEqual([97, 97, 97])
+    expect(below({ roomBelow: 20 })).toBe(64)
+    expect(below({ roomBelow: undefined })).toBe(64)
+    expect(below({}, 'plate')).toBe(64)
+    expect(below({ flow: 'scroll' })).toBe(64)
+  })
+
   it('shows one page of vertical text, whatever is chosen', () => {
     expect(pageRoom({ ...look, pages: 'two' }, { width: 1400, height: 900 }, 'vertical').shown).toBe(1)
   })

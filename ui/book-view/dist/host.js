@@ -481,7 +481,7 @@
   function pageRoom(look, stage, kind) {
     if (kind === "plate") {
       const { shown: shown2, page, margin: margin2 } = pageRoom(look, stage, "text");
-      return { shown: 1, page: { ...page, width: page.width * shown2 }, margin: margin2 };
+      return { shown: 1, page: { ...page, width: page.width * shown2 }, margin: { ...margin2, below: margin2.y } };
     }
     const isVertical = kind === "vertical";
     const shown = isVertical ? 1 : pagesShown(look, stage);
@@ -489,7 +489,12 @@
     const margins = MARGINS[look.margins];
     const aside = share(margins.aside, slot);
     const hasButtonRoom = look.margins !== "narrow" && slot >= BUTTON_ROOM.from;
-    const margin = { x: hasButtonRoom ? Math.max(aside, BUTTON_ROOM.least) : aside, y: share(margins.above, stage.height) };
+    const y = share(margins.above, stage.height);
+    const margin = {
+      x: hasButtonRoom ? Math.max(aside, BUTTON_ROOM.least) : aside,
+      y,
+      below: look.flow === "pages" ? Math.max(y, look.roomBelow ?? 0) : y
+    };
     const widest = isVertical ? stage.height * 1.5 : LONGEST_LINE * look.size;
     const width = Math.max(1, Math.min(slot, Math.round(widest) + 2 * margin.x));
     return { shown, page: { width, height: Math.floor(stage.height) }, margin };
@@ -912,7 +917,7 @@
         left: (turnsLeft ? shown - 1 - index : index) * page.width + margin.x,
         top: margin.y,
         width: page.width - 2 * margin.x,
-        height: page.height - 2 * margin.y
+        height: page.height - margin.y - margin.below
       }));
     }
     // Changes
@@ -2295,7 +2300,7 @@
     dress(room, look, height) {
       const { page, margin, shown } = room;
       const direction = this.isVertical ? this.writing.direction : this.turnsLeft ? "rtl" : "ltr";
-      const text = { width: page.width - 2 * margin.x, height: page.height - 2 * margin.y };
+      const text = { width: page.width - 2 * margin.x, height: page.height - margin.y - margin.below };
       const isPaged = height !== "auto";
       const style = sectionStyle(look) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : "");
       if (this.style.textContent !== style) this.style.textContent = style;
@@ -2314,7 +2319,7 @@
         "max-height": "none",
         "margin": "0",
         "border": "0",
-        "padding": this.isVertical ? `0 ${margin.x}px` : `${margin.y}px 0`,
+        "padding": this.isVertical ? `0 ${margin.x}px` : `${margin.y}px 0 ${margin.below}px`,
         "columns": "auto",
         // A column is a whole page, and the body has the margins beside the lines in each of them. What a book places by the
         // width of the page is then measured by the page.
@@ -2343,7 +2348,7 @@
         "min-height": "0",
         "max-height": "none",
         "margin": "0",
-        "padding": this.isVertical ? `${margin.y}px 0` : `0 ${margin.x}px`,
+        "padding": this.isVertical ? `${margin.y}px 0 ${margin.below}px` : `0 ${margin.x}px`,
         "box-sizing": "border-box",
         "columns": "auto",
         "overflow": "visible",

@@ -68,7 +68,7 @@ export const BottomBar = styled(Bar)`
   border-top: 1px solid var(--color-border);
 `
 
-/** Fingers swipe, so on touch alone the buttons serve screen readers and keyboards. */
+/** Lies on the pages, so it shows for a mouse near it and for the focus. A screen reader finds it at all times. */
 export const TurnButton = styled(Button)`
   position: absolute;
   top: calc(50% - 1.125rem);
@@ -79,10 +79,8 @@ export const TurnButton = styled(Button)`
   &:hover { background-color: var(--color-hover); }
   &:active:not(:has([aria-haspopup])) { transform: none; background-color: var(--color-pressed); }
 
-  @media not all and (any-hover: hover) and (any-pointer: fine) {
-    &:not(:focus-visible) {
-      opacity: 0;
-      pointer-events: none;
-    }
+  &:not([data-near], :focus-visible) {
+    opacity: 0;
+    pointer-events: none;
   }
 `

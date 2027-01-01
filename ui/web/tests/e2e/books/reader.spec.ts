@@ -1,10 +1,12 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
+  box,
   coveredWords,
   openBook,
   pages,
   PHONE,
   press,
+  pressTurn,
   reachFixture,
   reader,
   share,
@@ -14,6 +16,7 @@ import {
   wordsInSight,
   wordsOutOfSight,
 } from './book-page'
+import { lighthouse } from './sample-book'
 import { READER_PATH, serveSampleBooks } from './sample-library'
 
 const HEADING = 'The Road North'
@@ -32,7 +35,7 @@ test('turns by key and by button, and reports where the member reads', async ({ 
   expect(end.section).toBe(2)
   expect(end.character).toBeGreaterThan(character)
 
-  await press(page, page.getByRole('button', { name: 'Previous page' }))
+  await pressTurn(page, 'Previous page')
   await wordsInSight(page, HEADING)
   await expect.poll(() => server.reports.at(-1)?.character).toBe(0)
 })
@@ -233,6 +236,56 @@ for (const { name, viewport, hasTouch } of [
   })
 }
 
+/** The way back from the last chapter to the second section, whose chapter has a long name. */
+async function jumpFromLongChapter(page: Page) {
+  const text = lighthouse()
+  const chapters = text.chapters.map(chapter => (
+    chapter.title === HEADING ? { ...chapter, title: 'In which the road north turns out to be longer than anybody in the harbour had said' } : chapter
+  ))
+  await openBook(page, { text: { ...text, chapters }, place: { section: 2, character: 0 } })
+  const before = await share(page).textContent()
+  await page.keyboard.press('o')
+  await page.getByRole('button', { name: /^The Lamp/ }).click()
+  await wordsInSight(page, 'The Lamp')
+  const back = page.getByRole('button', { name: /^Back to In which the road north/ })
+  await expect(back).toBeAttached()
+
+  return { back, before }
+}
+
+for (const { name, viewport, hasTouch } of [
+  { name: 'on a phone', viewport: PHONE, hasTouch: true },
+  { name: 'in a wide window', viewport: { width: 1440, height: 900 }, hasTouch: false },
+]) {
+  test.describe(`the way back ${name}`, () => {
+    test.use({ viewport, hasTouch })
+
+    test('covers no words, keeps its share whole, and goes after five turns', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      const { back } = await jumpFromLongChapter(page)
+      // On a phone the contents have gone with the choice.
+      if (!hasTouch) {
+        await page.keyboard.press('Escape')
+        await wake(page)
+      }
+      await expect(reader(page)).not.toHaveAttribute('data-rested')
+      expect(await coveredWords(page)).toEqual([])
+
+      const bar = await box(back)
+      const end = await box(back.getByText(/^, \d+\s%$/))
+      expect(end.x + end.width).toBeLessThanOrEqual(bar.x + bar.width)
+      expect(bar.x + bar.width).toBeLessThan(viewport.width)
+      const isCut = await back.getByText(/^Back to In which/).evaluate(words => words.scrollWidth > words.clientWidth)
+      expect(isCut).toBe(true)
+
+      for (let turn = 0; turn < 4; turn++) await page.keyboard.press(turn % 2 === 0 ? 'ArrowRight' : 'ArrowLeft')
+      await expect(back).toBeAttached()
+      await page.keyboard.press('ArrowRight')
+      await expect(back).toHaveCount(0)
+    })
+  })
+}
+
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
@@ -255,6 +308,16 @@ test.describe('by touch', () => {
       return element.contains(there)
     }, [x + width / 2, y + height / 2])
     expect(isOnTop).toBe(true)
+  })
+
+  test('leads back with a tap on the upper edge of the way back, and the slider stays', async ({ page }) => {
+    const { back } = await jumpFromLongChapter(page)
+    if (await reader(page).getAttribute('data-rested')) await page.touchscreen.tap(195, 420)
+    await expect(reader(page)).not.toHaveAttribute('data-rested')
+    const { x, y, width } = await box(back)
+    await page.touchscreen.tap(x + width / 2, y + 1)
+    await wordsInSight(page, 'The letter came on a Tuesday.')
+    await expect(back).toHaveCount(0)
   })
 
   test('turns at the edges of the page, and shows the bars in its middle', async ({ page }) => {

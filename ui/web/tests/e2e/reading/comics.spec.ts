@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { announced, box, openIssue, PHONE, picture, reachFixture, restingBox } from './reader-page'
+import { announced, box, openIssue, PHONE, picture, pressTurn, reachFixture, restingBox } from './reader-page'
 import { ISSUE_PATH, NEXT_ISSUE_ID, SMALL } from './sample-issue'
 
 test.beforeEach(reachFixture)
@@ -30,7 +30,7 @@ test('stands with the first page at the right and turns to the left, by key and 
   await expect(announced(page)).toHaveText('Pages 4 and 5 of 12')
 
   await expectLeftOf(button(page, 'Next page'), button(page, 'Previous page'))
-  await button(page, 'Next page').click()
+  await pressTurn(page, 'Next page')
   await expect(announced(page)).toHaveText('Pages 6 and 7 of 12')
 })
 

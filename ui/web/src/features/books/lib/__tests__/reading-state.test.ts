@@ -54,6 +54,32 @@ describe('what follows from the pages in sight', () => {
     expect(see(returned, sightAt(2, 0, 500, 'jump')).jumps).toHaveLength(2)
   })
 
+  it('leads nowhere back any more after five turns, and a jump before that keeps the earlier one', () => {
+    const turn = (state: ReadingState, from: number) => see(state, sightAt(3, from, from + 400, 'turn'))
+    const jumped = see(opened(), sightAt(3, 0, 400, 'jump'))
+    const turned = [400, 800, 1200, 1600].reduce(turn, jumped)
+    expect(turned.jumps).toHaveLength(1)
+    expect(turn(turned, 2000).jumps).toEqual([])
+
+    const again = see([400, 800].reduce(turn, jumped), sightAt(4, 0, 300, 'jump'))
+    expect(again.jumps).toHaveLength(2)
+    expect([400, 800, 1200, 1600].reduce(turn, again).jumps).toHaveLength(2)
+  })
+
+  it('counts five heights of the window where the pages scroll, in both directions', () => {
+    const scrollTo = (state: ReadingState, from: number) => see(state, sightAt(3, from, from + 400, 'scroll'))
+    const jumped = see(opened(), sightAt(3, 2000, 2400, 'jump'))
+    // Many small movements within what has been in sight are no height.
+    const nearby = [2100, 2200, 2300, 2200, 2100].reduce(scrollTo, jumped)
+    expect(nearby.turnsSinceJump).toBe(0)
+
+    const away = [2200, 2400, 2600, 2800, 3000, 3200, 3400, 3600].reduce(scrollTo, jumped)
+    expect(away.turnsSinceJump).toBe(4)
+    expect(away.jumps).toHaveLength(1)
+    expect([3800, 4000].reduce(scrollTo, away).jumps).toEqual([])
+    expect([1600, 1200, 800, 400, 0].reduce(scrollTo, jumped).jumps).toEqual([])
+  })
+
   it('takes a longer stay for reading, after a jump and where a search result opened', () => {
     const looked = see(opened(), sightAt(3, 0, 400, 'jump'))
     expect(opened().isLooking).toBe(false)
