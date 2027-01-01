@@ -20,8 +20,8 @@ use Doctrine\DBAL\Types\Types;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * SQL because a list is filed in one statement, and a turn is taken where DQL has no lock that passes held rows. The
- * statements for several rows pass those too: only the deletion of their library holds any, and it ends them itself.
+ * SQL because a list is filed in one statement, and DQL has no lock that passes held rows. Behind the lock on the
+ * subscriptions only the deletion of a library holds any, which removes them itself.
  */
 #[AsAlias(AwaitedSubscriptionsInterface::class)]
 final readonly class AwaitedSubscriptionStore implements AwaitedSubscriptionsInterface

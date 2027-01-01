@@ -20,17 +20,23 @@ final readonly class FeedRepair
     /** Mistakes that are mended. Behind them the feed breaks off. */
     private const int MOST_MENDED = 100_000;
 
-    /** What a tag of a feed has at most. */
+    /** libxml compares each attribute of a tag with all others, in the version that Debian has. */
     private const int TAG_BYTES = 8192;
 
-    /** libxml compares each attribute of a tag with all others, in the version that Debian has. */
-    private const int MOST_ATTRIBUTES = 100;
-    private const string VALUE = '~"[^"]*+"|\'[^\']*+\'~';
+    /** Counted by their signs, of which addresses hold some too. */
+    private const int MOST_ATTRIBUTES = 200;
+
+    /** For each name with a prefix it looks through all namespaces that the tags around it declare. */
+    private const int MOST_LEVELS = 40;
+    private const int MOST_NAMESPACES = 5;
+
+    /** The tags that hold all others declare most of them. */
+    private const int FREE_LEVELS = 2;
 
     /** Entities in one text. libxml measures what it has of the text before it adds the next one. */
     private const int MOST_SIGNS = 50_000;
 
-    /** Tags and marked texts. A feed with 5,000 entries has about 400,000. */
+    /** Tags, their attributes and marked texts. A feed with 5,000 entries has about 400,000. */
     private const int MOST_TAGS = 1_000_000;
 
     /** Encodings beside UTF-8 and UTF-16 that are read. In each of them the bytes of SPLITS are those signs and nothing else. */
@@ -43,6 +49,9 @@ final readonly class FeedRepair
     /** A file whose signs are one byte long is in UTF-8 whatever it says. */
     private const array UTF_8 = ['utf-8', 'utf8', 'us-ascii', 'ascii', 'utf-16', 'utf-16le', 'utf-16be', 'unicode'];
     private const string SPLITS = "\n\r\t >";
+
+    /** libxml gives up what it has read last when a file ends early, so this stands there. */
+    private const int PADDING_BYTES = 1024;
 
     private const string TAG = '~\G<[^<>"\']*+(?:"[^"]*+"[^<>"\']*+|\'[^\']*+\'[^<>"\']*+)*+>~';
 
@@ -83,9 +92,9 @@ final readonly class FeedRepair
     }
 
     /**
-     * Writes the file in UTF-8, and without its declaration and the empty lines that some programs write before it. libxml
-     * then reads the signs that are measured here. It would follow a declaration to encodings such as UTF-7, in which the
-     * bytes say nothing of the tags.
+     * Writes the file in UTF-8, without its declaration and the empty lines that some programs write before it, and with
+     * some space behind it. libxml then reads the signs that are measured here. It would follow a declaration to encodings
+     * such as UTF-7, in which the bytes say nothing of the tags.
      *
      * @param \Closure(): void $breathe called between the parts
      *
@@ -116,12 +125,12 @@ final readonly class FeedRepair
             if ($encoding !== 'utf-8') {
                 $text = (string) \UConverter::transcode($text, 'UTF-8', $encoding);
             }
-            if ($isBegun || $text === '') {
-                return $text;
+            if (!$isBegun && $text !== '') {
+                $isBegun = true;
+                $text = (string) preg_replace('~\A\s*+(?:<\?xml\s[^>]{0,1000}\?>\s*+)?~', '', $text);
             }
-            $isBegun = true;
 
-            return (string) preg_replace('~\A\s*+(?:<\?xml\s[^>]{0,1000}\?>\s*+)?~', '', $text);
+            return $isLast && $isBegun ? $text . str_repeat(' ', self::PADDING_BYTES) : $text;
         });
 
         return preg_match('~\A<(?!\?xml\s|\x00)~', (string) file_get_contents($path, length: 8)) === 1;
@@ -160,23 +169,22 @@ final readonly class FeedRepair
 
     /**
      * Ends the file before what no feed has and what costs a reader minutes or hours: a declaration, a tag or a text of
-     * many parts, and more tags than the longest feed has.
+     * many parts, tags in many others, and more tags than the longest feed has.
      *
-     * @param \Closure(): void $breathe  called between the parts
-     * @param int              $tagBytes the length of a tag, which is larger where the texts stand in attributes
+     * @param \Closure(): void $breathe called between the parts
      *
      * @return bool whether it did
      */
-    public static function cutCrafted(string $path, \Closure $breathe, int $tagBytes = self::TAG_BYTES): bool
+    public static function cutCrafted(string $path, \Closure $breathe): bool
     {
         $file = fopen($path, 'r+b') ?: throw new \RuntimeException('The feed cannot be read.');
         try {
             $text = '';
-            $begin = $at = $tags = $signs = 0;
+            $begin = $at = $tags = $signs = $level = 0;
             // What ends the marked text, the comment or the instruction in which the reading stands.
             $closing = null;
             while (true) {
-                while (strlen($text) - $at <= $tagBytes && !feof($file)) {
+                if (strlen($text) - $at <= self::TAG_BYTES && !feof($file)) {
                     $breathe();
                     $begin += $at;
                     $text = substr($text, $at) . stream_get_contents($file, self::PART_BYTES);
@@ -215,27 +223,26 @@ final readonly class FeedRepair
                     }
                     continue;
                 }
-                // No tag begins with another sign, and libxml ends there.
-                if (preg_match('~[a-z_:/\x80-\xFF]~i', $sign) !== 1) {
-                    ++$at;
-                    continue;
-                }
-                $isClosed = preg_match(self::TAG, $text, $tag, 0, $at);
-                if ($isClosed === 0 && strlen($text) - $at <= $tagBytes) {
-                    // The file breaks off in this tag.
-                    ftruncate($file, $begin + $at);
-
-                    return false;
-                }
-                // PCRE gives up on a tag of very many parts.
-                $length = $isClosed === 1 ? strlen($tag[0]) : PHP_INT_MAX;
-                // An attribute takes five bytes at least.
-                if ($length > $tagBytes || ($length > 5 * self::MOST_ATTRIBUTES && preg_match_all(self::VALUE, $tag[0]) > self::MOST_ATTRIBUTES)) {
+                // Everything else ends the reading.
+                $isTag = preg_match('~[a-z_:/\x80-\xFF]~i', $sign) === 1;
+                $length = $isTag && preg_match(self::TAG, $text, $tag, 0, $at) === 1 ? strlen($tag[0]) : 0;
+                if ($length > self::TAG_BYTES || ($length === 0 && $isTag && strlen($text) - $at > self::TAG_BYTES)) {
                     break;
                 }
-                $at += $length;
+                if ($length > 0) {
+                    $attributes = substr_count($tag[0], '=');
+                    $namespaces = $attributes === 0 || $level < self::FREE_LEVELS ? 0 : substr_count($tag[0], 'xmlns');
+                    $tags += $attributes;
+                    $level += $sign === '/' ? -1 : ($tag[0][-2] === '/' ? 0 : 1);
+                    if ($level > self::MOST_LEVELS || $namespaces > self::MOST_NAMESPACES || $attributes > self::MOST_ATTRIBUTES) {
+                        break;
+                    }
+                }
+                $at += max(1, $length);
             }
             ftruncate($file, $begin + $at);
+            fseek($file, 0, SEEK_END);
+            fwrite($file, str_repeat(' ', self::PADDING_BYTES));
 
             return true;
         } finally {

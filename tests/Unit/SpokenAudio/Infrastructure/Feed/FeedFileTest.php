@@ -186,6 +186,15 @@ final class FeedFileTest extends TestCase
         self::assertCount(6, $feed->keys());
     }
 
+    public function testAFeedThatBreaksOffHasAllThatStandsBefore(): void
+    {
+        $items = array_map(static fn (int $number): string => "<item><title>Nr. {$number}</title><enclosure url=\"https://media.baander.app/{$number}.mp3\"/></item>", range(1, 100));
+
+        $feed = $this->open('<rss><channel><title>Havnesnak</title>' . implode('', $items) . '<item><title>Halv');
+
+        self::assertCount(100, iterator_to_array($feed->entries(), false));
+    }
+
     public function testALongFeedTakesAsMuchMemoryAsAShortOne(): void
     {
         $peak = function (int $entries): int {

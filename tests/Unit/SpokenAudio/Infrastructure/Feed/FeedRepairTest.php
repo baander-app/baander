@@ -40,7 +40,7 @@ final class FeedRepairTest extends TestCase
             file_put_contents($path, $head . mb_convert_encoding($text, $encoding, 'UTF-8'));
 
             self::assertTrue(FeedRepair::toUtf8($path, static function (): void {}));
-            self::assertSame($text, file_get_contents($path), "{$shift} further");
+            self::assertSame($text, rtrim((string) file_get_contents($path)), "{$shift} further");
         }
         unlink($path);
     }

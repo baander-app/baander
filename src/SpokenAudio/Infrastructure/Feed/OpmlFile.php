@@ -9,11 +9,15 @@ use App\SpokenAudio\Application\Exception\SubscriptionRefusedException;
 use App\SpokenAudio\Application\Port\PodcastListFormatInterface;
 use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use App\SpokenAudio\Infrastructure\OutsideText;
+use Generator;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
-use XMLReader;
 use XMLWriter;
 
-/** OPML 2.0: an `outline` for each podcast, which can stand in others that are groups. Everything stands in attributes. */
+/**
+ * OPML 2.0: an `outline` for each podcast, which can stand in others that are groups. Everything stands in attributes, so
+ * the tags are read one after the other and without libxml. That takes minutes for some tags, and it ends at the first
+ * mistake, such as an ampersand that is not written as one.
+ */
 #[AsAlias(PodcastListFormatInterface::class)]
 final readonly class OpmlFile implements PodcastListFormatInterface
 {
@@ -22,13 +26,20 @@ final readonly class OpmlFile implements PodcastListFormatInterface
 
     /** Who follows more has to divide the list. */
     private const int MOST_PODCASTS = 1000;
+    private const int LONGEST_NAME = 300;
+
+    /** Of one tag. */
+    private const int MOST_ATTRIBUTES = 100;
 
     /** An address, or a name and a password in front of one. */
     private const string SECRET = '~://|\S:\S*@~';
 
-    /** An ampersand that is mended takes so many bytes. */
-    private const int MENDED_BYTES = 5;
-    private const int LONGEST_NAME = 300;
+    /** A value can hold both brackets. */
+    private const string TAG = '~\G<(?:[\w.-]++:)?+([\w.-]++)((?:[^<>"\']++|"[^"]*+"|\'[^\']*+\')*+)>~';
+    private const string ATTRIBUTE = '~\G[\s/]*+([^\s=<>"\'/]++)\s*+=\s*+(?:"([^"]*+)"|\'([^\']*+)\')~';
+
+    /** What holds no tags, by how it begins. */
+    private const array PASSED = ['<!--' => '-->', '<![CDATA[' => ']]>', '<!' => '>', '<?' => '?>', '</' => '>'];
 
     #[\Override]
     public function read(#[\SensitiveParameter] string $file): array
@@ -36,19 +47,21 @@ final readonly class OpmlFile implements PodcastListFormatInterface
         if (strlen($file) > self::MOST_BYTES) {
             throw new SubscriptionRefusedException(SubscriptionRefusal::ListTooLarge);
         }
-        $path = tempnam(sys_get_temp_dir(), 'podcast-list-') ?: throw new \RuntimeException('The list cannot be read.');
-        try {
-            file_put_contents($path, $file);
-            $podcasts = self::open($path, strlen($file));
-        } finally {
-            unlink($path);
+        $podcasts = [];
+        foreach (self::tags(self::utf8($file)) as $name => $tag) {
+            if ($tag === null && $name !== 'opml') {
+                break;
+            }
+            $podcast = $name === 'outline' ? self::podcast((string) $tag) : null;
+            if ($podcast !== null) {
+                $podcasts[] = $podcast;
+            }
+            if (count($podcasts) > self::MOST_PODCASTS) {
+                throw new SubscriptionRefusedException(SubscriptionRefusal::ListTooLong);
+            }
         }
 
-        return match (true) {
-            $podcasts === [] => throw new SubscriptionRefusedException(SubscriptionRefusal::NoList),
-            count($podcasts) > self::MOST_PODCASTS => throw new SubscriptionRefusedException(SubscriptionRefusal::ListTooLong),
-            default => $podcasts,
-        };
+        return $podcasts === [] ? throw new SubscriptionRefusedException(SubscriptionRefusal::NoList) : $podcasts;
     }
 
     #[\Override]
@@ -76,81 +89,73 @@ final readonly class OpmlFile implements PodcastListFormatInterface
         return $file->outputMemory();
     }
 
-    /** @return list<ListedPodcast> */
-    private static function open(string $path, int $bytes): array
+    /** @return string without the declaration, and empty for what is no text that begins with a tag */
+    private static function utf8(#[\SensitiveParameter] string $file): string
     {
-        $breathe = static function (): void {};
-        if (!FeedRepair::toUtf8($path, $breathe)) {
-            return [];
-        }
-        $isCut = FeedRepair::cutCrafted($path, $breathe, $bytes);
-        [$isWhole, $podcasts] = self::entries($path);
-        if (!$isWhole && !$isCut) {
-            FeedRepair::mend($path, $breathe);
-            FeedRepair::cutCrafted($path, $breathe, self::MENDED_BYTES * $bytes);
-            [, $podcasts] = self::entries($path);
-        }
-
-        return $podcasts;
-    }
-
-    /** @return array{bool, list<ListedPodcast>} whether the list was read to its end, and one podcast more than are read at most */
-    private static function entries(string $path): array
-    {
-        $reader = @XMLReader::open($path, null, LIBXML_NONET);
-        if (!$reader instanceof XMLReader) {
-            return [true, []];
-        }
+        $path = tempnam(sys_get_temp_dir(), 'podcast-list-') ?: throw new \RuntimeException('The list cannot be read.');
         try {
-            $podcasts = [];
-            $isWhole = false;
-            while (@$reader->read()) {
-                // It is not needed, and can define entities that grow.
-                if ($reader->nodeType === XMLReader::DOC_TYPE) {
-                    return [true, []];
-                }
-                $isWhole = $reader->depth === 0 && ($reader->nodeType === XMLReader::END_ELEMENT || $reader->isEmptyElement);
-                if ($reader->nodeType !== XMLReader::ELEMENT) {
-                    continue;
-                }
-                $name = strtolower($reader->localName);
-                if ($reader->depth === 0 && $name !== 'opml') {
-                    return [true, []];
-                }
-                $podcast = $name === 'outline' ? self::podcast($reader) : null;
-                if ($podcast !== null) {
-                    $podcasts[] = $podcast;
-                }
-                if (count($podcasts) > self::MOST_PODCASTS) {
-                    return [true, $podcasts];
-                }
-            }
+            file_put_contents($path, $file);
 
-            return [$isWhole, $podcasts];
+            return FeedRepair::toUtf8($path, static function (): void {}) ? (string) file_get_contents($path) : '';
         } finally {
-            $reader->close();
+            unlink($path);
         }
     }
 
-    private static function podcast(XMLReader $reader): ?ListedPodcast
+    /**
+     * The opening tags in their order, up to the first one without an end.
+     *
+     * @return Generator<string, ?string> what stands behind the name of each, and null for the first one, which says what the file is
+     */
+    private static function tags(#[\SensitiveParameter] string $text): Generator
+    {
+        $isFirst = true;
+        for ($at = strpos($text, '<'); $at !== false; $at = strpos($text, '<', $at)) {
+            $sign = $text[$at + 1] ?? '';
+            if ($sign === '!' || $sign === '?' || $sign === '/') {
+                $end = array_find(self::PASSED, static fn (string $end, string $begin): bool => substr_compare($text, $begin, $at, strlen($begin)) === 0);
+                $close = strpos($text, (string) $end, $at);
+                if ($close === false) {
+                    return;
+                }
+                $at = $close + strlen((string) $end);
+            } elseif (!ctype_alpha($sign) && $sign !== '_') {
+                ++$at;
+            } elseif (preg_match(self::TAG, $text, $tag, 0, $at) === 1) {
+                yield strtolower($tag[1]) => $isFirst ? null : $tag[2];
+                $isFirst = false;
+                $at += strlen($tag[0]);
+            } else {
+                // Each further one could be looked at to the end of the file again.
+                return;
+            }
+        }
+    }
+
+    private static function podcast(#[\SensitiveParameter] string $tag): ?ListedPodcast
     {
         $texts = [];
-        while ($reader->moveToNextAttribute()) {
+        $at = 0;
+        for ($number = 0; $number < self::MOST_ATTRIBUTES && preg_match(self::ATTRIBUTE, $tag, $found, 0, $at) === 1; ++$number) {
+            $at += strlen($found[0]);
             // Programs write xmlUrl, xmlurl and XMLURL.
-            $texts[strtolower($reader->localName)] ??= $reader->value;
+            $texts[strtolower($found[1])] ??= html_entity_decode($found[3] ?? $found[2], ENT_QUOTES | ENT_HTML5);
         }
-        $reader->moveToElement();
+        // A quotation mark in a text that is not written as one ends the attributes there.
+        if (!isset($texts['xmlurl']) && preg_match('~\sxmlurl\s*+=\s*+"([^"]*+)"~i', $tag, $found) === 1) {
+            $texts['xmlurl'] = html_entity_decode($found[1], ENT_QUOTES | ENT_HTML5);
+        }
         $address = trim($texts['xmlurl'] ?? '');
 
         // Some write what a podcast is about into the text.
-        return $address === '' ? null : new ListedPodcast(self::name($texts['title'] ?? '') ?? self::name($texts['text'] ?? '') ?? self::host($address), $address);
+        return $address === '' ? null : new ListedPodcast(self::name($texts['title'] ?? '', $address) ?? self::name($texts['text'] ?? '', $address) ?? self::host($address), $address);
     }
 
-    private static function name(#[\SensitiveParameter] string $text): ?string
+    private static function name(#[\SensitiveParameter] string $text, #[\SensitiveParameter] string $address): ?string
     {
-        $name = OutsideText::clean((string) preg_replace('/\s+/u', ' ', $text));
+        $name = OutsideText::clean((string) preg_replace('/\s+/u', ' ', mb_scrub($text)));
 
-        return $name === null || preg_match(self::SECRET, $name) === 1 ? null : mb_substr($name, 0, self::LONGEST_NAME);
+        return $name === null || $name === $address || preg_match(self::SECRET, $name) === 1 ? null : mb_substr($name, 0, self::LONGEST_NAME);
     }
 
     private static function host(#[\SensitiveParameter] string $address): string

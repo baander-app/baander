@@ -13,6 +13,7 @@ use App\SpokenAudio\Application\Exception\PodcastNotFoundException;
 use App\SpokenAudio\Application\Exception\SubscriptionRefusedException;
 use App\SpokenAudio\Application\Port\AwaitedSubscriptionsInterface;
 use App\SpokenAudio\Application\Port\ListeningPositionStoreInterface;
+use App\SpokenAudio\Application\Port\PodcastFeedStoreInterface;
 use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
 use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use Closure;
@@ -26,6 +27,7 @@ final readonly class ListSubscribing
     public function __construct(
         private AwaitedSubscriptionsInterface $awaited,
         private ListeningPositionStoreInterface $members,
+        private PodcastFeedStoreInterface $feeds,
         private LibraryReadScopeProviderInterface $scopes,
         private TransactionPortInterface $transaction,
         private MessageBusInterface $bus,
@@ -85,6 +87,13 @@ final readonly class ListSubscribing
     /** @param Closure(): mixed $change */
     private function write(Uuid $member, Closure $change): mixed
     {
-        return $this->transaction->run(fn (): mixed => $this->members->holdMember($member) ? $change() : null);
+        return $this->transaction->run(function () use ($member, $change): mixed {
+            if (!$this->members->holdMember($member)) {
+                return null;
+            }
+            $this->feeds->holdSubscriptions($member);
+
+            return $change();
+        });
     }
 }

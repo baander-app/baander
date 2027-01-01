@@ -95,6 +95,7 @@ final class ScopeRouteMap
         'admin_podcast_episode_show', 'admin_podcast_episode_correct', 'admin_podcast_review',
         // Addresses that can hold the key of a subscriber.
         'podcast_subscription_index', 'podcast_subscription_create', 'podcast_subscription_end',
+        'podcast_list_save', 'podcast_list_bring', 'podcast_list_end',
         'admin_qol_status', 'admin_qol_streams',
         'admin_qol_profile', 'admin_qol_reset', 'admin_recommendations_coverage',
         'admin_recommendations_source_quality', 'admin_recommendations_freshness',

@@ -102,7 +102,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ComputeOriginalChecksum($id),
         ];
 
-        self::assertCount(36, $messages);
+        self::assertCount(37, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);

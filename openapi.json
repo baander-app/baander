@@ -41674,6 +41674,16 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "library is missing or no public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "Authentication required",
                         "content": {

@@ -22,6 +22,7 @@ use RuntimeException;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
@@ -117,12 +118,15 @@ final class PodcastListTest extends TestCase
         $this->publisher->answers[self::MOLE] = static fn () => throw new RuntimeException('Broken.');
         $this->bring($member, $library, [self::MOLE => 'Molen', self::PIER => 'Kajen']);
 
-        for ($try = 0; $try < 3; ++$try) {
+        for ($try = 1; $try <= 3; ++$try) {
+            $failure = null;
             try {
                 $this->deliver();
-                self::fail('The failure is hidden.');
-            } catch (RuntimeException) {
+            } catch (HandlerFailedException $thrown) {
+                $failure = $thrown;
             }
+            self::assertInstanceOf(HandlerFailedException::class, $failure, 'A failure is not hidden.');
+            self::assertCount($try, array_keys($this->publisher->asked, self::MOLE, true));
             $this->later();
             static::getContainer()->get(MessageBusInterface::class)->dispatch(new SubscribeFromListMessage($member->getId()->toString()));
         }
@@ -255,6 +259,9 @@ final class PodcastListTest extends TestCase
     public function testWhoMayBringAListAndWhere(): void
     {
         $member = $this->createTestUser();
+        foreach (['', 'podcasts'] as $none) {
+            self::assertSame(400, $this->sendFile($member, $none, '<opml/>')->getStatusCode());
+        }
         $library = $this->keptLibrary($member);
         $list = [self::MOLE => 'Molen'];
 

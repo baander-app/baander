@@ -88,7 +88,7 @@ final class AccountDeletionPodcastListLockTest extends TestCase
     {
         $this->meet(function (callable $meanwhile): void {
             $manager = $this->entityManager();
-            new EndPodcastListHandler(new AwaitedSubscriptionStore($this->writer), new ListeningPositionStore($this->writer), PartyCreationRace::transaction($manager, $meanwhile))(
+            new EndPodcastListHandler(new AwaitedSubscriptionStore($this->writer), new ListeningPositionStore($this->writer), new PodcastFeedStore($this->writer), PartyCreationRace::transaction($manager, $meanwhile))(
                 new EndPodcastListCommand($this->member['id'], AwaitedState::Waiting),
             );
         });
@@ -146,6 +146,7 @@ final class AccountDeletionPodcastListLockTest extends TestCase
         return new ListSubscribing(
             new AwaitedSubscriptionStore($this->writer),
             new ListeningPositionStore($this->writer),
+            new PodcastFeedStore($this->writer),
             $scopes,
             PartyCreationRace::transaction($this->entityManager(), $meanwhile),
             $this->bus(),

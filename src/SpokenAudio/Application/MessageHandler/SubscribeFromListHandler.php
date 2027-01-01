@@ -38,21 +38,26 @@ final readonly class SubscribeFromListHandler
         }
         $member = Uuid::fromString($message->member);
         try {
-            $goesOn = $this->subscribing->turn($member) && $this->subscribing->isDue($member);
+            if ($this->subscribing->turn($member) && $this->subscribing->isDue($member)) {
+                $this->goOn(new SubscribeFromListMessage($message->member, $round));
+
+                return;
+            }
         } catch (Throwable $failure) {
             // Otherwise the message's own retry would find this round running and leave the work to it.
             $this->rounds->end($work, $round);
 
             throw $failure;
         }
-        if (!$goesOn) {
-            $this->rounds->end($work, $round);
-            // The member can bring a list while the round ends.
-            $goesOn = $this->subscribing->isDue($member);
-            $round = null;
+        $this->rounds->end($work, $round);
+        // The member can bring a list while the round ends.
+        if ($this->subscribing->isDue($member)) {
+            $this->goOn(new SubscribeFromListMessage($message->member));
         }
-        if ($goesOn) {
-            $this->bus->dispatch(new SubscribeFromListMessage($message->member, $round), [new DelayStamp(self::PAUSE_MS)]);
-        }
+    }
+
+    private function goOn(SubscribeFromListMessage $next): void
+    {
+        $this->bus->dispatch($next, [new DelayStamp(self::PAUSE_MS)]);
     }
 }

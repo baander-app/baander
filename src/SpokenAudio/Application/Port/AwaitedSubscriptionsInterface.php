@@ -12,7 +12,7 @@ use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
 use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use DateTimeImmutable;
 
-/** The podcasts of lists that the server subscribes to, one after the other. Everything but due() runs behind the lock on the member. */
+/** The podcasts of lists that the server subscribes to, one after the other. Everything but due() and isDue() runs behind the locks on the member and their subscriptions. */
 interface AwaitedSubscriptionsInterface
 {
     /** Tries after which an address that nothing answers at, or that ends the work, is refused. */

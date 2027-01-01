@@ -52,6 +52,8 @@ final class CraftedFeedTest extends TestCase
             'signs of a tag' => '1 read',
             'quotes' => '1 read',
             'nested elements' => '1 read',
+            'nested namespaces' => '1 read',
+            'namespaces in as many levels as there may be' => '1 read',
             'links of a page' => 'none',
         ] as $kind => $outcome) {
             yield $kind => [$kind, $outcome];

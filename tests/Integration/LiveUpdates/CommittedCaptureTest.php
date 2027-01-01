@@ -496,7 +496,7 @@ final class CommittedCaptureTest extends TestCase
             'album_loves', 'album_match_states', 'albums', 'artist_album', 'artist_loves', 'artist_song', 'audiobook_files', 'audiobooks',
             'book_files', 'book_loves', 'book_marks', 'book_positions', 'books', 'genre_album', 'genre_movie', 'genre_song',
             'images', 'issue_copies', 'library_file_index', 'listening_positions', 'lyrics', 'media_activities', 'movie_loves', 'movie_video', 'movies', 'page_marks', 'playlist_song',
-            'podcast_episodes', 'podcast_show_choices', 'podcast_shows', 'publication_issues', 'publication_loves', 'publications', 'reading_positions', 'song_loves', 'songs',
+            'podcast_awaited_subscriptions', 'podcast_episodes', 'podcast_show_choices', 'podcast_shows', 'publication_issues', 'publication_loves', 'publications', 'reading_positions', 'song_loves', 'songs',
         ], array_column($skipped, 'child') |> array_unique(...) |> array_values(...));
         $families = static function (string $trigger): array {
             self::assertSame(1, preg_match("/\\('\\{[^']*\\}', '\\{([^']*)\\}'/", $trigger, $arguments), $trigger);

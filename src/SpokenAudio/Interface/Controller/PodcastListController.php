@@ -11,6 +11,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\Controller\DispatchesMessagesTrait;
 use App\Shared\Interface\DTO\ApiError;
+use App\Shared\Interface\Exception\InvalidQueryParameter;
 use App\SpokenAudio\Application\Command\BringPodcastListCommand;
 use App\SpokenAudio\Application\Command\EndPodcastListCommand;
 use App\SpokenAudio\Application\DTO\BroughtList;
@@ -96,6 +97,11 @@ final readonly class PodcastListController
                 required: ['data'],
             ))),
             new OA\Response(
+                response: '400',
+                description: 'library is missing or no public ID',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
                 response: '401',
                 description: 'Authentication required',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
@@ -124,8 +130,11 @@ final readonly class PodcastListController
         if (!$allowance->isAccepted()) {
             throw new TooManyRequestsHttpException(max(1, $allowance->getRetryAfter()->getTimestamp() - time()), 'Too many attempts to subscribe. Please try again in a minute.');
         }
-        $library = PublicId::fromString($request->query->getString('library'));
-        $brought = $this->dispatch(new BringPodcastListCommand($this->member(), $this->scopes->current(), $library, $request->getContent()));
+        $library = $request->query->getString('library');
+        if (preg_match(PublicId::REGEX, $library) !== 1) {
+            throw new InvalidQueryParameter('library', 'library must be the public ID of a library.');
+        }
+        $brought = $this->dispatch(new BringPodcastListCommand($this->member(), $this->scopes->current(), PublicId::fromString($library), $request->getContent()));
         \assert($brought instanceof BroughtList);
 
         return $this->json(['data' => BroughtPodcastListResource::from($brought)], Response::HTTP_ACCEPTED);

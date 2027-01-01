@@ -33,6 +33,18 @@ $attributes = static function (string $value = '', int $bytes = BYTES, string $n
 
     return "{$channel}{$tag}/></channel></rss>";
 };
+// Each name with a prefix is looked for in all that the tags around it declare.
+$namespaces = static function (int $levels, int $each) use ($channel, $repeated): string {
+    $many = static fn (int $count, Closure $attribute): string => range(1, $count) |> (static fn (array $numbers): array => array_map($attribute, $numbers)) |> implode(...);
+    $head = $channel . '<g xmlns:q="u">';
+    for ($level = 0; $level < $levels; ++$level) {
+        $declared = $many($each, static fn (int $number): string => " xmlns:n{$level}-{$number}=\"u\"");
+        $head .= "<g{$declared}>";
+    }
+    $named = $many(99, static fn (int $number): string => " q:a{$number}=\"\"");
+
+    return $repeated($head, "<b{$named}/>", '</channel></rss>');
+};
 $document = match ($_SERVER['argv'][1]) {
     'elements in an unknown one' => $repeated("{$channel}<x>", '<a/>', '</x></channel></rss>'),
     'elements in an entry' => $repeated("{$channel}<item>", '<a/>', '</item></channel></rss>'),
@@ -56,6 +68,8 @@ $document = match ($_SERVER['argv'][1]) {
     'mistakes' => $repeated("{$channel}<x>", '&', '</x></channel></rss>'),
     'signs of a tag' => $repeated("{$channel}<x>", '<', '</x></channel></rss>'),
     'quotes' => $repeated("{$channel}<x>", '<a b="', '</x></channel></rss>'),
+    'nested namespaces' => $namespaces(240, 99),
+    'namespaces in as many levels as there may be' => $namespaces(37, 5),
     'nested elements' => $repeated($channel, '<a>', ''),
     'links of a page' => $repeated('<html><head>', '<link a=', '</head></html>'),
     default => throw new InvalidArgumentException('Such a file is not known.'),
