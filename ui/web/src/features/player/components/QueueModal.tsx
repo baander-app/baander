@@ -55,6 +55,11 @@ const TrackList = styled.div`
   max-height: 70vh;
 `
 
+const Tracks = styled.ul`
+  margin: 0;
+  padding: 0;
+`
+
 const EmptyState = styled.div`
   display: flex;
   flex-direction: column;
@@ -109,6 +114,7 @@ const TrackButton = styled.button`
 `
 
 const TrackName = styled.p<{ $isCurrent?: boolean }>`
+  margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -182,7 +188,7 @@ export function QueueModal({ open, onClose }: { open: boolean; onClose: () => vo
               <EmptyText>Queue is empty</EmptyText>
             </EmptyState>
           ) : (
-            <ul>
+            <Tracks>
               {queue.map((track, index) => (
                 <QueueItem
                   key={`${track.publicId}-${index}`}
@@ -193,7 +199,7 @@ export function QueueModal({ open, onClose }: { open: boolean; onClose: () => vo
                   onRemove={() => removeFromQueue(index)}
                 />
               ))}
-            </ul>
+            </Tracks>
           )}
         </TrackList>
       </QueueContent>

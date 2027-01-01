@@ -1,21 +1,22 @@
-import styled, { css } from 'styled-components'
+import styled from 'styled-components'
 import { memo } from 'react'
 import { X } from 'lucide-react'
 import type { Track } from '@/features/player/stores/player-store'
 import { PlayingMark } from '@/shared/components/playing-mark'
 import { Button } from '@/shared/components/ui/button'
 import { formatDuration } from '@/shared/utils/format-duration'
-import { textRole } from '@/shared/theme'
+import { focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 const Row = styled.div`
   display: flex;
   min-width: 0;
   width: 100%;
+  min-height: 3rem;
   align-items: center;
   gap: 0.5rem;
   border-radius: var(--radius-md);
-  padding: 0.375rem 0.25rem;
+  padding: 0.25rem;
   ${textRole('body-sm')}
   transition: background-color 60ms ease-out;
 
@@ -24,17 +25,20 @@ const Row = styled.div`
   }
 `
 
+/** As wide as the longest number in the queue, and never narrower than the playing mark. */
 const IndexCell = styled.span`
-  width: 1.25rem;
+  display: flex;
+  min-width: max(0.875rem, calc(var(--queue-digits, 2) * 1ch));
   flex-shrink: 0;
-  text-align: right;
+  justify-content: flex-end;
   ${textRole('caption')}
   font-variant-numeric: tabular-nums;
   color: var(--color-muted-foreground);
 `
 
+/** The bars stand on the lower edge of their box, so the box sits higher to center them. */
 const CurrentMark = styled(PlayingMark)`
-  vertical-align: middle;
+  margin-block-end: 0.1875rem;
   color: var(--color-foreground);
 `
 
@@ -45,36 +49,39 @@ const TitleButton = styled.button`
   background: none;
   border: none;
   padding: 0;
-  cursor: pointer;
+  border-radius: var(--radius-sm);
   color: inherit;
+  ${focusVisibleRing}
+
+  &:disabled {
+    cursor: default;
+  }
 `
 
-const trackTitleStyles = css`
+const TrackTitle = styled(ContentText)<{ $isCurrent: boolean }>`
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-`
-
-const TrackTitle = styled.p<{ $isCurrent: boolean }>`
-  ${trackTitleStyles}
+  font-weight: ${({ $isCurrent }) => $isCurrent ? 500 : 400};
   color: ${({ $isCurrent }) =>
     $isCurrent
       ? 'var(--color-foreground)'
       : 'color-mix(in srgb, var(--color-foreground) 80%, transparent)'};
 `
 
-const TitleText = styled(ContentText)<{ $isCurrent: boolean }>`
-  font-weight: ${({ $isCurrent }) => $isCurrent ? 500 : 400};
-`
-
-const TrackArtist = styled(ContentText)`
+const TrackDetail = styled.span`
   display: block;
-  ${trackTitleStyles}
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  ${textRole('caption')}
   color: var(--color-muted-foreground);
 `
 
 const Duration = styled.span`
-  ${textRole('timecode')}
+  flex-shrink: 0;
+  ${textRole('mono-sm')}
   color: var(--color-muted-foreground);
 `
 
@@ -82,7 +89,12 @@ const RemoveButton = styled(Button)`
   opacity: 0;
   flex-shrink: 0;
 
-  ${Row}:hover & {
+  ${Row}:hover &,
+  &:focus-visible {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
     opacity: 1;
   }
 `
@@ -108,6 +120,8 @@ export const QueueRow = memo(function QueueRow({
   onPlay,
   onRemove,
 }: QueueRowProps) {
+  const unavailable = track.available === false
+
   return (
     <Row>
       <IndexCell>
@@ -118,12 +132,15 @@ export const QueueRow = memo(function QueueRow({
         )}
       </IndexCell>
 
-      <TitleButton disabled={track.available === false} onClick={() => onPlay(track)}>
-        <TrackTitle $isCurrent={isCurrent}>
-          <TitleText textRole="body-sm" text={track.title} language={track.albumLanguage} $isCurrent={isCurrent} />
-          {track.available === false && <span> · Unavailable</span>}
-        </TrackTitle>
-        <TrackArtist textRole="caption" text={track.artistName ?? ''} />
+      <TitleButton disabled={unavailable} onClick={() => onPlay(track)}>
+        <TrackTitle textRole="body-sm" text={track.title} language={track.albumLanguage} $isCurrent={isCurrent} />
+        {(unavailable || track.artistName) && (
+          <TrackDetail>
+            {unavailable && 'Unavailable'}
+            {unavailable && track.artistName && ' · '}
+            {track.artistName && <ContentText textRole="caption" text={track.artistName} />}
+          </TrackDetail>
+        )}
       </TitleButton>
 
       <Duration>

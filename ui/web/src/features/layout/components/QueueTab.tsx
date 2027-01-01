@@ -22,7 +22,8 @@ const QueueItem = styled(SortableItem)<{ $current: boolean }>`
   padding-inline-start: ${({ $current }) => $current ? '1.375rem' : 0};
 `
 
-const Container = styled.div`
+const Container = styled.div<{ $digits: number }>`
+  --queue-digits: ${({ $digits }) => $digits};
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -66,7 +67,6 @@ export function QueueTab() {
   const { t } = useTranslation()
   const queue = usePlayerStore((s) => s.queue)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
-  const currentTrack = usePlayerStore((s) => s.currentTrack)
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue)
   const playTrack = usePlayerStore((s) => s.playTrack)
   const clearQueue = usePlayerStore((s) => s.clearQueue)
@@ -92,7 +92,7 @@ export function QueueTab() {
   }
 
   return (
-    <Container>
+    <Container $digits={String(queue.length).length}>
       <HeaderRow>
         <TrackCount>{t('catalog.trackCount', { count: queue.length })}</TrackCount>
         <ClearButton variant="ghost" size="xs" onClick={clearQueue}>
@@ -122,12 +122,13 @@ export function QueueTab() {
             id={track.publicId}
             $current={currentIndex === index}
             showHandle={currentIndex !== index}
+            handleLabel={`Move ${track.title}`}
             disabled={currentIndex === index}
           >
             <QueueRow
               track={track}
               index={index}
-              isCurrent={currentTrack?.publicId === track.publicId}
+              isCurrent={currentIndex === index}
               onPlay={handlePlay}
               onRemove={handleRemove}
             />

@@ -39,14 +39,22 @@ const StyledSortableItem = styled.div<{ $isDragging: boolean }>`
 `;
 
 const HandleButton = styled.button`
+  display: flex;
+  flex-shrink: 0;
   margin-right: 0.375rem;
   cursor: grab;
   background: none;
   border: none;
-  padding: 0;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0;
   color: var(--color-muted-foreground);
   &:hover { color: var(--color-foreground); }
   &:active { cursor: grabbing; }
+  /* The item clips what reaches past its edge, and the handle stands at that edge. */
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
 `;
 
 const VisuallyHidden = styled.span`
