@@ -72,6 +72,7 @@ final class LoadSmoke
                     $started = Runtime::now();
                     [$status, $body] = $kind === 'lookup' ? $api->request('GET', '/api/servers/' . $item['publicId']) : $api->request('POST', '/api/servers/register', $item, false);
                     $latency = Runtime::now() - $started;
+                    $reason = json_encode($body['error'] ?? null, JSON_THROW_ON_ERROR);
                     Runtime::requireThat(
                         $status === 200 && ($body['data']['publicId'] ?? null) === $item['publicId'],
                         sprintf(
@@ -81,7 +82,7 @@ final class LoadSmoke
                             $latency,
                             $pending,
                             $status,
-                            json_encode($body['error'] ?? null, JSON_THROW_ON_ERROR),
+                            $reason,
                         ),
                     );
                     $latencies[$kind][] = $latency;
