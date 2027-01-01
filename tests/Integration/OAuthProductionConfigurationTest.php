@@ -17,11 +17,26 @@ final class OAuthProductionConfigurationTest extends TestCase
 {
     /** Generated once per class; each test writes it to its own directory. */
     private static OpenSSLAsymmetricKey|false|null $rsa = null;
+    /**
+     * The compiled container, which reads the environment when it is used. A process keeps the code of each one that it has
+     * loaded, and five of them with their coverage need more memory than a test process may have.
+     */
+    private static string $cache;
     private string $directory;
     /** @var list<OAuthProductionConfigurationKernel> */
     private array $kernels = [];
     /** @var array<string,array{server: mixed,serverExists: bool,env: mixed,envExists: bool,process: string|false}> */
     private array $previousEnvironment = [];
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$cache = sys_get_temp_dir() . '/baander-oauth-prod-cache-' . (random_bytes(8) |> bin2hex(...));
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        new Filesystem()->remove(self::$cache);
+    }
 
     protected function setUp(): void
     {
@@ -128,7 +143,7 @@ final class OAuthProductionConfigurationTest extends TestCase
 
     private function kernel(): OAuthProductionConfigurationKernel
     {
-        $kernel = new OAuthProductionConfigurationKernel($this->directory . '/kernel-' . count($this->kernels));
+        $kernel = new OAuthProductionConfigurationKernel(self::$cache, $this->directory . '/log-' . count($this->kernels));
         $this->kernels[] = $kernel;
         $kernel->boot();
         return $kernel;
@@ -155,7 +170,7 @@ final class OAuthProductionConfigurationTest extends TestCase
 /** Actual application configuration and compiler passes, with isolated disk state. */
 final class OAuthProductionConfigurationKernel extends Kernel
 {
-    public function __construct(private readonly string $temporaryDirectory)
+    public function __construct(private readonly string $cacheDirectory, private readonly string $logDirectory)
     {
         parent::__construct('prod', false);
     }
@@ -167,12 +182,12 @@ final class OAuthProductionConfigurationKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return $this->temporaryDirectory . '/cache';
+        return $this->cacheDirectory;
     }
 
     public function getLogDir(): string
     {
-        return $this->temporaryDirectory . '/log';
+        return $this->logDirectory;
     }
 
     protected function build(ContainerBuilder $container): void
