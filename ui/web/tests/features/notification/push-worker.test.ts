@@ -279,7 +279,8 @@ describe('a press on a push message', () => {
     // Firefox takes that permission away one second after the press.
     expect(Date.now() - startedAt).toBeLessThan(950)
     const [{ until }] = silent.postMessage.mock.calls[0] as [{ until: number }]
-    expect(until).toBeLessThanOrEqual(Date.now())
+    // A timer can fire within the last millisecond that the clock has not counted yet.
+    expect(until).toBeLessThanOrEqual(Date.now() + 1)
   })
 
   it('opens a window when there is none', async () => {
