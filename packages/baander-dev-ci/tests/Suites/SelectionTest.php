@@ -19,6 +19,7 @@ final class SelectionTest extends TestCase
         'static-checks', 'tooling-regressions', 'tooling-runner-image', 'development-safety', 'browser-playback',
         'worker-chromium', 'worker-firefox', 'worker-runtime-drills', 'web-runtime-drills',
     ];
+    private const array FRONTEND = ['frontend-quality', 'reader-browsers'];
     private const array REGISTRY = [
         'registry-quality', 'registry-static-quality', 'registry-container-quality', 'registry-backup-quality',
         'registry-thread-quality', 'registry-fuzz-quality',
@@ -60,12 +61,12 @@ final class SelectionTest extends TestCase
 
     public function testAWebSourceChangeSelectsTheFrontendAndEveryImageConsumerButNotTheBackend(): void
     {
-        self::assertRunning(['frontend-quality', ...self::IMAGE], ['ui/web/src/features/player/Player.tsx']);
+        self::assertRunning([...self::FRONTEND, ...self::IMAGE], ['ui/web/src/features/player/Player.tsx']);
     }
 
     public function testAWebTestChangeAlsoSelectsTheBackendWhoseSqlConventionTestScansIt(): void
     {
-        self::assertRunning(['frontend-quality', ...self::IMAGE, ...self::BACKEND], ['ui/web/tests/e2e/movies/movies-fixture.php']);
+        self::assertRunning([...self::FRONTEND, ...self::IMAGE, ...self::BACKEND], ['ui/web/tests/e2e/movies/movies-fixture.php']);
     }
 
     public function testARelayChangeSelectsTheRegistryJobsAndTheImageConsumersWhoseBuildContextHoldsRelay(): void
@@ -85,7 +86,7 @@ final class SelectionTest extends TestCase
 
     public function testAServerFileTheWebTestsReadAlsoSelectsTheFrontend(): void
     {
-        self::assertRunning([...self::BACKEND, ...self::IMAGE, 'frontend-quality'], ['src/Party/Application/Exception/PartyRefusal.php']);
+        self::assertRunning([...self::BACKEND, ...self::IMAGE, ...self::FRONTEND], ['src/Party/Application/Exception/PartyRefusal.php']);
     }
 
     public function testAQtClientChangeSelectsOnlyTheClientJob(): void
@@ -99,16 +100,22 @@ final class SelectionTest extends TestCase
         self::assertContains('qt-client-quality', self::running(['ui/design-tokens/build/qml/Theme.qml']));
     }
 
+    public function testTheBookViewAndTheNativeCoresSelectBothNativeClientsThatBuildThem(): void
+    {
+        foreach (['ui/book-view/dist/host.js', 'packages/baander-client-core/src/library/book_reader.cpp', 'packages/baander-audio-core/CMakeLists.txt'] as $path) {
+            self::assertContains('qt-client-quality', self::running([$path]), $path);
+            self::assertContains('android-client-quality', self::running([$path]), $path);
+        }
+    }
+
     public function testAnAndroidClientChangeSelectsOnlyTheClientJob(): void
     {
         self::assertRunning(['android-client-quality'], ['ui/android/app/build.gradle.kts', 'ui/android/app/src/main/kotlin/app/baander/MainActivity.kt']);
     }
 
-    public function testTheDesignTokensAndTheNativeCoresAlsoSelectTheAndroidClientThatBuildsThem(): void
+    public function testTheDesignTokensAlsoSelectTheAndroidClientThatReadsThem(): void
     {
-        foreach (['ui/design-tokens/tokens/base/type.json', 'packages/baander-client-core/kotlin/build.gradle.kts', 'packages/baander-audio-core/CMakeLists.txt'] as $path) {
-            self::assertContains('android-client-quality', self::running([$path]), $path);
-        }
+        self::assertContains('android-client-quality', self::running(['ui/design-tokens/tokens/base/type.json']));
     }
 
     /** @return iterable<string,array{string}> */
@@ -197,7 +204,7 @@ final class SelectionTest extends TestCase
             '  registry-quality, registry-static-quality, registry-container-quality, registry-backup-quality, registry-thread-quality, registry-fuzz-quality: run, changed relay/a.py, relay/b.py, relay/c.py and 1 more (the registry and its qualification, built from relay)',
             $lines,
         );
-        self::assertContains('  frontend-quality: skip (the web, shared, book view and token checks, with the repository files their tests read)', $lines);
+        self::assertContains('  frontend-quality, reader-browsers: skip (the web, shared, book view and token checks, with the repository files their tests read)', $lines);
     }
 
     public function testTheIgnoreListEqualsTheWorkflowsPathsIgnore(): void

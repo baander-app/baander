@@ -84,6 +84,7 @@ final class PublicationWorkflowTest extends TestCase
         self::assertSame([
             ...self::IMAGE_CONSUMERS,
             'frontend-quality',
+            'reader-browsers',
             'dsp-quality',
             'registry-quality',
             'registry-container-quality',
@@ -95,6 +96,11 @@ final class PublicationWorkflowTest extends TestCase
             'production-image-arm64',
         ], $publisher['needs']);
         self::assertSame(['release', 'sanitize'], $jobs['registry-quality']['strategy']['matrix']['mode']);
+        self::assertSame(
+            ['yarn test:reading', 'yarn test:books', 'yarn test:browser'],
+            array_column($jobs['reader-browsers']['strategy']['matrix']['include'], 'command'),
+        );
+        self::assertSame('${{ matrix.command }}', $this->step($jobs['reader-browsers'], 'The reader in Chromium, Firefox and WebKit')['run']);
         self::assertArrayNotHasKey('continue-on-error', $publisher);
         self::assertArrayNotHasKey('if', $publisher);
 

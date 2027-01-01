@@ -3254,15 +3254,6 @@ jobs:
             -   name: Store isolation and debugger browser workflow
                 working-directory: ui/web
                 run: yarn test:store-debug
-            -   name: The magazine reader in Chromium, Firefox and WebKit
-                working-directory: ui/web
-                run: yarn test:reading
-            -   name: The pages and the reader of books in Chromium, Firefox and WebKit
-                working-directory: ui/web
-                run: yarn test:books
-            -   name: The book view in Chromium, Firefox and WebKit
-                working-directory: ui/book-view
-                run: yarn test:browser
             -   name: The audiobook and podcast pages in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:audiobooks
@@ -3388,6 +3379,77 @@ jobs:
                 with:
                     path: ~/.yarn/berry/cache
                     key: yarn-cache-frontend-${{ github.sha }}
+
+    reader-browsers:
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                # The readers in Chromium, Firefox and WebKit, each on a runner of its own.
+                include:
+                    -   suite: magazines
+                        directory: ui/web
+                        command: yarn test:reading
+                    -   suite: books
+                        directory: ui/web
+                        command: yarn test:books
+                    -   suite: book-view
+                        directory: ui/book-view
+                        command: yarn test:browser
+        container:
+            image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
+        env:
+            # GitHub mounts a home directory owned by the runner user into a job
+            # container that runs as root, and Firefox refuses to start there.
+            HOME: /root
+            CACHE_PACKAGE_YARN: yarn-cache-frontend
+        permissions:
+            contents: read
+            # Forgejo restores the Yarn cache from its generic package registry.
+            packages: read
+        steps:
+            -   name: Checkout
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
+                    fi
+                    git config --global --add safe.directory "$PWD"
+                    git init -q
+                    git remote add origin ${{ github.event.repository.clone_url }}
+                    git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
+                    git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
+                    test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+            -   name: Prepare standalone PHP tooling on Forgejo
+                if: github.server_url != 'https://github.com'
+                run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
+            -   name: Restore yarn cache on Forgejo
+                if: github.server_url != 'https://github.com'
+                env:
+                    FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: php scripts/ci-package-store.php restore "$CACHE_PACKAGE_YARN" yarn-cache.tar.zst "$HOME/.yarn/berry/cache"
+            -   name: Restore yarn cache on GitHub
+                if: github.server_url == 'https://github.com'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ~/.yarn/berry/cache
+                    key: yarn-cache-frontend-${{ github.sha }}
+                    restore-keys: yarn-cache-frontend-
+            -   name: Install the web, shared and book view dependencies
+                run: |
+                    for directory in ui/web ui/shared ui/book-view; do
+                        (cd "$directory" && yarn install --immutable)
+                    done
+            -   name: Install browser test runtime
+                working-directory: ${{ matrix.directory }}
+                run: yarn exec playwright install --with-deps chromium firefox webkit
+            -   name: The reader in Chromium, Firefox and WebKit
+                working-directory: ${{ matrix.directory }}
+                run: ${{ matrix.command }}
 
     qt-client-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
@@ -3927,7 +3989,7 @@ jobs:
 
     build-and-push:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        needs: [ backend-runtime, backend-shard, quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, frontend-quality, dsp-quality, registry-quality, registry-container-quality, registry-backup-quality, registry-thread-quality, registry-fuzz-quality, registry-static-quality, production-image, production-image-arm64 ]
+        needs: [ backend-runtime, backend-shard, quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, frontend-quality, reader-browsers, dsp-quality, registry-quality, registry-container-quality, registry-backup-quality, registry-thread-quality, registry-fuzz-quality, registry-static-quality, production-image, production-image-arm64 ]
         timeout-minutes: 45
         container:
             image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87

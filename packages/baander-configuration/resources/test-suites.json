@@ -627,7 +627,7 @@
             },
             {
                 "summary": "the web, shared, book view and token checks, with the repository files their tests read",
-                "jobs": ["frontend-quality"],
+                "jobs": ["frontend-quality", "reader-browsers"],
                 "claims": [
                     "ui/web/**",
                     "ui/shared/**",
@@ -646,9 +646,9 @@
                 ]
             },
             {
-                "summary": "the Qt client's build, Qt Test and Qt Quick Test suites and route manifest check, with the design tokens and API description they read",
+                "summary": "the Qt client's build, Qt Test and Qt Quick Test suites and route manifest check, with the book view, the design tokens, the native cores and the API description that they read",
                 "jobs": ["qt-client-quality"],
-                "claims": ["ui/qt/**", "ui/design-tokens/**", "openapi.json"]
+                "claims": ["ui/qt/**", "ui/book-view/**", "ui/design-tokens/**", "packages/baander-client-core/**", "packages/baander-audio-core/**", "openapi.json"]
             },
             {
                 "summary": "the Android client's build and Gradle checks, with the design tokens and the native cores that it is built from",

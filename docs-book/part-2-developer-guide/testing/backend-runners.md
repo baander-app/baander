@@ -493,7 +493,9 @@ qualification runs the design-token checks, the `ui/shared` and `ui/book-view` c
 embedded player checks, web checks that run the unit tests with coverage,
 `yarn test:browser-auth` (Chromium and WebKit), `yarn test:audio-graph` (Chromium,
 Firefox and WebKit), `yarn test:store-debug` (Chromium) and `yarn test:typography`
-(Chromium, Firefox and WebKit). Forgejo and GitHub both run this workflow; see
+(Chromium, Firefox and WebKit). The suites of the magazine reader, the books and the book
+view need the three browsers for longer, so the `reader-browsers` job runs each of them on
+a runner of its own. Forgejo and GitHub both run this workflow; see
 [Continuous Integration](../contributing/continuous-integration.md). Checkout steps in the gate
 workflows fetch and verify the pull request's head commit, or the event SHA for
 other events, so a later branch update cannot replace the source under
