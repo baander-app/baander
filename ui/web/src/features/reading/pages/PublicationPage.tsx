@@ -3,6 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { FavoriteButton } from '@/features/catalog/components/FavoriteToggle'
+import { ReadLink } from '@/features/reader/components/ReadLink'
 import { useFocusAfterRemoval } from '@/features/reader/hooks/use-focus-after-removal'
 import { isGone } from '@/shared/api-client/answers'
 import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
@@ -16,14 +17,15 @@ import { pageHeading } from '@/shared/hooks/use-corrections'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { usePublication, usePublicationIssues, usePublicationLove } from '../api/hooks'
+import { useContinueReading, usePublication, usePublicationIssues, usePublicationLove } from '../api/hooks'
 import type { IssueSummary, Publication } from '../api/types'
 import { IssueCard } from '../components/IssueCard'
 import { ISSUE_ORDERS, useIssueChoice } from '../hooks/use-issue-choice'
 import { useReadAll } from '../hooks/use-read-all'
-import { issueCountText } from '../lib/issue-state'
+import { issueLabel } from '../lib/issue-label'
+import { isBeingRead, issueCountText } from '../lib/issue-state'
 import { issuesByYear } from '../lib/issue-years'
-import { PUBLICATIONS_ROUTE } from '../lib/reading-routes'
+import { issueRoute, PUBLICATIONS_ROUTE } from '../lib/reading-routes'
 
 const ISSUES_PER_PAGE = 50
 
@@ -83,6 +85,25 @@ function counts({ issueCount, unreadCount }: Publication): string {
 
 function Favorite({ publication }: { publication: Publication }) {
   return <FavoriteButton size="sm" love={usePublicationLove(publication)} />
+}
+
+/** The server tells the issues that were read last, and one that lies behind these is not offered. */
+const LAST_READ = { page: 1, limit: 100 }
+
+function ContinueButton({ publicationId }: { publicationId: string }) {
+  const { data } = useContinueReading(LAST_READ)
+  const begun = data?.data.find(({ publication }) => publication.publicId === publicationId)
+  if (!begun || !isBeingRead(begun.reading)) return null
+  const { name } = issueLabel(begun)
+  const page = `page ${begun.reading.page}`
+
+  return (
+    <Button asChild size="sm">
+      <ReadLink to={issueRoute(begun.publicId)}>
+        {name === begun.publication.title ? `Continue, ${page}` : `Continue ${name}, ${page}`}
+      </ReadLink>
+    </Button>
+  )
 }
 
 function ReadAllButton({ publication }: { publication: Publication }) {
@@ -217,6 +238,7 @@ export function PublicationPage() {
         : (
           <>
             <Tools>
+              {title && title.startedCount > 0 && <ContinueButton publicationId={publicationId} />}
               <SortSelect options={ISSUE_ORDERS} value={order} onChange={chooseOrder} />
               <Button
                 ref={filter}

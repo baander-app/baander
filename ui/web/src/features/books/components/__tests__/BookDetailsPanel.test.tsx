@@ -68,7 +68,7 @@ describe('the details of a book', () => {
 
     expect(await screen.findByText('Read')).toBeInTheDocument()
     expect(server.requests('PUT', '/api/books/lighthouse/read')).toMatchObject([{ body: { read: true } }])
-    expect(screen.getByRole('link', { name: 'Start reading' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Read again' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Mark as read' })).toBeNull()
   })
 
@@ -76,7 +76,7 @@ describe('the details of a book', () => {
     server.on('GET', '/api/books/lighthouse', { data: detailsOf({ ...BOOK, reading: { ...READ, progress: 0.12 } }) })
     mount()
 
-    expect(await screen.findByRole('link', { name: 'Continue reading' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Continue' })).toBeInTheDocument()
     expect(screen.getByText('2019 · Strandforlaget · 12 % read')).toBeInTheDocument()
     expect(screen.queryByText('Read')).toBeNull()
     expect(screen.getByRole('button', { name: 'Mark as read' })).toBeInTheDocument()

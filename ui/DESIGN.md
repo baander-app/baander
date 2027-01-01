@@ -823,6 +823,9 @@ Every client shows shows and episodes in this way. What is not named here is as 
   when places are lost. The notice offers Undo for eight seconds, and keeps it for another try when Undo fails.
   Without unread issues the action is away.
 - **Menu of a title:** Open, the favorite, and "Mark all as read".
+- **Verb:** what opens an issue or a book says "Read", "Continue" for one that was begun, and "Read again" for a finished
+  one, since "Read" alone stands beside that as its state. The page of a title offers "Continue January 2027, page 8" for
+  the issue that was read last.
 - **Favorites:** they stand first on the home page of Reading and in no other list. A card has no sign for them,
   as with songs and movies.
 
@@ -978,7 +981,7 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
   other pages. A turn is none, and the button stays for four of them. Several jumps lead back one after the other.
   They are forgotten with the fifth turn, and when the issue closes.
 - At the end edge the last page offers "Next issue" and the first page "Previous issue", each with the name of
-  the issue. The controls come into view on the last page. Keys and swipes still end there. The new issue
+  the issue. Where no newer issue follows, the last page says "This is the newest issue." and offers "All issues". The controls come into view on the last page. Keys and swipes still end there. The new issue
   takes the place of the old one in the history and keeps full screen.
 
 #### Comics
@@ -1070,6 +1073,10 @@ as well, except where this section says something else.
   heights of the window.
 - **Slider:** it covers the whole book in shares. While it moves, a label at its thumb names the chapter and the share,
   and the pages follow when it is let go. The page field is not there. Home and End lead to the first and the last page.
+- **End:** once the text of the book is over, in front of its licence and the like, or else on its last page, the lower
+  bar offers "Next book" with the title: the next one of the series in the same library that can be read. Where none
+  follows it offers "All books". The offer has the place of the minutes, after the strip of finds; in narrow pages the
+  way back comes before it, too.
 - **Names of places:** a bookmark, a highlight, a find and the way back are named by chapter and share: "The Road
   North, 38 %", "Back to The Road North, 38 %". The way back has the share that the lower bar showed there. A place
   before the first chapter has the share alone. A screen reader gets the same name at a turn.

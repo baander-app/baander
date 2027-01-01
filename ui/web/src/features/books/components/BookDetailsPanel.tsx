@@ -1,9 +1,10 @@
 import { useRef, type MouseEvent } from 'react'
-import { Link, useMatch } from 'react-router-dom'
+import { useMatch } from 'react-router-dom'
 import styled from 'styled-components'
 import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { formatFileSize } from '@/features/library/utils/format'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
+import { ReadLink } from '@/features/reader/components/ReadLink'
 import { ReadMark } from '@/features/reader/components/ReadMark'
 import {
   Actions,
@@ -42,10 +43,6 @@ const Description = styled(ContentText)`
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
-`
-
-const ReadLink = styled(Link)`
-  text-decoration: none;
 `
 
 const Files = styled.ul`

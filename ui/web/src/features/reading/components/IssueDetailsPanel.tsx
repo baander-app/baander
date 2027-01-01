@@ -1,7 +1,7 @@
 import { useRef } from 'react'
-import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
+import { ReadLink } from '@/features/reader/components/ReadLink'
 import { ReadMark } from '@/features/reader/components/ReadMark'
 import { isGone } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
@@ -15,7 +15,7 @@ import { useReadMarkActions } from '../hooks/use-issue-actions'
 import { useIssueCorrections } from '../hooks/use-issue-corrections'
 import { ISSUE_CORRECTIONS } from '../lib/issue-corrections'
 import { issueLabel } from '../lib/issue-label'
-import { isRead, issueProblem, readingProgress } from '../lib/issue-state'
+import { isRead, issueProblem, readingProgress, readLabel } from '../lib/issue-state'
 import { issueRoute, publicationRoute } from '../lib/reading-routes'
 import { IssueCorrectionDialog } from './corrections/IssueCorrectionDialog'
 import { IssueCopies } from './IssueCopies'
@@ -58,10 +58,6 @@ const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-`
-
-const OpenLink = styled(Link)`
-  text-decoration: none;
 `
 
 const Administration = styled.section`
@@ -107,7 +103,7 @@ function IssueDetails({ issue }: { issue: IssueDetail }) {
       </Names>
       <Actions>
         <Button asChild>
-          <OpenLink to={issueRoute(issue.publicId)}>{progress ? 'Continue' : 'Open'}</OpenLink>
+          <ReadLink to={issueRoute(issue.publicId)}>{readLabel(issue)}</ReadLink>
         </Button>
         {marks.map(({ label, run, disabled }) => (
           <Button key={label} variant="outline" disabled={disabled} onClick={run}>{label}</Button>

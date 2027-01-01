@@ -1,5 +1,6 @@
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
+import { textRole } from '@/shared/theme'
 
 /** What stands above the lower bar, one row over the other. */
 export const WayRows = styled.div`
@@ -57,4 +58,20 @@ export const Offer = styled(Button)`
       inset: -0.25rem 0;
     }
   }
+`
+
+/** The name of an offer, with what it leads to below. */
+export const OfferNames = styled.span`
+  display: grid;
+  min-width: 0;
+  text-align: start;
+`
+
+export const OfferedName = styled.span`
+  ${textRole('caption')}
+  overflow: hidden;
+  color: var(--color-muted-foreground);
+  text-overflow: ellipsis;
+
+  button:is(:hover, :active) & { color: var(--color-state-muted-foreground); }
 `

@@ -10,8 +10,11 @@ export interface BookAction {
   disabled?: boolean
 }
 
-export function readLabel({ reading }: Pick<Book, 'reading'>): string {
-  return isBeingRead(reading) ? 'Continue reading' : 'Start reading'
+/** "Read" alone stands beside a finished book as what it is. */
+export function readLabel(book: Pick<Book, 'reading'>): string {
+  if (isBeingRead(book.reading)) return 'Continue'
+
+  return isRead(book) ? 'Read again' : 'Read'
 }
 
 /** A book in progress can be marked both ways: as read, or as one that was not begun. */

@@ -128,6 +128,8 @@ interface IssueReaderProps {
   onLeave: () => void
   /** Opens another issue in the place of this one. */
   onOpenIssue: (issueId: string) => void
+  /** Opens the list of all issues in the place of this one. */
+  onOpenTitle: () => void
 }
 
 export function IssueReader({
@@ -141,6 +143,7 @@ export function IssueReader({
   onTurn,
   onLeave,
   onOpenIssue,
+  onOpenTitle,
 }: IssueReaderProps) {
   const reader = useRef<HTMLElement>(null)
   const panelElement = useRef<HTMLElement>(null)
@@ -422,10 +425,12 @@ export function IssueReader({
             returnPage={isNarrow ? back : null}
             previous={shown.includes(1) ? issue.previous : null}
             next={showsEnd ? issue.next : null}
+            isEndOfTitle={showsEnd && issue.next === null}
             rightToLeft={state.rightToLeft}
             strip={isNarrow && strip}
             onGoBack={() => change(goBack())}
             onOpenIssue={onOpenIssue}
+            onOpenTitle={onOpenTitle}
           />
           <BottomBar>
             {!isNarrow && pageCount > 1 && (

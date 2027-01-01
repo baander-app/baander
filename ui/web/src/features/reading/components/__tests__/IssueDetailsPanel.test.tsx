@@ -112,7 +112,7 @@ describe('the details of an issue', () => {
     server.issue = details(anIssueOf('2026-12-17'))
     const { panel } = await renderPanel()
 
-    expect(panel.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/reading/issues/2026-12-17')
+    expect(panel.getByRole('link', { name: 'Read' })).toHaveAttribute('href', '/reading/issues/2026-12-17')
     expect(panel.queryByRole('list', { name: 'Copies' })).toBeNull()
     expect(panel.queryByRole('button', { name: 'Correct issue' })).toBeNull()
     expect(panel.queryByRole('button', { name: 'Download' })).toBeNull()

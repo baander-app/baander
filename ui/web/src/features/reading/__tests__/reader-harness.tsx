@@ -116,6 +116,7 @@ export function readerHarness() {
             <Address />
             <Routes>
               <Route path="/reading" element={<p>Reading home</p>} />
+              <Route path="/reading/publications/:publicationId" element={<p>Issues of the title</p>} />
               <Route path="/reading/issues/:issueId" element={<IssueReaderPage />} />
             </Routes>
           </MemoryRouter>

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useMarkIssueRead } from '../api/hooks'
 import type { IssueSummary } from '../api/types'
-import { isRead } from '../lib/issue-state'
+import { isRead, readLabel } from '../lib/issue-state'
 import { issueRoute } from '../lib/reading-routes'
 
 export interface IssueAction {
@@ -30,5 +30,5 @@ export function useIssueActions(issue: IssueSummary): IssueAction[] {
   const navigate = useNavigate()
   const marks = useReadMarkActions(issue)
 
-  return [{ label: 'Open', run: () => navigate(issueRoute(issue.publicId)) }, ...marks]
+  return [{ label: readLabel(issue), run: () => navigate(issueRoute(issue.publicId)) }, ...marks]
 }

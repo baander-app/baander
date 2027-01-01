@@ -537,6 +537,15 @@ describe('an issue that cannot be opened', () => {
   })
 })
 
+it('says at its end that an issue is the newest one, and leads to all issues of its title', async () => {
+  await openIssue()
+  expect(screen.queryByText('This is the newest issue.')).toBeNull()
+  press('End')
+  expect(screen.getByText('This is the newest issue.')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'All issues' }))
+  expect(await screen.findByText('Issues of the title')).toBeInTheDocument()
+})
+
 it('shows the stored cover until the first page is drawn', async () => {
   reader.api.onGet(PAGE_PATH).reply(() => new Promise(() => undefined))
   reader.api.onGet('/api/images/cover/file').reply(200, new Blob(['cover']))

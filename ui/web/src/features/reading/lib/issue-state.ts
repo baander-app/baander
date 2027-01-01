@@ -20,6 +20,13 @@ export function isBeingRead(reading: ReadingState): reading is ReadingState & { 
   return reading.page !== null && reading.readAt === null
 }
 
+/** What a button says that opens an issue. "Read" alone stands beside a finished one as what it is. */
+export function readLabel(issue: Pick<IssueSummary, 'reading'>): string {
+  if (isBeingRead(issue.reading)) return 'Continue'
+
+  return isRead(issue) ? 'Read again' : 'Read'
+}
+
 /** Where the member stopped, or null for an issue that is not begun or is read. */
 export function readingProgress({ reading, pageCount }: Pick<IssueSummary, 'reading' | 'pageCount'>): string | null {
   if (!isBeingRead(reading)) return null

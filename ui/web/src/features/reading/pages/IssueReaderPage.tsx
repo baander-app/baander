@@ -62,6 +62,7 @@ function OpenedIssue({ issueId, full, onSwitchFull }: RoomOfReader & { issueId: 
           onTurn={forgetPlace}
           onLeave={leave}
           onOpenIssue={nextId => openInPlace(issueRoute(nextId))}
+          onOpenTitle={() => openInPlace(publicationRoute(issue.publication.publicId))}
         />
       )
     }

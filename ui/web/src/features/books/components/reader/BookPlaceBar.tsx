@@ -142,6 +142,8 @@ interface BookPlaceBarProps {
   back: NamedPlace | null
   /** What leads through the finds of a search. It takes the place of the minutes, and in narrow pages that of all words. */
   strip: ReactNode
+  /** What the end of the book leads to. It has the place of the strip where no search has finds. */
+  wayOn: ReactNode
   isNarrow: boolean
   language: string | null
   /** How long the rest of the chapter takes, or null where that says nothing. */
@@ -159,6 +161,7 @@ export function BookPlaceBar({
   shown,
   back,
   strip,
+  wayOn,
   isNarrow,
   language,
   minutes,
@@ -172,7 +175,8 @@ export function BookPlaceBar({
   const label = dragged === null ? null : placeName({ ...placeAt(dragged), progress: dragged })
 
   /** The lower row of narrow pages has room for one thing beside the share. */
-  const isCrowded = isNarrow && (back !== null || Boolean(strip))
+  const isCrowded = isNarrow && (back !== null || Boolean(strip) || Boolean(wayOn))
+  const atEnd = strip || (isNarrow && back !== null ? null : wayOn)
 
   const press = (event: KeyboardEvent) => {
     const along = KEY_STEPS[event.key]
@@ -225,7 +229,7 @@ export function BookPlaceBar({
         />
       </Track>
       <Share>{percent(share.end)}</Share>
-      {strip ? <StripPlace>{strip}</StripPlace> : <Minutes>{minutes !== null && !isCrowded && minutesText(minutes)}</Minutes>}
+      {atEnd ? <StripPlace>{atEnd}</StripPlace> : <Minutes>{minutes !== null && !isCrowded && minutesText(minutes)}</Minutes>}
     </Row>
   )
 }

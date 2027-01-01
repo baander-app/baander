@@ -44,7 +44,7 @@ import { useBookMarks } from '../../api/marks'
 import type { BookDetail, BookMark, BookPlace } from '../../api/types'
 import { useBookMarkActions } from '../../hooks/use-book-marks'
 import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '../../lib/book-marks'
-import { isPlaceToRead } from '../../lib/book-end'
+import { isPlaceToRead, isReadAt } from '../../lib/book-end'
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
 import { holds, isBehind, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
@@ -53,11 +53,13 @@ import { hasBookChanged } from '../../lib/refusals'
 import { useBookFinds } from '../../services/use-book-finds'
 import { useBookPosition } from '../../services/use-book-position'
 import { useBookView } from '../../services/use-book-view'
+import { useNextBook } from '../../services/use-next-book'
 import { DEFAULT_LOOK, nextSize, useBookLook, type BookLook } from '../../stores/book-look-store'
 import { BookPanel } from './BookPanel'
 import { BookPlaceBar } from './BookPlaceBar'
 import { BookRibbons } from './BookRibbons'
 import { BookToolbar } from './BookToolbar'
+import { BookWayOn } from './BookWayOn'
 import { NotePanel, type BookNote } from './NotePanel'
 import { OutsideLinkDialog } from './OutsideLinkDialog'
 import { useBookKeys } from './use-book-keys'
@@ -159,6 +161,9 @@ interface BookReaderProps {
   /** The member read on from where the book opened. */
   onTurn: () => void
   onLeave: () => void
+  /** Opens another book in the place of this one. */
+  onOpenBook: (bookId: string) => void
+  onLeaveForBooks: () => void
 }
 
 export function BookReader({
@@ -174,6 +179,8 @@ export function BookReader({
   onSwitchFull,
   onTurn,
   onLeave,
+  onOpenBook,
+  onLeaveForBooks,
 }: BookReaderProps) {
   const { publicId: bookId, title, language, rightToLeft } = book
   const reader = useRef<HTMLElement>(null)
@@ -242,7 +249,9 @@ export function BookReader({
   const mayStay = isLooking && sight !== null && isPlaceToRead(book, sight) && !(panel.tab !== null && coversPages)
   useTimeInSight(mayStay ? moves : null, () => read({ type: 'stay' }))
   const isAtEnd = sight?.share.end === 1
-  useEffect(() => { if (isAtEnd) wake() }, [isAtEnd, wake])
+  const hasBeenRead = sight !== null && isReadAt(book, sight.end)
+  const next = useNextBook(book, hasBeenRead)
+  useEffect(() => { if (isAtEnd || hasBeenRead) wake() }, [isAtEnd, hasBeenRead, wake])
   useNoticeRoom(isNarrow ? '6.5rem' : '4rem')
   // The notice offers a note, which only the open reader can take.
   useEffect(() => () => { toast.dismiss(BOOKMARKED_NOTICE) }, [])
@@ -535,6 +544,9 @@ export function BookReader({
                 shown={shown}
                 back={back ? { ...namedPlace(order, back.start), progress: back.share.end } : null}
                 strip={strip}
+                wayOn={hasBeenRead && next !== undefined && (
+                  <BookWayOn {...{ next, rightToLeft, onOpenBook, onLeaveForBooks }} />
+                )}
                 isNarrow={isNarrow}
                 language={language}
                 minutes={minutesLeft(book, order, sight.chapter, sight.share.end)}

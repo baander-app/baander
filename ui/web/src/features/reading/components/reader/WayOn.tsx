@@ -1,7 +1,7 @@
 import { ChevronRight, ChevronLeft } from 'lucide-react'
 import styled from 'styled-components'
 import { BackOffer } from '@/features/reader/components/BackOffer'
-import { Offer, WayRow, WayRows } from '@/features/reader/components/way-on-styles'
+import { Offer, OfferedName, OfferNames, WayRow, WayRows } from '@/features/reader/components/way-on-styles'
 import { textRole } from '@/shared/theme'
 import type { ReactNode } from 'react'
 import type { IssueDetail, NeighbourIssue } from '../../api/types'
@@ -25,19 +25,12 @@ const AtEnd = styled.div`
   margin-inline-start: auto;
 `
 
-const Names = styled.span`
-  display: grid;
-  min-width: 0;
-  text-align: start;
-`
-
-const Name = styled.span`
-  ${textRole('caption')}
-  overflow: hidden;
-  color: var(--color-muted-foreground);
-  text-overflow: ellipsis;
-
-  button:is(:hover, :active) & { color: var(--color-state-muted-foreground); }
+const Ending = styled.span`
+  ${textRole('body-sm')}
+  align-self: center;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  background-color: var(--color-card);
 `
 
 interface WayOnProps {
@@ -48,15 +41,19 @@ interface WayOnProps {
   previous: NeighbourIssue | null
   /** The next newer issue, offered on the last page. */
   next: NeighbourIssue | null
+  /** Whether the last page of the newest issue is in sight. */
+  isEndOfTitle: boolean
   rightToLeft: boolean
   /** What leads through the finds, where the lower bar has no room for it. */
   strip: ReactNode
   onGoBack: () => void
   onOpenIssue: (issueId: string) => void
+  /** Leads to the list of all issues. */
+  onOpenTitle: () => void
 }
 
 /** The ways out of the shown page that turning does not have. The chevrons point the way that the pages go. */
-export function WayOn({ issue, returnPage, previous, next, rightToLeft, strip, onGoBack, onOpenIssue }: WayOnProps) {
+export function WayOn({ issue, returnPage, previous, next, isEndOfTitle, rightToLeft, strip, onGoBack, onOpenIssue, onOpenTitle }: WayOnProps) {
   const offers = [
     { label: 'Previous issue', neighbour: previous, isToTheLeft: !rightToLeft },
     { label: 'Next issue', neighbour: next, isToTheLeft: rightToLeft },
@@ -70,15 +67,21 @@ export function WayOn({ issue, returnPage, previous, next, rightToLeft, strip, o
         {offers.map(({ label, neighbour, isToTheLeft }) => neighbour && (
           <Offer key={label} variant="ghost" onClick={() => onOpenIssue(neighbour.publicId)}>
             {isToTheLeft && <ChevronLeft />}
-            <Names>
+            <OfferNames>
               {label}{' '}
-              <Name>
+              <OfferedName>
                 <IssueName issue={{ ...neighbour, publication: issue.publication }} textRole="caption" />
-              </Name>
-            </Names>
+              </OfferedName>
+            </OfferNames>
             {!isToTheLeft && <ChevronRight />}
           </Offer>
         ))}
+          {isEndOfTitle && (
+            <>
+              <Ending>This is the newest issue.</Ending>
+              <Offer variant="ghost" onClick={onOpenTitle}>All issues</Offer>
+            </>
+          )}
         </AtEnd>
       </WayRow>
       {strip && <StripCard>{strip}</StripCard>}

@@ -100,7 +100,7 @@ describe('the home of Reading', () => {
     get.mockReturnValue(new Promise(() => undefined))
 
     const menu = within(await openMenu(user, card))
-    expect(menu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Open', 'Mark as read', 'Mark as unread'])
+    expect(menu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Continue', 'Mark as read', 'Mark as unread'])
     await user.click(menu.getByRole('menuitem', { name: 'Mark as read' }))
 
     expect(await screen.findByText('Nothing to continue yet.')).toBeInTheDocument()
@@ -301,7 +301,7 @@ describe('the page of a title', () => {
     get.mockReturnValue(new Promise(() => undefined))
 
     const menu = within(await openMenu(user, card))
-    expect(menu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Open', 'Mark as unread'])
+    expect(menu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Read again', 'Mark as unread'])
     await user.click(menu.getByRole('menuitem', { name: 'Mark as unread' }))
 
     await waitFor(() => expect(within(card).queryByText('Read')).toBeNull())

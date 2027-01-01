@@ -10,7 +10,7 @@ import { render } from '../../../../../tests/test-utils'
 import { FakeBookView, seen, selected } from '../../__tests__/fake-engine'
 import { FakeServer, Refusal, type AskedOfServer } from '../../__tests__/fake-server'
 import { aBook, aBookmark, aHighlight, begun, detailsOf } from '../../__tests__/fixtures'
-import type { BookDetail, BookMark } from '../../api/types'
+import type { Book, BookDetail, BookMark } from '../../api/types'
 import { useBookLookStore } from '../../stores/book-look-store'
 import { BookReaderPage } from '../BookReaderPage'
 
@@ -578,6 +578,46 @@ describe('keys', () => {
     press('Escape')
     expect(await screen.findByText('All books')).toBeInTheDocument()
     expect(engine().isClosed).toBe(true)
+  })
+})
+
+describe('the end of a book', () => {
+  const SERIES = { series: 'Fyrtårnet', seriesNumber: '2' }
+  const CHAPTER_END = { section: 3, from: 4800, to: 5000, share: [0.9, 0.95] as [number, number] }
+  const listed = (...books: Book[]) => server.on('GET', '/api/books', {
+    data: books,
+    meta: { current_page: 1, last_page: 1, per_page: 100, total: books.length },
+  })
+
+  it('offers the next book of the series that can be read, once the text is over and its licence begins', async () => {
+    const before = aBook('book-0', { ...SERIES, seriesNumber: '1' })
+    const damaged = aBook('book-2', { ...SERIES, seriesNumber: '2.5', state: 'damaged' })
+    const next = aBook('book-3', { ...SERIES, seriesNumber: '3', title: 'Lygten' })
+    listed(before, aBook('book-1', SERIES), damaged, next)
+    await open({ ...SERIES, backMatter: { section: 3, character: 4900 } })
+    expect(server.requests('GET', '/api/books')).toEqual([])
+    say(seen('turn', CHAPTER_END))
+
+    const offer = await screen.findByRole('button', { name: 'Next book Lygten' })
+    expect(server.requests('GET', '/api/books')).toMatchObject([
+      { query: { series: 'Fyrtårnet', library: 'shelf', sort: 'number_asc', limit: '100' } },
+    ])
+    server.on('GET', '/api/books/book-3', { data: detailsOf(next) })
+    fireEvent.click(offer)
+    await waitFor(() => expect(screen.getByLabelText('Address')).toHaveTextContent('/reading/books/book-3/read'))
+  })
+
+  it.each([
+    ['without a series', {}, []],
+    ['that is the last of its series', SERIES, [aBook('book-0', SERIES), aBook('book-1', SERIES)]],
+    ['whose next one is damaged', SERIES, [aBook('book-1', SERIES), aBook('book-2', { ...SERIES, state: 'damaged' })]],
+  ])('leads from a book %s to all books', async (_, changes, books) => {
+    listed(...books)
+    await open(changes)
+    say(seen('turn', { section: 3, from: 5000, to: 5600, share: [0.95, 1] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'All books' }))
+    expect(screen.getByLabelText('Address')).toHaveTextContent(/^\/reading\/books$/)
+    expect(screen.queryByRole('button', { name: /^Next book/ })).toBeNull()
   })
 })
 

@@ -16,7 +16,7 @@ import { forgetPlaces } from '../api/book-cache'
 import { useDownloadBook } from '../api/hooks'
 import type { BookDetail, BookPlace, BookState } from '../api/types'
 import { BookReader } from '../components/reader/BookReader'
-import { bookRoute, BOOKS_ROUTE } from '../lib/book-routes'
+import { bookRoute, BOOKS_ROUTE, readBookRoute } from '../lib/book-routes'
 import { bookProblem } from '../lib/book-state'
 import { isRefused, refusedState } from '../lib/refusals'
 import { useBookFiles, useOpenedBook } from '../services/opened-book'
@@ -86,7 +86,7 @@ function OpenedBook({ bookId, ...room }: RoomOfReader & { bookId: string }) {
   const { data: book } = opened
   const isReadable = book?.state === 'readable' && book.sections.length > 0
   const files = useBookFiles(bookId, isReadable)
-  const { asked, forgetPlace, searched, search, ...address } = useOpenedAddress(['section', 'character', 'list'], askedPlace)
+  const { asked, forgetPlace, searched, search, openInPlace, ...address } = useOpenedAddress(['section', 'character', 'list'], askedPlace)
   const leave = () => address.leave(book ? bookRoute(bookId) : BOOKS_ROUTE)
   const isOutdated = files.data !== undefined && book !== undefined && files.data.revision !== book.revision
   const { refetch: readAgain } = opened
@@ -150,6 +150,8 @@ function OpenedBook({ bookId, ...room }: RoomOfReader & { bookId: string }) {
       onSearch={search}
       onTurn={forgetPlace}
       onLeave={leave}
+      onOpenBook={nextId => openInPlace(readBookRoute(nextId))}
+      onLeaveForBooks={() => openInPlace(BOOKS_ROUTE)}
       {...room}
     />
   )

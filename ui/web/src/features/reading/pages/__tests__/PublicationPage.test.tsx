@@ -56,6 +56,12 @@ function title(): Publication {
 async function answer(url: string, config?: AxiosRequestConfig) {
   if (url === '/api/reading/publications') return pageOf([title()])
   if (url === '/api/reading/publications/harbour') return { data: title() }
+  // The home of Reading asks for a few, and the page of a title for all that the server tells.
+  if (url === '/api/user/continue-reading' && (config?.params as { limit: number }).limit === 100) {
+    const elsewhere = anIssue('elsewhere', { reading: begun(40) })
+
+    return pageOf([{ ...elsewhere, publication: { ...elsewhere.publication, publicId: 'ferry' } }, ...started()])
+  }
   if (url !== '/api/reading/publications/harbour/issues') return pageOf([])
 
   const { sort, unread: unreadOnly } = config?.params as { sort?: string; unread?: boolean }
@@ -120,6 +126,25 @@ beforeEach(() => {
 })
 
 afterEach(noticesGone)
+
+describe('going on with a title', () => {
+  const asked = () => get.mock.calls.filter(([url]) => url === '/api/user/continue-reading')
+
+  it('leads to the issue that was read last, at its page', async () => {
+    open()
+    const link = await screen.findByRole('link', { name: `Continue ${dayName('2026-12-17')}, page 12` })
+    expect(link).toHaveAttribute('href', '/reading/issues/2026-12-17')
+    expect(asked()).toHaveLength(1)
+  })
+
+  it('is not offered where nothing was begun, and asks for nothing then', async () => {
+    server.issues = [anIssueOf('2027-01-07'), anIssueOf('2026-12-10', { reading: READ })]
+    open()
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    expect(screen.queryByRole('link', { name: /^Continue/ })).toBeNull()
+    expect(asked()).toHaveLength(0)
+  })
+})
 
 describe('the order of the issues', () => {
   it('turns round with the years, and begins at the first page', async () => {

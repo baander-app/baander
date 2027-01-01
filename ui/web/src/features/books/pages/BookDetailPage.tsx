@@ -1,8 +1,9 @@
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { FavoriteButton } from '@/features/catalog/components/FavoriteToggle'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
+import { ReadLink } from '@/features/reader/components/ReadLink'
 import { BackButton } from '@/features/spoken-audio/components/BackButton'
 import { Fact, Names, Title } from '@/features/spoken-audio/components/header-styles'
 import { LoadingItem } from '@/features/spoken-audio/components/LoadingItem'
@@ -36,10 +37,6 @@ const Contents = styled.div`
 
 const Notice = styled.div`
   padding: 0 var(--space-lg);
-`
-
-const ReadLink = styled(Link)`
-  text-decoration: none;
 `
 
 function OpenedBook({ book }: { book: BookDetail }) {

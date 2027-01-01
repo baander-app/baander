@@ -128,7 +128,7 @@ describe('the page of a book', () => {
 
   it('goes on with the book, and opens a chapter at its place', async () => {
     const { router } = mount(LIGHTHOUSE, { reading: { ...begun(0.4), place: { section: 3, character: 20 } } })
-    expect(await screen.findByRole('link', { name: 'Continue reading' })).toHaveAttribute('href', '/reading/books/lighthouse/read')
+    expect(await screen.findByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/reading/books/lighthouse/read')
     const chapter = await screen.findByRole('button', { name: /^The Harbour/ })
     expect(chapter).toHaveAttribute('aria-current', 'location')
     expect(screen.getByText('Part two').closest('button')).toBeNull()
