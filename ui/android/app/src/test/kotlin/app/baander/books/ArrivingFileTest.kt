@@ -15,7 +15,6 @@ import org.junit.Test
 /** A file between the thread of the network and that of the browser view. */
 class ArrivingFileTest {
     private fun part(size: Int) = ByteBuffer.wrap(ByteArray(size) { (it % 251).toByte() })
-    private fun <Value> elsewhere(work: () -> Value) = CompletableFuture.supplyAsync(work)
     private fun CompletableFuture<*>.isWaiting() = try {
         get(100, MILLISECONDS)
         false

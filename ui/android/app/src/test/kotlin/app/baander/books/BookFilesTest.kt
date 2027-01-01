@@ -131,7 +131,7 @@ class BookFilesTest {
         val section = "${BookFiles.ADDRESS}keeper/r1/2.xhtml"
         val answers = (1..5).map { files.answer("${BookFiles.ADDRESS}keeper/r1/r/$it.png".toUri(), "GET", section) }
         assertNull("Nobody reads it yet.", slow.given.poll(50, MILLISECONDS))
-        val reading = answers.take(3).map { CompletableFuture.supplyAsync { it.data.read(ByteArray(10)) } }
+        val reading = answers.take(3).map { elsewhere { it.data.read(ByteArray(10)) } }
         val given = List(3) { slow.given.poll(5, SECONDS)!!.first }
         given.first().take(ByteBuffer.wrap(byteArrayOf(1, 2, 3)))
         assertEquals(3, CompletableFuture.anyOf(*reading.toTypedArray()).get(5, SECONDS))

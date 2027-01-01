@@ -3,11 +3,13 @@ package app.baander.books
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.TimeoutException
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,13 +19,19 @@ import org.junit.Test
 
 /** Which pictures of a section may hold a thread of the browser view while their bytes do not come. */
 class PictureLineTest {
-    private val line = PictureLine(grace = 200.milliseconds)
+    /** Stands still but for [pass], however slow the machine is. */
+    private val time = TestTimeSource()
+    private val line = PictureLine(GRACE, time)
 
     private inner class Picture(name: String, section: String = "2.xhtml") {
         val picture = SectionPicture(name, section)
-        val file = ArrivingFile(isText = false, { line.patienceOf(it, picture) }, line::holds).also { file -> file.onClose { line.leave(file) } }
-        val reading: CompletableFuture<Int> = CompletableFuture.supplyAsync { file.read(ByteArray(10)) }
+        private val waits = CountDownLatch(1)
+        val file = ArrivingFile(isText = false, { file -> line.patienceOf(file, picture).also { waits.countDown() } }, line::holds)
+            .also { file -> file.onClose { line.leave(file) } }
+        val reading: CompletableFuture<Int> = elsewhere { file.read(ByteArray(10)) }
 
+        /** Its reader has come, so that the next one is behind it. */
+        fun begun() = also { assertTrue(waits.await(5, SECONDS)) }
         fun arrive() {
             file.take(ByteBuffer.wrap(byteArrayOf(1, 2, 3)))
             file.end(hasFailed = false) { line.leave(file) }
@@ -33,14 +41,16 @@ class PictureLineTest {
         }
     }
 
-    /** Three that wait, begun one after the other. */
-    private fun three(section: String = "2.xhtml") = List(3) { number -> Picture("$number.png", section).also { Thread.sleep(30) } }
+    private fun three(section: String = "2.xhtml") = List(3) { Picture("$it.png", section).begun() }
+    private fun pass() { time += GRACE }
     private fun answer(sections: Set<String>, vararg left: Picture) = PictureLine.Turn.Answer(sections, left.map { it.picture }.toSet())
 
     @Test
     fun threePicturesWaitForAsLongAsItTakesAndTheOthersMakeWay() {
         val patient = three()
-        val others = List(4) { Picture("other $it.png") }
+        val others = List(4) { Picture("other $it.png").begun() }
+        assertTrue("Everybody has a little time.", others.none { it.reading.isDone })
+        pass()
         others.forEach { it.assertGivenUp() }
         assertTrue(patient.none { it.reading.isDone })
         val turn = line.next()!!
@@ -49,9 +59,7 @@ class PictureLineTest {
         line.settle(turn, answer = null)
 
         // Whoever comes now makes way at once, so that nobody waits behind them.
-        val begun = System.nanoTime()
         Picture("late.png").assertGivenUp()
-        assertTrue(System.nanoTime() - begun < 150_000_000)
 
         patient.first().arrive()
         assertEquals(3, patient.first().reading.get(5, SECONDS))
@@ -64,7 +72,7 @@ class PictureLineTest {
         repeat(300) {
             val one = Picture("$it.png")
             one.file.take(ByteBuffer.wrap(byteArrayOf(1)))
-            val rest = CompletableFuture.supplyAsync {
+            val rest = elsewhere {
                 one.reading.get(5, SECONDS)
                 one.file.read()
             }
@@ -72,6 +80,7 @@ class PictureLineTest {
             assertEquals(-1, rest.get(5, SECONDS))
         }
         val patient = three()
+        pass()
         Picture("other.png").assertGivenUp()
         assertTrue("There was room for each of them.", patient.none { it.reading.isDone })
         patient.first().arrive()
@@ -81,66 +90,71 @@ class PictureLineTest {
     @Test
     fun aPageIsNotCompleteBeforeItHasAskedForThoseInLine() {
         val patient = three()
+        pass()
         val others = List(5) { Picture("other $it.png").also(Picture::assertGivenUp) }
         for (one in patient) {
             one.arrive()
             assertEquals(3, one.reading.get(5, SECONDS))
         }
         assertEquals("Those before the last end at once.", -1, patient.first().file.read())
-        val end = CompletableFuture.supplyAsync { patient.last().file.read() }
+        val end = elsewhere { patient.last().file.read() }
         assertThrows(TimeoutException::class.java) { end.get(60, MILLISECONDS) }
 
         val turn = line.next()!!
         assertEquals("Nobody waits, so all of them are asked for.", others.map { it.picture }.toSet(), turn.asked.toSet())
         line.settle(turn, answer(setOf("2.xhtml")))
-        assertEquals(-1, end.get(60, MILLISECONDS))
+        assertEquals(-1, end.get(5, SECONDS))
     }
 
     /** Otherwise a section beside the one in sight would be complete without any of its pictures. */
     @Test
     fun everySectionWithPicturesInLineHasOneThatWaits() {
         val here = three()
-        val beside = List(3) { Picture("$it.png", "3.xhtml").also { Thread.sleep(30) } }
-        beside.drop(1).forEach { it.assertGivenUp() }
-        val more = Picture("more.png").also { it.assertGivenUp() }
-        assertFalse(beside.first().reading.isDone)
+        val beside = Picture("0.png", "3.xhtml").begun()
+        pass()
+        val (next, last, more) = listOf(Picture("1.png", "3.xhtml"), Picture("2.png", "3.xhtml"), Picture("more.png")).onEach { it.assertGivenUp() }
+        assertFalse(beside.reading.isDone)
 
-        beside.first().arrive()
-        assertEquals(3, beside.first().reading.get(5, SECONDS))
+        beside.arrive()
+        assertEquals(3, beside.reading.get(5, SECONDS))
         val turn = line.next()!!
-        assertEquals("The next one of the same section", listOf(beside[1].picture), turn.asked)
-        assertEquals(setOf(beside[2].picture, more.picture), turn.others.toSet())
+        assertEquals("One of the same section", 1, turn.asked.size)
+        assertTrue(turn.asked.single() in setOf(next.picture, last.picture))
+        assertEquals(setOf(next.picture, last.picture, more.picture), turn.line.toSet())
         assertTrue(here.none { it.reading.isDone })
     }
 
     @Test
     fun thePageHasALittleTimeToAskForThoseInLine() {
         val patient = three()
+        pass()
         Picture("other.png").assertGivenUp()
         for (one in patient) one.arrive()
         patient.last().reading.get(5, SECONDS)
-        assertEquals("It ends also when nobody answers.", -1, CompletableFuture.supplyAsync { patient.last().file.read() }.get(1, SECONDS))
+        val end = elsewhere { patient.last().file.read() }
+        assertThrows(TimeoutException::class.java) { end.get(60, MILLISECONDS) }
+        pass()
+        assertEquals("It ends also when nobody answers.", -1, end.get(5, SECONDS))
     }
 
     @Test
     fun aPictureThatComesInTimeIsNeverGivenUp() {
         three()
-        val other = Picture("other.png")
-        Thread.sleep(50)
+        val other = Picture("other.png").begun()
         other.arrive()
         assertEquals(3, other.reading.get(5, SECONDS))
+        pass()
         assertNull(line.next())
     }
 
     @Test
     fun onlyWhatThePageStillShowsIsWaitedFor() {
         val abandoned = three(section = "1.xhtml")
-        val waiting = Picture("waiting.png")
-        Thread.sleep(30)
+        val waiting = Picture("waiting.png").begun()
+        pass()
         val wanted = Picture("other.png")
-        val gone = Picture("gone.png")
         wanted.assertGivenUp()
-        gone.assertGivenUp()
+        Picture("gone.png").assertGivenUp()
         var changes = 0
         line.onChange = { changes++ }
         line.settle(line.next()!!, answer(setOf("2.xhtml"), wanted))
@@ -153,11 +167,16 @@ class PictureLineTest {
 
         // The page has asked for it again, and it is given up again before the page can say so.
         val patient = three()
+        pass()
         val late = Picture("late.png")
-        wanted.let { Picture("other.png") }.assertGivenUp()
+        Picture("other.png").assertGivenUp()
         late.assertGivenUp()
         line.settle(next, answer(setOf("2.xhtml")))
         assertEquals(setOf(wanted.picture, late.picture), line.next()!!.line.toSet())
         assertFalse(patient.any { it.reading.isDone })
+    }
+
+    private companion object {
+        val GRACE = 1.seconds
     }
 }
