@@ -194,6 +194,13 @@ into unrelated schema rewrites. Name indexes, unique constraints and foreign key
 the [database naming page](docs-book/part-2-developer-guide/development/database-naming.md).
 The registry keeps its SQLite/rqlite architecture.
 
+A busy database never makes a member wait. No job, deletion, scan, import or migration holds
+a lock that signing in, browsing, playing or saving progress needs, except on the titles that
+it changes. Two jobs that have to stay apart take an advisory lock that nobody else takes,
+never one on every row of a table such as `users`. A job works in parts that hold their locks
+for about 100 ms, with a short `lock_timeout`, and a part that has to wait lets go and runs
+again. A test keeps its transaction open and lets a second session do what members do.
+
 Look for deadlocks before one is reported. The plan and the review of a transaction that
 locks or writes rows of more than one table name its lock order against every other
 writer of those tables, with the rows that its foreign-key checks and cascades lock. A
