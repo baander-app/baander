@@ -144,7 +144,7 @@ The outbox keeps one push delivery per notification. `SendPushHandler` turns it 
 | `408`, `429`, `5xx`, no answer | Retried for that subscription alone |
 | Any other `4xx` | `UnrecoverableMessageHandlingException`: no retry, the message goes to the failure transport |
 
-The push service keeps a message for a browser that is off for one day (`TTL`). The payload has the fields `title`, `body`, `icon` and `url`, and the declarative form (`web_push`, `mutable`, `notification`) that Safari and Firefox show by themselves; `mutable`, which stands beside `notification`, lets the service worker of the web app handle it first.
+The push service keeps a message for a browser that is off for one day (`TTL`). The payload has the fields `title`, `body`, `icon` and `url`. It leaves out the declarative form of the Push API (`web_push`), because a browser may show that without the service worker of the web app, as Firefox 162 does. The worker checks that the account is still signed in, and brings an open window to the front instead of loading a page.
 
 A failing endpoint therefore never makes the user's other devices receive the notification again. When dispatching the batch itself fails, Messenger retries the whole batch and may queue a subscription twice, so delivery is at least once.
 

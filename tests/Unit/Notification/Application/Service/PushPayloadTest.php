@@ -32,7 +32,8 @@ final class PushPayloadTest extends TestCase
         $message = json_decode($payload, true, flags: \JSON_THROW_ON_ERROR);
         self::assertNotSame('', $message['title']);
         self::assertStringEndsWith('…', $message['title']);
-        self::assertSame([$message['title'], $message['body'], self::URL], [$message['notification']['title'], $message['notification']['body'], $message['notification']['navigate']]);
+        self::assertSame(self::URL, $message['url']);
+        self::assertArrayNotHasKey('web_push', $message, 'A browser would show the message without the service worker.');
     }
 
     public function testAnOrdinaryMessageStaysAsItIs(): void

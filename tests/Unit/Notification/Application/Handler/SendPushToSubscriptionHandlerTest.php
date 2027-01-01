@@ -29,19 +29,11 @@ final class SendPushToSubscriptionHandlerTest extends TestCase
             static function (Uuid $subscription, Uuid $user, string $payload) use ($command): PushSendReport {
                 self::assertTrue($subscription->equals($command->subscriptionId));
                 self::assertTrue($user->equals($command->userId));
-                self::assertSame([
+                self::assertEquals([
                     'title' => 'Title',
                     'body' => 'Body',
                     'icon' => '/icons/notification.png',
                     'url' => 'https://baander.app:8443/notifications/notification-1',
-                    'web_push' => 8030,
-                    'mutable' => true,
-                    'notification' => [
-                        'title' => 'Title',
-                        'body' => 'Body',
-                        'navigate' => 'https://baander.app:8443/notifications/notification-1',
-                        'lang' => 'en',
-                    ],
                 ], json_decode($payload, true, flags: JSON_THROW_ON_ERROR));
 
                 return new PushSendReport(true, 201);

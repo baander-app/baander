@@ -7,8 +7,9 @@ namespace App\Notification\Application\Service;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 /**
- * What a browser gets. Its `notification` part is the form that Safari and Firefox show by themselves when the
- * service worker does not; `mutable` lets the worker handle the message first.
+ * What the service worker of the web app gets. It has no declarative form (`web_push`), which Firefox 162 shows
+ * without asking the worker. The worker alone knows whether the account is still signed in, and brings an open
+ * window to the front instead of loading a page.
  */
 final readonly class PushPayload
 {
@@ -18,26 +19,19 @@ final readonly class PushPayload
     private const int MAX_TITLE_BYTES = 300;
 
     /** A text with many quotes or backslashes grows in JSON, so a shorter one is tried until it fits. */
-    private const array BODY_BYTES = [1_200, 600, 200, 0];
-
-    /** Both stand beside `notification`, not in it: a browser ignores them there and shows the message without the worker. */
-    private const array DECLARATIVE = ['web_push' => 8030, 'mutable' => true];
+    private const array BODY_BYTES = [2_400, 1_200, 400, 0];
 
     public function __construct(private JsonEncoder $encoder) {}
 
     public function encode(string $title, string $body, string $url): string
     {
-        $title = self::cut($title, self::MAX_TITLE_BYTES);
+        $message = ['title' => self::cut($title, self::MAX_TITLE_BYTES), 'icon' => '/icons/notification.png', 'url' => $url];
         foreach (self::BODY_BYTES as $bytes) {
-            $text = self::cut($body, $bytes);
-            $payload = $this->encoder->encode([
-                'title' => $title,
-                'body' => $text,
-                'icon' => '/icons/notification.png',
-                'url' => $url,
-                ...self::DECLARATIVE,
-                'notification' => ['title' => $title, 'body' => $text, 'navigate' => $url, 'lang' => 'en'],
-            ], 'json', ['json_encode_options' => \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR]);
+            $payload = $this->encoder->encode(
+                [...$message, 'body' => self::cut($body, $bytes)],
+                'json',
+                ['json_encode_options' => \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR],
+            );
             if (strlen($payload) <= self::MAX_BYTES) {
                 break;
             }
