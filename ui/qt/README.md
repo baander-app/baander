@@ -1640,6 +1640,10 @@ Favorite titles stand first on the start page and have a star on their cover.
 what a key, the wheel, a mouse or a finger does; `ReaderStage` places the pages and passes the input on. The core also
 holds the pictures of the pages around the shown one. `PagePictureProvider` takes them from it as
 `image://pages/{issue}/{page}/{width}` and decodes each for the size it is shown in, so that its letters are clear.
+While the server draws a page, `ReaderPicture` shows the small picture of it enlarged, and keeps that until the usual one is
+decoded. Without a small one it shows what the core says about the wait. `PageProblem` says why a page is missing. When
+neither page of a pair came, it says so once for both.
+
 Music goes on, and a button in the upper bar pauses it, because the player bar is away. While a control has the focus, or
 the pointer has moved in the last three seconds, the reader shows its two bars.
 
@@ -1657,7 +1661,8 @@ core keeps for that title (`reading.setDirection`).
 A comic has no words. `offersSearch` is false for it, so the reader has neither the search button nor the tab "Search".
 
 `ReaderPanel` stands at the right with three tabs, for a comic with two, or over the pages where the reader is less than
-768 px wide. The width of the reader decides, because the window is never narrower than 800 px.
+880 px wide, where they would keep less than 560 px. That is the width of the reader itself, without the navigation and the
+panel of the shell. The bars have a limit of their own: below 768 px the download and full screen are in the menu "View".
 
 - `PageOverview` has a small picture of every page (`reading.overview`). It tells the core which pages are in sight, and
   the core loads those and a few around them. It opens at the shown page and follows a turn until the member scrolls it.

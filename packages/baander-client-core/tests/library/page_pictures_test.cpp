@@ -79,12 +79,16 @@ using Pages = std::vector<std::string>;
 
 } // namespace
 
-TEST_CASE_FIXTURE(Fixture, "three requests run at once, the shown pages first and then the next ones in the direction of reading")
+TEST_CASE_FIXTURE(Fixture, "the pages around the shown ones are asked for once those are there, two at a time, the next ones in the direction of reading first")
 {
     show({6, 7});
-    CHECK(asking() == Pages{"6", "7", "8"});
+    CHECK(asking() == Pages{"6", "7", "6?width=240", "7?width=240"});
     give("7");
-    CHECK(asking() == Pages{"6", "8", "9"});
+    CHECK(asking() == Pages{"6", "6?width=240"});
+    give("6");
+    CHECK(asking() == Pages{"8", "9"});
+    give("8");
+    CHECK(asking() == Pages{"9", "10"});
     show({6, 7}, false);
     giveAll();
     CHECK(held() == std::vector{4, 5, 6, 7, 8, 9, 10, 11});
@@ -93,7 +97,52 @@ TEST_CASE_FIXTURE(Fixture, "three requests run at once, the shown pages first an
 TEST_CASE_FIXTURE(Fixture, "a turn back asks for the pages before first")
 {
     show({6}, false);
-    CHECK(asking() == Pages{"6", "5", "4"});
+    give("6");
+    CHECK(asking() == Pages{"5", "4"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a shown page that failed holds back the others no more")
+{
+    show({6});
+    request("6").answer(502, Json::object());
+    CHECK(asking() == Pages{"7", "8"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page ahead gives way to the one that is turned to, and keeps the picture that it has")
+{
+    show({6});
+    give("6");
+    give("8");
+    CHECK(asking() == Pages{"7", "9"});
+    auto &ninth = request("9");
+
+    SUBCASE("which goes on with its request")
+    {
+        show({7});
+        CHECK(ninth.cancelled);
+        CHECK(asking() == Pages{"7", "7?width=240"});
+        CHECK(held() == std::vector{6, 8});
+        give("7");
+        CHECK(asking() == Pages{"9", "10"});
+    }
+    SUBCASE("while the server has not drawn that yet")
+    {
+        show({10});
+        request("10?width=240").answer(502, Json::object());
+        request("10").answer(503, Json::object(), {{"Retry-After", "2"}});
+        CHECK(ninth.cancelled);
+        CHECK(asking().empty());
+        clock.advance(2s);
+        CHECK(asking() == Pages{"10"});
+    }
+    SUBCASE("or that is asked for again")
+    {
+        show({9});
+        request("9").answer(502, Json::object());
+        CHECK(asking() == Pages{"10", "11"});
+        pictures.retry({9});
+        CHECK(asking() == Pages{"9", "9?width=240"});
+    }
 }
 
 TEST_CASE_FIXTURE(Fixture, "the shown page, two before it and four after it are held, and nothing else")
@@ -105,8 +154,9 @@ TEST_CASE_FIXTURE(Fixture, "the shown page, two before it and four after it are 
     CHECK(held() == std::vector{7, 8, 9, 10, 11, 12});
     CHECK(asking() == Pages{"13"});
     show({1}, false, false, 3);
-    CHECK(asking() == Pages{"1", "2", "3"});
     CHECK(held().empty());
+    giveAll();
+    CHECK(held() == std::vector{1, 2, 3});
 }
 
 TEST_CASE_FIXTURE(Fixture, "a request for a page that is left behind is cancelled")
@@ -115,13 +165,17 @@ TEST_CASE_FIXTURE(Fixture, "a request for a page that is left behind is cancelle
     auto &sixth = request("6");
     show({20});
     CHECK(sixth.cancelled);
-    CHECK(asking() == Pages{"20", "21", "22"});
+    CHECK(asking() == Pages{"20", "20?width=240"});
 }
 
 TEST_CASE_FIXTURE(Fixture, "a page that is shown larger gets a sharper picture beside the usual one, until it is left")
 {
     show({6}, true, true, 6);
-    CHECK(asking() == Pages{"6", "6?width=2400", "5"});
+    CHECK(asking() == Pages{"6", "6?width=2400", "6?width=240"});
+    give("6");
+    CHECK(asking() == Pages{"6?width=2400"});
+    give("6?width=2400");
+    CHECK(asking() == Pages{"5", "4"});
     giveAll();
     CHECK(pictures.state(6) == PagePicture{.usual = true, .large = true, .failure = {}});
     CHECK(pictures.picture(6, kLargePageWidth)->bytes == "picture of 6?width=2400");
@@ -137,7 +191,9 @@ TEST_CASE_FIXTURE(Fixture, "a page that is shown larger gets a sharper picture b
 TEST_CASE_FIXTURE(Fixture, "of two pages only the one that has more to show gets a sharper picture")
 {
     pictures.show({.pages = {4, 5}, .pageCount = 5, .large = {5}});
-    CHECK(asking() == Pages{"4", "5", "5?width=2400"});
+    CHECK(asking() == Pages{"4", "5", "4?width=240", "5?width=240"});
+    give("4");
+    CHECK(asking() == Pages{"5", "5?width=240", "5?width=2400"});
 }
 
 TEST_CASE_FIXTURE(Fixture, "a page that the server refuses has the state of the issue as its reason, and asks again when it is told to")
@@ -149,7 +205,7 @@ TEST_CASE_FIXTURE(Fixture, "a page that the server refuses has the state of the 
     SUBCASE("in the error's details") { request("1").answer(409, *Json::parse(R"({"error": {"message": "No.", "details": {"reason": "encrypted"}}})")); }
     CHECK(pictures.state(1).failure == "encrypted");
     CHECK(changes == 1);
-    pictures.retry(1);
+    pictures.retry({1});
     CHECK(pictures.state(1).failure.empty());
     request("1").fail(HttpError::Unreachable);
     CHECK(pictures.state(1).failure == "failed");
@@ -162,12 +218,13 @@ TEST_CASE_FIXTURE(Fixture, "a page that failed before it was shown is asked for 
     request("2").fail(HttpError::Unreachable);
     CHECK(asking().empty());
     show({2}, true, false, 2);
-    CHECK(asking() == Pages{"2"});
+    CHECK(asking() == Pages{"2", "2?width=240"});
 }
 
 TEST_CASE_FIXTURE(Fixture, "a page that is not drawn yet is asked for again after the time the server names, for up to a minute")
 {
     show({1}, true, false, 1);
+    give("1?width=240");
     const auto refuse = [this] { request("1").answer(503, *Json::parse(R"({"error": {"message": "Not yet."}})"), {{"Retry-After", "2"}}); };
     refuse();
     CHECK(asking().empty());
@@ -191,7 +248,7 @@ TEST_CASE_FIXTURE(Fixture, "a page that is not drawn yet is asked for again afte
         }
         refuse();
         CHECK(pictures.state(1).failure == "failed");
-        pictures.retry(1);
+        pictures.retry({1});
         refuse();
         CHECK(pictures.state(1).failure.empty());
     }
@@ -221,19 +278,141 @@ TEST_CASE_FIXTURE(Fixture, "the overview asks for the small pictures in sight fi
     CHECK(pages.size() == 28);
 }
 
-TEST_CASE_FIXTURE(Fixture, "a small picture waits while a page of the reader does")
+TEST_CASE_FIXTURE(Fixture, "a small picture of the overview waits while a page of the reader does")
 {
     show({6}, true, false, 8);
     pictures.overlook(1, 8, 8);
-    CHECK(asking() == Pages{"6", "7", "8"});
+    CHECK(asking() == Pages{"6", "6?width=240"});
     give("6");
-    CHECK(asking() == Pages{"7", "8", "5"});
+    // The overview goes on with its own.
+    CHECK(asking() == Pages{"6?width=240", "7", "8"});
+    give("6?width=240");
     give("7");
+    CHECK(asking() == Pages{"8", "5"});
+    give("8");
     // The last page is on its way, so there is room for small ones.
-    CHECK(asking() == Pages{"8", "5", "4", "1?width=240", "2?width=240", "3?width=240"});
-    // A page that is turned to does not wait for them.
+    CHECK(asking() == Pages{"5", "4", "1?width=240", "2?width=240", "3?width=240", "4?width=240"});
+
+    // Nothing of them is in the way of a page that is jumped to.
     show({1}, true, false, 8);
-    CHECK(std::ranges::contains(asking(), std::string("1")));
+    CHECK(asking() == Pages{"1?width=240", "1"});
+    give("1");
+    CHECK(asking() == Pages{"1?width=240", "2", "3"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "the small picture of a shown page stands in for the usual one until that is there")
+{
+    int changes = 0;
+    const Connection connection = pictures.changed.connect([&changes] { ++changes; });
+    show({6});
+    CHECK(pictures.state(6) == PagePicture());
+
+    SUBCASE("and is seen as soon as it is there")
+    {
+        give("6?width=240");
+        CHECK(changes == 1);
+        CHECK(pictures.state(6) == PagePicture{.small = true});
+        give("6");
+        CHECK(pictures.state(6) == PagePicture{.usual = true});
+        // It stays for a reader who comes back.
+        show({40});
+        show({6});
+        CHECK(pictures.state(6) == PagePicture{.small = true});
+        CHECK(asking() == Pages{"6"});
+    }
+    SUBCASE("which gives up the request for it")
+    {
+        auto &small = request("6?width=240");
+        give("6");
+        CHECK(small.cancelled);
+    }
+    SUBCASE("and nobody is told when it fails")
+    {
+        request("6?width=240").answer(502, Json::object());
+        CHECK(changes == 0);
+        CHECK(pictures.state(6) == PagePicture());
+        // The overview asks for it itself.
+        pictures.overlook(6, 6, 64);
+        CHECK_FALSE(pictures.hasFailedSmall(6));
+        CHECK(asking() == Pages{"6", "6?width=240"});
+    }
+    SUBCASE("or has failed")
+    {
+        give("6?width=240");
+        request("6").answer(502, Json::object());
+        CHECK(pictures.state(6) == PagePicture{.failure = "failed"});
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a small picture that the overview has stands in for a shown page and its neighbours without a request")
+{
+    pictures.overlook(30, 33, 64);
+    giveAll();
+    show({31});
+    CHECK(asking() == Pages{"31"});
+    CHECK(pictures.state(31).small);
+    CHECK(pictures.state(32).small);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a small picture that failed in the overview is asked for again when its page is shown")
+{
+    pictures.overlook(6, 6, 6);
+    request("6?width=240").answer(502, Json::object());
+    giveAll();
+    CHECK(pictures.hasFailedSmall(6));
+    int told = 0;
+    const Connection connection = pictures.smallChanged.connect([&told] { ++told; });
+    show({6}, true, false, 6);
+    CHECK(asking() == Pages{"6", "6?width=240"});
+    CHECK_FALSE(pictures.hasFailedSmall(6));
+    CHECK(told == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a shown page without any picture has waited long after one second")
+{
+    int changes = 0;
+    const Connection connection = pictures.changed.connect([&changes] { ++changes; });
+    show({6, 7});
+    clock.advance(999ms);
+    CHECK_FALSE(pictures.state(6).waitsLong);
+    CHECK(changes == 0);
+
+    SUBCASE("until a picture of it or a failure is there")
+    {
+        clock.advance(1ms);
+        CHECK(changes == 1);
+        CHECK(pictures.state(6) == PagePicture{.waitsLong = true});
+        CHECK(pictures.state(7).waitsLong);
+        // The pages around are not in sight.
+        CHECK_FALSE(pictures.state(8).waitsLong);
+        give("6?width=240");
+        CHECK(pictures.state(6) == PagePicture{.small = true});
+        request("7").answer(502, Json::object());
+        CHECK(pictures.state(7) == PagePicture{.failure = "failed"});
+
+        pictures.retry({7});
+        CHECK_FALSE(pictures.state(7).waitsLong);
+        clock.advance(1s);
+        CHECK(pictures.state(7).waitsLong);
+    }
+    SUBCASE("and not where something of it came in time")
+    {
+        give("6?width=240");
+        give("7");
+        clock.advance(1ms);
+        CHECK_FALSE(pictures.state(6).waitsLong);
+        CHECK_FALSE(pictures.state(7).waitsLong);
+    }
+    SUBCASE("counted from when it came into sight")
+    {
+        show({7, 8});
+        clock.advance(1ms);
+        CHECK(pictures.state(7).waitsLong);
+        CHECK_FALSE(pictures.state(8).waitsLong);
+        clock.advance(999ms);
+        CHECK(pictures.state(8).waitsLong);
+        CHECK(changes == 2);
+    }
 }
 
 TEST_CASE_FIXTURE(Fixture, "a small picture that leaves the sight on its way is given up, and one that is there stays")

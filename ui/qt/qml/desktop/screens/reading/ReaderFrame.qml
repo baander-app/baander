@@ -85,7 +85,9 @@ FocusScope {
     property string panelTab: ""
     /** The tab that its button opens, which this device has shown last, or empty for that of the search. */
     readonly property string lastTab: root.reader.panel || root.reader.view?.panel || ""
-    /** Whether the panel would leave too little room for the pages beside it, and the toolbar has none for every button. */
+    /** Whether the panel lies over the pages, which would keep less than 560 beside it. */
+    readonly property bool panelCovers: root.width < DesktopTheme.scaled(880)
+    /** Whether the bars have no room for all that belongs in them. */
     readonly property bool narrow: root.width < DesktopTheme.scaled(768)
     /** How much of the lower edge a notice leaves free. */
     readonly property real noticeRoom: bottomBar.height + (offerColumn.visible ? offerColumn.height + 16 : 0)
@@ -161,7 +163,7 @@ FocusScope {
     function openPanel(tab) {
         root.panelTab = tab;
         if (tab !== "search") root.act("setView", { panel: tab });
-        if (tab === "search" || root.narrow || DesktopKeys.keyboard) panelLoader.item.takeFocus();
+        if (tab === "search" || root.panelCovers || DesktopKeys.keyboard) panelLoader.item.takeFocus();
     }
 
     /** Shows another tab of the open panel. Its tab keeps the keys, but for the search, which goes on with the field. */
@@ -189,7 +191,7 @@ FocusScope {
 
     /** After a place was chosen from the panel. */
     function leavePanel() {
-        if (root.narrow) root.closePanel();
+        if (root.panelCovers) root.closePanel();
         else root.giveKeysBack();
     }
 
@@ -378,9 +380,9 @@ FocusScope {
     /** The pages with their controls, which make room for the panel beside them. */
     Item {
         id: pages
-        width: root.width - (root.panelTab.length > 0 && !root.narrow ? panelLoader.width : 0)
+        width: root.width - (root.panelTab.length > 0 && !root.panelCovers ? panelLoader.width : 0)
         height: parent.height
-        visible: root.panelTab.length === 0 || !root.narrow
+        visible: root.panelTab.length === 0 || !root.panelCovers
 
         Item {
             id: pagesArea
@@ -733,7 +735,7 @@ FocusScope {
     Loader {
         id: panelLoader
         anchors.right: parent.right
-        width: root.narrow ? parent.width : DesktopTheme.scaled(320)
+        width: root.panelCovers ? parent.width : DesktopTheme.scaled(320)
         height: parent.height
         active: root.panelTab.length > 0
         sourceComponent: root.panelComponent

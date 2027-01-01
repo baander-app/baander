@@ -2,7 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** One page of the open issue: its picture, a sharper one over it once that is there, or why there is none. */
+/**
+ * One page of the open issue: its picture, a sharper one over it once that is there, before that a small one that is enlarged,
+ * or why there is none.
+ */
 Item {
     id: root
     property string issueId: ""
@@ -10,21 +13,27 @@ Item {
     property var page: ({})
     /** Whether it is one of the shown pages, and not one that stands ready beside them. */
     property bool shown: false
+    /** Whether its sheet says for both pages why they are missing. */
+    property bool toldBySheet: false
     /** The paper that the page is shown on. */
     property alias paper: usual.paper
     property alias rests: usual.rests
     property alias pixelRatio: usual.pixelRatio
 
     readonly property int number: root.page.page || 0
-    readonly property string problemText: String(root.page.problemText || "")
+    readonly property alias problem: problem
     readonly property alias picture: usual
     readonly property alias sharpPicture: sharp
-    readonly property alias retryButton: retryButton
+    readonly property alias smallPicture: small
+    readonly property alias waiting: waiting
 
     readonly property alias words: words
 
     signal retryRequested(int page)
     signal highlightOpened(string key)
+
+    // The report that the usual one is there comes before that is decoded, and the small one stays so long.
+    onPageChanged: if (root.page.smallPicture > 0) small.drawnWidth = root.page.smallPicture
 
     Accessible.role: Accessible.Graphic
     Accessible.name: String(root.page.label || "")
@@ -41,8 +50,36 @@ Item {
 
     DesktopSkeleton {
         anchors.fill: parent
-        visible: !usual.drawn && root.problemText.length === 0
+        visible: !usual.drawn && !small.drawn && !problem.visible && !root.toldBySheet
         radius: 0
+    }
+
+    DesktopText {
+        id: waiting
+        objectName: "readerWaiting"
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width - 32)
+        visible: waiting.text.length > 0
+        text: String(root.page.waitingText || "")
+        color: DesktopTheme.color.mutedForeground
+        horizontalAlignment: Text.AlignHCenter
+        fit: "wrap"
+
+        DesktopAnnouncement {
+            item: waiting
+            text: waiting.text
+            urgent: false
+        }
+    }
+
+    ReaderImage {
+        id: small
+        anchors.fill: parent
+        issueId: root.issueId
+        page: root.number
+        paper: usual.paper
+        rests: usual.rests
+        pixelRatio: usual.pixelRatio
     }
 
     ReaderImage {
@@ -52,6 +89,7 @@ Item {
         page: root.number
         drawnWidth: root.page.picture || 0
         highlights: root.page.highlights || []
+        onDrawnChanged: if (usual.drawn) small.drawnWidth = 0
     }
 
     ReaderImage {
@@ -76,36 +114,11 @@ Item {
         onHighlightOpened: key => root.highlightOpened(key)
     }
 
-    Rectangle {
+    PageProblem {
+        id: problem
         anchors.fill: parent
-        visible: root.problemText.length > 0
-        color: DesktopTheme.color.card
-
-        Column {
-            anchors.centerIn: parent
-            width: Math.max(0, Math.min(320, parent.width - 32))
-            spacing: 16
-
-            DesktopErrorText {
-                width: parent.width
-                text: root.problemText
-                // Those that stand ready beside the shown pages say nothing yet.
-                failed: root.shown
-                typeRole: DesktopTheme.text.body
-                horizontalAlignment: Text.AlignHCenter
-            }
-
-            DesktopButton {
-                id: retryButton
-                objectName: "readerRetryPage"
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: root.page.mayRetry === true
-                text: "Retry"
-                Accessible.name: "Retry page " + root.number
-                Accessible.ignored: !root.shown
-                variant: "ghost"
-                onClicked: root.retryRequested(root.number)
-            }
-        }
+        place: root.page
+        shown: root.shown
+        onRetryRequested: root.retryRequested(root.number)
     }
 }

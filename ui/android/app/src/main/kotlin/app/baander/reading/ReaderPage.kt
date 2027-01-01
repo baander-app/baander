@@ -63,7 +63,7 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onIssue: (Page.Reader) -> 
     val pixels = LocalDensity.current.density
     var openTab by rememberSaveable { mutableStateOf<PanelTab?>(null) }
     val tabs = PanelTab.of(reader)
-    val isOver = window.width / pixels < PanelBesideFrom.value
+    val isOver = isPanelOver((window.width / pixels).dp)
     val beside = if (openTab in tabs && reader.isReading && !isOver) PanelWidth + edgeAtEnd else 0.dp
     LaunchedEffect(model, window, pixels, beside) {
         if (window != IntSize.Zero) model.resize(window.width / pixels - beside.value, window.height / pixels, pixels)

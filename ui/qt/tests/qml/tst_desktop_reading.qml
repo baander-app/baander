@@ -960,12 +960,90 @@ TestCase {
     function test_a_page_that_did_not_come_can_be_asked_for_again() {
         const f = openReader({ "GET /api/reading/issues/winter/pages/1": { ok: false, status: 500, data: null, error: "" } });
         const picture = findChild(sheet(f.page, "1"), "readerPage-1");
-        tryCompare(picture, "problemText", "This page could not be loaded.");
+        tryCompare(picture.problem, "text", "This page could not be loaded.");
         f.server.routes = Object.assign({}, f.server.routes, { "GET /api/reading/issues/winter/pages/1": testCase.picture() });
-        compare(screenReader.read(picture.retryButton).name, "Retry page 1");
-        click(picture.retryButton);
+        compare(screenReader.read(picture.problem.retryButton).name, "Retry page 1");
+        click(picture.problem.retryButton);
         tryVerify(() => picture.picture.status === Image.Ready);
-        compare(picture.problemText, "");
+        compare(picture.problem.text, "");
+    }
+
+    readonly property var notLoaded: ({ ok: false, status: 500, data: null, error: "" })
+    readonly property var notDrawn: ({ ok: false, status: 503, data: null, error: "" })
+
+    function test_two_pages_that_did_not_come_say_so_once_and_have_one_retry() {
+        const second = "GET /api/reading/issues/winter/pages/2", third = "GET /api/reading/issues/winter/pages/3";
+        const f = openReader({
+            "GET /api/reading/issues/winter": detail("winter", { reading: { page: 2, readAt: null } }), [second]: notLoaded, [third]: notLoaded
+        });
+        const pair = () => findChild(sheet(f.page, "2-3"), "readerSheetProblem");
+        const page = number => findChild(sheet(f.page, "2-3"), "readerPage-" + number);
+        tryVerify(() => pair() !== null && pair().text === "These pages could not be loaded.");
+        compare(pair().width, page(2).width + page(3).width);
+        for (const number of [2, 3]) verify(!page(number).problem.visible);
+        compare(screenReader.read(pair().retryButton).name, "Retry pages 2 and 3");
+        compare(pair().retryButton.text, "Retry");
+
+        // One of them comes, and the other one stands alone with its failure.
+        f.server.routes = Object.assign({}, f.server.routes, { [third]: testCase.picture() });
+        const asked = f.server.requests.length;
+        click(pair().retryButton);
+        for (const path of [second, third]) {
+            tryVerify(() => f.server.requests.slice(asked).some(request => "GET " + request.path === path && request.query.width === 1600), 5000, path);
+        }
+        tryVerify(() => page(3).picture.visible);
+        verify(!pair().visible);
+        compare(page(2).problem.text, "This page could not be loaded.");
+        compare(screenReader.read(page(2).problem.retryButton).name, "Retry page 2");
+        f.server.routes = Object.assign({}, f.server.routes, { [second]: testCase.picture() });
+        click(page(2).problem.retryButton);
+        tryVerify(() => page(2).picture.visible);
+    }
+
+    function test_the_small_picture_stands_in_the_place_of_the_page_until_the_usual_one_is_drawn() {
+        const path = "GET /api/reading/issues/winter/pages/1";
+        const f = openReader({ [path]: query => query.width === 240 ? testCase.picture() : testCase.notDrawn });
+        const page = findChild(sheet(f.page, "1"), "readerPage-1");
+        tryVerify(() => page.smallPicture.visible);
+        verify(!page.picture.visible);
+        const placeOf = picture => [picture.x, picture.y, picture.width, picture.height];
+        const place = placeOf(page.smallPicture);
+        compare(place, [0, 0, page.width, page.height]);
+        // It is enlarged smoothly from what the server has drawn.
+        compare(page.smallPicture.sourceSize.width, 240);
+        wait(1100);
+        compare(page.waiting.visible, false);
+
+        const middle = () => grabImage(page).pixel(page.width / 2, page.height / 2);
+        const printed = middle(), warmth = DesktopTheme.reader.paper.warm;
+        f.page.act("setView", { paper: "warm" });
+        tryVerify(() => Math.abs(middle().b - printed.b * warmth.b) < 0.02);
+
+        let blank = false;
+        page.smallPicture.drawnChanged.connect(() => { if (!page.smallPicture.drawn && !page.picture.drawn) blank = true; });
+        f.server.routes = Object.assign({}, f.server.routes, { [path]: testCase.picture() });
+        tryVerify(() => page.picture.visible);
+        tryVerify(() => !page.smallPicture.visible);
+        verify(!blank);
+        compare(placeOf(page.picture), place);
+    }
+
+    function test_a_page_of_which_nothing_is_there_says_after_a_second_that_it_is_on_its_way() {
+        const path = "GET /api/reading/issues/winter/pages/1";
+        const f = openReader({ [path]: testCase.notDrawn });
+        const page = findChild(sheet(f.page, "1"), "readerPage-1");
+        verify(!page.waiting.visible);
+        screenReader.spoken();
+        tryCompare(page.waiting, "visible", true);
+        compare(page.waiting.text, "Drawing page 1…");
+        let said = [];
+        tryVerify(() => {
+            said = said.concat(screenReader.spoken());
+            return said.includes("Drawing page 1…");
+        });
+        f.server.routes = Object.assign({}, f.server.routes, { [path]: testCase.picture() });
+        tryVerify(() => page.picture.visible);
+        verify(!page.waiting.visible);
     }
 
     // ---- Search ----
@@ -1360,7 +1438,8 @@ TestCase {
         tryVerify(() => f.kept.marks[1] !== undefined);
         tryVerify(() => overview.grid.itemAtIndex(0).row.bookmarked);
         keyClick(Qt.Key_Return);
-        compare(page.reader.shownText, "Page 4 of 7");
+        compare(page.reader.page, 4);
+        compare(page.reader.shownText, "Pages 4 and 5 of 7, page 5 bookmarked");
         verify(fourth.activeFocus);
 
         keyClick(Qt.Key_Tab, Qt.ShiftModifier);
@@ -1728,10 +1807,10 @@ TestCase {
         compare(String(show("printed")), String(printed));
     }
 
-    function test_in_a_narrow_window_the_panel_covers_the_pages_until_one_is_chosen() {
-        const f = openMarked({ 6: "" }, { width: 767, height: 800 }), page = f.page;
+    function test_in_a_narrow_reader_the_panel_covers_the_pages_until_one_is_chosen() {
+        const f = openMarked({ 6: "" }, { width: 879, height: 800 }), page = f.page;
         click(page.panelButton);
-        compare(page.panel.width, 767);
+        compare(page.panel.width, 879);
         verify(!page.stage.visible);
         const grid = page.panel.content.grid;
         verify(grid.columns > 2);
@@ -1748,9 +1827,30 @@ TestCase {
         click(page.panel.content.list.itemAtIndex(0));
         compare(page.panel, null);
         compare(page.reader.page, 6);
-        page.parent.width = 768;
+        page.parent.width = 880;
         click(page.panelButton);
         verify(page.stage.visible);
+        compare(page.stage.width, 560);
+    }
+
+    function test_the_panel_leaves_the_pages_their_room_beside_the_navigation() {
+        const f = openMarkedShell({}, { "GET /api/reading/issues/winter": detail("winter", { reading: { page: 2, readAt: null } }) });
+        const page = f.page;
+        f.shell.setContextPanelOpen(false);
+        tryCompare(page.reader, "shownText", "Pages 2 and 3 of 7");
+        click(page.panelButton);
+        verify(page.stage.visible);
+        verify(page.stage.width >= 880, page.stage.width + " points");
+        compare(page.reader.shownText, "Pages 2 and 3 of 7");
+        click(page.panelButton);
+
+        f.shell.parent.width = 1100;
+        tryVerify(() => page.width < 880);
+        click(page.panelButton);
+        compare(page.panel.width, page.width);
+        verify(!page.stage.visible);
+        // The bars have room for all of their buttons there.
+        verify(!page.narrow);
     }
 
     function test_the_bookmarks_of_an_issue_that_has_none() {

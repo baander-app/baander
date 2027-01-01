@@ -17,7 +17,7 @@ namespace baander::client {
 /** The widths that the server draws a page in. */
 inline constexpr int kUsualPageWidth = 1600;
 inline constexpr int kLargePageWidth = 2400;
-/** For the overview of all pages. */
+/** For the overview of all pages, and for a shown one until its usual picture is there. */
 inline constexpr int kSmallPageWidth = 240;
 
 /** What there is of a page. */
@@ -26,6 +26,10 @@ struct PagePicture
     bool usual = false;
     /** The sharper picture, for a page that is shown larger than the usual one can fill. */
     bool large = false;
+    /** The small picture, while the usual one is on its way. */
+    bool small = false;
+    /** A shown page has had none of them for so long that it says so. */
+    bool waitsLong = false;
     /** The IssueState that the server refused the page with, `failed` for any other failure, or empty. */
     std::string failure;
 
@@ -35,12 +39,15 @@ struct PagePicture
 /**
  * Holds the page pictures of one issue in memory, as the server sent them: the shown pages, two before them and four
  * after them. The server allows no cache for them, so what leaves this range is forgotten, and a request for it is
- * cancelled. A few requests run at once, in the order in which the reader will need the pages. While the server has
- * not drawn a page yet, it is asked for again for up to a minute.
+ * cancelled. While the server has not drawn a page yet, it is asked for again for up to a minute.
+ *
+ * The server draws one page after the other, and every request counts there as a reader who waits. Until each shown page
+ * is there or has failed, nothing else is asked for but its small picture, and what was on its way is given up. Then the
+ * pages around follow in the order in which the reader will need them.
  *
  * The small pictures of the overview are asked for only while no page waits for a request: those in sight, then those
  * near them. What goes out of sight on its way is given up. A small one that is there stays, because it takes little
- * room and the overview comes back.
+ * room, the overview comes back, and so may the reader.
  */
 class PagePictures
 {
@@ -72,8 +79,8 @@ public:
     void show(const Shown &shown);
     /** The overview shows the pages from `first` to `last` of so many, or none of them for 0. */
     void overlook(int first, int last, int pageCount);
-    /** Asks for the page again after a failure. */
-    void retry(int page);
+    /** Asks again for those of the pages that have failed. */
+    void retry(const std::vector<int> &pages);
 
     PagePicture state(int page) const;
     /** Whether the overview has no picture of the page, and none is on its way. */
@@ -101,6 +108,12 @@ private:
         MonotonicTime askAt{};
         /** When a page that is not drawn yet counts as failed; set by its first request. */
         std::optional<MonotonicTime> giveUpAt{};
+        /** It is of a shown page, or the small one that stands in for that. Nothing else is asked for before all of these are settled. */
+        bool isFirst = false;
+        /** When a shown page without any picture says that it is on its way. */
+        MonotonicTime namedAt{};
+
+        bool isSettled() const { return progress == Progress::Ready || progress == Progress::Failed; }
     };
     using Slots = std::list<Slot>;
 
@@ -109,23 +122,32 @@ private:
     const Slots &slotsOf(int width) const { return width == kSmallPageWidth ? small_ : slots_; }
     Slots &slotsOf(int width) { return width == kSmallPageWidth ? small_ : slots_; }
     void cancel(const Slots &slots);
-    /** Moves the slot, or a new one, to the end of `to`. */
-    void take(Slots &to, int page, int width);
+    /** Those that are not first wait again. */
+    void holdBack(Slots &slots);
+    /** Puts the small ones in the order of need: those of the shown pages that have no usual picture yet, then those of the overview. */
+    void arrangeSmall();
     void load();
-    /** Asks for at most `free` of them, and tells whether one is left that could be asked for now. */
-    bool ask(Slots &slots, std::ptrdiff_t free, std::optional<MonotonicTime> &next);
+    /** Asks for at most `free` of them, or of those that are first, and tells whether one is left that could be asked for now. */
+    bool ask(Slots &slots, std::ptrdiff_t free, bool onlyFirst, std::optional<MonotonicTime> &next);
     void ask(Slot &slot);
     void answered(int page, int width, const ApiAnswer &answer);
+    /** Starts the timer for the next shown page that will have waited long. */
+    void nameWaits();
 
     Loop &loop_;
     ApiClient &api_;
     std::string issueId_;
     /** In the order of need. */
     Slots slots_;
-    /** The small ones, those in sight first. */
     Slots small_;
     std::vector<int> shown_;
+    /** The pages whose small pictures the overview needs, those in sight first. */
+    std::vector<int> overlooked_;
     Timer askAgain_{loop_, [this] { load(); }};
+    Timer waitIsLong_{loop_, [this] {
+        nameWaits();
+        changed();
+    }};
     Scope scope_;
 };
 

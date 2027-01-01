@@ -356,13 +356,30 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `spoken`, `notice` | the last sentence for a screen reader, and the last one to show to everybody. `count` grows with each |
 | `twoPages`, `shifted`, `fitsWidth`, `zoom` | whether two pages stand side by side where they can, whether the pairs begin with the cover, whether the page fits the width instead of the whole area, and the zoom over that |
 | `movable`, `settles` | whether a page is larger than the area; whether the last change moves there, in 120 ms, or is there at once |
-| `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1) in the order of reading, `offset`, where its area begins, which is at the left of the shown one for the next pages of an issue from right to left, `left`, `top`, `width` and `height` in that area, and `pages` |
-| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `ribbonAtLeft`, whether the ribbon of a bookmark stands at its left corner instead of the right one, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `selected` and `cursor`, see below |
+| `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1) in the order of reading, `offset`, where its area begins, which is at the left of the shown one for the next pages of an issue from right to left, `left`, `top`, `width` and `height` in that area, and `pages`. Two pages that could both not be loaded have `problemText`, `mayRetry` and `retryLabel` here, where they are empty or false otherwise |
+| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `ribbonAtLeft`, whether the ribbon of a bookmark stands at its left corner instead of the right one, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `smallPicture`, 240 or 0, `waitingText`, `problemText`, `mayRetry` and `retryLabel`, see below, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `selected` and `cursor`, see below |
 | `taps` | how many single taps there were, each of which shows or hides the controls |
 | `controlsRest` | after how many milliseconds without input the controls go away |
 
-The core holds the pictures of the shown pages, two before them and four after them, and forgets all others but the small
-ones of the overview.
+The core holds the pictures of the shown pages, two before them and four after them, and the small ones that are there. It
+forgets all others. The server draws one page after the other and counts every request as a reader who waits, so the core asks
+for the shown pages first, two at a time. Until each of them is there or has failed, the pages around them keep the pictures
+that they have, and their requests are given up.
+
+Until its `picture` is there, a page has at most one of these:
+
+- `smallPicture`, once the small picture is there. An app enlarges it in the place of the page, on the same paper. The core asks
+  for it together with the shown page, unless the overview has it. The member goes to 0 in the report that has the `picture`.
+  An app that decodes that one first shows the small one meanwhile, and `reading.picture` still has its bytes.
+- `waitingText`, `Drawing page 61…`, on a shown page that has had neither for one second. Before that an app shows an empty
+  place.
+- `problemText`, why the page could not be loaded: `This page could not be loaded.`, or the sentence of the issue, such as
+  `Damaged file`. With `mayRetry` a button `Retry` calls `reading.retryPage`, and `retryLabel` is its name for a screen reader,
+  `Retry page 2`.
+
+When neither page of a pair could be loaded, these members of both pages are empty. The sheet then has them once, with
+`These pages could not be loaded.` and `Retry pages 2 and 3`, and its button calls `reading.retryShown`. A small picture that
+failed is told in the overview alone.
 
 The core reports no position for an issue that was opened at a `page` until the member turns to another one. This holds
 for the last page too, which would otherwise mark the issue as read.
@@ -400,9 +417,9 @@ the app colours the pages. `panel` is the tab that the panel of an app showed la
 | `picture`, `failed` | 240, the width to ask `reading.picture` for, once the small picture is there, or 0; whether it could not be loaded |
 
 `reading.overviewSight` says which pages an app shows of it. The core loads the small pictures of those first and of twelve
-more on each side, four at a time, while no page of the reader waits. It gives up one that goes out of sight on its way. When
-nobody watches the overview any more it loads none. What is there stays until the issue closes, and a picture that failed is
-asked for again when its page comes back into sight.
+more on each side, four at a time, while no page of the reader waits. It gives up one that goes out of sight on its way, and
+the other requests too when a shown page is not there. When nobody watches the overview any more it loads none. What is there
+stays until the issue closes, and a picture that failed is asked for again when its page comes back into sight.
 
 The server recognizes the words of scanned pages after the import, one page after the other. While a magazine without any
 words is open and in sight, a live update of the family `catalog` makes the core read it again. It takes over `hasText`
@@ -862,7 +879,7 @@ again after a failure.
 | `reading.moveIssue` | `issueId`, and `publication`, the id of a title in the same library, or `newPublicationTitle` | |
 | `reading.joinIssue` | `issueId`, and `issue`, whose files and positions move into it | |
 | `reading.separateCopy` | `issueId`, `copy` | |
-| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next ten rows without another answer |
+| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next eleven rows without another answer |
 | `reading.turn` | `step`, 1 or -1 | |
 | `reading.goTo` | `page`, and `jump`: with false it goes there as a turn does, for an app that opens an issue again after the system has ended it | |
 | `reading.goBack` | | |
@@ -873,6 +890,7 @@ again after a failure.
 | `reading.touch` | A finger or the left button of a mouse: `phase` (`down`, `move`, `up` or `cancel`), its `id`, `x`, `y`, the `time` of the event in milliseconds, and `mouse` | |
 | `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down`, and whether it `zooms`, as with Ctrl | |
 | `reading.retryPage` | `page` | |
+| `reading.retryShown` | | |
 | `reading.setView`, `reading.switchFit` | any of `layout`, `fit`, `paper` and `panel` by the values in `reading.reader`; nothing for the other fit | nothing. It works without an open issue, and fails with `invalid_view` for a value that is no choice |
 | `reading.setBookmark` | `issueId`, `page`, and `note` when it is to change. An empty note goes, and without the parameter it stays | `page` and `message`, a sentence for a notice |
 | `reading.removeMark` | `issueId`, and `page` for a bookmark or `markId` or `key` for either. `note` is the one that the row has, for an issue that is not open | `page`, `message`, and `restore`, the parameters with which `reading.restoreMark` brings the mark back |

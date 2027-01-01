@@ -86,7 +86,17 @@ data class Reader(
     @Serializable
     data class Turn(val step: Int = 0, val label: String = "", val possible: Boolean = false)
 
-    /** The pages that stand together. The shown ones have the [side] 0, those before them -1 and those after them 1. */
+    /** A page or a sheet whose picture can be missing: why it is, and what the button for another try does, in full. */
+    interface Place {
+        val problemText: String
+        val mayRetry: Boolean
+        val retryLabel: String
+    }
+
+    /**
+     * The pages that stand together. The shown ones have the [side] 0, those before them -1 and those after them 1. Two pages
+     * that could both not be loaded have one [problemText] here, and none of their own.
+     */
     @Serializable
     data class Sheet(
         val key: String,
@@ -97,9 +107,15 @@ data class Reader(
         val width: Float,
         val height: Float,
         val pages: List<Page>,
-    )
+        override val problemText: String = "",
+        override val mayRetry: Boolean = false,
+        override val retryLabel: String = "",
+    ) : Place
 
-    /** One page in its sheet. The server draws it in two widths, and [picture] and [sharpPicture] are 0 for one that is not there. */
+    /**
+     * One page in its sheet. The server draws it in two widths, and [picture] and [sharpPicture] are 0 for one that is not there.
+     * Until the first of them is, the page has a [smallPicture] or after a while a [waitingText], "Drawing page 61…".
+     */
     @Serializable
     data class Page(
         val page: Int,
@@ -107,8 +123,11 @@ data class Reader(
         val width: Float,
         val picture: Int = 0,
         val sharpPicture: Int = 0,
-        val problemText: String = "",
-        val mayRetry: Boolean = false,
+        val smallPicture: Int = 0,
+        val waitingText: String = "",
+        override val problemText: String = "",
+        override val mayRetry: Boolean = false,
+        override val retryLabel: String = "",
         val text: String = "",
         val bookmarked: Boolean = false,
         /** The outer corner, where its ribbon hangs, is the left one. */
@@ -118,7 +137,7 @@ data class Reader(
         val finds: List<Find> = emptyList(),
         val selected: List<Box> = emptyList(),
         val cursor: Box? = null,
-    )
+    ) : Place
 
     /** A place on a page, in shares of its width and its height. */
     @Serializable
@@ -354,6 +373,7 @@ class ReaderModel(
     }
 
     fun retryPage(page: Int) = act("retryPage", "page" to page)
+    fun retryShown() = act("retryShown")
 
     /** Looks for the [words] in this issue, also again after a failure. Without words the search ends. */
     fun find(words: String) = act("find", "q" to words)

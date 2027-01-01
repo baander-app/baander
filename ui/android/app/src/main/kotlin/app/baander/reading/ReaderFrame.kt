@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.areStatusBarsVisible
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -392,9 +393,17 @@ internal fun ReaderFrame(
     }
 }
 
-/** The panel has this place beside the pages in a window of this width, and lies over them in a narrower one. */
+/** The panel has this place beside the pages of a reader of this width, which keep 560 dp then. */
 internal val PanelWidth = 320.dp
-internal val PanelBesideFrom = 768.dp
+private val PanelBesideFrom = 880.dp
+
+/** Whether the panel lies over the pages of a reader that is [width] wide. What its edges take is no room for either. */
+@Composable
+internal fun isPanelOver(width: Dp): Boolean {
+    val sides = edges.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    return width - sides.calculateStartPadding(direction) - sides.calculateEndPadding(direction) < PanelBesideFrom
+}
 
 /** What Android and the camera take of the window at the end of a line. */
 internal val edgeAtEnd: Dp

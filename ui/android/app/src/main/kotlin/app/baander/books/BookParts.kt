@@ -254,5 +254,8 @@ internal fun NoteOver(
     }
 }
 
+/** In a narrower window a note comes in a sheet from below. */
+internal val NoteBesideFrom = 768.dp
+
 /** How far a note is from its number. */
 private val NoteGap = 12.dp

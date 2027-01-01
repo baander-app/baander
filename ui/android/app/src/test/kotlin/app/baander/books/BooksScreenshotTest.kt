@@ -27,6 +27,7 @@ import app.baander.checkAccessibility
 import app.baander.hold
 import app.baander.press
 import app.baander.pressTab
+import app.baander.putCameraAtTheLeft
 import app.baander.reading.SampleReading
 import app.baander.search.answerSearches
 import app.baander.turnOnScreenReader
@@ -54,7 +55,9 @@ private fun ComposeTestRule.chooseBooks() = onAllNodes(hasText("Books") and isSe
 @OptIn(ExperimentalRoborazziApi::class, ExperimentalTestApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class BooksScreenshotTest(private val page: Sample, private val screen: Screen, private val isDark: Boolean, private val textSize: Int) {
-    enum class Screen(val size: String) { Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port") }
+    enum class Screen(val size: String) {
+        Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port"), PhoneSideways("w892dp-h412dp-land")
+    }
 
     /** How a page comes about: what is pressed, what tells that it is there, and what the sample does before and after that. */
     enum class Sample(
@@ -120,7 +123,7 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
 
     @Test
     fun thePageLooksAsRecorded() {
-        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if (screen == Screen.Phone) "hdpi" else "mdpi"}")
+        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if (screen == Screen.Phone || screen == Screen.PhoneSideways) "hdpi" else "mdpi"}")
         RuntimeEnvironment.setFontScale(textSize / 100f)
         compose.activity.turnOnScreenReader()
         val app = TestApp()
@@ -129,6 +132,7 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
         SampleLibrary.answerSearches(app)
         compose.setContent { books.Content(app) }
         compose.await("Recently played")
+        if (screen == Screen.PhoneSideways) compose.activity.putCameraAtTheLeft()
         compose.press("Reading")
         page.way(compose)
         books.apply(page.then)
@@ -155,7 +159,8 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
             val usual = Sample.entries.map { it to Screen.Phone } + onTablet.map { it to Screen.Tablet }
             return usual.flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
                 inLargeText.map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
-                listOf(Sample.Reader, Sample.ReaderContents, Sample.Books).map { arrayOf<Any>(it, Screen.UprightTablet, true, 100) }
+                listOf(Sample.Reader, Sample.ReaderContents, Sample.Books).map { arrayOf<Any>(it, Screen.UprightTablet, true, 100) } +
+                listOf(arrayOf<Any>(Sample.ReaderContents, Screen.PhoneSideways, true, 100))
         }
     }
 }

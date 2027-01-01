@@ -65,7 +65,6 @@ import app.baander.design.TextRole
 import app.baander.library.Cover
 import app.baander.reading.BarPlace
 import app.baander.reading.NoPages
-import app.baander.reading.PanelBesideFrom
 import app.baander.reading.PanelPlace
 import app.baander.reading.PanelTab
 import app.baander.reading.PanelWidth
@@ -74,6 +73,7 @@ import app.baander.reading.ReaderFrame
 import app.baander.reading.ReaderTitle
 import app.baander.reading.WaysOn
 import app.baander.reading.edgeAtEnd
+import app.baander.reading.isPanelOver
 import app.baander.reading.readAsPart
 import app.baander.start.ObstaclePage
 import app.baander.start.PageAction
@@ -130,7 +130,7 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
     var isChoosingView by rememberSaveable { mutableStateOf(false) }
     // The engine has yet to show something, and there is nothing to use the controls for.
     val isWaiting = !book.isReading || book.pages.isEmpty() && book.failedText.isEmpty()
-    val isOver = width / pixels < PanelBesideFrom.value
+    val isOver = isPanelOver((width / pixels).dp)
     val beside = if (openTab != null && !isWaiting && !isOver) PanelWidth + edgeAtEnd else 0.dp
     val panel = PanelPlace(PanelTab.OfBook, openTab.takeUnless { isWaiting }, { openTab = it }, book.view.panel, isOver, beside)
     val bookmarks = rememberLazyListState()
@@ -158,7 +158,7 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
             over = { free, onDone ->
                 if (book.failedText.isNotEmpty()) FailedPart(book.failedText, model::retrySections)
                 BackHandler(book.note != null, model::closeNote)
-                book.note?.let { NoteOver(it, book.book?.text("language").orEmpty(), isOver, inset, free, model, onDone) }
+                book.note?.let { NoteOver(it, book.book?.text("language").orEmpty(), width / pixels < NoteBesideFrom.value, inset, free, model, onDone) }
             },
         ) { tab, onChosen, first, end ->
             val choose = { place: Item? ->

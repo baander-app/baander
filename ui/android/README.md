@@ -396,6 +396,9 @@ are in `app/src/main/kotlin/app/baander/reading`.
   highlight, or while something is selected, goes to the core wherever it is.
 - **Pictures.** `pictureOf` has each page decoded in the size it is shown in, again 160 ms after a zoom has come to rest.
   Only then is a pixel of the picture one of the screen.
+- **A page on its way.** While the server draws a page, `PageOfSheet` shows the small picture of it enlarged, and keeps that
+  until the usual one is decoded. Without a small one it shows what the core says about the wait. `PageProblem` says why a
+  page is missing. When neither page of a pair came, it says so once for both.
 - **Long strips.** A page of a comic can be twenty times as high as it is wide. `PagePicture` cuts its picture into parts of
   4,096 pixels, because a graphics chip draws a higher one as nothing, and decodes no more than 16 million pixels.
   `Constraints` cannot hold the height of such a page when it is enlarged on a wide screen, so `roomFor` gives it less room,
@@ -404,8 +407,10 @@ are in `app/src/main/kotlin/app/baander/reading`.
   issue is among them. Back closes the panel, then makes a zoomed page fit, and then leaves the reader. It never leads
   back a page.
 - **Panel.** `ReaderPanel` has the small pictures of all pages, the bookmarks and the search. It stands beside the pages,
-  which tell the core their smaller room, and covers them in a window below 768 dp. The core keeps for the device which of
-  the first two was open last.
+  which tell the core their smaller room. Where the window has less than 880 dp, they would keep less than 560 dp, and the
+  panel covers them. `isPanelOver` decides that for issues and books, and leaves out what Android's bars and the camera take
+  at the sides. A phone that is 892 dp long therefore has the panel over the pages when it is held sideways and its camera
+  takes 32 dp. The core keeps for the device which of the first two was open last.
 - **Small pictures.** `PageOverview` tells the core with `reading.overviewSight` which pages are in sight, and the core
   loads those while `reading.overview` is followed. The grid follows a turn only while it stands where `Following` has
   put it, so that it stays where a member has scrolled it.
@@ -671,8 +676,9 @@ The tests of `design` and of the pages in `app` run on the host. Robolectric dra
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
 on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines, books,
-audiobooks, podcasts and notifications on tablets in both looks, and those of a TV. The library with a song that plays is there on a tablet and an
-open foldable in both directions and on a phone held sideways, and the page of a film on an upright and a turned phone
+audiobooks, podcasts and notifications on tablets in both looks, and those of a TV. The panel of an open issue and of an open
+book is also there on a phone held sideways, for which `putCameraAtTheLeft` tells the window of a camera. The library with a
+song that plays is there on a tablet and an open foldable in both directions and on a phone held sideways, and the page of a film on an upright and a turned phone
 and on a tablet. `check` fails when a picture differs, and `build/outputs/roborazzi` of the module then holds the old
 and the new one side by side.
 

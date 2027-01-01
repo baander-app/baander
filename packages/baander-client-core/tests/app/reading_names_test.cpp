@@ -391,11 +391,80 @@ TEST_CASE_FIXTURE(Fixture, "a page that cannot be shown says why, and can be ask
     asked("GET /api/reading/issues/winter/pages/1?width=1600").answer(500, Json::object());
     CHECK(page()["problemText"] == Json("This page could not be loaded."));
     CHECK(page()["mayRetry"] == Json(true));
+    CHECK(page()["retryLabel"] == Json("Retry page 1"));
+    CHECK(reader->value()["sheets"].at(0)["problemText"] == Json(""));
     call("reading.retryPage", R"({"page": 1})");
     CHECK(page()["problemText"] == Json(""));
+    CHECK(page()["retryLabel"] == Json(""));
     asked("GET /api/reading/issues/winter/pages/1?width=1600").answer(409, Json::object({{"reason", "damaged"}}));
     CHECK(page()["problemText"] == Json("Damaged file"));
     CHECK(page()["mayRetry"] == Json(false));
+    CHECK(page()["retryLabel"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "two pages that did not come say so once, and are asked for again together")
+{
+    const auto reader = open(3, "2", kWide);
+    const auto sheet = [&reader] { return reader->value()["sheets"].at(1); };
+    const auto refuse = [this](int page, int status, const Json &answer = Json::object()) {
+        asked("GET /api/reading/issues/winter/pages/" + std::to_string(page) + "?width=1600").answer(status, answer);
+    };
+    REQUIRE(sheet()["key"] == Json("2-3"));
+    refuse(3, 500);
+    CHECK(sheet()["problemText"] == Json(""));
+    CHECK(sheet()["pages"].at(0)["problemText"] == Json(""));
+    CHECK(sheet()["pages"].at(1)["problemText"] == Json("This page could not be loaded."));
+    CHECK(sheet()["pages"].at(1)["retryLabel"] == Json("Retry page 3"));
+
+    SUBCASE("with the words for both")
+    {
+        refuse(2, 500);
+        CHECK(sheet()["problemText"] == Json("These pages could not be loaded."));
+        CHECK(sheet()["mayRetry"] == Json(true));
+        CHECK(sheet()["retryLabel"] == Json("Retry pages 2 and 3"));
+        for (const Json &page : sheet()["pages"].items()) CHECK(page["problemText"] == Json(""));
+
+        const std::size_t reports = reader->outcomes.size();
+        call("reading.retryShown");
+        CHECK(reader->outcomes.size() == reports + 1);
+        CHECK(sheet()["problemText"] == Json(""));
+        givePicture(2);
+        givePicture(3);
+        for (const Json &page : sheet()["pages"].items()) CHECK(page["picture"] == Json(1600));
+    }
+    SUBCASE("with those of the issue")
+    {
+        call("reading.retryShown");
+        refuse(2, 409, Json::object({{"reason", "unavailable"}}));
+        refuse(3, 409, Json::object({{"reason", "unavailable"}}));
+        CHECK(sheet()["problemText"] == Json("File not available"));
+        CHECK(sheet()["mayRetry"] == Json(true));
+        for (const Json &page : sheet()["pages"].items()) CHECK(page["problemText"] == Json(""));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page that is being drawn shows its small picture, and without one it says after a second that it is on its way")
+{
+    const auto reader = open(64, "12");
+    call("reading.goTo", R"({"page": 61})");
+    const auto page = [&reader](std::size_t sheet) { return reader->value()["sheets"].at(sheet)["pages"].at(0); };
+    REQUIRE(page(1)["page"] == Json(61));
+    clock.advance(999ms);
+    CHECK(page(1)["waitingText"] == Json(""));
+    clock.advance(1ms);
+    CHECK(page(1)["waitingText"] == Json("Drawing page 61…"));
+    for (const std::size_t beside : {0, 2}) CHECK(page(beside)["waitingText"] == Json(""));
+    CHECK(page(1)["smallPicture"] == Json(0));
+
+    asked("GET /api/reading/issues/winter/pages/61?width=240").answer(200, Json::object());
+    CHECK(page(1)["waitingText"] == Json(""));
+    CHECK(page(1)["smallPicture"] == Json(240));
+    CHECK(page(1)["picture"] == Json(0));
+    givePicture(61);
+    CHECK(page(1)["smallPicture"] == Json(0));
+    CHECK(page(1)["picture"] == Json(1600));
+    // An app may still be showing it while it makes the usual one ready.
+    CHECK(call("reading.picture", R"({"issueId": "winter", "page": 61, "width": 240})"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "the words of the shown page are there for a screen reader")
@@ -441,7 +510,7 @@ TEST_CASE_FIXTURE(Fixture, "the page is reported a second after the last turn, w
 {
     const auto reader = open(64, "12");
     clock.advance(5s);
-    CHECK(asking().size() == 3);
+    for (const std::string &request : asking()) CHECK_FALSE(request.starts_with("PUT"));
     const std::string turnedAt = isoTime(clock.loop.wallNow() + 700ms);
     call("reading.turn", R"({"step": 1})");
     clock.advance(700ms);
@@ -1285,6 +1354,7 @@ TEST_CASE_FIXTURE(Fixture, "a new issue takes over from the open one, whose end 
     CHECK(reader->value()["page"] == Json(2));
     CHECK(overview->value()["pages"].size() == 2);
     CHECK(overview->value()["current"] == Json(2));
+    asked("GET /api/reading/issues/spring/pages/2?width=1600").answer(200, Json::object());
     const auto small = [this] { return std::ranges::contains(asking(), std::string("GET /api/reading/issues/spring/pages/1?width=240")); };
     CHECK(small());
     // One of two that show the same overview goes.

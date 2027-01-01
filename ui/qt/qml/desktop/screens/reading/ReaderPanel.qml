@@ -3,7 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Stands at the right of the open issue or book, or over it in a narrow window: the tabs, the button that closes it, and the
+ * Stands at the right of the open issue or book, or over it in a narrow reader: the tabs, the button that closes it, and the
  * part of the open tab. The keys that move and turn the pages rest while the focus is in it.
  */
 FocusScope {

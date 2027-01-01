@@ -209,8 +209,8 @@
     <string name="reader_page_of">Page %1$d of %2$d</string>
     <!-- Stands behind the field with the number of a page: of 64 -->
     <string name="reader_of">of %1$d</string>
-    <!-- The button on a page that could not be loaded, for a screen reader. -->
-    <string name="reader_retry_page">Try page %1$d again</string>
+    <!-- The button on a page that could not be loaded. The client core names the page for a screen reader: Retry page 2 -->
+    <string name="reader_retry">Retry</string>
 
     <!-- The bookmarks and highlights of a member, and the notes that they write for them. -->
     <string name="bookmarks_hint">Passages and notes</string>

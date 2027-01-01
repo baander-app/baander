@@ -876,7 +876,8 @@ bar, on Android with the system's media controls. Every client uses the values b
 One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and Search.
 
 - It is 320px wide beside the pages, which make room for it. In a reader narrower than 880px they would keep less
-  than 560px, so there it covers them, and the chosen page takes its place.
+  than 560px, so there it covers them, and the chosen page takes its place. On
+  Android the width counts without what system bars and a camera take at the sides.
 - The panel button and `O` open it at Pages or Bookmarks, whichever was shown last on the device. Search opens
   it at Search with the focus in the field. A button is on while one of its tabs is shown. A press on the
   button that is on closes the panel, and a press on the other changes the tab.

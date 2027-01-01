@@ -24,6 +24,7 @@ import app.baander.checkAccessibility
 import app.baander.hold
 import app.baander.press
 import app.baander.pressTab
+import app.baander.putCameraAtTheLeft
 import app.baander.reading.SampleReading.Companion.NOTE
 import app.baander.search.answerSearches
 import app.baander.turnOnScreenReader
@@ -54,11 +55,15 @@ private fun SampleReading.highlightSome() {
 @OptIn(ExperimentalRoborazziApi::class, ExperimentalTestApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class ReadingScreenshotTest(private val page: Sample, private val screen: Screen, private val isDark: Boolean, private val textSize: Int) {
-    enum class Screen(val size: String) { Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port") }
+    enum class Screen(val size: String) {
+        Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port"), PhoneSideways("w892dp-h412dp-land")
+    }
 
     /** How a page comes about: what is pressed, what tells that it is there, and what the core says besides the sample. */
     enum class Sample(
-        val shown: String, val way: ComposeTestRule.() -> Unit, val prepare: SampleReading.() -> Unit = {}, val issue: String = "harbour-53",
+        val shown: String, val way: ComposeTestRule.() -> Unit, val prepare: SampleReading.() -> Unit = {},
+        /** The open issue, for one that is a page of the reader. */
+        val opened: Page.Reader = Page.Reader("harbour-53"),
     ) {
         Home("Continue reading", {}),
         AllTitles("4 unread", { pressTab("All titles") }),
@@ -81,6 +86,12 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         Reader("of 64", { press("Harbour Weekly") }),
         ReaderAtRest(SampleReading.headlineOf(12), { press("Harbour Weekly") }),
         ReaderFailed("This page could not be loaded.", { press("Harbour Weekly") }, { failed += 12 }),
+        ReaderPairFailed("These pages could not be loaded.", { press("Harbour Weekly") }, { failed += 12..13 }),
+        ReaderSmallPicture("of 64", { press("Harbour Weekly") }, {
+            view["paper"] = "warm"
+            undrawn += listOf(12 to true, 13 to false)
+        }),
+        ReaderDrawing("Drawing page 12…", { press("Harbour Weekly") }, { undrawn[12] = false }),
         ReaderUnreadable("Try again", { press("Harbour Weekly") }, { problems["harbour-53"] = "File not available" }),
         ReaderBookmarked("Next issue: 7 January 2027", { press("Harbour Weekly"); press("Next page") }, {
             pages["harbour-53"] = 63
@@ -126,17 +137,17 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             press("Harbour Weekly")
             onNodeWithContentDescription("Page 12 of 64").performKeyInput { pressKey(Key.Enter) }
         }),
-        ReaderFinds("of 64", { find("harbour library"); press("Page 12") }),
+        ReaderFinds("of 64", { find("harbour library"); press("Page 12") }, opened = Page.Reader("harbour-53", 12, "harbour library")),
         ReaderHighlightRows("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { highlightSome() }),
         ReaderView("Two where they fit", { press("Harbour Weekly"); press("View") }, { view["paper"] = "warm" }),
         ReaderWarm("of 64", { press("Harbour Weekly") }, { view["paper"] = "warm" }),
         ReaderDimmed("of 64", { press("Harbour Weekly") }, { view["paper"] = "dimmed" }),
         ReaderInverted("of 64", { press("Harbour Weekly") }, { view["paper"] = "inverted" }),
         // From right to left.
-        ReaderComic("No. 2, 2019 · A Quiet Day", { press("Sample Tales") }, { addTales() }, "tales-2"),
-        ReaderComicAtTheEnd("Next issue: No. 3, 2019", { press("Sample Tales") }, { addTales(page = 64) }, "tales-2"),
-        ReaderComicPages("Bookmarks", { press("Sample Tales"); press("Pages and bookmarks") }, { addTales() }, "tales-2"),
-        ReaderComicView("Reading direction of this title", { press("Sample Tales"); press("View") }, { addTales() }, "tales-2"),
+        ReaderComic("No. 2, 2019 · A Quiet Day", { press("Sample Tales") }, { addTales() }, Page.Reader("tales-2")),
+        ReaderComicAtTheEnd("Next issue: No. 3, 2019", { press("Sample Tales") }, { addTales(page = 64) }, Page.Reader("tales-2")),
+        ReaderComicPages("Bookmarks", { press("Sample Tales"); press("Pages and bookmarks") }, { addTales() }, Page.Reader("tales-2")),
+        ReaderComicView("Reading direction of this title", { press("Sample Tales"); press("View") }, { addTales() }, Page.Reader("tales-2")),
         ComicHome(SampleReading.LATE_TALE, {}, {
             addTales()
             pages["tales-0"] = 40
@@ -162,7 +173,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
 
     @Test
     fun thePageLooksAsRecorded() {
-        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if (screen == Screen.Phone) "hdpi" else "mdpi"}")
+        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if (screen == Screen.Phone || screen == Screen.PhoneSideways) "hdpi" else "mdpi"}")
         RuntimeEnvironment.setFontScale(textSize / 100f)
         if (page != Sample.ReaderAtRest) compose.activity.turnOnScreenReader()
         val app = TestApp()
@@ -170,6 +181,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         SampleLibrary.answerSearches(app)
         compose.setContent { app.Content() }
         compose.await("Recently played")
+        if (screen == Screen.PhoneSideways) compose.activity.putCameraAtTheLeft()
         compose.press("Reading")
         page.way(compose)
         compose.await(page.shown)
@@ -187,7 +199,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
      * nothing is awaited either.
      */
     private fun awaitPages(app: TestApp) {
-        val model = app.grethe.reader(Page.Reader(page.issue), left = null)
+        val model = app.grethe.reader(page.opened, left = null)
         compose.waitUntil("the pages", 10_000) {
             shadowOf(Looper.getMainLooper()).idle()
             model.awaited == 0 && (page == Sample.ReaderUnreadable || app.core.last("reading.picture") != null)
@@ -200,7 +212,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
                 Sample.ReaderSelection, Sample.ReaderHighlights, Sample.ReaderHighlightOpen, Sample.ReaderHighlightRows, Sample.Highlights,
-                Sample.PublicationReadAll, Sample.ReaderComic, Sample.ReaderComicPages,
+                Sample.PublicationReadAll, Sample.ReaderComic, Sample.ReaderComicPages, Sample.ReaderPairFailed, Sample.ReaderSmallPicture,
             )
         private val inLargeText =
             listOf(
@@ -213,10 +225,11 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         @JvmStatic
         @Parameters(name = "{0}, {1}, dark {2}, {3} percent")
         fun cases(): List<Array<Any>> {
-            val usual = Sample.entries.map { it to Screen.Phone } + onTablet.map { it to Screen.Tablet }
+            val usual = (Sample.entries - Sample.ReaderPairFailed).map { it to Screen.Phone } + onTablet.map { it to Screen.Tablet }
             return usual.flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
                 inLargeText.map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
-                listOf(true, false).map { arrayOf<Any>(Sample.Comics, Screen.UprightTablet, it, 100) } +
+                listOf(Sample.Comics to Screen.UprightTablet, Sample.ReaderPages to Screen.UprightTablet, Sample.ReaderPages to Screen.PhoneSideways)
+                    .flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
                 listOf(Sample.Reader, Sample.ReaderSearch).flatMap {
                     listOf(arrayOf<Any>(it, Screen.Tablet, true, 200), arrayOf<Any>(it, Screen.UprightTablet, true, 100))
                 }

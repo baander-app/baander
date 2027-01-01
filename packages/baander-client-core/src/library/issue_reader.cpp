@@ -15,23 +15,24 @@ constexpr const char *kNotLoaded = "The issue could not be loaded.";
 /** The controls of the reader go away after this time without input. */
 constexpr milliseconds kControlsRest{3000};
 
-/** What stands in the place of a page that has no picture. */
-std::string pageProblem(const std::string &failure)
+/** What stands in the place of these pages, which have no picture, and what asks for them again. Without a failure it is empty. */
+void tellProblem(Json &place, const std::string &failure, const Spread &pages)
 {
-    if (failure.empty()) return {};
-    const std::string problem = issueProblem(failure);
-    return problem.empty() ? "This page could not be loaded." : problem;
+    const bool isPair = pages.size() > 1;
+    const std::string first = std::to_string(pages.front());
+    const std::string ofIssue = issueProblem(failure);
+    const bool mayRetry = !failure.empty() && (ofIssue.empty() || mayComeBack(failure));
+    const std::string ofPages = isPair ? "These pages could not be loaded." : "This page could not be loaded.";
+    const std::string retry = isPair ? "Retry pages " + first + " and " + std::to_string(pages.back()) : "Retry page " + first;
+    place.set("problemText", failure.empty() ? std::string() : ofIssue.empty() ? ofPages : ofIssue);
+    place.set("mayRetry", mayRetry);
+    place.set("retryLabel", mayRetry ? retry : std::string());
 }
 
 /** What a screen reader calls a page. */
 std::string pageLabel(int page, bool bookmarked)
 {
     return "Page " + std::to_string(page) + (bookmarked ? ", bookmarked" : "");
-}
-
-bool mayRetryPage(const std::string &failure)
-{
-    return !failure.empty() && (issueProblem(failure).empty() || mayComeBack(failure));
 }
 
 } // namespace
@@ -255,7 +256,12 @@ bool IssueReader::press(std::string_view key, bool selects)
 
 void IssueReader::retryPage(int page)
 {
-    pictures_.retry(page);
+    pictures_.retry({page});
+}
+
+void IssueReader::retryShown()
+{
+    pictures_.retry(shown_.pages);
 }
 
 void IssueReader::find(std::string_view words)
@@ -343,6 +349,7 @@ void IssueReader::readWords()
 Json IssueReader::sheet(const Spread &spread, int side) const
 {
     const SheetPlace place = pages_->place(spread, side);
+    const bool isPairLost = spread.size() > 1 && std::ranges::none_of(spread, [this](int page) { return pictures_.state(page).failure.empty(); });
     Json pages = Json::array();
     std::string key;
     for (const int page : spread) {
@@ -358,15 +365,16 @@ Json IssueReader::sheet(const Spread &spread, int side) const
             {"ribbonAtLeft", spread.size() > 1 && left == 0},
             {"picture", picture.usual ? kUsualPageWidth : 0},
             {"sharpPicture", picture.large ? kLargePageWidth : 0},
-            {"problemText", pageProblem(picture.failure)},
-            {"mayRetry", mayRetryPage(picture.failure)},
+            {"smallPicture", picture.small ? kSmallPageWidth : 0},
+            {"waitingText", picture.waitsLong ? "Drawing page " + std::to_string(page) + "…" : std::string()},
             {"text", side == 0 && text != texts_.end() ? text->second : std::string()},
         });
+        tellProblem(drawn, isPairLost ? std::string() : picture.failure, {page});
         selection_->describePage(drawn, side == 0);
         pages.append(std::move(drawn));
         key += (key.empty() ? "" : "-") + std::to_string(page);
     }
-    return Json::object({
+    Json sheet = Json::object({
         {"key", key},
         {"side", side},
         {"offset", pages_->offsetOf(side)},
@@ -376,6 +384,8 @@ Json IssueReader::sheet(const Spread &spread, int side) const
         {"height", place.height},
         {"pages", std::move(pages)},
     });
+    tellProblem(sheet, isPairLost ? pictures_.state(spread.front()).failure : std::string(), spread);
+    return sheet;
 }
 
 Json IssueReader::turnState(bool atRight, const ReaderPages::Around &around) const

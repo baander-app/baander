@@ -13,7 +13,8 @@ namespace {
 
 constexpr int kPagesBefore = 2;
 constexpr int kPagesAfter = 4;
-constexpr std::ptrdiff_t kRequestsAtOnce = 3;
+/** The server draws one page after the other, for all readers together, so more requests would only wait. */
+constexpr std::ptrdiff_t kRequestsAtOnce = 2;
 /** The pages on each side of those in sight whose small pictures are loaded too. */
 constexpr int kNearSight = 12;
 constexpr std::ptrdiff_t kSmallAtOnce = 4;
@@ -23,6 +24,8 @@ constexpr std::ptrdiff_t kAllAtOnce = 6;
 constexpr seconds kPatience{30};
 /** How long a page may stay undrawn, on a server that is slow or draws for others first. */
 constexpr seconds kDrawnWithin{60};
+/** A wait below this is over before anybody has read about it. */
+constexpr seconds kNamedAfter{1};
 
 /** The pages to have ready beside the shown ones, the next ones in the direction of reading first. */
 std::vector<int> pagesAround(const PagePictures::Shown &shown)
@@ -76,64 +79,102 @@ PagePictures::Slots::const_iterator PagePictures::find(const Slots &slots, int p
     return std::ranges::find_if(slots, [page, width](const Slot &slot) { return slot.page == page && slot.width == width; });
 }
 
-void PagePictures::take(Slots &to, int page, int width)
-{
-    const auto known = find(slots_, page, width);
-    // A page that failed before it was shown is asked for again when the reader comes to it.
-    if (known != slots_.end() && (known->progress != Progress::Failed || std::ranges::contains(shown_, page))) return to.splice(to.end(), slots_, known);
-    to.push_back({.page = page, .width = width});
-}
-
 void PagePictures::show(const Shown &shown)
 {
     if (shown.pages.empty()) return;
+    const auto comesIntoView = [&](int page) { return std::ranges::contains(shown.pages, page) && !std::ranges::contains(shown_, page); };
     Slots kept;
-    for (const int page : shown.pages) take(kept, page, kUsualPageWidth);
+    const auto take = [&](int page, int width, bool isFirst) {
+        const auto known = find(slots_, page, width);
+        // A page that failed before it was shown is asked for again when the reader comes to it.
+        if (known != slots_.end() && (known->progress != Progress::Failed || std::ranges::contains(shown_, page))) kept.splice(kept.end(), slots_, known);
+        else kept.push_back({.page = page, .width = width});
+        kept.back().isFirst = isFirst;
+        if (comesIntoView(page)) kept.back().namedAt = loop_.now() + kNamedAfter;
+    };
+    for (const int page : shown.pages) take(page, kUsualPageWidth, true);
     for (const int page : shown.pages) {
-        if (std::ranges::contains(shown.large, page) || find(slots_, page, kLargePageWidth) != slots_.end()) take(kept, page, kLargePageWidth);
+        if (std::ranges::contains(shown.large, page) || find(slots_, page, kLargePageWidth) != slots_.end()) take(page, kLargePageWidth, true);
     }
-    for (const int page : pagesAround(shown)) take(kept, page, kUsualPageWidth);
+    for (const int page : pagesAround(shown)) take(page, kUsualPageWidth, false);
+    const auto isAskedAgain = [&](const Slot &slot) { return slot.progress == Progress::Failed && comesIntoView(slot.page); };
+    const bool smallAskedAgain = std::erase_if(small_, isAskedAgain) > 0;
     cancel(slots_);
     slots_ = std::move(kept);
     shown_ = shown.pages;
     load();
+    nameWaits();
+    if (smallAskedAgain) smallChanged();
 }
 
 void PagePictures::overlook(int first, int last, int pageCount)
 {
-    Slots kept;
-    if (first > 0) {
-        for (const int page : pagesNear(first, last, pageCount)) {
-            const auto known = find(small_, page, kSmallPageWidth);
-            if (known != small_.end()) kept.splice(kept.end(), small_, known);
-            else kept.push_back({.page = page, .width = kSmallPageWidth});
-        }
-    }
-    cancel(small_);
-    std::erase_if(small_, [](const Slot &slot) { return slot.progress != Progress::Ready; });
-    kept.splice(kept.end(), small_);
-    small_ = std::move(kept);
+    const std::vector<int> before = std::exchange(overlooked_, first > 0 ? pagesNear(first, last, pageCount) : std::vector<int>());
+    // One that failed out of the sight of the overview is asked for again when it comes there.
+    std::erase_if(small_, [&before](const Slot &slot) { return slot.progress == Progress::Failed && !std::ranges::contains(before, slot.page); });
     load();
     // A page that has failed and comes into sight again is on its way.
     smallChanged();
 }
 
-void PagePictures::retry(int page)
+void PagePictures::retry(const std::vector<int> &pages)
 {
     for (Slot &slot : slots_) {
-        if (slot.page != page || slot.progress != Progress::Failed) continue;
+        if (slot.progress != Progress::Failed || !std::ranges::contains(pages, slot.page)) continue;
         slot.progress = Progress::Waiting;
         slot.failure.clear();
         slot.giveUpAt.reset();
+        slot.namedAt = loop_.now() + kNamedAfter;
     }
     load();
+    nameWaits();
     changed();
 }
 
-bool PagePictures::ask(Slots &slots, std::ptrdiff_t free, std::optional<MonotonicTime> &next)
+void PagePictures::nameWaits()
+{
+    std::optional<MonotonicTime> next;
+    for (const Slot &slot : slots_) {
+        if (!slot.isFirst || slot.width != kUsualPageWidth || slot.isSettled() || slot.namedAt <= loop_.now()) continue;
+        next = std::min(next.value_or(slot.namedAt), slot.namedAt);
+    }
+    if (next) waitIsLong_.start(std::chrono::ceil<milliseconds>(*next - loop_.now()));
+}
+
+void PagePictures::holdBack(Slots &slots)
 {
     for (Slot &slot : slots) {
-        if (slot.progress != Progress::Waiting) continue;
+        if (slot.isFirst || slot.isSettled()) continue;
+        if (slot.progress == Progress::Loading) api_.cancel(slot.request);
+        slot.progress = Progress::Waiting;
+        slot.giveUpAt.reset();
+    }
+}
+
+void PagePictures::arrangeSmall()
+{
+    Slots kept;
+    const auto take = [&](int page, bool isFirst) {
+        if (find(kept, page, kSmallPageWidth) != kept.end()) return;
+        const auto known = find(small_, page, kSmallPageWidth);
+        if (known != small_.end()) kept.splice(kept.end(), small_, known);
+        else kept.push_back({.page = page, .width = kSmallPageWidth});
+        kept.back().isFirst = isFirst;
+    };
+    for (const Slot &slot : slots_) {
+        if (slot.isFirst && slot.width == kUsualPageWidth && !slot.isSettled()) take(slot.page, true);
+    }
+    for (const int page : overlooked_) take(page, false);
+    cancel(small_);
+    std::erase_if(small_, [](const Slot &slot) { return slot.progress != Progress::Ready; });
+    kept.splice(kept.end(), small_);
+    small_ = std::move(kept);
+}
+
+bool PagePictures::ask(Slots &slots, std::ptrdiff_t free, bool onlyFirst, std::optional<MonotonicTime> &next)
+{
+    for (Slot &slot : slots) {
+        if (slot.progress != Progress::Waiting || (onlyFirst && !slot.isFirst)) continue;
         if (slot.askAt > loop_.now()) {
             next = std::min(next.value_or(slot.askAt), slot.askAt);
             continue;
@@ -147,10 +188,16 @@ bool PagePictures::ask(Slots &slots, std::ptrdiff_t free, std::optional<Monotoni
 
 void PagePictures::load()
 {
+    arrangeSmall();
+    const bool isShownMissing = std::ranges::any_of(slots_, [](const Slot &slot) { return slot.isFirst && !slot.isSettled(); });
+    if (isShownMissing) {
+        holdBack(slots_);
+        holdBack(small_);
+    }
     const auto loading = [](const Slots &slots) { return std::ranges::count(slots, Progress::Loading, &Slot::progress); };
     std::optional<MonotonicTime> next;
-    const bool pageWaits = ask(slots_, kRequestsAtOnce - loading(slots_), next);
-    if (!pageWaits) ask(small_, std::min(kSmallAtOnce, kAllAtOnce - loading(slots_)) - loading(small_), next);
+    const bool pageWaits = ask(slots_, kRequestsAtOnce - loading(slots_), isShownMissing, next);
+    if (isShownMissing || !pageWaits) ask(small_, std::min(kSmallAtOnce, kAllAtOnce - loading(slots_)) - loading(small_), isShownMissing, next);
     if (next) askAgain_.start(std::chrono::ceil<milliseconds>(*next - loop_.now()));
 }
 
@@ -185,16 +232,21 @@ void PagePictures::answered(int page, int width, const ApiAnswer &answer)
         slot->failure = refusalOf(answer, loop_.wallNow());
     }
     load();
-    if (width == kSmallPageWidth) smallChanged();
-    else changed();
+    const bool isSmall = width == kSmallPageWidth;
+    if (isSmall) smallChanged();
+    if (!isSmall || state(page).small) changed();
 }
 
 PagePicture PagePictures::state(int page) const
 {
     const auto usual = find(slots_, page, kUsualPageWidth);
+    const bool isOnItsWay = usual != slots_.end() && !usual->isSettled();
+    const bool small = isOnItsWay && picture(page, kSmallPageWidth) != nullptr;
     return {
         .usual = picture(page, kUsualPageWidth) != nullptr,
         .large = picture(page, kLargePageWidth) != nullptr,
+        .small = small,
+        .waitsLong = isOnItsWay && !small && usual->isFirst && usual->namedAt <= loop_.now(),
         .failure = usual == slots_.end() ? std::string() : usual->failure,
     };
 }

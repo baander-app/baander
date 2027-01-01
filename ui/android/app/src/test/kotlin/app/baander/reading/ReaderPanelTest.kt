@@ -31,6 +31,7 @@ import app.baander.awaitGone
 import app.baander.hold
 import app.baander.press
 import app.baander.pressKey
+import app.baander.putCameraAtTheLeft
 import app.baander.readingOrder
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
@@ -229,6 +230,32 @@ class ReaderPanelTest {
         compose.press("Pages and bookmarks")
         assertEquals(0, count(hasText("Bookmarks") and isSelectable()))
     }
+
+    /** Whether the open panel takes room from the pages. One that lies over them takes none. */
+    private fun isPanelBeside(shown: String = "Page 12 of 64", prepare: () -> Unit = {}): Boolean {
+        open(shown)
+        prepare()
+        val before = core.last("reading.resize")
+        compose.press("Pages and bookmarks")
+        compose.onNodeWithText("Bookmarks").assertIsDisplayed()
+        return core.last("reading.resize") != before
+    }
+
+    @Test
+    @Config(qualifiers = "w880dp-h1000dp-mdpi")
+    fun thePanelStandsBesidePagesThatKeepEnoughRoom() {
+        assertTrue(isPanelBeside("Pages 12 and 13 of 64"))
+        assertEquals("""{"width":560.0,"height":1000.0,"pixelRatio":1.0}""", core.last("reading.resize"))
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    fun onAnUprightTabletThePanelLiesOverThePages() = assertFalse(isPanelBeside())
+
+    @Test
+    @Config(qualifiers = "w892dp-h412dp-land-hdpi")
+    fun onAPhoneHeldSidewaysTheCameraLeavesNoRoomBesideThePanel() =
+        assertFalse(isPanelBeside("Pages 12 and 13 of 64") { compose.activity.putCameraAtTheLeft() })
 
     private fun placeOf(page: Int) = compose.onNodeWithContentDescription("Page $page").fetchSemanticsNode().boundsInRoot
 

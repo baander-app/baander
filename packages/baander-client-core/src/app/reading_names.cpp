@@ -577,6 +577,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
     });
     act("reading.find", [](IssueReader &reader, const Json &given) { reader.find(given["q"].string()); });
     act("reading.retryPage", [](IssueReader &reader, const Json &given) { reader.retryPage(intOf(given["page"])); });
+    act("reading.retryShown", [](IssueReader &reader, const Json &) { reader.retryShown(); });
     names.addAction("reading.picture", [reading](const NamedCall &call) -> NamedOutcome {
         const Json &given = call.parameters;
         const auto reader = reading->reader.lock();

@@ -223,6 +223,7 @@ qt_add_qml_module(desktop_screens
         reading/PageNote.qml
         reading/PageOverview.qml
         reading/PagePaper.qml
+        reading/PageProblem.qml
         reading/PageSearchResults.qml
         reading/PlaceName.qml
         reading/PrintedCover.qml

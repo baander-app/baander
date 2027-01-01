@@ -77,6 +77,8 @@ public:
     /** A key by its name, for the words where they take it and for the pages otherwise. Tells whether it meant anything. */
     bool press(std::string_view key, bool selects);
     void retryPage(int page);
+    /** Asks again for each shown page that has failed. */
+    void retryShown();
     /** Looks for words on the pages of the issue, with the same words once more. */
     void find(std::string_view words);
     /** The overview shows the pages from `first` to `last`, or none of them for 0. */

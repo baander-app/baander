@@ -397,7 +397,7 @@ ReaderFrame {
 
     panelComponent: ReaderPanel {
         tab: root.panelTab
-        covers: root.narrow
+        covers: root.panelCovers
         entries: [{ key: "contents", label: "Contents" }, { key: "bookmarks", label: "Bookmarks" }, { key: "search", label: "Search" }]
         part: root.panelTab === "search" ? searchPart : root.panelTab === "bookmarks" ? marksPart : contentsPart
         onTabChosen: tab => root.changeTab(tab)

@@ -132,12 +132,22 @@ Item {
                         issueId: root.issueId
                         page: JSON.parse(model.json)
                         shown: slot.shown
+                        toldBySheet: problem.visible
                         paper: root.reader.paper || ""
                         rests: !moving.running
                         pixelRatio: root.pixelRatio
                         onRetryRequested: number => root.acted("retryPage", { page: number })
                         onHighlightOpened: key => root.acted("openHighlight", { key: key })
                     }
+                }
+
+                PageProblem {
+                    id: problem
+                    objectName: "readerSheetProblem"
+                    anchors.fill: parent
+                    place: slot.sheet
+                    shown: slot.shown
+                    onRetryRequested: root.acted("retryShown", {})
                 }
 
                 Rectangle {

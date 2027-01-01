@@ -251,6 +251,7 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
             for ((index, page) in sheet.pages.withIndex()) {
                 key(page.page) { PageOfSheet(model, page, isShown, sheet.placeOf(page, target).size, Modifier.readAsPart(index), onOpen) }
             }
+            PageProblem(sheet, model::retryShown)
         },
         modifier = Modifier
             .fillMaxSize()
@@ -274,12 +275,15 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
             }
             .below(!isShown)
             .then(if (isShown) Modifier else Modifier.clearAndSetSemantics {}),
-    ) { pages, window ->
-        val places = sheet.pages.map { sheet.placeOf(it, place()) }
-        val drawn = pages.zip(places) { page, at -> page.measure(roomFor(IntSize(at.width.coerceAtLeast(0), at.height.coerceAtLeast(0)))) }
-        layout(window.maxWidth, window.maxHeight) { for ((page, at) in drawn.zip(places)) page.place(at.topLeft) }
+    ) { parts, window ->
+        // What is said about the whole sheet comes after its pages.
+        val places = sheet.pages.map { sheet.placeOf(it, place()) }.let { it + it.reduce(IntRect::union) }
+        val drawn = parts.zip(places) { part, at -> part.measure(roomFor(IntSize(at.width.coerceAtLeast(0), at.height.coerceAtLeast(0)))) }
+        layout(window.maxWidth, window.maxHeight) { for ((part, at) in drawn.zip(places)) part.place(at.topLeft) }
     }
 }
+
+private fun IntRect.union(other: IntRect) = IntRect(minOf(left, other.left), minOf(top, other.top), maxOf(right, other.right), maxOf(bottom, other.bottom))
 
 /** Constraints have too few bits for the height of a long strip that is enlarged on a wide screen. Its room then ends above its end. */
 private fun roomFor(page: IntSize) = Constraints.fitPrioritizingWidth(page.width, page.width, page.height, page.height)
@@ -288,15 +292,18 @@ private fun roomFor(page: IntSize) = Constraints.fitPrioritizingWidth(page.width
 private fun DrawScope.belowRoom(page: IntSize): Float =
     if (roomFor(page).maxHeight == page.height) 0f else size.width * page.height / page.width - size.height
 
-/** One page: its picture, or why there is none. */
+/** One page: its picture, and until that can be drawn its small one enlarged, or a sentence about the wait. */
 @Composable
 private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize, modifier: Modifier, onOpen: (key: String) -> Unit) {
     val colors = BaanderTheme.colors
     val drawn = if (page.sharpPicture > 0 && (size.width > page.picture)) page.sharpPicture else page.picture
-    val picture = pictureOf(model, page.page, drawn, size)
+    val usual = pictureOf(model, page.page, drawn, size)
+    // It stays after the core has told of the usual one, which is decoded first.
+    val small = pictureOf(model, page.page, page.smallPicture, size)
+    val picture = usual ?: small
     val paper = Paper.of(model.reader.paper)
     Box(
-        modifier.background(if (page.problemText.isEmpty()) colors.muted else colors.card).drawBehind {
+        modifier.background(colors.muted).drawBehind {
             inset(0f, 0f, 0f, -belowRoom(size)) {
                 drawPage(picture, paper)
                 drawMarks(page, paper.marks)
@@ -306,14 +313,23 @@ private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean,
     ) {
         if (page.text.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { text = AnnotatedString(page.text) })
         if (isShown && page.highlights.isNotEmpty()) OpenableHighlights(page.highlights, onOpen)
-        if (page.problemText.isNotEmpty() && picture == null) {
-            Column(Modifier.widthIn(max = 320.dp).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-                Text(page.problemText, TextRole.Body, color = colors.destructive, align = TextAlign.Center)
-                if (page.mayRetry) {
-                    val name = stringResource(R.string.reader_retry_page, page.page)
-                    Button(stringResource(R.string.try_again), { model.retryPage(page.page) }, Modifier.semantics { contentDescription = name })
-                }
-            }
+        if (page.waitingText.isNotEmpty()) {
+            val aloud = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }
+            Text(page.waitingText, TextRole.Body, aloud, colors.mutedForeground, align = TextAlign.Center)
+        }
+        PageProblem(page) { model.retryPage(page.page) }
+    }
+}
+
+/** Why the pages of this [place] are missing, over all of it, with a button that asks for them again where that makes sense. */
+@Composable
+private fun PageProblem(place: Reader.Place, onRetry: () -> Unit) {
+    if (place.problemText.isEmpty()) return
+    val colors = BaanderTheme.colors
+    Box(Modifier.fillMaxSize().background(colors.card), Alignment.Center) {
+        Column(Modifier.widthIn(max = 320.dp).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            Text(place.problemText, TextRole.Body, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, colors.destructive, align = TextAlign.Center)
+            if (place.mayRetry) Button(stringResource(R.string.reader_retry), onRetry, Modifier.semantics { contentDescription = place.retryLabel })
         }
     }
 }

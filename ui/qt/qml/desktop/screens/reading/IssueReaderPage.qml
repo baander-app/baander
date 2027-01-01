@@ -310,7 +310,7 @@ ReaderFrame {
 
     panelComponent: ReaderPanel {
         tab: root.panelTab
-        covers: root.narrow
+        covers: root.panelCovers
         entries: [{ key: "pages", label: "Pages" }, { key: "bookmarks", label: "Bookmarks" }]
             .concat(root.offersSearch ? [{ key: "search", label: "Search" }] : [])
         part: root.panelTab === "search" ? searchPart : root.panelTab === "bookmarks" ? marksPart : pagesPart

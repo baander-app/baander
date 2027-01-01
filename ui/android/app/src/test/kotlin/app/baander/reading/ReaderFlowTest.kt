@@ -1,5 +1,7 @@
 package app.baander.reading
 
+import android.graphics.Color
+import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,6 +47,7 @@ import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
 import app.baander.playing.SamplePlaying.showSong
+import app.baander.pictureOfTop
 import app.baander.press
 import app.baander.readingOrder
 import app.baander.takes
@@ -56,6 +59,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** What a person does with the pages of an open issue, and what of it the client core hears. */
@@ -409,10 +413,75 @@ class ReaderFlowTest {
         open()
         letControlsRest()
         compose.await("This page could not be loaded.")
-        compose.press("Try page 12 again")
+        compose.press("Retry page 12")
         awaitCall("reading.retryPage", """{"page":12}""")
         compose.awaitGone("This page could not be loaded.")
         assertEquals("The press is not one on the page.", emptyList<String>(), phases())
+    }
+
+    private fun countOf(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().size
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun twoPagesThatFailedSaySoOnceAndAreReadAgainTogether() {
+        reading.failed += 12..13
+        open(shown = "Pages 12 and 13 of 64")
+        letControlsRest()
+        compose.await("These pages could not be loaded.")
+        assertEquals(1, countOf("Retry"))
+        compose.press("Retry pages 12 and 13")
+        awaitCall("reading.retryShown", "{}")
+        compose.awaitGone("These pages could not be loaded.")
+
+        // One of two says so in its own place.
+        reading.failed += 13
+        core.changed()
+        compose.await("This page could not be loaded.")
+        val message = compose.onNodeWithText("This page could not be loaded.").getUnclippedBoundsInRoot()
+        assertTrue("${message.left}", message.left > 640.dp)
+        compose.press("Retry page 13")
+        awaitCall("reading.retryPage", """{"page":13}""")
+    }
+
+    /** The widths of page 12 that the core was asked for, in their order. */
+    private fun widths() = core.calls.filter { it.startsWith("reading.picture ") && "\"page\":12" in it }.map { it.substringAfter("\"width\":").substringBefore('}') }.distinct()
+
+    @Test
+    fun aPageThatIsBeingDrawnSaysSoUntilItsSmallPictureIsThere() {
+        reading.undrawn[12] = false
+        open()
+        compose.onNodeWithText("Drawing page 12…").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        assertEquals(emptyList<String>(), widths())
+
+        reading.undrawn[12] = true
+        core.changed()
+        compose.awaitGone("Drawing page 12…")
+        compose.waitUntil(5_000) { widths() == listOf("240") }
+        reading.undrawn.clear()
+        core.changed()
+        compose.waitUntil(5_000) { widths() == listOf("240", "1600") }
+    }
+
+    @Test
+    fun theSmallPictureStaysUntilTheUsualOneCanBeDrawn() {
+        reading.undrawn[12] = true
+        val pageOf = core.pageOf
+        open()
+        fun isBlank(): Boolean {
+            shadowOf(Looper.getMainLooper()).idle()
+            val window = compose.pictureOfTop()
+            // The picture over the headline has a color of its own, as no empty place does.
+            val color = window.getPixel(window.width / 2, window.height / 4)
+            return Color.red(color) == Color.green(color) && Color.green(color) == Color.blue(color)
+        }
+        compose.waitUntil("the small picture", 10_000) { !isBlank() }
+
+        // The core has the usual one, which the app has yet to make ready.
+        core.pageOf = { page, width -> if (page == 12 && width == 1600) null else pageOf(page, width) }
+        reading.undrawn.clear()
+        core.changed()
+        compose.waitUntil(5_000) { widths() == listOf("240", "1600") }
+        assertFalse("The small one is still there.", isBlank())
     }
 
     @Test

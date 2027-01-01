@@ -1,6 +1,7 @@
 package app.baander.reading
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -63,6 +64,9 @@ class SampleReading(private val core: FakeCore) {
 
     /** The pages that could not be loaded. */
     val failed = mutableSetOf<Int>()
+
+    /** The pages that the server has yet to draw, and whether it has their small pictures. */
+    val undrawn = mutableMapOf<Int, Boolean>()
 
     /** The notes of the bookmarks, by the page and the issue. */
     val bookmarks = mutableMapOf(
@@ -147,7 +151,10 @@ class SampleReading(private val core: FakeCore) {
         serveMarks()
         serveSearches()
         for (issue in issues) core.pictures["/fronts/${issue.id}"] = front(issue)
-        core.pageOf = { page -> if (issues.any { it.isComic && it.id == open?.text("issueId") }) comicPicture(page) else picture(page) }
+        core.pageOf = { page, width ->
+            val whole = if (issues.any { it.isComic && it.id == open?.text("issueId") }) comicPicture(page) else picture(page)
+            if (page !in undrawn) whole else if (width == SMALL) smaller(whole) else null
+        }
     }
 
     private fun serveLists() = with(core) {
@@ -279,6 +286,7 @@ class SampleReading(private val core: FakeCore) {
         }
         act("shiftPairs") { shifted = !shifted }
         act("retryPage") { failed -= it.text("page").toInt() }
+        act("retryShown") { failed -= inSight().toSet() }
         act("touch") {
             if (it.text("phase") != "up") return@act
             selected = null
@@ -601,14 +609,25 @@ class SampleReading(private val core: FakeCore) {
         val wide = (if (view["fit"] == "width") width else minOf(width, height * ratio)) * zoom.toFloat()
         val high = wide / ratio
         val each = wide / pages.size
+        fun problem(text: String, retry: String) = ""","problemText":"$text","mayRetry":true,"retryLabel":"$retry""""
+        // Two pages that failed together say so once.
+        val isPairLost = pages.size > 1 && failed.containsAll(pages)
+        val lost = if (isPairLost) problem("These pages could not be loaded.", "Retry pages ${pages.joinToString(" and ")}") else ""
         val drawn = pages.withIndex().joinToString { (index, page) ->
-            val problem = if (page in failed) ""","problemText":"This page could not be loaded.","mayRetry":true""" else ""","picture":1600"""
+            val picture = when {
+                isPairLost -> ""
+                page in failed -> problem("This page could not be loaded.", "Retry page $page")
+                page !in undrawn -> ""","picture":1600"""
+                undrawn.getValue(page) -> ""","smallPicture":$SMALL"""
+                side == 0 -> ""","waitingText":"Drawing page $page…""""
+                else -> ""
+            }
             val words = if (side == 0 && !openIssue.isComic) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
             val place = if (isMirrored) pages.lastIndex - index else index
-            """{"page":$page,"left":${place * each},"width":$each,"bookmarked":${page in marked},"ribbonAtLeft":${pages.size > 1 && place == 0},${marksOn(page)}$problem$words}"""
+            """{"page":$page,"left":${place * each},"width":$each,"bookmarked":${page in marked},"ribbonAtLeft":${pages.size > 1 && place == 0},${marksOn(page)}$picture$words}"""
         }
         return """{"key":"${pages.joinToString("-")}","side":$side,"offset":${(if (isMirrored) -side else side) * (width + 16)},"left":${(width - wide) / 2},"top":${maxOf(0f, (height - high) / 2)},
-            "width":$wide,"height":$high,"pages":[$drawn]}"""
+            "width":$wide,"height":$high,"pages":[$drawn]$lost}"""
     }
 
     /** Each title by the newest of its issues. */
@@ -652,6 +671,9 @@ class SampleReading(private val core: FakeCore) {
 
     companion object {
         const val COUNT = 64
+
+        /** The width of a small picture. */
+        private const val SMALL = 240
         private const val A4 = 210f / 297
         const val NOT_FOUND = "No page has these words"
         const val LATE_TALE = "The Winter Special in Which the Lighthouse Goes for a Walk and Is Late for the Last Boat of the Year"
@@ -719,6 +741,11 @@ class SampleReading(private val core: FakeCore) {
             val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             draw(Canvas(picture).apply { drawColor(Color.WHITE) })
             return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        }
+
+        private fun smaller(picture: ByteArray): ByteArray {
+            val whole = BitmapFactory.decodeByteArray(picture, 0, picture.size)
+            return jpeg(SMALL, SMALL * whole.height / whole.width) { it.drawBitmap(whole, null, RectF(0f, 0f, it.width.toFloat(), it.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG)) }
         }
 
         /** The masthead over a disc. */

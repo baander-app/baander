@@ -1,10 +1,13 @@
 package app.baander
 
+import android.app.Activity
 import android.content.Context
+import android.graphics.Insets
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.baander.library.Covers
+import kotlin.math.roundToInt
 import org.robolectric.Shadows.shadowOf
 
 /** What the tests do with the pages of the library, as a person does it. */
@@ -50,6 +54,13 @@ fun ComposeTestRule.awaitPictures(covers: Covers) {
 fun Context.turnOnScreenReader() = shadowOf(getSystemService(AccessibilityManager::class.java)).run {
     setEnabled(true)
     setTouchExplorationEnabled(true)
+}
+
+/** The camera of a phone on its side takes the left edge of the window. */
+fun Activity.putCameraAtTheLeft() {
+    shadowOf(Looper.getMainLooper()).idle()
+    val camera = Insets.of((32 * resources.displayMetrics.density).roundToInt(), 0, 0, 0)
+    window.decorView.dispatchApplyWindowInsets(WindowInsets.Builder().setInsets(WindowInsets.Type.displayCutout(), camera).build())
 }
 
 /** Whether something in this view keeps the screen on. */

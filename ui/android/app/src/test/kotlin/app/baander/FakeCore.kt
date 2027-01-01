@@ -60,8 +60,8 @@ class FakeCore : ClientCore {
     var given: ByteArray? = null
         private set
 
-    /** The pages of an open issue. */
-    var pageOf: (Int) -> ByteArray? = { null }
+    /** The pages of an open issue, in the width that the server is asked for. */
+    var pageOf: (page: Int, width: Int) -> ByteArray? = { _, _ -> null }
 
     /** The newest call with this name, without the name. */
     fun last(name: String): String? = calls.lastOrNull { it.startsWith("$name ") }?.substringAfter(' ')
@@ -132,7 +132,8 @@ class FakeCore : ClientCore {
             isAnswered.first { it }
             return files.getValue(name)
         }
-        val picture = if (name == "reading.picture") pageOf(parameters.getValue("page").jsonPrimitive.int) else pictures[(parameters["address"] ?: parameters["path"])?.jsonPrimitive?.content]
+        fun number(name: String) = parameters.getValue(name).jsonPrimitive.int
+        val picture = if (name == "reading.picture") pageOf(number("page"), number("width")) else pictures[(parameters["address"] ?: parameters["path"])?.jsonPrimitive?.content]
         return picture ?: throw ClientFailure("There is no such picture.", "not_found", 404)
     }
 
