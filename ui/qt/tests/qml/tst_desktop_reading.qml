@@ -1233,7 +1233,8 @@ TestCase {
         const left = findChild(sheet(page, "2-3"), "readerPage-2");
         compare(screenReader.read(left).name, "Page 2, bookmarked");
         compare(screenReader.read(findChild(sheet(page, "2-3"), "readerPage-3")).name, "Page 3");
-        verify(sign(page, 2) !== null && sign(page, 2).visible);
+        // It is in sight once the pages have slid in.
+        tryVerify(() => sign(page, 2) !== null && sign(page, 2).visible);
         compare(sign(page, 3), null);
 
         // The click has left the keys to the pages.
