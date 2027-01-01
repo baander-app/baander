@@ -35,12 +35,12 @@ final class SendPushToSubscriptionHandlerTest extends TestCase
                     'icon' => '/icons/notification.png',
                     'url' => 'https://baander.app:8443/notifications/notification-1',
                     'web_push' => 8030,
+                    'mutable' => true,
                     'notification' => [
                         'title' => 'Title',
                         'body' => 'Body',
                         'navigate' => 'https://baander.app:8443/notifications/notification-1',
                         'lang' => 'en',
-                        'mutable' => true,
                     ],
                 ], json_decode($payload, true, flags: JSON_THROW_ON_ERROR));
 

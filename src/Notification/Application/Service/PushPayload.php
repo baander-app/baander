@@ -20,7 +20,8 @@ final readonly class PushPayload
     /** A text with many quotes or backslashes grows in JSON, so a shorter one is tried until it fits. */
     private const array BODY_BYTES = [1_200, 600, 200, 0];
 
-    private const array DECLARATIVE = ['web_push' => 8030];
+    /** Both stand beside `notification`, not in it: a browser ignores them there and shows the message without the worker. */
+    private const array DECLARATIVE = ['web_push' => 8030, 'mutable' => true];
 
     public function __construct(private JsonEncoder $encoder) {}
 
@@ -35,7 +36,7 @@ final readonly class PushPayload
                 'icon' => '/icons/notification.png',
                 'url' => $url,
                 ...self::DECLARATIVE,
-                'notification' => ['title' => $title, 'body' => $text, 'navigate' => $url, 'lang' => 'en', 'mutable' => true],
+                'notification' => ['title' => $title, 'body' => $text, 'navigate' => $url, 'lang' => 'en'],
             ], 'json', ['json_encode_options' => \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR]);
             if (strlen($payload) <= self::MAX_BYTES) {
                 break;
