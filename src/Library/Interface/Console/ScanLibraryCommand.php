@@ -225,6 +225,11 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
 
         $summary = $run->result;
         assert($summary instanceof LibraryScanSummary);
+        if ($library['kept']) {
+            $io->success(sprintf('Asked for new episodes of the podcasts in "%s". Job ID: %s', $summary->slug, $run->jobId));
+
+            return true;
+        }
         $io->success(sprintf(
             'Scanned "%s": %d files discovered, %d processed, %d skipped; %d directories queued for ingestion. Job ID: %s',
             $summary->slug,

@@ -19,7 +19,7 @@ use OpenApi\Spec as OA;
         'size' => new OA\Schema(type: 'integer', format: 'int64', minimum: 0),
         'durationMs' => new OA\Schema(type: 'integer', format: 'int64', minimum: 0),
         'position' => new OA\Schema(type: 'integer', nullable: true, minimum: 1, description: 'Its place among the files that play; null for one that does not'),
-        'condition' => new OA\Schema(type: 'string', enum: [AudioCondition::class], description: 'Why a file cannot be played: `damaged` files hold no audio of a known length, `unsupported` ones another format'),
+        'condition' => new OA\Schema(type: 'string', enum: [AudioCondition::Readable, AudioCondition::Damaged, AudioCondition::Unsupported], description: 'Why a file cannot be played: `damaged` files hold no audio of a known length, `unsupported` ones another format'),
         'available' => new OA\Schema(type: 'boolean', description: 'Whether the last scan found the file'),
     ],
     required: ['publicId', 'path', 'size', 'durationMs', 'position', 'condition', 'available'],

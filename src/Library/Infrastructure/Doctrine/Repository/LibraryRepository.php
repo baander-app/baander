@@ -34,6 +34,9 @@ final class LibraryRepository implements LibraryRepositoryInterface
      */
     private const int IMPORT_LOCK_SEED = 20261010120000;
 
+    /** The seed that keys the advisory lock of the folders of kept libraries. */
+    private const int KEPT_FOLDERS_LOCK_SEED = 20270101070000;
+
     /** For what the foreign keys delete besides the albums, such as the films and series of a large library. */
     private const int DELETE_SECONDS = 900;
 
@@ -201,6 +204,19 @@ final class LibraryRepository implements LibraryRepositoryInterface
             QueryLimits::extendStatements($entityManager->getConnection(), self::DELETE_SECONDS);
             $entityManager->remove($entity);
         });
+    }
+
+    public function lockKeptFolders(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        // Outside a transaction the lock would end with its own statement.
+        if (!$connection->isTransactionActive()) {
+            throw new LogicException('Lock the folders of kept libraries inside the transaction that compares or creates them.');
+        }
+
+        $connection->executeQuery(
+            "SELECT pg_advisory_xact_lock(hashtextextended('libraries.kept_folders', " . self::KEPT_FOLDERS_LOCK_SEED . '))',
+        )->free();
     }
 
     public function claimScan(Uuid $libraryId, Uuid $claimId, int $leaseSeconds): LibraryClaimAttempt
@@ -434,6 +450,7 @@ final class LibraryRepository implements LibraryRepositoryInterface
             $state->sortOrder,
             id: $state->id,
             publicId: $state->publicId,
+            kept: $state->kept,
         );
     }
 
@@ -453,6 +470,7 @@ final class LibraryRepository implements LibraryRepositoryInterface
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
             introAnalysisEnabled: $entity->isIntroAnalysisEnabled(),
+            kept: $entity->isKept(),
         ));
     }
 

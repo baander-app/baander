@@ -2,6 +2,7 @@ errors:
   not_found:
     book: 'Lydbogen "{id}" blev ikke fundet.'
     file: 'Lydbogen har ingen fil "{id}".'
+    library: 'Biblioteket "{id}" blev ikke fundet.'
     show: 'Podcasten "{id}" blev ikke fundet.'
     episode: 'Podcastafsnittet "{id}" blev ikke fundet.'
   invalid:
@@ -17,3 +18,18 @@ errors:
     no_files: 'Vælg de filer, der skal blive til en bog for sig.'
     cover: 'Omslaget skal være et JPEG-, PNG- eller WebP-billede på højst 10 MB.'
   no_file_left: 'Mindst én fil skal blive i bogen.'
+  subscription:
+    no_address: 'Det er ikke en adresse. En podcasts adresse begynder med https://.'
+    needs_password: 'Adressen indeholder et navn og en adgangskode, som Bånder ikke gemmer. Bed udgiveren om din egen adresse.'
+    not_public: 'Der blev ikke fundet nogen offentlig adresse under det navn. Tjek stavningen; adresser i dit eget netværk virker ikke.'
+    no_answer: 'Der var intet svar på adressen. Tjek den, eller prøv igen senere.'
+    refused: 'Udgiveren afviste. Tjek, om adressen stadig indeholder din nøgle.'
+    not_found: 'Der er ikke noget på adressen. Tjek stavningen.'
+    gone: 'Udgiveren har fjernet denne podcast.'
+    too_large: 'Det, der ligger på adressen, er for stort til at være en podcasts liste.'
+    no_podcast: 'Der er ingen podcast på adressen. Kig efter et link med navnet RSS på dens side.'
+    guest_account: 'En gæst kan ikke abonnere på podcasts.'
+    subscribing_disabled: 'Din konto må ikke abonnere på podcasts. En administrator kan give lov.'
+    too_many_subscriptions: 'Du har så mange podcasts, som serveren tillader. Afslut en, eller spørg en administrator.'
+    library_not_kept: 'Podcasterne i dette bibliotek kommer fra en mappe. Vælg et, som Bånder selv passer.'
+    not_your_subscription: 'En anden abonnerer på denne podcast. De eller en administrator kan afslutte abonnementet.'

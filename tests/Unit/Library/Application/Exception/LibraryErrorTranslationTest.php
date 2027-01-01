@@ -9,6 +9,7 @@ use App\Library\Application\Exception\LibraryBusyException;
 use App\Library\Application\Exception\LibraryMediaFilesAllMissingException;
 use App\Library\Application\Exception\LibraryNotFoundException;
 use App\Library\Application\Exception\LibraryRootOverlapsException;
+use App\Library\Application\Exception\LibraryRootReservedException;
 use App\Library\Application\Exception\LibrarySlugTakenException;
 use App\Library\Domain\ValueObject\LibraryClaimKind;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -32,6 +33,7 @@ final class LibraryErrorTranslationTest extends TestCase
         yield 'delete running' => [LibraryBusyException::heldBy('Jazz', LibraryClaimKind::Delete)];
         yield 'invalid type' => [InvalidLibraryTypeException::forType('vinyl')];
         yield 'root overlaps' => [LibraryRootOverlapsException::with('/data/music/jazz', 'music', '/data/music')];
+        yield 'root reserved' => [LibraryRootReservedException::with('/srv/baander', '/srv/baander/storage/podcasts')];
         yield 'all files missing' => [LibraryMediaFilesAllMissingException::underRoot('/data/music')];
     }
 
@@ -55,6 +57,8 @@ final class LibraryErrorTranslationTest extends TestCase
         yield 'delete running, th' => [LibraryBusyException::heldBy('Jazz', LibraryClaimKind::Delete), 'th', 'มีการลบพร้อมไฟล์กำลังดำเนินการอยู่สำหรับไลบรารี "Jazz"'];
         yield 'root overlaps, da' => [LibraryRootOverlapsException::with('/data/music/jazz', 'music', '/data/music'), 'da', 'Stien "/data/music/jazz" ligger inden i eller indeholder roden "/data/music" for biblioteket "music".'];
         yield 'root overlaps, th' => [LibraryRootOverlapsException::with('/data/music/jazz', 'music', '/data/music'), 'th', 'พาธ "/data/music/jazz" อยู่ภายในหรือครอบคลุมรูท "/data/music" ของไลบรารี "music"'];
+        yield 'root reserved, da' => [LibraryRootReservedException::with('/srv/baander', '/srv/baander/storage/podcasts'), 'da', 'Stien "/srv/baander" ligger inden i eller indeholder mappen "/srv/baander/storage/podcasts", hvor Bånder selv opbevarer podcasts.'];
+        yield 'root reserved, th' => [LibraryRootReservedException::with('/srv/baander', '/srv/baander/storage/podcasts'), 'th', 'พาธ "/srv/baander" อยู่ภายในหรือครอบคลุมโฟลเดอร์ "/srv/baander/storage/podcasts" ซึ่ง Bånder ใช้เก็บพอดแคสต์เอง'];
         yield 'all files missing, da' => [LibraryMediaFilesAllMissingException::underRoot('/data/music'), 'da', 'Ingen af filerne findes i biblioteksmappen /data/music; dens lager er måske ikke monteret. Intet blev slettet.'];
         yield 'all files missing, th' => [LibraryMediaFilesAllMissingException::underRoot('/data/music'), 'th', 'ไม่พบไฟล์ใดเลยในโฟลเดอร์ไลบรารี /data/music อาจยังไม่ได้เมานต์ที่เก็บข้อมูล ไม่มีการลบใดๆ'];
         yield 'invalid type, th' => [InvalidLibraryTypeException::forType('vinyl'), 'th', 'ประเภทไลบรารี "vinyl" ไม่ถูกต้อง ต้องเป็นค่าหนึ่งใน: music, podcast, audiobook, movie, tv_show, publication, book'];

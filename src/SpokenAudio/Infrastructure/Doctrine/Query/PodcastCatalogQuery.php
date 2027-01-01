@@ -8,6 +8,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\SearchResult;
 use App\SpokenAudio\Application\Port\PodcastCatalogReadInterface;
+use App\SpokenAudio\Application\Port\SubscriptionsInterface;
 use App\SpokenAudio\Application\Query\EpisodeDetail;
 use App\SpokenAudio\Application\Query\EpisodeReview;
 use App\SpokenAudio\Application\Query\EpisodeReviewReason;
@@ -30,12 +31,15 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(PodcastCatalogReadInterface::class)]
 final readonly class PodcastCatalogQuery implements PodcastCatalogReadInterface
 {
-    private const string EPISODE = 'SELECT ' . PodcastRows::EPISODE_COLUMNS . ', episode.description, episode.guid, episode.relative_path, episode.size, episode.condition,'
-        . ' episode.locked_fields, known.id IS NOT NULL AS available ' . PodcastRows::EPISODES . ' LEFT ' . PodcastRows::KNOWN;
+    private const string EPISODE = 'SELECT ' . PodcastRows::EPISODE_COLUMNS . ', episode.description, episode.guid, episode.relative_path, episode.size,'
+        . ' episode.locked_fields, known.id IS NOT NULL AS available ' . PodcastRows::EPISODES . ' ' . PodcastRows::KNOWN;
 
-    private const string REVIEWED = PodcastRows::KNOWN . " WHERE (episode.condition <> 'readable' OR episode.date_source = 'file')";
+    private const string REVIEWED = PodcastRows::KNOWN . " WHERE known.id IS NOT NULL AND (episode.condition <> 'readable' OR episode.date_source = 'file')";
 
-    public function __construct(private Connection $connection) {}
+    public function __construct(
+        private Connection $connection,
+        private SubscriptionsInterface $subscriptions,
+    ) {}
 
     #[\Override]
     public function shows(SearchOptions $options, ?PublicId $library = null): SearchResult
@@ -43,7 +47,7 @@ final readonly class PodcastCatalogQuery implements PodcastCatalogReadInterface
         [$named, $parameters] = AudiobookRows::named('show.search_key', $options->getQuery());
         $parameters += ['library' => $library?->toString(), 'playable' => false];
         $from = "FROM podcast_shows show JOIN libraries library ON library.id = show.library_id WHERE (CAST(:library AS text) IS NULL OR library.public_id = :library) AND {$named}"
-            . ' AND EXISTS (SELECT 1 FROM podcast_episodes episode ' . PodcastRows::KNOWN . ' WHERE episode.show_id = show.id)';
+            . ' AND EXISTS (SELECT 1 FROM podcast_episodes episode ' . PodcastRows::KNOWN . ' WHERE episode.show_id = show.id AND ' . PodcastRows::PRESENT . ')';
         /** @var list<ShowRow> $rows */
         $rows = $this->rows(
             'SELECT ' . PodcastRows::SHOW_COLUMNS . ' ' . PodcastRows::SHOWS
@@ -68,6 +72,7 @@ final readonly class PodcastCatalogQuery implements PodcastCatalogReadInterface
             PodcastRows::show($row),
             $row['folder'],
             array_map(ShowField::from(...), json_decode($row['locked_fields'], true, flags: JSON_THROW_ON_ERROR)),
+            $this->subscriptions->ofShow($id),
         );
     }
 
@@ -114,7 +119,7 @@ final readonly class PodcastCatalogQuery implements PodcastCatalogReadInterface
                 return new EpisodeReview($episode, match ($episode->condition) {
                     AudioCondition::Damaged => EpisodeReviewReason::Damaged,
                     AudioCondition::Unsupported => EpisodeReviewReason::Unsupported,
-                    AudioCondition::Readable => EpisodeReviewReason::UncertainDate,
+                    AudioCondition::Readable, AudioCondition::Awaited => EpisodeReviewReason::UncertainDate,
                 });
             }, $rows),
             $this->rows('SELECT count(*) AS total FROM podcast_episodes episode ' . self::REVIEWED, [])[0]['total'],

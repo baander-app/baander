@@ -33,9 +33,7 @@ final class Library
         FilesystemType $filesystemType,
         int $sortOrder = 0,
     ): self {
-        if (trim($name) === '') {
-            throw new InvalidArgumentException('Library name cannot be empty.');
-        }
+        self::assertNamed($name);
 
         return new self(new LibraryState(
             id: new Uuid(),
@@ -49,6 +47,38 @@ final class Library
         ));
     }
 
+    /**
+     * A library whose files the server gets and keeps itself, in a folder that has the library's
+     * public ID as its name.
+     *
+     * @param LibraryPath $folders holds the folders of all such libraries
+     */
+    public static function createKept(
+        string $name,
+        LibrarySlug $slug,
+        LibraryPath $folders,
+        LibraryType $type,
+        int $sortOrder = 0,
+    ): self {
+        self::assertNamed($name);
+        if ($type !== LibraryType::Podcast) {
+            throw new InvalidArgumentException('Bånder can keep only podcasts itself. A library of another type needs the path of its folder.');
+        }
+        $publicId = new PublicId();
+
+        return new self(new LibraryState(
+            id: new Uuid(),
+            publicId: $publicId,
+            name: $name,
+            slug: $slug,
+            path: new LibraryPath($folders->toString() . '/' . $publicId->toString()),
+            type: $type,
+            filesystemType: FilesystemType::Local,
+            sortOrder: $sortOrder,
+            kept: true,
+        ));
+    }
+
     public static function reconstitute(LibraryState $state): self
     {
         return new self($state);
@@ -59,9 +89,7 @@ final class Library
         ?int $sortOrder = null,
     ): void {
         if ($name !== null) {
-            if (trim($name) === '') {
-                throw new InvalidArgumentException('Library name cannot be empty.');
-            }
+            self::assertNamed($name);
             $this->state->name = $name;
         }
 
@@ -84,6 +112,19 @@ final class Library
     public function isIntroAnalysisEnabled(): bool
     {
         return $this->state->introAnalysisEnabled;
+    }
+
+    /** Whether the server gets and keeps the files itself. A scan never walks the folder of such a library. */
+    public function isKept(): bool
+    {
+        return $this->state->kept;
+    }
+
+    private static function assertNamed(string $name): void
+    {
+        if (trim($name) === '') {
+            throw new InvalidArgumentException('Library name cannot be empty.');
+        }
     }
 
     // --- Getters ---

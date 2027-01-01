@@ -8,7 +8,7 @@ The Library context manages media libraries — collections of media files organ
 
 | Model | Key Properties | Purpose |
 |-------|---------------|---------|
-| `Library` | `id`, `publicId`, `name`, `slug`, `path`, `type`, `filesystemType`, `sortOrder`, `lastScan`, `discoveryStatus`, `createdAt`, `updatedAt` | Represents a media library tied to a filesystem path (`LibraryState`) |
+| `Library` | `id`, `publicId`, `name`, `slug`, `path`, `type`, `filesystemType`, `kept`, `sortOrder`, `lastScan`, `discoveryStatus`, `createdAt`, `updatedAt` | Represents a media library tied to a filesystem path (`LibraryState`) |
 
 ### Value Objects
 
@@ -25,9 +25,9 @@ The Library context manages media libraries — collections of media files organ
 
 | Command / Query | Handler | Purpose |
 |---------|---------|---------|
-| `CreateLibraryCommand` | `CreateLibraryHandler` | Creates a new library with a name, type, and filesystem path, validates the path, generates a slug, and optionally grants access to the creating user. |
+| `CreateLibraryCommand` | `CreateLibraryHandler` | Creates a new library with a name, type, and filesystem path, validates the path, generates a slug, and optionally grants access to the creating user. With `kept` it takes no path and makes the folder; see [Kept libraries](#kept-libraries). |
 | `UpdateLibraryCommand` | `UpdateLibraryHandler` | Updates a library's `name` and/or `sortOrder`. |
-| `DeleteLibraryCommand` | `DeleteLibraryHandler` | Deletes a library by public ID or slug, then queues the deletion of its stored covers and artwork through Media's `LibraryImagesInterface`. |
+| `DeleteLibraryCommand` | `DeleteLibraryHandler` | Deletes a library by public ID or slug, then queues the deletion of its stored covers and artwork through Media's `LibraryImagesInterface`. The folder of a [kept library](#kept-libraries) goes after the commit. |
 | `StartLibraryScanCommand` | `StartLibraryScanHandler` | Claims a library for scanning and dispatches `ScanLibraryCommand` with that claim ID. |
 | `ScanAllLibrariesCommand` | `ScanAllLibrariesHandler` | Claims every library not currently held by a live claim and dispatches `ScanLibraryCommand` for each. |
 | `ClaimLibraryScanCommand` | `ClaimLibraryScanHandler` | Claims a single library for an inline scan run (`app:library:scan`). |
@@ -56,6 +56,8 @@ The Library context manages media libraries — collections of media files organ
 | `LibraryContentStatsInterface` | Per-library song, album, artist, genre, size and duration totals | Catalog `CatalogStatsQuery` (published as the Library Content Stats Contract) |
 | `LibraryProvisioningInterface` | Finds or creates a local movie library, scans it synchronously and returns `FilesDiscovered` messages for worker-free developer ingest | `LibraryProvisioner` (published as the Library Provisioning Contract; used by Catalog's `app:e2e:ingest-video`) |
 | `LibraryFilesIngestInterface` | Imports the files that scans of one kind of library found, for the context that owns the titles | Catalog `VideoLibraryIngest`, Reading `PublicationIngest`, SpokenAudio `AudiobookIngest` and `PodcastIngest`, Books `BookIngest` (published with `LibraryFilesImport` in the Library Files Discovered Contract; music is imported by Catalog's `FilesDiscoveredHandler`) |
+| `KeptLibraryInterface` | Looks for new titles of a kept library, in place of a walk through its folder | `IdleKeptLibrary`, which finds nothing (part of the Library Files Discovered Contract) |
+| `KeptLibraryFoldersInterface` | Makes, lists and deletes the folders of kept libraries | `KeptLibraryFolders` |
 | `OutdatedBookFilesInterface` | Names the files of a library that older rules read, so that a scan publishes them again although they have not changed | Books `OutdatedBookFiles` (part of the Library Files Discovered Contract) |
 | `SpokenAudioFoldersInterface` | Says with which folder's files those of a disc, part or season folder are published, so that one import sees a whole audiobook or show | SpokenAudio `SpokenAudioFolders` (part of the Library Files Discovered Contract) |
 | `LibraryMediaFilesInterface` | Guards file deletion, verifies indexed hashes by path, and reads size-bounded sidecars inside the library root | `LibraryMediaFiles` (published with its `LibraryMediaFile*` result types as the Library Media Files Contract) |
@@ -67,6 +69,16 @@ The Library context manages media libraries — collections of media files organ
 ## Video Discovery
 
 Each scanner selects the files that belong to its library type, and [`LibraryFileScan`](../../../src/Library/Application/Service/LibraryFileScan.php) hashes, indexes and publishes them for all of them. [`TvScanner`](../../../src/Library/Application/TvScanner.php) uses the selection of [`MovieScanner`](../../../src/Library/Application/MovieScanner.php). It indexes supported videos and sidecars by library and path. The files in each discovery message carry library-relative paths, which [Catalog](catalog-imports.md#video-import-and-rescan) uses to interpret titles, episodes, extras and sidecars.
+
+### Kept libraries
+
+The server gets the files of a kept library itself. Only podcasts can be kept, which `Library::createKept()` and the check `chk_libraries_kept_type` both enforce. The folder is `podcasts/<public ID>` in the application's storage, `app.storage_path`.
+
+`LibraryDiscovery` never walks that folder. Under the same claim as any scan, it calls `KeptLibraryInterface::lookForNewTitles()`, completes the claim, which sets the last scan time, and dispatches `LibraryScanCompleted` with no files. No scanner runs, so `MissingFileReconciliation` never judges the files either.
+
+`CreateLibraryHandler` makes the folder in the transaction that saves the row, and `DeleteLibraryHandler` deletes it after its commit. Both then run [`AbandonedLibraryFolders`](../../../src/Library/Application/Service/AbandonedLibraryFolders.php), which deletes each folder that no library has: that of the library just deleted, that of a creation that failed, and those that an ended process left. A creation holds an advisory lock from before its folder exists until its row is committed, and the clean-up compares folders with rows under the same lock, so it never takes the folder of a library that is being created. `KeptLibraryFolders` touches only folders directly below `podcasts` whose name is a public ID, and follows no link.
+
+An ordinary library on that `podcasts` folder, inside it or around it is refused with `LibraryRootReservedException` (409, reason `root_reserved`), also while no library is kept.
 
 ### Titles that are known by their contents
 
@@ -174,6 +186,7 @@ A library's `path` is its absolute directory on the server, and only administrat
 | `DirectoryScanner` | Recursively walks a filesystem path, keeping the extensions of the Shared `MediaContainer` table. A file symlink is kept only while its real path stays inside the library root; one that leaves it is skipped with a warning, so the scan marks a row imported through it earlier unavailable. Directory symlinks are not descended. Returns a `DirectoryScan`: the `MediaFile` and `DiscCandidate` sources, the state of the root, the folders it had to skip, except an unreadable `lost+found`, and the folders it judged as disc backups. |
 | `AbsenceJudge` | Tells a file that is gone from one whose drive is not connected or fails, for scans and imports. It looks up every path before it lists the first folder, so a drive that leaves in between shows an empty folder. |
 | `MediaFile` | Value object representing a discovered file (path, size, MIME type, modification time). |
+| `KeptLibraryFolders` | Implements `KeptLibraryFoldersInterface` in the application's storage. It deletes in steps of 20 entries with a pause after each, so that a web worker answers other requests meanwhile. |
 | `LibraryMediaFiles` | Implements `LibraryMediaFilesInterface`: loads the library, takes, renews and releases the delete claim through the repository, and delegates the file system checks to `MediaFileGuard`. |
 | `LibraryMediaFileResolver` | Implements `LibraryMediaFileResolverInterface`: resolves a path with `StoragePathBoundary` against its owning library root, or against each library root in turn, and accepts it when its real path is an existing file. It refuses a path that does not start with `/` before any filesystem call, so a URL never reaches a stream wrapper. |
 | `MediaFileGuard` | The file system rules of media file deletion: resolves symlinks in parent directories, checks that the entry and a symlink's target lie under the root's real path, and checks again immediately before each unlink. |

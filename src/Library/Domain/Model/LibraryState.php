@@ -34,6 +34,7 @@ final class LibraryState
         public readonly DateTimeImmutable $createdAt = new DateTimeImmutable(),
         public DateTimeImmutable $updatedAt = new DateTimeImmutable(),
         public bool $introAnalysisEnabled = false,
+        public readonly bool $kept = false,
     ) {
     }
 }

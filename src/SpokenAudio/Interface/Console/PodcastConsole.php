@@ -34,6 +34,9 @@ final class PodcastConsole
             ['Author' => TerminalText::literal($data['author'] ?? '-')],
             ['Folder' => TerminalText::literal($data['folder'] ?? '-')],
             ['Feed' => TerminalText::literal($data['feedUrl'] ?? '-')],
+            ['Last read' => TerminalText::literal($data['feed']['readAt'] ?? '-')],
+            ['Next reading' => TerminalText::literal($data['feed']['nextReadAt'] ?? '-')],
+            ['Not reached since' => TerminalText::literal($data['feed'] === null || $data['feed']['failingSince'] === null ? '-' : "{$data['feed']['failingSince']} ({$data['feed']['failure']})")],
             ['Episodes' => TerminalText::literal((string) $data['episodeCount'])],
             ['Corrected' => TerminalText::literal(implode(', ', $data['corrected']) ?: '-')],
             ['Public ID' => TerminalText::literal($data['publicId'])],
@@ -59,7 +62,7 @@ final class PodcastConsole
             ['Date' => TerminalText::literal(self::date($data))],
             ['Season' => TerminalText::literal((string) ($data['season'] ?? '-'))],
             ['Number' => TerminalText::literal((string) ($data['number'] ?? '-'))],
-            ['Length' => TerminalText::literal(AudiobookConsole::duration($data['durationMs']))],
+            ['Length' => TerminalText::literal(self::length($data))],
             ['File' => TerminalText::literal($data['path'])],
             ['Condition' => TerminalText::literal($data['condition'])],
             ['File is there' => AdminCommandSupport::yesNo($data['available'])],
@@ -69,6 +72,12 @@ final class PodcastConsole
         );
 
         return Command::SUCCESS;
+    }
+
+    /** @param array<string, mixed> $episode an AdministeredPodcastEpisodeResource */
+    public static function length(array $episode): string
+    {
+        return $episode['durationMs'] === null ? '-' : AudiobookConsole::duration($episode['durationMs']);
     }
 
     /** @param array<string, mixed> $episode an AdministeredPodcastEpisodeResource */

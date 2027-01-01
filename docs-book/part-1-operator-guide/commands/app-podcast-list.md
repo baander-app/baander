@@ -29,7 +29,7 @@ make exec cmd="php bin/console app:podcast:list --episode=samplePodcastEpisode1"
 
 ## Details
 
-The list of shows is ordered by title and has the shows of which the last scan found an episode. The list of episodes begins with the newest one and has all of them, also those that are gone or cannot be played.
+The list of shows is ordered by title and has the shows of which the last scan found an episode, and those that came from a feed. The list of episodes begins with the newest one and has all of them, also those that are gone or cannot be played.
 
 `(time of the file)` behind a date says that nothing else tells when the episode came out. Correct it with [app:podcast:episode:correct](app-podcast-episode-correct.md).
 
@@ -38,6 +38,7 @@ The list of shows is ordered by title and has the shows of which the last scan f
 | `readable` | The file can be played |
 | `damaged` | The file holds no audio of a known length |
 | `unsupported` | The file holds another format than audio that Bånder plays |
+| `awaited` | The episode came from a feed, and its file is not on the server. Bånder gets it when somebody plays the episode |
 
 ## Exit codes
 

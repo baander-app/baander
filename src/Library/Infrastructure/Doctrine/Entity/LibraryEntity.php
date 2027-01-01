@@ -44,6 +44,9 @@ class LibraryEntity
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $introAnalysisEnabled = false;
 
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $kept;
+
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $lastScan = null;
 
@@ -80,6 +83,7 @@ class LibraryEntity
         int $sortOrder = 0,
         ?Uuid $id = null,
         ?PublicId $publicId = null,
+        bool $kept = false,
     ) {
         $this->id = $id ?? new Uuid();
         $this->publicId = ($publicId ?? new PublicId())->toString();
@@ -89,6 +93,7 @@ class LibraryEntity
         $this->type = $type;
         $this->filesystemType = $filesystemType;
         $this->sortOrder = $sortOrder;
+        $this->kept = $kept;
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
     }
@@ -101,6 +106,11 @@ class LibraryEntity
     public function setIntroAnalysisEnabled(bool $enabled): void
     {
         $this->introAnalysisEnabled = $enabled;
+    }
+
+    public function isKept(): bool
+    {
+        return $this->kept;
     }
 
     public function getPublicId(): PublicId { return new PublicId($this->publicId); }

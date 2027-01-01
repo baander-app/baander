@@ -6,9 +6,13 @@ namespace App\Library\Application\CommandHandler;
 
 use App\Library\Application\Command\CreateLibraryCommand;
 use App\Library\Application\Exception\InvalidLibraryTypeException;
+use App\Library\Application\Exception\KeptLibraryFolderException;
 use App\Library\Application\Exception\LibraryRootOverlapsException;
+use App\Library\Application\Exception\LibraryRootReservedException;
 use App\Library\Application\Exception\LibrarySlugTakenException;
+use App\Library\Application\Port\KeptLibraryFoldersInterface;
 use App\Library\Application\Port\LibraryAccessPortInterface;
+use App\Library\Application\Service\AbandonedLibraryFolders;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryPath;
@@ -16,6 +20,7 @@ use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -26,6 +31,8 @@ final readonly class CreateLibraryHandler
         private LibraryRepositoryInterface $libraryRepository,
         private LibraryAccessPortInterface $libraryAccess,
         private TransactionPortInterface $transaction,
+        private KeptLibraryFoldersInterface $keptFolders,
+        private AbandonedLibraryFolders $abandonedFolders,
     ) {
     }
 
@@ -33,6 +40,8 @@ final readonly class CreateLibraryHandler
      * @throws InvalidInputException        when a field is invalid
      * @throws LibrarySlugTakenException    when another library has the slug
      * @throws LibraryRootOverlapsException when the root lies inside another library's root or contains it
+     * @throws LibraryRootReservedException when the root lies inside the folder of the kept libraries or contains it
+     * @throws KeptLibraryFolderException   when the folder of a kept library cannot be made
      */
     #[AsMessageHandler]
     public function __invoke(CreateLibraryCommand $command): Library
@@ -45,30 +54,44 @@ final readonly class CreateLibraryHandler
 
         $this->refuseOverlappingRoot($library);
 
-        $this->transaction->run(function () use ($library, $command): void {
-            $this->libraryRepository->save($library);
-
-            if ($command->grantTo !== null) {
-                $this->libraryAccess->grant($command->grantTo, $library->getId());
+        try {
+            $this->transaction->run(fn () => $this->save($library, $command->grantTo));
+        } finally {
+            if ($library->isKept()) {
+                $this->abandonedFolders->delete();
             }
-        });
+        }
 
         return $library;
     }
 
+    private function save(Library $library, ?Uuid $grantTo): void
+    {
+        if ($library->isKept()) {
+            $this->libraryRepository->lockKeptFolders();
+            $this->keptFolders->make($library->getPublicId());
+        }
+        $this->libraryRepository->save($library);
+
+        if ($grantTo !== null) {
+            $this->libraryAccess->grant($grantTo, $library->getId());
+        }
+    }
+
     /**
      * A file under two library roots would belong to both libraries. Roots compare by their real
-     * paths where they resolve, so a symlink cannot hide an overlap, and as written otherwise,
-     * since a root may not exist yet; a root contains another only on a `/` boundary.
+     * paths, so a symlink cannot hide an overlap; a root contains another only on a `/` boundary.
      */
     private function refuseOverlappingRoot(Library $library): void
     {
         $root = self::comparable($library->getPath()->toString());
+        $keptRoot = $this->keptFolders->root()->toString();
+        if (!$library->isKept() && self::overlap($root, self::comparable($keptRoot))) {
+            throw LibraryRootReservedException::with($library->getPath()->toString(), $keptRoot);
+        }
 
         foreach ($this->libraryRepository->findAllOrdered() as $other) {
-            $otherRoot = self::comparable($other->getPath()->toString());
-
-            if (self::contains($otherRoot, $root) || self::contains($root, $otherRoot)) {
+            if (self::overlap($root, self::comparable($other->getPath()->toString()))) {
                 throw LibraryRootOverlapsException::with(
                     $library->getPath()->toString(),
                     $other->getSlug()->toString(),
@@ -78,15 +101,27 @@ final readonly class CreateLibraryHandler
         }
     }
 
+    private static function overlap(string $root, string $other): bool
+    {
+        return self::contains($root, $other) || self::contains($other, $root);
+    }
+
     /** Whether $path is $root or lies under it; a root resolved to `/` contains every path. */
     private static function contains(string $root, string $path): bool
     {
         return $path === $root || str_starts_with($path, rtrim($root, '/') . '/');
     }
 
+    /** The real path. What does not exist yet stays as written, below the real path of the folder that does. */
     private static function comparable(string $path): string
     {
-        return realpath($path) ?: $path;
+        $missing = '';
+        while (($real = realpath($path)) === false) {
+            $missing = strrchr($path, '/') . $missing;
+            $path = dirname($path);
+        }
+
+        return rtrim($real, '/') . $missing ?: '/';
     }
 
     private function library(CreateLibraryCommand $command): Library
@@ -98,15 +133,16 @@ final readonly class CreateLibraryHandler
             implode(', ', array_column(FilesystemType::cases(), 'value')),
         ));
 
+        if ($command->kept && $command->path !== null) {
+            throw new InvalidInputException('Bånder makes the folder of a library that it keeps itself. Leave the path out.');
+        }
+
         try {
-            return Library::create(
-                $command->name,
-                $command->slug !== null ? new LibrarySlug($command->slug) : LibrarySlug::fromName($command->name),
-                new LibraryPath($command->path),
-                $type,
-                $filesystemType,
-                $command->sortOrder,
-            );
+            $slug = $command->slug !== null ? new LibrarySlug($command->slug) : LibrarySlug::fromName($command->name);
+
+            return $command->kept
+                ? Library::createKept($command->name, $slug, $this->keptFolders->root(), $type, $command->sortOrder)
+                : Library::create($command->name, $slug, new LibraryPath($command->path ?? ''), $type, $filesystemType, $command->sortOrder);
         } catch (\InvalidArgumentException $exception) {
             throw new InvalidInputException($exception->getMessage(), previous: $exception);
         }

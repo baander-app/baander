@@ -43,6 +43,8 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Messaging\AsyncWorkloadCatalog;
 use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
+use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
+use App\SpokenAudio\Application\Message\ReadPodcastFeedMessage;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
@@ -73,6 +75,8 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ExecuteRecommendationJobCommand($id),
             new MeasureSongSoundsMessage(true, $id->toString(), $id->toString(), 12, 2),
             new RecognizePagesMessage(true, $id->toString(), $id->toString(), 2),
+            new ReadPodcastFeedMessage($id->toString()),
+            new FetchEpisodesMessage($id->toString()),
             new ExtractAlbumCoverCommand($id),
             new SendWebhookCommand($id, NotificationCategory::Security, 'title', 'body', 'notification'),
             new SendPushCommand($id, NotificationCategory::Security, 'title', 'body', 'notification'),
@@ -96,7 +100,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ComputeOriginalChecksum($id),
         ];
 
-        self::assertCount(34, $messages);
+        self::assertCount(36, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);

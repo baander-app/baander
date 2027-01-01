@@ -112,7 +112,7 @@ final class LibraryResourceTest extends TestCase
         $result = LibraryResource::from($library);
 
         $expectedKeys = [
-            'publicId', 'name', 'slug', 'path', 'type', 'filesystemType',
+            'publicId', 'name', 'slug', 'path', 'type', 'filesystemType', 'kept',
             'sortOrder', 'lastScan', 'scanStatus',
             'createdAt', 'updatedAt',
         ];
@@ -122,13 +122,13 @@ final class LibraryResourceTest extends TestCase
         }
     }
 
-    public function testFromHasExactlyTenKeys(): void
+    public function testFromHasNoOtherKeys(): void
     {
         $library = $this->createLibrary();
 
         $result = LibraryResource::from($library);
 
-        $this->assertCount(11, $result);
+        $this->assertCount(12, $result);
     }
 
     public function testAMemberReadsEveryFieldExceptTheServerPath(): void
@@ -143,6 +143,17 @@ final class LibraryResourceTest extends TestCase
             array_diff_key(LibraryResource::from($library), ['path' => true]),
             $member,
         );
+    }
+
+    public function testAMemberReadsThatALibraryIsKeptButNotWhere(): void
+    {
+        $library = Library::createKept('Podcasts', new LibrarySlug('podcasts'), new LibraryPath('/srv/baander/storage/podcasts'), LibraryType::Podcast);
+
+        self::assertTrue(LibraryResource::from($library)['kept']);
+        self::assertFalse(LibraryResource::from($this->createLibrary())['kept']);
+        $member = LibraryResource::forMember($library);
+        self::assertTrue($member['kept']);
+        self::assertStringNotContainsString('storage', json_encode($member, JSON_THROW_ON_ERROR));
     }
 
     public function testCollectionTransformsMultipleLibraries(): void

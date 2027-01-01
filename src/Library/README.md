@@ -22,6 +22,8 @@ The `Library` aggregate represents a watched directory. Scanning is the core ope
 |------|---------|
 | `LibraryPortInterface` | Library CRUD |
 | `DirectoryScannerPortInterface` | Filesystem scanning |
+| `KeptLibraryInterface` | Look for new titles of a library that the server keeps, in place of a walk through its folder |
+| `KeptLibraryFoldersInterface` | The folders of those libraries in the server's storage |
 | `LibraryFilesIngestInterface` | Import of discovered files by the context that owns the titles of a library type |
 | `LibraryMembershipQueryPort` | User-library membership queries |
 | `LibraryMediaFilesInterface` | Guarded deletion of media files inside a library root |

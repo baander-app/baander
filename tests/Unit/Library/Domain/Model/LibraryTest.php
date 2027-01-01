@@ -46,6 +46,30 @@ final class LibraryTest extends TestCase
         $library->setIntroAnalysisEnabled(true);
     }
 
+    public function testAKeptLibraryHasAFolderNamedByItsPublicId(): void
+    {
+        $library = Library::createKept('Podcasts', $this->validSlug(), new LibraryPath('/srv/baander/storage/podcasts/'), LibraryType::Podcast, sortOrder: 2);
+
+        self::assertTrue($library->isKept());
+        self::assertSame('/srv/baander/storage/podcasts/' . $library->getPublicId()->toString(), $library->getPath()->toString());
+        self::assertSame(2, $library->getSortOrder());
+        self::assertTrue(Library::reconstitute($library->getState())->isKept());
+        self::assertFalse(Library::create('Podcasts', $this->validSlug(), $this->validPath(), LibraryType::Podcast, FilesystemType::Local)->isKept());
+    }
+
+    public function testOnlyPodcastsCanBeKept(): void
+    {
+        foreach (LibraryType::cases() as $type) {
+            try {
+                Library::createKept('Kept', $this->validSlug(), $this->validPath(), $type);
+                self::assertSame(LibraryType::Podcast, $type);
+            } catch (InvalidArgumentException $refusal) {
+                self::assertNotSame(LibraryType::Podcast, $type);
+                self::assertSame('Bånder can keep only podcasts itself. A library of another type needs the path of its folder.', $refusal->getMessage());
+            }
+        }
+    }
+
     public function testCreateInitializesWithDefaults(): void
     {
         $before = new \DateTimeImmutable();

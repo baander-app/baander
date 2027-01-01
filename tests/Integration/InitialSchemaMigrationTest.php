@@ -151,10 +151,12 @@ final class InitialSchemaMigrationTest extends TestCase
                 'DoctrineMigrations\\Version20261231220000',
                 'DoctrineMigrations\\Version20270101050000',
                 'DoctrineMigrations\\Version20270101060000',
+                'DoctrineMigrations\\Version20270101070000',
+                'DoctrineMigrations\\Version20270101080000',
             ],
             $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'),
         );
-        self::assertSame(176, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(178, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -277,6 +279,7 @@ final class InitialSchemaMigrationTest extends TestCase
             ['01a2b2c8-ca1a-7ccc-8b48-78f70da56944', '0 5 * * *', 'App\\Auth\\Application\\Command\\AdministratorAction\\PurgeAdministratorActionsCommand', [], '05:00:00'],
             ['01a2be9d-812d-7f2d-91f7-66e5385e0ce8', '15 * * * *', 'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand', [], null],
             ['01a2ce5c-6ad0-7c63-9b7e-3f0f5a9d2c41', '45 * * * *', 'App\\Reading\\Application\\Command\\RecognizePagesCommand', [], null],
+            ['01a2cfc7-af60-726e-9424-d0ce2a4d848a', '*/15 * * * *', 'App\\SpokenAudio\\Application\\Command\\ReadDueFeedsCommand', [], null],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {
@@ -295,6 +298,7 @@ final class InitialSchemaMigrationTest extends TestCase
                 'App\\Auth\\Application\\Command\\AdministratorAction\\PurgeAdministratorActionsCommand',
                 'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand',
                 'App\\Reading\\Application\\Command\\RecognizePagesCommand',
+                'App\\SpokenAudio\\Application\\Command\\ReadDueFeedsCommand',
             ];
             if (!in_array($command, $ofALaterMigration, true)) {
                 self::assertSame($jobs[0]['created_at'], $job['created_at'], 'The jobs of the initial migration share one clock sample.');

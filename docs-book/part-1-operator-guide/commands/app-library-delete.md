@@ -28,7 +28,7 @@ make exec cmd="php bin/console app:library:delete my-music --force"
 
 ## Details
 
-Deletion cannot be undone. The database removes the library's albums and their songs, its movies, its file index and the users' access grants with it. The media files on disk stay where they are. A worker then deletes the covers and artwork that Bånder stored for the library.
+Deletion cannot be undone. The database removes the library's albums and their songs, its movies, its file index and the users' access grants with it. The media files on disk stay where they are, except those of a [library that Bånder keeps itself](app-library-create.md#libraries-that-bånder-keeps-itself): its folder goes with all files once the library is gone. A folder that stayed because the server stopped in between goes when the next such library is created or deleted. A worker then deletes the covers and artwork that Bånder stored for the library.
 
 The albums go in short steps, so that the web server keeps answering when the library is deleted in the admin panel. A library with 100,000 songs takes about half a minute, during which its albums disappear one after another. If the deletion is interrupted, for example by a restart, the library is still there with the albums that were left; deleting it again removes the rest.
 

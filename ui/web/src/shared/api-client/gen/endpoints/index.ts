@@ -1594,8 +1594,8 @@ export const CreateLibraryRequestFilesystemType = {
 export interface CreateLibraryRequest {
   /** @maxLength 255 */
   name: string;
-  /** Filesystem path to the library root */
-  path: string;
+  /** Filesystem path to the library root. Required, except for a library with `kept`, which refuses one */
+  path?: string;
   /** Library type */
   type: CreateLibraryRequestType;
   /** Filesystem backend */
@@ -1606,6 +1606,8 @@ export interface CreateLibraryRequest {
      * @nullable
      */
   slug?: string | null;
+  /** Whether the server gets the files itself and keeps them in a folder that it makes. Only for podcasts */
+  kept?: boolean;
 }
 
 export interface UpdateLibraryRequest {
@@ -3191,6 +3193,19 @@ export interface SetPodcastShowSpeedRequest {
 export interface SetPodcastEpisodeFinishedRequest {
   /** False removes the mark and the position */
   finished: boolean;
+}
+
+export interface SubscribeToPodcastRequest {
+  /**
+     * Of the feed, or of a page that names it
+     * @maxLength 2048
+     */
+  address: string;
+  /**
+     * Public ID of a library that the server keeps itself
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  library: string;
 }
 
 export interface CreateDiscMenuRequest {
@@ -8295,6 +8310,8 @@ export interface LibraryResource {
   type: LibraryResourceType;
   /** Filesystem type */
   filesystemType: LibraryResourceFilesystemType;
+  /** Whether the server gets the files itself and keeps them in a folder of its own */
+  kept: boolean;
   /** Sort order */
   sortOrder: number;
   /**
@@ -11170,7 +11187,7 @@ export const AdministeredPodcastShowResourceCorrectedItem = {
 } as const;
 
 /**
- * A podcast show, which is a folder of the library
+ * A podcast show, which is a folder of the library or comes from a feed
  */
 export interface PodcastShowResource {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
@@ -11179,7 +11196,7 @@ export interface PodcastShowResource {
   /** @nullable */
   author: string | null;
   /**
-     * The episodes that are there
+     * The episodes that are there, and those that the server can get
      * @minimum 0
      */
   episodeCount: number;
@@ -11200,6 +11217,57 @@ export interface PodcastShowResource {
 }
 
 /**
+ * @nullable
+ */
+export type PodcastSubscriptionResourceFailure = typeof PodcastSubscriptionResourceFailure[keyof typeof PodcastSubscriptionResourceFailure] | null;
+
+
+export const PodcastSubscriptionResourceFailure = {
+  no_address: 'no_address',
+  needs_password: 'needs_password',
+  not_public: 'not_public',
+  no_answer: 'no_answer',
+  refused: 'refused',
+  not_found: 'not_found',
+  gone: 'gone',
+  too_large: 'too_large',
+  no_podcast: 'no_podcast',
+} as const;
+
+/**
+ * The feed of a show, for the one who subscribed and for administrators
+ */
+export interface PodcastSubscriptionResource {
+  /**
+     * Public ID of the show
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  show: string;
+  title: string;
+  /**
+     * Public ID of the library
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  library: string;
+  /** It can hold the key of a subscriber */
+  address: string;
+  /**
+     * When it answered last
+     * @nullable
+     */
+  readAt: string | null;
+  /**
+     * Null for a feed that is asked no more
+     * @nullable
+     */
+  nextReadAt: string | null;
+  /** @nullable */
+  failingSince: string | null;
+  /** @nullable */
+  failure: PodcastSubscriptionResourceFailure;
+}
+
+/**
  * A podcast show with what administrators corrected
  */
 export type AdministeredPodcastShowResource = PodcastShowResource & ({
@@ -11214,10 +11282,11 @@ export type AdministeredPodcastShowResource = PodcastShowResource & ({
      */
   feedUrl: string | null;
   /**
-     * Below the folder of the library; null while another show has it
+     * Below the folder of the library; null while another show has it, and for one that comes from a feed
      * @nullable
      */
   folder: string | null;
+  feed: PodcastSubscriptionResource | null;
   /** The fields that no scan changes any more */
   corrected: AdministeredPodcastShowResourceCorrectedItem[];
 });
@@ -11230,21 +11299,24 @@ export type AdministeredPodcastEpisodeResourceDateSource = typeof AdministeredPo
 
 export const AdministeredPodcastEpisodeResourceDateSource = {
   corrected: 'corrected',
+  feed: 'feed',
   tag: 'tag',
   sidecar: 'sidecar',
   name: 'name',
   year: 'year',
+  seen: 'seen',
   file: 'file',
 } as const;
 
 /**
- * Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format
+ * Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format, and for an `awaited` one the server has no file
  */
 export type AdministeredPodcastEpisodeResourceCondition = typeof AdministeredPodcastEpisodeResourceCondition[keyof typeof AdministeredPodcastEpisodeResourceCondition];
 
 
 export const AdministeredPodcastEpisodeResourceCondition = {
   readable: 'readable',
+  awaited: 'awaited',
   damaged: 'damaged',
   unsupported: 'unsupported',
 } as const;
@@ -11293,8 +11365,14 @@ export interface PodcastEpisodeSummaryResource {
      * @nullable
      */
   number: number | null;
-  /** @minimum 0 */
-  durationMs: number;
+  /**
+     * Null while the file is not here and the feed does not say
+     * @minimum 0
+     * @nullable
+     */
+  durationMs: number | null;
+  /** False while the server has to get the file before the episode plays, for which there is POST /api/podcasts/episodes/{publicId}/file */
+  hasFile: boolean;
   /**
      * That of the show when the episode has none
      * @nullable
@@ -11320,11 +11398,11 @@ export type AdministeredPodcastEpisodeResource = PodcastEpisodeSummaryResource &
      * @nullable
      */
   guid: string | null;
-  /** Below the folder of the library */
+  /** Below the folder of the library; empty for an episode without a file */
   path: string;
   /** @minimum 0 */
   size: number;
-  /** Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format */
+  /** Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format, and for an `awaited` one the server has no file */
   condition: AdministeredPodcastEpisodeResourceCondition;
   /** Whether the last scan found the file */
   available: boolean;
@@ -11348,6 +11426,20 @@ export interface PodcastEpisodeReviewResource {
   episode: AdministeredPodcastEpisodeResource;
   reason: PodcastEpisodeReviewResourceReason;
 }
+
+/**
+ * Null for a show from a folder. New episodes of the others come by themselves
+ * @nullable
+ */
+export type PodcastShowDetailResourceFeed = {
+  /** Whether the member subscribed. They and administrators can end the subscription */
+  isOwn: boolean;
+  /**
+     * Since when the feed has not answered, once that is longer than a day
+     * @nullable
+     */
+  unansweredSince: string | null;
+} | null;
 
 /**
  * How the member hears a show
@@ -11374,6 +11466,11 @@ export type PodcastShowDetailResource = PodcastShowResource & ({
      */
   description: string | null;
   choice: PodcastShowChoiceResource;
+  /**
+     * Null for a show from a folder. New episodes of the others come by themselves
+     * @nullable
+     */
+  feed: PodcastShowDetailResourceFeed;
 });
 
 /**
@@ -11402,6 +11499,75 @@ export type ContinuedPodcastEpisodeResource = PodcastEpisodeResource & {
   /** Whether it was not started, and follows the episode that the member finished last in a show with the oldest episode first */
   isNext: boolean;
 };
+
+/**
+ * The episode plays in the state `kept`
+ */
+export type PodcastEpisodeFileResourceState = typeof PodcastEpisodeFileResourceState[keyof typeof PodcastEpisodeFileResourceState];
+
+
+export const PodcastEpisodeFileResourceState = {
+  none: 'none',
+  asked: 'asked',
+  fetching: 'fetching',
+  kept: 'kept',
+  failed: 'failed',
+} as const;
+
+/**
+ * In the state `failed`
+ * @nullable
+ */
+export type PodcastEpisodeFileResourceFailure = typeof PodcastEpisodeFileResourceFailure[keyof typeof PodcastEpisodeFileResourceFailure] | null;
+
+
+export const PodcastEpisodeFileResourceFailure = {
+  no_answer: 'no_answer',
+  refused: 'refused',
+  not_found: 'not_found',
+  not_public: 'not_public',
+  too_slow: 'too_slow',
+  too_large: 'too_large',
+  not_audio: 'not_audio',
+  storage_full: 'storage_full',
+} as const;
+
+/**
+ * How far the server is with the file of an episode
+ */
+export interface PodcastEpisodeFileResource {
+  /** The episode plays in the state `kept` */
+  state: PodcastEpisodeFileResourceState;
+  /**
+     * Null while the size is not known
+     * @minimum 0
+     * @maximum 99
+     * @nullable
+     */
+  percent: number | null;
+  /**
+     * In the state `failed`
+     * @nullable
+     */
+  failure: PodcastEpisodeFileResourceFailure;
+}
+
+export type PodcastSubscriptionsResourceLibrariesItem = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  name: string;
+};
+
+/**
+ * The podcasts that the member subscribed to, and where another one can go
+ */
+export interface PodcastSubscriptionsResource {
+  /** False for a guest, and when an administrator took the right away */
+  maySubscribe: boolean;
+  /** The libraries that take podcasts from feeds and that the member can open */
+  libraries: PodcastSubscriptionsResourceLibrariesItem[];
+  subscriptions: PodcastSubscriptionResource[];
+}
 
 /**
  * `preparing` until a media worker shows the menu, `menu` while it takes input, `content` while the player plays the title it started (the session stays open, takes a menu call or the end of the title, and returns to `menu` when the disc shows one), or `failed` or `closed`
@@ -15232,12 +15398,14 @@ export const PostLibraryStoreBodyFilesystemType = {
 
 export type PostLibraryStoreBody = {
   name: string;
-  path: string;
+  path?: string;
   type: PostLibraryStoreBodyType;
   filesystemType?: PostLibraryStoreBodyFilesystemType;
   sortOrder?: number;
   /** @nullable */
   slug?: string | null;
+  /** Whether the server gets the files itself and keeps them in a folder that it makes. Only for podcasts, and without a path */
+  kept?: boolean;
 };
 
 export type PostLibraryStore201 = {
@@ -18540,6 +18708,40 @@ export type PodcastEpisodePosition200 = {
 
 export type PodcastEpisodeFinished200 = {
   data: ListeningStateResource;
+};
+
+export type PodcastEpisodeFileShow200 = {
+  data: PodcastEpisodeFileResource;
+};
+
+export type PodcastEpisodeFileRequest200 = {
+  data: PodcastEpisodeFileResource;
+};
+
+export type PodcastEpisodeFileRequest202 = {
+  data: PodcastEpisodeFileResource;
+};
+
+export type PodcastSubscriptionIndex200 = {
+  data: PodcastSubscriptionsResource;
+};
+
+export type PodcastSubscriptionCreate200Data = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  show: string;
+};
+
+export type PodcastSubscriptionCreate200 = {
+  data: PodcastSubscriptionCreate200Data;
+};
+
+export type PodcastSubscriptionCreate201Data = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  show: string;
+};
+
+export type PodcastSubscriptionCreate201 = {
+  data: PodcastSubscriptionCreate201Data;
 };
 
 export type GetStreamArtifactSegmentParams = {
@@ -69768,6 +69970,462 @@ export const usePodcastEpisodeFinished = <TError = ErrorType<ApiError | Validati
         TContext
       > => {
       return useMutation(getPodcastEpisodeFinishedMutationOptions(options), queryClient);
+    }
+
+export const getPodcastEpisodeFileShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/episodes/${encodeURIComponent(String(publicId))}/file`
+}
+
+/**
+ * For a player that waits for it, about once a second. The state is no live update.
+ * @summary Say how far the server is with the file of an episode
+ * @param publicId Episode public ID
+ */
+export const podcastEpisodeFileShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PodcastEpisodeFileShow200> => {
+
+  return customInstance<PodcastEpisodeFileShow200>(getPodcastEpisodeFileShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastEpisodeFileShowQueryKey = (publicId: string,) => {
+    const queryKey = [
+    `/api/podcasts/episodes/${publicId}/file`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof podcastEpisodeFileShow>>, ErrorType<ApiError>>;
+    }
+
+
+export const getPodcastEpisodeFileShowQueryOptions = <TData = Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastEpisodeFileShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastEpisodeFileShow>>> = ({ signal }) => podcastEpisodeFileShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError> }
+}
+
+export type PodcastEpisodeFileShowQueryResult = NonNullable<Awaited<ReturnType<typeof podcastEpisodeFileShow>>>
+export type PodcastEpisodeFileShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * For a player that waits for it, about once a second. The state is no live update.
+ * @summary Say how far the server is with the file of an episode
+ * @param publicId Episode public ID
+ */
+export function usePodcastEpisodeFileShow<TData = Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastEpisodeFileShow>>,
+          TError,
+          Awaited<ReturnType<typeof podcastEpisodeFileShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError> }
+/**
+ * For a player that waits for it, about once a second. The state is no live update.
+ * @summary Say how far the server is with the file of an episode
+ * @param publicId Episode public ID
+ */
+export function usePodcastEpisodeFileShow<TData = Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastEpisodeFileShow>>,
+          TError,
+          Awaited<ReturnType<typeof podcastEpisodeFileShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError> }
+/**
+ * For a player that waits for it, about once a second. The state is no live update.
+ * @summary Say how far the server is with the file of an episode
+ * @param publicId Episode public ID
+ */
+export function usePodcastEpisodeFileShow<TData = Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError> }
+/**
+ * For a player that waits for it, about once a second. The state is no live update.
+ * @summary Say how far the server is with the file of an episode
+ * @param publicId Episode public ID
+ */
+export function usePodcastEpisodeFileShow<TData = Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError> } {
+
+  const queryOptions = getPodcastEpisodeFileShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastEpisodeFileShow>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastEpisodeFileRequestUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/episodes/${encodeURIComponent(String(publicId))}/file`
+}
+
+/**
+ * Asking again for one that failed gives it a new beginning, and asking for one that is on its way or here changes nothing.
+ * @summary Have the server get the file of an episode
+ * @param publicId Episode public ID
+ */
+export const podcastEpisodeFileRequest = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PodcastEpisodeFileRequest200 | PodcastEpisodeFileRequest202> => {
+
+  return customInstance<PodcastEpisodeFileRequest200 | PodcastEpisodeFileRequest202>(getPodcastEpisodeFileRequestUrl(publicId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastEpisodeFileRequestMutationKey = () => ['podcastEpisodeFileRequest'] as const;
+
+export const getPodcastEpisodeFileRequestMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodeFileRequest>>, TError,PodcastEpisodeFileRequestMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodeFileRequest>>, TError,PodcastEpisodeFileRequestMutationVariables, TContext> => {
+
+const mutationKey = getPodcastEpisodeFileRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastEpisodeFileRequest>>, PodcastEpisodeFileRequestMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  podcastEpisodeFileRequest(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastEpisodeFileRequestMutationResult = NonNullable<Awaited<ReturnType<typeof podcastEpisodeFileRequest>>>
+
+    export type PodcastEpisodeFileRequestMutationError = ErrorType<ApiError>
+    export type PodcastEpisodeFileRequestMutationVariables = {
+/** Episode public ID */
+publicId: string}
+
+    /**
+ * Asking again for one that failed gives it a new beginning, and asking for one that is on its way or here changes nothing.
+ * @summary Have the server get the file of an episode
+ */
+export const usePodcastEpisodeFileRequest = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodeFileRequest>>, TError,PodcastEpisodeFileRequestMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastEpisodeFileRequest>>,
+        TError,
+        PodcastEpisodeFileRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastEpisodeFileRequestMutationOptions(options), queryClient);
+    }
+
+export const getPodcastSubscriptionIndexUrl = () => {
+
+
+
+
+  return `/api/podcasts/subscriptions`
+}
+
+/**
+ * @summary List the podcasts that the member subscribed to, and the libraries that take another one
+ */
+export const podcastSubscriptionIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<PodcastSubscriptionIndex200> => {
+
+  return customInstance<PodcastSubscriptionIndex200>(getPodcastSubscriptionIndexUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastSubscriptionIndexQueryKey = () => {
+    const queryKey = [
+    `/api/podcasts/subscriptions`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof podcastSubscriptionIndex>>, ErrorType<ApiError>>;
+    }
+
+
+export const getPodcastSubscriptionIndexQueryOptions = <TData = Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastSubscriptionIndexQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastSubscriptionIndex>>> = ({ signal }) => podcastSubscriptionIndex({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError> }
+}
+
+export type PodcastSubscriptionIndexQueryResult = NonNullable<Awaited<ReturnType<typeof podcastSubscriptionIndex>>>
+export type PodcastSubscriptionIndexQueryError = ErrorType<ApiError>
+
+
+/** @summary List the podcasts that the member subscribed to, and the libraries that take another one */
+export function usePodcastSubscriptionIndex<TData = Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastSubscriptionIndex>>,
+          TError,
+          Awaited<ReturnType<typeof podcastSubscriptionIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError> }
+/** @summary List the podcasts that the member subscribed to, and the libraries that take another one */
+export function usePodcastSubscriptionIndex<TData = Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastSubscriptionIndex>>,
+          TError,
+          Awaited<ReturnType<typeof podcastSubscriptionIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError> }
+/** @summary List the podcasts that the member subscribed to, and the libraries that take another one */
+export function usePodcastSubscriptionIndex<TData = Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError> }
+/** @summary List the podcasts that the member subscribed to, and the libraries that take another one */
+export function usePodcastSubscriptionIndex<TData = Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError> } {
+
+  const queryOptions = getPodcastSubscriptionIndexQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastSubscriptionIndex>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastSubscriptionCreateUrl = () => {
+
+
+
+
+  return `/api/podcasts/subscriptions`
+}
+
+/**
+ * The show is there with its newest episodes when this answers, and older ones follow. Everybody who can open the library sees it.
+ * @summary Subscribe to a podcast
+ */
+export const podcastSubscriptionCreate = async (subscribeToPodcastRequest: SubscribeToPodcastRequest, options?: Parameters<typeof customInstance>[1]): Promise<PodcastSubscriptionCreate200 | PodcastSubscriptionCreate201> => {
+
+  return customInstance<PodcastSubscriptionCreate200 | PodcastSubscriptionCreate201>(getPodcastSubscriptionCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(subscribeToPodcastRequest)
+  }
+);}
+
+
+
+
+
+export const getPodcastSubscriptionCreateMutationKey = () => ['podcastSubscriptionCreate'] as const;
+
+export const getPodcastSubscriptionCreateMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastSubscriptionCreate>>, TError,PodcastSubscriptionCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastSubscriptionCreate>>, TError,PodcastSubscriptionCreateMutationVariables, TContext> => {
+
+const mutationKey = getPodcastSubscriptionCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastSubscriptionCreate>>, PodcastSubscriptionCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  podcastSubscriptionCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastSubscriptionCreateMutationResult = NonNullable<Awaited<ReturnType<typeof podcastSubscriptionCreate>>>
+    export type PodcastSubscriptionCreateMutationBody = BodyType<SubscribeToPodcastRequest>
+    export type PodcastSubscriptionCreateMutationError = ErrorType<ApiError>
+    export type PodcastSubscriptionCreateMutationVariables = {data: BodyType<SubscribeToPodcastRequest>}
+
+    /**
+ * The show is there with its newest episodes when this answers, and older ones follow. Everybody who can open the library sees it.
+ * @summary Subscribe to a podcast
+ */
+export const usePodcastSubscriptionCreate = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastSubscriptionCreate>>, TError,PodcastSubscriptionCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastSubscriptionCreate>>,
+        TError,
+        PodcastSubscriptionCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastSubscriptionCreateMutationOptions(options), queryClient);
+    }
+
+export const getPodcastSubscriptionEndUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/shows/${encodeURIComponent(String(publicId))}/subscription`
+}
+
+/**
+ * Removes the show with its episodes, their files and everybody's places in them. The member who subscribed can do it, and every administrator.
+ * @summary End a subscription
+ * @param publicId Show public ID
+ */
+export const podcastSubscriptionEnd = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getPodcastSubscriptionEndUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastSubscriptionEndMutationKey = () => ['podcastSubscriptionEnd'] as const;
+
+export const getPodcastSubscriptionEndMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastSubscriptionEnd>>, TError,PodcastSubscriptionEndMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastSubscriptionEnd>>, TError,PodcastSubscriptionEndMutationVariables, TContext> => {
+
+const mutationKey = getPodcastSubscriptionEndMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastSubscriptionEnd>>, PodcastSubscriptionEndMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  podcastSubscriptionEnd(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastSubscriptionEndMutationResult = NonNullable<Awaited<ReturnType<typeof podcastSubscriptionEnd>>>
+
+    export type PodcastSubscriptionEndMutationError = ErrorType<ApiError>
+    export type PodcastSubscriptionEndMutationVariables = {
+/** Show public ID */
+publicId: string}
+
+    /**
+ * Removes the show with its episodes, their files and everybody's places in them. The member who subscribed can do it, and every administrator.
+ * @summary End a subscription
+ */
+export const usePodcastSubscriptionEnd = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastSubscriptionEnd>>, TError,PodcastSubscriptionEndMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastSubscriptionEnd>>,
+        TError,
+        PodcastSubscriptionEndMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastSubscriptionEndMutationOptions(options), queryClient);
     }
 
 export const getGetStreamArtifactMasterUrl = (jobPublicId: string,

@@ -51,6 +51,8 @@ Starting a scan claims the library: its scan status becomes `scanning`, and whil
 
 The scan of a library of [books](../media/books.md) reads EPUB files alone and ends with a warning that says how many PDF files it left out.
 
+The scan of a [library that Bånder keeps itself](app-library-create.md#libraries-that-bånder-keeps-itself) reads no folder. It asks for new episodes of all its podcasts, and the command says so instead of counting files.
+
 The admin panel queues its scans for the worker containers. The command runs each scan in its own process and offers no option to queue one.
 
 With `--all`, the command claims every library that is not scanning, prints the ones it skipped, scans the claimed ones in display order, and ends with the list of libraries it started.

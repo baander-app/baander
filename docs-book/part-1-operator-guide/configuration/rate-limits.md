@@ -87,6 +87,8 @@ Each limiter counts requests per key:
 | `batch_cover_extract` | `POST /api/albums/covers/extract` (10 per minute) | Client IP |
 | `musicbrainz` | Every MusicBrainz request and every Cover Art Archive cover fetch, from workers and web requests alike (1 per second) | One bucket shared by all callers |
 | `musicbrainz_user` | `GET /api/metadata/browse/*`, and `GET /api/metadata/search/*` when it searches MusicBrainz, the default source (1 per 10 seconds) | User ID |
+| `podcast_subscribe_user` | `POST /api/podcasts/subscriptions` (10 attempts per minute) | User ID |
+| `podcast_fetch_user` | `POST /api/podcasts/episodes/{publicId}/file` when it starts a fetch (30 per hour) | User ID |
 | `metadata_provider_user` | `GET /api/metadata/search/*` when it searches Discogs or Last.fm (10 per minute for both providers together) | User ID |
 | `lrclib` | Every LRCLIB request, from workers and web requests alike (1 per 2 seconds) | One bucket shared by all callers |
 | `discovery_endpoint_ip` | `POST /api/discovery/register`, `POST /api/discovery/pairing-code`, `POST /api/discovery/qr-payload/{serverPublicId}`, `POST /api/discovery/complete-pairing` (30 per minute, one shared bucket) | Client IP |
@@ -135,7 +137,7 @@ A request whose turn comes later is not sent: LRCLIB then counts as unavailable,
 
 Media delivery routes are exempt from `anonymous_api` and `authenticated_api`, so playback is never throttled by the general API budget: the audio stream (`/api/stream/track`), the original-file streams (`/api/stream/video`, `/api/stream/original/track`, `/api/stream/original/spoken`), the HLS and DASH manifests and segments under `/api/transcode/{id}/` (`master.m3u8`, `media.m3u8`, `manifest.mpd`, `init`, `segment`), the completed-video playlists and segments under `/api/transcode/artifacts/`, subtitle playlists and segments, image files (`/api/images/{id}/file`) and album covers (`GET /api/albums/{id}/cover`). Health, readiness and metrics endpoints (`/health`, `/ready`, `/live`, `/metrics`) are outside `/api` and are never limited.
 
-With `APP_ENV=dev`, only the `config_check`, `auth_password_reset_email`, `auth_email_verification_user`, `auth_login_email_failures`, `auth_subsonic_failures`, `auth_subsonic_failures_ip`, `auth_step_up_user`, `musicbrainz`, `musicbrainz_user`, `metadata_provider_user` and `lrclib` limits apply; the others are skipped.
+With `APP_ENV=dev`, only the `config_check`, `auth_password_reset_email`, `auth_email_verification_user`, `auth_login_email_failures`, `auth_subsonic_failures`, `auth_subsonic_failures_ip`, `auth_step_up_user`, `musicbrainz`, `musicbrainz_user`, `metadata_provider_user`, `podcast_subscribe_user`, `podcast_fetch_user` and `lrclib` limits apply; the others are skipped.
 
 Both HTTP layers read `TRUSTED_PROXIES`, a comma-separated list of trusted proxy
 addresses or CIDRs that defaults to empty. With that default, a direct client

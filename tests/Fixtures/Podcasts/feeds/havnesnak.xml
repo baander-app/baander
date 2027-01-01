@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Havnesnak</title>
+    <atom:link href="https://media.baander.app/havnesnak.xml?key=hemmelig" rel="self" type="application/rss+xml"/>
+    <link>https://baander.app/havnesnak</link>
+    <language>da</language>
+    <itunes:author>Ghita Nørby &amp; Ove Sprogøe</itunes:author>
+    <description><![CDATA[<p>Om skibe, kajer og kaffe.</p><p>Hver torsdag.</p>]]></description>
+    <itunes:image href="https://media.baander.app/havnesnak.jpg"/>
+    <image>
+      <url>https://media.baander.app/small.jpg</url>
+      <title>Havnesnak</title>
+    </image>
+    <item>
+      <title>Den gamle mole</title>
+      <guid isPermaLink="false">havnesnak-3</guid>
+      <pubDate>Thu, 31 Dec 2026 06:00:00 +0100</pubDate>
+      <enclosure url="https://media.baander.app/3.mp3?key=hemmelig&amp;from=feed" type="audio/mpeg" length="48000000"/>
+      <itunes:duration>1:02:03</itunes:duration>
+      <itunes:season>2</itunes:season>
+      <itunes:episode>7</itunes:episode>
+      <description>Ghita Nørby går en tur.</description>
+      <content:encoded><![CDATA[<p>Ghita Nørby går en tur på molen.</p>
+<p>Med kaffe.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Fyret &amp;amp; tågen</title>
+      <guid>havnesnak-2</guid>
+      <pubDate>Thu, 24 Dec 2026 06:00:00 +0100</pubDate>
+      <enclosure url="https://media.baander.app/2.mp3?key=hemmelig" type="audio/mpeg" length="31000000"/>
+      <itunes:duration>2580</itunes:duration>
+    </item>
+    <item>
+      <title>Kajen før jul</title>
+      <guid>havnesnak-1</guid>
+      <pubDate>Thu, 17 Dec 2026 06:00:00 +0100</pubDate>
+      <enclosure url="https://media.baander.app/1.m4a" type="audio/x-m4a" length="29000000"/>
+      <itunes:duration>40:10</itunes:duration>
+    </item>
+    <item>
+      <title>Plakaten</title>
+      <guid>havnesnak-0</guid>
+      <pubDate>Wed, 16 Dec 2026 06:00:00 +0100</pubDate>
+      <enclosure url="https://media.baander.app/plakat.pdf" type="application/pdf" length="900000"/>
+    </item>
+  </channel>
+</rss>

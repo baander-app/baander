@@ -6,6 +6,7 @@ namespace App\SpokenAudio\Infrastructure\Doctrine\Query;
 
 use App\SpokenAudio\Application\Query\EpisodeSummary;
 use App\SpokenAudio\Application\Query\ShowSummary;
+use App\SpokenAudio\Domain\ValueObject\AudioCondition;
 use App\SpokenAudio\Domain\ValueObject\DateSource;
 use App\SpokenAudio\Domain\ValueObject\EpisodeDate;
 use App\SpokenAudio\Domain\ValueObject\EpisodeFacts;
@@ -21,14 +22,20 @@ use DateTimeImmutable;
  * }
  * @phpstan-type EpisodeRow array{
  *     id: string, public_id: string, library_public_id: string, show_public_id: string, show_title: string, title: string,
- *     published_at: string, published_on: string, date_source: string, season: ?int, number: ?int, length_ms: int, cover_public_id: ?string,
+ *     published_at: string, published_on: string, date_source: string, season: ?int, number: ?int, length_ms: int, condition: string, cover_public_id: ?string,
  *     description?: ?string, guid?: ?string, ...
  * }
  */
 final readonly class PodcastRows
 {
-    /** The file index knows the file of the row `episode` as one that is there. */
-    public const string KNOWN = 'JOIN library_file_index known ON known.library_id = episode.library_id AND known.path = episode.path AND known.available';
+    /** Gives the row `known` when the file index knows the file of the row `episode` as one that is there. */
+    public const string KNOWN = 'LEFT JOIN library_file_index known ON known.library_id = episode.library_id AND known.path = episode.path AND known.available';
+
+    /** The row `episode` is in the lists of members: its file is there and plays, or the server can get it. A join instead of EXISTS, which would look up each file by itself. */
+    public const string LISTED = "(episode.condition = 'awaited' OR (episode.condition = 'readable' AND known.id IS NOT NULL))";
+
+    /** The row `episode` is in the lists of administrators, who also see the files that do not play. */
+    public const string PRESENT = "(episode.condition = 'awaited' OR known.id IS NOT NULL)";
 
     /**
      * Whether nothing states the day of an episode of the row `show` that members see. Season and number then
@@ -54,14 +61,11 @@ final readonly class PodcastRows
             SELECT count(*) AS episodes, max(episode.published_on) AS latest_on,
                 (array_agg(episode.date_source ORDER BY episode.published_on DESC, episode.published_at DESC, episode.id DESC))[1] AS latest_source
             FROM podcast_episodes episode
-            JOIN library_file_index known ON known.library_id = episode.library_id AND known.path = episode.path AND known.available
-            WHERE episode.show_id = show.id AND (episode.condition = 'readable' OR NOT :playable)
-        ) held
-        SQL;
+        SQL . ' ' . self::KNOWN . ' WHERE episode.show_id = show.id AND (' . self::LISTED . ' OR (NOT :playable AND ' . self::PRESENT . '))) held';
 
     public const string EPISODE_COLUMNS = <<<'SQL'
         episode.id, episode.public_id, library.public_id AS library_public_id, show.public_id AS show_public_id, show.title AS show_title, episode.title,
-        episode.published_at, episode.published_on, episode.date_source, episode.season, episode.number, episode.length_ms, cover.public_id AS cover_public_id
+        episode.published_at, episode.published_on, episode.date_source, episode.season, episode.number, episode.length_ms, episode.condition, cover.public_id AS cover_public_id
         SQL;
 
     /** An episode without a picture shows that of its show. */
@@ -119,7 +123,8 @@ final readonly class PodcastRows
                 description: $row['description'] ?? null,
                 guid: $row['guid'] ?? null,
             ),
-            length: $row['length_ms'],
+            length: $row['length_ms'] === 0 ? null : $row['length_ms'],
+            hasFile: $row['condition'] !== AudioCondition::Awaited->value,
             coverPublicId: $row['cover_public_id'],
         );
     }

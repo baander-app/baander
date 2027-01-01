@@ -20,6 +20,7 @@ use App\Shared\Application\Messaging\MessagePayloadCodecInterface;
 use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
 use App\Shared\Infrastructure\Messaging\OutboxMessagePayloadCodec;
 use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
+use App\SpokenAudio\Infrastructure\Messaging\SpokenAudioMessagePayloadCodec;
 use App\Transcode\Infrastructure\Messaging\SubtitleAssetMessagePayloadCodec;
 use App\Transcode\Infrastructure\Messaging\TimelinePreviewMessagePayloadCodec;
 use App\Transcode\Infrastructure\Messaging\TranscodeMessagePayloadCodec;
@@ -61,6 +62,7 @@ final class MessageCodecFactory
             new NotificationMessagePayloadCodec(),
             new RadioMessagePayloadCodec(),
             new ReadingMessagePayloadCodec(),
+            new SpokenAudioMessagePayloadCodec(),
             new RecommendationMessagePayloadCodec(),
             new SchedulerMessagePayloadCodec(),
             new OutboxMessagePayloadCodec(),

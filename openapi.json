@@ -20248,11 +20248,15 @@
                                     "slug": {
                                         "type": "string",
                                         "nullable": true
+                                    },
+                                    "kept": {
+                                        "type": "boolean",
+                                        "description": "Whether the server gets the files itself and keeps them in a folder that it makes. Only for podcasts, and without a path",
+                                        "default": false
                                     }
                                 },
                                 "required": [
                                     "name",
-                                    "path",
                                     "type"
                                 ]
                             }
@@ -20297,7 +20301,7 @@
                         }
                     },
                     "409": {
-                        "description": "Slug already exists",
+                        "description": "Slug already exists, or the path overlaps the root of another library or the folder of the libraries that the server keeps",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20312,6 +20316,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The server cannot make the folder of a library that it keeps",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
                                 }
                             }
                         }
@@ -22789,6 +22803,16 @@
                     },
                     "404": {
                         "description": "No such item in a library that the caller can open, or none of its files can play",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "An episode whose file the server has to get first, for which there is POST /api/podcasts/episodes/{publicId}/file; `details.reason` is file_awaited",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -41419,6 +41443,366 @@
                 }
             }
         },
+        "/api/podcasts/episodes/{publicId}/file": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Say how far the server is with the file of an episode",
+                "description": "For a player that waits for it, about once a second. The state is no live update.",
+                "operationId": "podcastEpisodeFileShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Episode public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The state of the file",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastEpisodeFileResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Have the server get the file of an episode",
+                "description": "Asking again for one that failed gives it a new beginning, and asking for one that is on its way or here changes nothing.",
+                "operationId": "podcastEpisodeFileRequest",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Episode public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The file is here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastEpisodeFileResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "The file is on its way",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastEpisodeFileResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The member had the server get 30 files within an hour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/subscriptions": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "List the podcasts that the member subscribed to, and the libraries that take another one",
+                "operationId": "podcastSubscriptionIndex",
+                "responses": {
+                    "200": {
+                        "description": "The member's subscriptions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastSubscriptionsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Subscribe to a podcast",
+                "description": "The show is there with its newest episodes when this answers, and older ones follow. Everybody who can open the library sees it.",
+                "operationId": "podcastSubscriptionCreate",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SubscribeToPodcastRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The library had the podcast already",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "show": {
+                                                    "type": "string",
+                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                                }
+                                            },
+                                            "required": [
+                                                "show"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The podcast was added",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "show": {
+                                                    "type": "string",
+                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                                }
+                                            },
+                                            "required": [
+                                                "show"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Library not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Refused. `details.reason` is one of no_address, needs_password, not_public, no_answer, refused, not_found, gone, too_large, no_podcast, guest_account, subscribing_disabled, too_many_subscriptions and library_not_kept.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "More than ten attempts in a minute",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/shows/{publicId}/subscription": {
+            "delete": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "End a subscription",
+                "description": "Removes the show with its episodes, their files and everybody's places in them. The member who subscribed can do it, and every administrator.",
+                "operationId": "podcastSubscriptionEnd",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The show is gone"
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found, or it comes from a folder",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Somebody else subscribed; `details.reason` is not_your_subscription",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/transcode/artifacts/{jobPublicId}/{generation}/master.m3u8": {
             "get": {
                 "tags": [
@@ -48410,7 +48794,7 @@
                     },
                     "path": {
                         "type": "string",
-                        "description": "Filesystem path to the library root",
+                        "description": "Filesystem path to the library root. Required, except for a library with `kept`, which refuses one",
                         "default": "",
                         "example": "/mnt/media/music"
                     },
@@ -48445,11 +48829,15 @@
                         "description": "URL-friendly slug",
                         "nullable": true,
                         "default": null
+                    },
+                    "kept": {
+                        "type": "boolean",
+                        "description": "Whether the server gets the files itself and keeps them in a folder that it makes. Only for podcasts",
+                        "default": false
                     }
                 },
                 "required": [
                     "name",
-                    "path",
                     "type"
                 ]
             },
@@ -50757,6 +51145,25 @@
                 },
                 "required": [
                     "finished"
+                ]
+            },
+            "SubscribeToPodcastRequest": {
+                "type": "object",
+                "properties": {
+                    "address": {
+                        "type": "string",
+                        "description": "Of the feed, or of a page that names it",
+                        "maxLength": 2048
+                    },
+                    "library": {
+                        "type": "string",
+                        "description": "Public ID of a library that the server keeps itself",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "address",
+                    "library"
                 ]
             },
             "CreateDiscMenuRequest": {
@@ -57597,6 +58004,10 @@
                             "local"
                         ]
                     },
+                    "kept": {
+                        "type": "boolean",
+                        "description": "Whether the server gets the files itself and keeps them in a folder of its own"
+                    },
                     "sortOrder": {
                         "type": "integer",
                         "description": "Sort order"
@@ -57629,6 +58040,7 @@
                     "slug",
                     "type",
                     "filesystemType",
+                    "kept",
                     "sortOrder",
                     "createdAt",
                     "updatedAt"
@@ -61385,8 +61797,22 @@
                             },
                             "folder": {
                                 "type": "string",
-                                "description": "Below the folder of the library; null while another show has it",
+                                "description": "Below the folder of the library; null while another show has it, and for one that comes from a feed",
                                 "nullable": true
+                            },
+                            "feed": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/PodcastSubscriptionResource"
+                                    },
+                                    {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "enum": [
+                                            null
+                                        ]
+                                    }
+                                ]
                             },
                             "corrected": {
                                 "type": "array",
@@ -61406,6 +61832,7 @@
                             "description",
                             "feedUrl",
                             "folder",
+                            "feed",
                             "corrected"
                         ]
                     }
@@ -61430,10 +61857,12 @@
                                 "description": "What tells the date. That of a `file` is the time at which it was written, which is uncertain",
                                 "enum": [
                                     "corrected",
+                                    "feed",
                                     "tag",
                                     "sidecar",
                                     "name",
                                     "year",
+                                    "seen",
                                     "file"
                                 ]
                             },
@@ -61444,7 +61873,7 @@
                             },
                             "path": {
                                 "type": "string",
-                                "description": "Below the folder of the library"
+                                "description": "Below the folder of the library; empty for an episode without a file"
                             },
                             "size": {
                                 "type": "integer",
@@ -61453,9 +61882,10 @@
                             },
                             "condition": {
                                 "type": "string",
-                                "description": "Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format",
+                                "description": "Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format, and for an `awaited` one the server has no file",
                                 "enum": [
                                     "readable",
+                                    "awaited",
                                     "damaged",
                                     "unsupported"
                                 ]
@@ -61515,7 +61945,7 @@
             },
             "PodcastShowResource": {
                 "type": "object",
-                "description": "A podcast show, which is a folder of the library",
+                "description": "A podcast show, which is a folder of the library or comes from a feed",
                 "properties": {
                     "publicId": {
                         "type": "string",
@@ -61530,7 +61960,7 @@
                     },
                     "episodeCount": {
                         "type": "integer",
-                        "description": "The episodes that are there",
+                        "description": "The episodes that are there, and those that the server can get",
                         "minimum": 0
                     },
                     "latestOn": {
@@ -61580,11 +62010,33 @@
                             },
                             "choice": {
                                 "$ref": "#/components/schemas/PodcastShowChoiceResource"
+                            },
+                            "feed": {
+                                "type": "object",
+                                "description": "Null for a show from a folder. New episodes of the others come by themselves",
+                                "nullable": true,
+                                "properties": {
+                                    "isOwn": {
+                                        "type": "boolean",
+                                        "description": "Whether the member subscribed. They and administrators can end the subscription"
+                                    },
+                                    "unansweredSince": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "description": "Since when the feed has not answered, once that is longer than a day",
+                                        "nullable": true
+                                    }
+                                },
+                                "required": [
+                                    "isOwn",
+                                    "unansweredSince"
+                                ]
                             }
                         },
                         "required": [
                             "description",
-                            "choice"
+                            "choice",
+                            "feed"
                         ]
                     }
                 ]
@@ -61675,6 +62127,91 @@
                             "isNext"
                         ]
                     }
+                ]
+            },
+            "PodcastEpisodeFileResource": {
+                "type": "object",
+                "description": "How far the server is with the file of an episode",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "description": "The episode plays in the state `kept`",
+                        "enum": [
+                            "none",
+                            "asked",
+                            "fetching",
+                            "kept",
+                            "failed"
+                        ]
+                    },
+                    "percent": {
+                        "type": "integer",
+                        "description": "Null while the size is not known",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 99
+                    },
+                    "failure": {
+                        "type": "string",
+                        "description": "In the state `failed`",
+                        "nullable": true,
+                        "enum": [
+                            "no_answer",
+                            "refused",
+                            "not_found",
+                            "not_public",
+                            "too_slow",
+                            "too_large",
+                            "not_audio",
+                            "storage_full"
+                        ]
+                    }
+                },
+                "required": [
+                    "state",
+                    "percent",
+                    "failure"
+                ]
+            },
+            "PodcastSubscriptionsResource": {
+                "type": "object",
+                "description": "The podcasts that the member subscribed to, and where another one can go",
+                "properties": {
+                    "maySubscribe": {
+                        "type": "boolean",
+                        "description": "False for a guest, and when an administrator took the right away"
+                    },
+                    "libraries": {
+                        "type": "array",
+                        "description": "The libraries that take podcasts from feeds and that the member can open",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "publicId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "publicId",
+                                "name"
+                            ]
+                        }
+                    },
+                    "subscriptions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PodcastSubscriptionResource"
+                        }
+                    }
+                },
+                "required": [
+                    "maySubscribe",
+                    "libraries",
+                    "subscriptions"
                 ]
             },
             "DiscMenuSession": {
@@ -65604,6 +66141,71 @@
                     "available"
                 ]
             },
+            "PodcastSubscriptionResource": {
+                "type": "object",
+                "description": "The feed of a show, for the one who subscribed and for administrators",
+                "properties": {
+                    "show": {
+                        "type": "string",
+                        "description": "Public ID of the show",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "library": {
+                        "type": "string",
+                        "description": "Public ID of the library",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "address": {
+                        "type": "string",
+                        "description": "It can hold the key of a subscriber"
+                    },
+                    "readAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it answered last",
+                        "nullable": true
+                    },
+                    "nextReadAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Null for a feed that is asked no more",
+                        "nullable": true
+                    },
+                    "failingSince": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "failure": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "no_address",
+                            "needs_password",
+                            "not_public",
+                            "no_answer",
+                            "refused",
+                            "not_found",
+                            "gone",
+                            "too_large",
+                            "no_podcast"
+                        ]
+                    }
+                },
+                "required": [
+                    "show",
+                    "title",
+                    "library",
+                    "address",
+                    "readAt",
+                    "nextReadAt",
+                    "failingSince",
+                    "failure"
+                ]
+            },
             "PodcastEpisodeSummaryResource": {
                 "type": "object",
                 "description": "A podcast episode, which is one audio file",
@@ -65654,7 +66256,13 @@
                     "durationMs": {
                         "type": "integer",
                         "format": "int64",
+                        "description": "Null while the file is not here and the feed does not say",
+                        "nullable": true,
                         "minimum": 0
+                    },
+                    "hasFile": {
+                        "type": "boolean",
+                        "description": "False while the server has to get the file before the episode plays, for which there is POST /api/podcasts/episodes/{publicId}/file"
                     },
                     "coverUrl": {
                         "type": "string",
@@ -65675,6 +66283,7 @@
                     "season",
                     "number",
                     "durationMs",
+                    "hasFile",
                     "coverUrl",
                     "libraryPublicId"
                 ]

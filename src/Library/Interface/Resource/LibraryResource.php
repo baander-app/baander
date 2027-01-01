@@ -35,6 +35,10 @@ use OpenApi\Spec as OA;
             type: 'string',
             enum: ['local'],
         ),
+        'kept' => new OA\Schema(
+            description: 'Whether the server gets the files itself and keeps them in a folder of its own',
+            type: 'boolean',
+        ),
         'sortOrder' => new OA\Schema(description: 'Sort order', type: 'integer'),
         'lastScan' => new OA\Schema(
             description: 'Last scan timestamp',
@@ -58,7 +62,7 @@ use OpenApi\Spec as OA;
             format: 'date-time',
         ),
     ],
-    required: ['publicId', 'name', 'slug', 'type', 'filesystemType', 'sortOrder', 'createdAt', 'updatedAt'],
+    required: ['publicId', 'name', 'slug', 'type', 'filesystemType', 'kept', 'sortOrder', 'createdAt', 'updatedAt'],
     component: 'LibraryResource',
 )]
 final class LibraryResource extends AbstractResource
@@ -74,6 +78,7 @@ final class LibraryResource extends AbstractResource
             'path' => $source->getPath()->toString(),
             'type' => $source->getType()->value,
             'filesystemType' => $source->getFilesystemType()->value,
+            'kept' => $source->isKept(),
             'sortOrder' => $source->getSortOrder(),
             'lastScan' => $source->getLastScan()?->format(\DateTimeInterface::ATOM),
             'scanStatus' => $source->getDiscoveryStatus(),

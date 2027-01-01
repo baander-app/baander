@@ -134,8 +134,13 @@ final class LibraryController
                         ),
                         'sortOrder' => new OA\Schema(type: 'integer'),
                         'slug' => new OA\Schema(type: 'string', nullable: true),
+                        'kept' => new OA\Schema(
+                            description: 'Whether the server gets the files itself and keeps them in a folder that it makes. Only for podcasts, and without a path',
+                            type: 'boolean',
+                            default: false,
+                        ),
                     ],
-                    required: ['name', 'path', 'type'],
+                    required: ['name', 'type'],
                 ),
             ),
         ),
@@ -168,7 +173,7 @@ final class LibraryController
             ),
             new OA\Response(
                 response: '409',
-                description: 'Slug already exists',
+                description: 'Slug already exists, or the path overlaps the root of another library or the folder of the libraries that the server keeps',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -178,6 +183,13 @@ final class LibraryController
                 description: 'Validation error',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '503',
+                description: 'The server cannot make the folder of a library that it keeps',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
         ],
@@ -200,12 +212,13 @@ final class LibraryController
 
         $library = $this->dispatch(new CreateLibraryCommand(
             name: $payload->name,
-            path: $payload->path,
+            path: $payload->path === '' ? null : $payload->path,
             type: $payload->type,
             filesystemType: $payload->filesystemType,
             slug: $payload->slug,
             sortOrder: $payload->sortOrder,
             grantTo: $userId,
+            kept: $payload->kept,
         ));
 
         return $this->successResponse(LibraryResource::from($library), Response::HTTP_CREATED);

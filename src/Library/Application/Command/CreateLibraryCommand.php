@@ -14,8 +14,8 @@ final readonly class CreateLibraryCommand
 {
     public function __construct(
         public string $name,
-        /** An absolute path inside the container. */
-        public string $path,
+        /** An absolute path inside the container; null for a kept library. */
+        public ?string $path,
         /** A LibraryType value, such as `music`. */
         public string $type,
         /** A FilesystemType value. */
@@ -28,6 +28,8 @@ final readonly class CreateLibraryCommand
          * scan notifications: the creating admin on the web, nobody from the shell.
          */
         public ?Uuid $grantTo = null,
+        /** Whether the server gets the files itself and keeps them in a folder that it makes; podcasts only. */
+        public bool $kept = false,
     ) {
     }
 }

@@ -16,6 +16,11 @@ final class PodcastNotFoundException extends NotFoundException implements Transl
         parent::__construct(sprintf($message, $id->toString()));
     }
 
+    public static function library(PublicId $id): self
+    {
+        return new self('library', $id, 'Library "%s" not found.');
+    }
+
     public static function show(PublicId $id): self
     {
         return new self('show', $id, 'Podcast show "%s" not found.');

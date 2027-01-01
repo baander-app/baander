@@ -20,13 +20,15 @@ use App\Library\Application\PublicationScanner;
 use App\Library\Application\TvScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
+use App\Library\Application\Port\KeptLibraryInterface;
 use App\Library\Application\Port\LibraryAccessPortInterface;
+use App\Library\Application\Service\AbandonedLibraryFolders;
 use App\Library\Application\Service\LibraryLookup;
 use App\Library\Application\Service\LibraryScanClaims;
 use App\Library\Domain\Model\Library;
-use App\Shared\Application\Port\TransactionPortInterface;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
+use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Application\DTO\MediaFile;
 use App\Library\Application\DTO\DiscCandidate;
@@ -34,6 +36,7 @@ use App\Library\Application\DTO\DiscCandidateKind;
 use App\Library\Application\DTO\DirectoryScan;
 use App\Library\Application\DTO\FolderState;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Tests\Fixtures\Library\InMemoryKeptLibraryFolders;
 use App\Tests\Fixtures\Library\InMemoryLibraryRepository;
 use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
 use PHPUnit\Framework\TestCase;
@@ -124,6 +127,19 @@ final class LibraryProvisionerTest extends TestCase
         self::assertNull($this->provisioner($libraries, $directoryScanner)->scanExistingLibrary('e2e-test-movies'));
     }
 
+    public function testALibraryThatTheServerKeepsHasNoFilmsToScan(): void
+    {
+        $libraries = new InMemoryLibraryRepository(new MockClock());
+        $folders = new InMemoryKeptLibraryFolders();
+        $libraries->add(Library::createKept('Podcasts', new LibrarySlug('podcasts'), $folders->root(), LibraryType::Podcast));
+        $directoryScanner = $this->createMock(DirectoryScannerPortInterface::class);
+        $directoryScanner->expects($this->never())->method(self::anything());
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Bånder keeps the library "podcasts" itself');
+        $this->provisioner($libraries, $directoryScanner)->scanExistingLibrary('podcasts');
+    }
+
     private function provisioner(LibraryRepositoryInterface $libraries, DirectoryScannerPortInterface $directoryScanner): LibraryProvisioner
     {
         $fileIndex = $this->createStub(LibraryFileIndexRepositoryInterface::class);
@@ -139,15 +155,17 @@ final class LibraryProvisionerTest extends TestCase
         );
         $events = $this->createStub(EventDispatcherInterface::class);
         $events->method('dispatch')->willReturnArgument(0);
+        $folders = new InMemoryKeptLibraryFolders();
 
         return new LibraryProvisioner(
             $libraries,
-            new CreateLibraryHandler($libraries, $this->createStub(LibraryAccessPortInterface::class), new class () implements TransactionPortInterface {
-                public function run(callable $operation): mixed
-                {
-                    return $operation();
-                }
-            }),
+            new CreateLibraryHandler(
+                $libraries,
+                $this->createStub(LibraryAccessPortInterface::class),
+                new PassThroughTransaction(),
+                $folders,
+                new AbandonedLibraryFolders($libraries, $folders, new PassThroughTransaction(), $logger),
+            ),
             new LibraryScanClaims(new LibraryLookup($libraries), $libraries, new MockClock()),
             new LibraryDiscovery(
                 new MusicScanner($directoryScanner, $fileIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction()),
@@ -158,6 +176,7 @@ final class LibraryProvisionerTest extends TestCase
                 new BookScanner($directoryScanner, $fileIndex, $this->createStub(OutdatedBookFilesInterface::class), $logger, new CancelAtCheckpoint(), new PassThroughTransaction()),
                 $events,
                 $logger,
+                $this->createStub(KeptLibraryInterface::class),
             ),
             $movieScanner,
         );

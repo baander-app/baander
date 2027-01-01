@@ -21,6 +21,9 @@ interface SpokenItemsInterface
     /** The item with the files that can play and its chapters, or null when no such item has any. */
     public function item(PublicId $item): ?SpokenItem;
 
+    /** Whether the item has no file here and the server can get it, so that it plays after a while. */
+    public function isAwaited(PublicId $item): bool;
+
     /** One file of an item, asked for at each byte range of its delivery. */
     public function file(PublicId $file): ?SpokenFile;
 }

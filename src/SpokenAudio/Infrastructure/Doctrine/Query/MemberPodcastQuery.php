@@ -10,6 +10,7 @@ use App\Shared\Domain\Model\SearchResult;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\Port\MemberPodcastsInterface;
+use App\SpokenAudio\Application\Query\FollowedFeed;
 use App\SpokenAudio\Application\Query\HeardShow;
 use App\SpokenAudio\Application\Query\ListenedEpisode;
 use App\SpokenAudio\Application\Query\ListenedEpisodeDetail;
@@ -18,6 +19,7 @@ use App\SpokenAudio\Application\Query\ShowListing;
 use App\SpokenAudio\Application\Query\ShowOrder;
 use App\SpokenAudio\Domain\ValueObject\BookTimeline;
 use App\SpokenAudio\Domain\ValueObject\ListeningSpeed;
+use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
@@ -33,11 +35,11 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(MemberPodcastsInterface::class)]
 final readonly class MemberPodcastQuery implements MemberPodcastsInterface
 {
-    /** The rows `episode` that are there and play, up to further conditions. */
-    private const string PLAYABLE = 'FROM podcast_episodes episode JOIN podcast_shows show ON show.id = episode.show_id ' . PodcastRows::KNOWN . " WHERE episode.condition = 'readable' AND ";
+    /** The rows `episode` that members see, up to further conditions. */
+    private const string LISTED = 'FROM podcast_episodes episode JOIN podcast_shows show ON show.id = episode.show_id ' . PodcastRows::KNOWN . ' WHERE ' . PodcastRows::LISTED . ' AND ';
 
-    /** The row `show` has an episode that is there and plays. */
-    private const string HAS_EPISODES = 'EXISTS (SELECT 1 FROM podcast_episodes episode ' . PodcastRows::KNOWN . " WHERE episode.show_id = show.id AND episode.condition = 'readable')";
+    /** The row `show` has an episode that members see. */
+    private const string HAS_EPISODES = 'EXISTS (SELECT 1 FROM podcast_episodes episode ' . PodcastRows::KNOWN . ' WHERE episode.show_id = show.id AND ' . PodcastRows::LISTED . ')';
 
     public function __construct(
         private Connection $connection,
@@ -50,7 +52,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
         [$named, $parameters] = AudiobookRows::named('show.search_key', $listing->options->getQuery());
         $parameters += ['library' => $listing->library?->toString(), 'libraries' => $scope->getLibraryIds(), 'playable' => true];
         $from = "FROM podcast_shows show WHERE {$named} AND " . self::inScope($scope, 'show') . ' AND ' . self::inLibrary($listing->library, 'show') . ' AND ' . self::HAS_EPISODES;
-        $newest = '(SELECT episode.published_at FROM podcast_episodes episode ' . PodcastRows::KNOWN . " WHERE episode.show_id = show.id AND episode.condition = 'readable'"
+        $newest = '(SELECT episode.published_at FROM podcast_episodes episode ' . PodcastRows::KNOWN . ' WHERE episode.show_id = show.id AND ' . PodcastRows::LISTED
             . ' ORDER BY episode.published_at DESC LIMIT 1)';
         $order = match ($listing->order) {
             ShowOrder::Title => 'show.title, show.id',
@@ -71,10 +73,11 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
     #[\Override]
     public function show(PublicId $id, LibraryReadScope $scope, Uuid $member): ?HeardShow
     {
-        /** @var (ShowRow&array{oldest_first: bool, speed: ?int})|null $row */
+        /** @var (ShowRow&array{oldest_first: bool, speed: ?int, is_followed: bool, is_own: ?bool, unanswered_since: ?string})|null $row */
         $row = $this->rows(
-            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', show.description, COALESCE(choice.oldest_first, FALSE) AS oldest_first, choice.speed '
-            . PodcastRows::SHOWS . ' LEFT JOIN podcast_show_choices choice ON choice.show_id = show.id AND choice.user_id = :member'
+            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', show.description, COALESCE(choice.oldest_first, FALSE) AS oldest_first, choice.speed,'
+            . " feed.show_id IS NOT NULL AS is_followed, feed.added_by = :member AS is_own, CASE WHEN feed.failing_since < now() - INTERVAL '1 day' THEN feed.failing_since END AS unanswered_since "
+            . PodcastRows::SHOWS . ' LEFT JOIN podcast_feeds feed ON feed.show_id = show.id LEFT JOIN podcast_show_choices choice ON choice.show_id = show.id AND choice.user_id = :member'
             . ' WHERE show.public_id = :id AND held.episodes > 0 AND ' . self::inScope($scope, 'show'),
             ['id' => $id->toString(), 'member' => $member->toString(), 'libraries' => $scope->getLibraryIds(), 'playable' => true],
         )[0] ?? null;
@@ -82,6 +85,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
         return $row === null ? null : new HeardShow(
             PodcastRows::show($row),
             new ShowChoice($row['oldest_first'], $row['speed'] === null ? null : new ListeningSpeed($row['speed'])),
+            $row['is_followed'] ? new FollowedFeed($row['is_own'] === true, $row['unanswered_since'] === null ? null : new DateTimeImmutable($row['unanswered_since'])) : null,
         );
     }
 
@@ -101,7 +105,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
         [$named, $parameters] = AudiobookRows::named('episode.search_key', $options->getQuery());
 
         return $this->page(
-            self::PLAYABLE . "episode.show_id = :show AND {$named}",
+            self::LISTED . "episode.show_id = :show AND {$named}",
             PodcastRows::order($row['oldest_first'], $row['undated']),
             $parameters + ['show' => $row['id']],
             $options,
@@ -115,7 +119,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
         [$named, $parameters] = AudiobookRows::named("(episode.search_key || ' ' || show.search_key)", $options->getQuery());
 
         return $this->page(
-            self::PLAYABLE . "{$named} AND " . self::inScope($scope, 'episode') . ' AND ' . self::inLibrary($library, 'episode'),
+            self::LISTED . "{$named} AND " . self::inScope($scope, 'episode') . ' AND ' . self::inLibrary($library, 'episode'),
             'episode.published_at DESC, episode.id DESC',
             $parameters + ['library' => $library?->toString(), 'libraries' => $scope->getLibraryIds()],
             $options,
@@ -129,7 +133,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
         /** @var (EpisodeRow&ListeningRow)|null $row */
         $row = $this->rows(
             'SELECT ' . PodcastRows::EPISODE_COLUMNS . ', episode.description, ' . PodcastRows::LISTENING_COLUMNS . ' ' . PodcastRows::EPISODES . ' ' . PodcastRows::KNOWN . ' ' . PodcastRows::LISTENING
-            . " WHERE episode.public_id = :id AND episode.condition = 'readable' AND " . self::inScope($scope, 'episode'),
+            . ' WHERE episode.public_id = :id AND ' . PodcastRows::LISTED . ' AND ' . self::inScope($scope, 'episode'),
             ['id' => $id->toString(), 'member' => $member->toString(), 'libraries' => $scope->getLibraryIds()],
         )[0] ?? null;
 
@@ -144,6 +148,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
         $order = implode(', ', [$day, ...PodcastRows::ORDER]);
         $lastOrder = str_replace('episode.', 'finished.', $order);
         $known = PodcastRows::KNOWN;
+        $listed = PodcastRows::LISTED;
         $undated = PodcastRows::UNDATED;
         $inScope = self::inScope($scope, 'episode');
         $offered = <<<SQL
@@ -152,7 +157,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
                 FROM listening_positions listening
                 JOIN podcast_episodes episode ON episode.id = listening.podcast_episode_id
                 {$known}
-                WHERE listening.user_id = :member AND listening.time_ms IS NOT NULL AND episode.condition = 'readable' AND {$inScope}
+                WHERE listening.user_id = :member AND listening.time_ms IS NOT NULL AND {$listed} AND {$inScope}
             ), offered AS (
                 SELECT started.id, started.heard_at, FALSE AS is_next
                 FROM started
@@ -173,7 +178,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
                     SELECT episode.id
                     FROM podcast_episodes episode
                     {$known}
-                    WHERE episode.show_id = show.id AND episode.condition = 'readable' AND {$inScope}
+                    WHERE episode.show_id = show.id AND {$listed} AND {$inScope}
                         AND ROW({$order}) > last.place
                         AND NOT EXISTS (
                             SELECT 1 FROM listening_positions heard

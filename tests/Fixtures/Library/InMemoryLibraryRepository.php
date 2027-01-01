@@ -117,6 +117,11 @@ final class InMemoryLibraryRepository implements LibraryRepositoryInterface
         return false;
     }
 
+    public function lockKeptFolders(): void
+    {
+        $this->log[] = 'locked kept folders';
+    }
+
     public function delete(Library $library): void
     {
         unset($this->libraries[$library->getId()->toString()], $this->claims[$library->getId()->toString()]);

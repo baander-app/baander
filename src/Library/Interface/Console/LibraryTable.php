@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Interface\Console;
 
+use App\Shared\Interface\Console\AdminCommandSupport;
 use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
@@ -34,7 +35,7 @@ final class LibraryTable
     public static function details(SymfonyStyle $io, array $library): void
     {
         $io->horizontalTable(
-            ['Public ID', 'Name', 'Slug', 'Path', 'Type', 'Filesystem', 'Sort order', 'Scan status', 'Last scan', 'Created', 'Updated'],
+            ['Public ID', 'Name', 'Slug', 'Path', 'Type', 'Filesystem', 'Kept by Bånder', 'Sort order', 'Scan status', 'Last scan', 'Created', 'Updated'],
             TerminalText::literalRows([[
                 $library['publicId'],
                 $library['name'],
@@ -42,6 +43,7 @@ final class LibraryTable
                 $library['path'],
                 $library['type'],
                 $library['filesystemType'],
+                AdminCommandSupport::yesNo($library['kept']),
                 (string) $library['sortOrder'],
                 $library['scanStatus'] ?? '-',
                 $library['lastScan'] ?? 'never',

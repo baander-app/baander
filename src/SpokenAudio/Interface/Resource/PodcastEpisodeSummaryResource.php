@@ -24,11 +24,12 @@ use OpenApi\Spec as OA;
         'year' => new OA\Schema(type: 'integer'),
         'season' => new OA\Schema(type: 'integer', nullable: true, minimum: 0),
         'number' => new OA\Schema(type: 'integer', nullable: true, minimum: 0),
-        'durationMs' => new OA\Schema(type: 'integer', format: 'int64', minimum: 0),
+        'durationMs' => new OA\Schema(type: 'integer', format: 'int64', nullable: true, minimum: 0, description: 'Null while the file is not here and the feed does not say'),
+        'hasFile' => new OA\Schema(type: 'boolean', description: 'False while the server has to get the file before the episode plays, for which there is POST /api/podcasts/episodes/{publicId}/file'),
         'coverUrl' => new OA\Schema(type: 'string', nullable: true, description: 'That of the show when the episode has none'),
         'libraryPublicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
     ],
-    required: ['publicId', 'title', 'show', 'publishedOn', 'year', 'season', 'number', 'durationMs', 'coverUrl', 'libraryPublicId'],
+    required: ['publicId', 'title', 'show', 'publishedOn', 'year', 'season', 'number', 'durationMs', 'hasFile', 'coverUrl', 'libraryPublicId'],
     component: 'PodcastEpisodeSummaryResource',
 )]
 final class PodcastEpisodeSummaryResource extends AbstractResource
@@ -51,6 +52,7 @@ final class PodcastEpisodeSummaryResource extends AbstractResource
             'season' => $source->facts->season,
             'number' => $source->facts->number,
             'durationMs' => $source->length,
+            'hasFile' => $source->hasFile,
             'coverUrl' => $source->coverPublicId === null ? null : '/api/images/' . $source->coverPublicId . '/file',
             'libraryPublicId' => $source->libraryPublicId,
         ];

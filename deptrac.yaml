@@ -607,7 +607,7 @@ deptrac:
     - name: 'Library Files Discovered Contract'
       collectors:
         - type: classLike
-          value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface|OutdatedBookFilesInterface))$'
+          value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface|OutdatedBookFilesInterface|KeptLibraryInterface|KeptLibraryFilesInterface))$'
 
     - name: 'Library Disc Backup Contract'
       collectors:
@@ -665,7 +665,7 @@ deptrac:
             - type: classLike
               value: '^App\\Library\\Application\\Port\\LibraryContentStatsInterface$'
             - type: classLike
-              value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface|OutdatedBookFilesInterface))$'
+              value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface|OutdatedBookFilesInterface|KeptLibraryInterface|KeptLibraryFilesInterface))$'
             - type: classLike
               value: '^App\\Library\\Application\\(Message\\DiscBackupObserved|DTO\\DiscCandidateKind|Port\\(LibraryDiscBackupsInterface|ResolvedDiscBackup))$'
             - type: classLike
@@ -2364,15 +2364,20 @@ deptrac:
       - 'Shared Domain'
     'SpokenAudio Application':
       - Core
+      - 'Auth Guest Account Contract'
       - 'Library Files Discovered Contract'
       - 'Library Media Files Contract'
       - 'Library Type Contract'
       - 'Media Image Contract'
+      - 'Scheduler Schedulable Contract'
+      - 'UserPreference Settings Contract'
       - 'SpokenAudio Domain'
       - 'Shared Domain'
       - 'Shared Application'
     'SpokenAudio Infrastructure':
       - Core
+      - 'Public HTTP Client'
+      - 'Library Files Discovered Contract'
       - 'Library Media Files Contract'
       - 'Media Spoken Items Contract'
       - 'Media Metadata Readers'

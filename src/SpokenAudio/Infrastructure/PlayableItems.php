@@ -42,6 +42,17 @@ final readonly class PlayableItems implements SpokenItemsInterface
     }
 
     #[\Override]
+    public function isAwaited(PublicId $item): bool
+    {
+        $episode = $this->connection->fetchAssociative(
+            'SELECT episode.path FROM podcast_episodes episode JOIN podcast_enclosures listed ON listed.episode_id = episode.id WHERE episode.public_id = :item',
+            ['item' => $item->toString()],
+        );
+
+        return $episode !== false && ($episode['path'] === null || !is_file($episode['path']));
+    }
+
+    #[\Override]
     public function file(PublicId $file): ?SpokenFile
     {
         $row = $this->timelines->file($file);

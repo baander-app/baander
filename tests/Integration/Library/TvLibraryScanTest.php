@@ -11,6 +11,7 @@ use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\BookScanner;
+use App\Library\Application\Port\KeptLibraryInterface;
 use App\Library\Application\Port\OutdatedBookFilesInterface;
 use App\Library\Application\Port\SpokenAudioFoldersInterface;
 use App\Transcode\Application\Port\DiscProbePortInterface;
@@ -93,6 +94,7 @@ final class TvLibraryScanTest extends TestCase
             new BookScanner($directory, $this->index, $this->createStub(OutdatedBookFilesInterface::class), $logger, $cancellation, $transaction),
             new EventDispatcher(),
             $logger,
+            $this->createStub(KeptLibraryInterface::class),
         );
     }
 

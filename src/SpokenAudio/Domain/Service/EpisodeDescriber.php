@@ -19,7 +19,6 @@ final readonly class EpisodeDescriber
      */
     public function describe(EpisodeFacts $described, AudioTags $tags, EpisodeName $name, EpisodeDate $fallback): EpisodeFacts
     {
-        $title = mb_trim($tags->title ?? '');
         $date = EpisodeDate::fromText($tags->date, DateSource::Tag)
             ?? $described->date
             ?? ($name->date === null ? null : EpisodeDate::on($name->date, DateSource::Name))
@@ -28,15 +27,23 @@ final readonly class EpisodeDescriber
 
         return new EpisodeFacts(date: $date)
             ->completedFrom($described->withoutFeed($tags->feedUrl))
-            ->completedFrom(new EpisodeFacts(
-                title: $title === '' || preg_match(NameReading::FILE_NAME, $title) === 1 ? null : $title,
-                season: $tags->season,
-                number: $tags->episode,
-                description: $tags->description ?? $tags->comment ?? $tags->subtitle,
-                guid: $tags->episodeId,
-            ))
+            ->completedFrom(self::ofTags($tags))
             ->completedFrom(new EpisodeFacts(title: $name->title, season: $name->season, number: $name->number))
             ->completedFrom(new EpisodeFacts(number: $tags->track))
             ->cut();
+    }
+
+    /** What the tags say, without their date. */
+    public static function ofTags(AudioTags $tags): EpisodeFacts
+    {
+        $title = mb_trim($tags->title ?? '');
+
+        return new EpisodeFacts(
+            title: $title === '' || preg_match(NameReading::FILE_NAME, $title) === 1 ? null : $title,
+            season: $tags->season,
+            number: $tags->episode,
+            description: $tags->description ?? $tags->comment ?? $tags->subtitle,
+            guid: $tags->episodeId,
+        )->cut();
     }
 }

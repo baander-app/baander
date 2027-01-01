@@ -46,6 +46,11 @@ final class InMemorySpokenItems implements SpokenItemsInterface
         return array_find($this->items, static fn (SpokenItem $known): bool => $known->publicId->toString() === $item->toString());
     }
 
+    public function isAwaited(PublicId $item): bool
+    {
+        return false;
+    }
+
     public function file(PublicId $file): ?SpokenFile
     {
         foreach ($this->items as $item) {

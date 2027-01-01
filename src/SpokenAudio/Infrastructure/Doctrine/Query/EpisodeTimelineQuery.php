@@ -26,7 +26,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(EpisodeTimelinesInterface::class)]
 final readonly class EpisodeTimelineQuery implements EpisodeTimelinesInterface
 {
-    private const string PLAYING = 'FROM podcast_episodes episode ' . PodcastRows::KNOWN;
+    private const string FILE = 'FROM podcast_episodes episode ' . PodcastRows::KNOWN;
 
     public function __construct(
         private Connection $connection,
@@ -38,7 +38,7 @@ final readonly class EpisodeTimelineQuery implements EpisodeTimelinesInterface
     public function of(Uuid $episode): ?BookTimeline
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT episode.public_id, episode.length_ms ' . self::PLAYING . " WHERE episode.id = :episode AND episode.condition = 'readable'",
+            'SELECT episode.public_id, episode.length_ms ' . self::FILE . ' WHERE episode.id = :episode AND ' . PodcastRows::LISTED,
             ['episode' => $episode->toString()],
         );
 
@@ -51,9 +51,9 @@ final readonly class EpisodeTimelineQuery implements EpisodeTimelinesInterface
         /** @var EpisodeFileRow|false $row */
         $row = $this->connection->fetchAssociative(
             'SELECT episode.id, episode.public_id, episode.library_id, episode.path, episode.hash, episode.length_ms, episode.codec, episode.stream_index, episode.channels,'
-            . ' episode.title, show.title AS show_title, cover.public_id AS cover ' . self::PLAYING
+            . ' episode.title, show.title AS show_title, cover.public_id AS cover ' . self::FILE
             . ' JOIN podcast_shows show ON show.id = episode.show_id LEFT JOIN images cover ON cover.id = COALESCE(episode.cover_image_id, show.cover_image_id)'
-            . " WHERE episode.public_id = :episode AND episode.condition = 'readable'",
+            . " WHERE episode.public_id = :episode AND episode.condition = 'readable' AND known.id IS NOT NULL",
             ['episode' => $episode->toString()],
         );
 

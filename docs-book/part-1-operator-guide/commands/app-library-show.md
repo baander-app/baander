@@ -22,7 +22,7 @@ make exec cmd="php bin/console app:library:show my-music"
 
 ## Details
 
-The command prints the library's public ID, name, slug, path, type, filesystem, sort order, scan status, last scan, creation time and last update. Times are in ISO 8601 format.
+The command prints the library's public ID, name, slug, path, type, filesystem, whether Bånder keeps its files itself, sort order, scan status, last scan, creation time and last update. Times are in ISO 8601 format.
 
 The command reads any library. In the API, a user who is not an admin sees only the libraries they were granted; shell access is not bound by grants.
 

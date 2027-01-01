@@ -46,12 +46,17 @@ final readonly class PodcastCovers
         if ($show === null) {
             return;
         }
-        $libraryId = $show->getLibraryId();
-        foreach ($this->store->findPicturesWithoutImage($showId) as $hash => $path) {
-            $this->attempt($path, fn () => $this->refreshEpisodes($libraryId, $showId, (string) $hash, $path));
-        }
+        $this->refreshEpisodesOf($show->getLibraryId(), $showId);
         if (!$show->isLocked(ShowField::Cover)) {
             $this->attempt($show->getFolder(), fn () => $this->refreshShow($root, $show));
+        }
+    }
+
+    /** Shows the pictures of the episodes alone, for a show that has its own from elsewhere. */
+    public function refreshEpisodesOf(Uuid $libraryId, Uuid $showId): void
+    {
+        foreach ($this->store->findPicturesWithoutImage($showId) as $hash => $path) {
+            $this->attempt($path, fn () => $this->refreshEpisodes($libraryId, $showId, (string) $hash, $path));
         }
     }
 
@@ -90,6 +95,20 @@ final readonly class PodcastCovers
         $this->replace($show, $picture, static fn (): bool => true, static function (PodcastShow $show, ?Uuid $image): void {
             $show->chooseCover($image ?? throw new LogicException('A chosen cover has an image.'));
         });
+    }
+
+    /** Shows the picture that the feed of the show names, unless a cover was chosen. */
+    public function follow(PodcastShow $show, CoverPicture $picture): void
+    {
+        $hash = $picture->hash();
+        $this->replace(
+            $show,
+            $picture,
+            static fn (PodcastShow $show): bool => !$show->isLocked(ShowField::Cover) && ($show->getCoverHash() !== $hash || $show->getCoverImageId() === null),
+            static function (PodcastShow $show, ?Uuid $image) use ($hash): void {
+                $show->showCover($image, $hash);
+            },
+        );
     }
 
     /** Removes those of the images that no episode and no show shows any more, after the commit. */

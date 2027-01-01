@@ -356,6 +356,41 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "podcast_shows",
+      "child": "podcast_feeds",
+      "foreign_key": "show_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "libraries",
+      "child": "podcast_feeds",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "podcast_feeds",
+      "foreign_key": "added_by",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "podcast_episodes",
+      "child": "podcast_enclosures",
+      "foreign_key": "episode_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "podcast_shows",
+      "child": "podcast_enclosures",
+      "foreign_key": "show_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "users",
       "child": "podcast_show_choices",
       "foreign_key": "user_id",
@@ -2411,7 +2446,7 @@
       "mapping": "src/Library/Infrastructure/Doctrine/Entity/LibraryEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "name", "slug", "path", "type", "filesystem_type", "sort_order", "last_scan", "created_at", "scan_status"],
+      "relevant_columns": ["id", "public_id", "name", "slug", "path", "type", "filesystem_type", "sort_order", "last_scan", "created_at", "scan_status", "kept"],
       "excluded_columns": ["claim_id", "claim_kind", "claim_expires_at", "updated_at", "intro_analysis_enabled"],
       "families": ["libraries", "catalog", "activity", "playlists", "recommendations", "admin-metadata"],
       "families_on_delete": ["admin-media"],
@@ -3265,6 +3300,18 @@
       "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastChapterEntity.php",
       "classification": "excluded",
       "reason": "The chapters of an episode change with its file, whose digest is captured."
+    },
+    {
+      "table": "podcast_feeds",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastFeedEntity.php",
+      "classification": "excluded",
+      "reason": "When a feed was read and what went wrong is shown with the next reading of the show. What it brings changes shows and episodes, which are captured."
+    },
+    {
+      "table": "podcast_enclosures",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastEnclosureEntity.php",
+      "classification": "excluded",
+      "reason": "How far a file is matters to the member who waits for it, whose app asks. That it came or went changes the episode, which is captured."
     },
     {
       "table": "podcast_show_choices",

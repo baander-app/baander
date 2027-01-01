@@ -11,13 +11,16 @@ use App\SpokenAudio\Domain\ValueObject\ShowField;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-/** A podcast: the folder of its episodes. */
+/** A podcast: the folder of its episodes, or what its feed lists. */
 final class PodcastShow
 {
     private function __construct(private PodcastShowState $state) {}
 
-    /** @param ShowFacts $facts with a title */
-    public static function create(Uuid $libraryId, string $folder, ShowFacts $facts): self
+    /**
+     * @param ?string   $folder null for a show that has its episodes from a feed
+     * @param ShowFacts $facts  with a title
+     */
+    public static function create(Uuid $libraryId, ?string $folder, ShowFacts $facts): self
     {
         $now = new DateTimeImmutable();
 

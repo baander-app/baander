@@ -29,6 +29,8 @@ parameters:
         musicbrainz: 'MusicBrainz and Cover Art Archive requests from every process together (one per second)'
         musicbrainz_user: 'MusicBrainz searches and lookups per user on the open metadata routes'
         metadata_provider_user: 'Discogs and Last.fm searches per user on the open metadata search routes'
+        podcast_subscribe_user: 'Attempts to subscribe to a podcast per user'
+        podcast_fetch_user: 'Podcast episodes that a user has the server fetch'
         lrclib: 'LRCLIB requests from every process together (one every two seconds)'
         discovery_endpoint_ip: 'Discovery registration and pairing requests per IP'
         # Email verification
@@ -189,6 +191,17 @@ framework:
             policy: fixed_window
             limit: 10
             interval: '60 seconds'
+        # Each attempt asks a server whose address the member typed.
+        podcast_subscribe_user:
+            policy: fixed_window
+            limit: 10
+            interval: '60 seconds'
+        # Asking for the file of an episode that is on its way or here costs nothing. The limit keeps one
+        # member from filling the storage with files and pushing out those of the others.
+        podcast_fetch_user:
+            policy: sliding_window
+            limit: 30
+            interval: '60 minutes'
         # LRCLIB allows an address it cannot identify about 45 requests a minute. Every LRCLIB
         # request, from workers and web requests alike, reserves a turn here first. The atomic
         # store refills this one-token bucket two seconds after each turn is taken, so all
@@ -269,6 +282,10 @@ when@test:
             musicbrainz_user:
                 limit: 10000
             metadata_provider_user:
+                limit: 10000
+            podcast_subscribe_user:
+                limit: 10000
+            podcast_fetch_user:
                 limit: 10000
             lrclib:
                 limit: 10000

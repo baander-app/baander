@@ -60,6 +60,9 @@ final class LibraryProvisioner implements LibraryProvisioningInterface
     {
         $library = $this->libraryRepository->findBySlug($slug)
             ?? throw new \RuntimeException(sprintf('Library with slug "%s" not found.', $slug->toString()));
+        if ($library->isKept()) {
+            throw new \RuntimeException(sprintf('Bånder keeps the library "%s" itself, so it holds no folder of films to scan.', $slug->toString()));
+        }
 
         // The regular scan, under its own claim, keeps the library status, file index
         // and scan event current without publishing FilesDiscovered, so workers never

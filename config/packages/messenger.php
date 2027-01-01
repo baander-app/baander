@@ -37,6 +37,8 @@ use App\Shared\Infrastructure\Messenger\JobMonitoringMiddleware;
 use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
 use App\Shared\Infrastructure\Messenger\ResultStampMiddleware;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
+use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
+use App\SpokenAudio\Application\Message\ReadPodcastFeedMessage;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -173,6 +175,16 @@ return static function (ContainerConfigurator $container): void {
         MeasureSongSoundsMessage::class => [
             'transport' => 'async',
             'resource_class' => 'cpu',
+            'default' => true,
+        ],
+        ReadPodcastFeedMessage::class => [
+            'transport' => 'async',
+            'resource_class' => 'io',
+            'default' => true,
+        ],
+        FetchEpisodesMessage::class => [
+            'transport' => 'async',
+            'resource_class' => 'io',
             'default' => true,
         ],
         RecognizePagesMessage::class => [

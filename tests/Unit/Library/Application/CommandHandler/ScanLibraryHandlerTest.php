@@ -28,6 +28,7 @@ use App\Library\Application\PublicationScanner;
 use App\Library\Application\TvScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
+use App\Library\Application\Port\KeptLibraryInterface;
 use App\Library\Application\Service\LibraryLookup;
 use App\Library\Application\Service\LibraryScanClaims;
 use App\Library\Domain\Event\LibraryScanCompleted;
@@ -40,6 +41,7 @@ use App\Library\Application\DTO\MediaFile;
 use App\Shared\Application\JobCancelledException;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Tests\Fixtures\Library\InMemoryKeptLibraryFolders;
 use App\Tests\Fixtures\Library\InMemoryLibraryRepository;
 use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
 use Closure;
@@ -302,6 +304,66 @@ final class ScanLibraryHandlerTest extends TestCase
         self::assertNotContains('published ' . $this->directory . '/Second Movie', $this->libraries->log);
     }
 
+    public function testAScanOfAKeptLibraryAsksForNewTitlesUnderItsClaimAndReadsNoFolder(): void
+    {
+        $podcasts = $this->keptLibrary();
+        $claim = $this->claims()->claim('podcasts');
+        $kept = $this->createMock(KeptLibraryInterface::class);
+        $kept->expects(self::once())->method('lookForNewTitles')->willReturnCallback(function (Uuid $libraryId) use ($podcasts, $claim): void {
+            self::assertEquals($podcasts->getId(), $libraryId);
+            self::assertSame($claim->claimId->toString(), $this->libraries->claimOf($podcasts));
+            $this->libraries->log[] = 'asked';
+        });
+
+        $result = ($this->handler(keptLibrary: $kept, fileIndex: $this->untouchedFileIndex()))(new ScanLibraryCommand(new LibrarySlug('podcasts'), rescan: true, claimId: $claim->claimId));
+
+        self::assertSame([0, 0, 0, 0], [$result->filesDiscovered, $result->filesProcessed, $result->filesSkipped, $result->directoriesQueued]);
+        self::assertSame(['claimed podcasts', 'claimed podcasts', 'asked', 'completed podcasts', 'event completed'], $this->libraries->log);
+        self::assertSame('completed', $podcasts->getDiscoveryStatus());
+        self::assertNull($this->libraries->claimOf($podcasts));
+    }
+
+    public function testAFailureToAskAKeptLibraryMarksItsScanFailed(): void
+    {
+        $podcasts = $this->keptLibrary();
+        $claim = $this->claims()->claim('podcasts');
+        $kept = $this->createStub(KeptLibraryInterface::class);
+        $kept->method('lookForNewTitles')->willThrowException(new \RuntimeException('database gone'));
+
+        try {
+            ($this->handler(keptLibrary: $kept))(new ScanLibraryCommand(new LibrarySlug('podcasts'), claimId: $claim->claimId));
+            self::fail('The failure must propagate.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('database gone', $error->getMessage());
+        }
+
+        self::assertSame(['claimed podcasts', 'claimed podcasts', 'failed podcasts'], $this->libraries->log);
+        self::assertSame('failed', $podcasts->getDiscoveryStatus());
+    }
+
+    public function testAnOrdinaryLibraryOfPodcastsIsReadFromItsFolder(): void
+    {
+        $this->libraries->add(Library::create('Podcasts', new LibrarySlug('podcasts'), new LibraryPath($this->directory), LibraryType::Podcast, FilesystemType::Local));
+        $kept = $this->createMock(KeptLibraryInterface::class);
+        $kept->expects(self::never())->method('lookForNewTitles');
+
+        $this->expectException(LibraryRootUnavailableException::class);
+        ($this->handler(root: FolderState::Unreadable, keptLibrary: $kept))(new ScanLibraryCommand(new LibrarySlug('podcasts')));
+    }
+
+    private function keptLibrary(): Library
+    {
+        return $this->libraries->add(Library::createKept('Podcasts', new LibrarySlug('podcasts'), new LibraryPath(InMemoryKeptLibraryFolders::ROOT), LibraryType::Podcast));
+    }
+
+    private function untouchedFileIndex(): LibraryFileIndexRepositoryInterface
+    {
+        $index = $this->createMock(LibraryFileIndexRepositoryInterface::class);
+        $index->expects(self::never())->method(self::anything());
+
+        return $index;
+    }
+
     private function claims(): LibraryScanClaims
     {
         return new LibraryScanClaims(new LibraryLookup($this->libraries), $this->libraries, $this->clock);
@@ -321,6 +383,8 @@ final class ScanLibraryHandlerTest extends TestCase
         array $unreadableFolders = [],
         LoggerInterface $logger = new NullLogger(),
         bool $emptiedOnPurpose = false,
+        ?KeptLibraryInterface $keptLibrary = null,
+        ?LibraryFileIndexRepositoryInterface $fileIndex = null,
     ): ScanLibraryHandler {
         $events = $this->createStub(EventDispatcherInterface::class);
         $events->method('dispatch')->willReturnCallback(function (object $event) use ($publish, &$publishedDiscs): object {
@@ -340,6 +404,7 @@ final class ScanLibraryHandlerTest extends TestCase
             return $event;
         });
         $directoryScanner = $this->createStub(DirectoryScannerPortInterface::class);
+        $directoryScanner->method('scan')->willReturn(new DirectoryScan($this->directory, $root, []));
         $directoryScanner->method('scanSources')->willReturn(new DirectoryScan($this->directory, $root, array_map(function (string $relativePath): MediaFile {
             $path = $this->directory . '/' . $relativePath;
 
@@ -348,7 +413,7 @@ final class ScanLibraryHandlerTest extends TestCase
         $directoryScanner->method('missing')->willReturnCallback(
             static fn (LibraryPath $path, array $paths): array => array_fill_keys($paths, null),
         );
-        $fileIndex = $this->createStub(LibraryFileIndexRepositoryInterface::class);
+        $fileIndex ??= $this->createStub(LibraryFileIndexRepositoryInterface::class);
 
         $movieScanner = new MovieScanner(
             $directoryScanner,
@@ -372,6 +437,7 @@ final class ScanLibraryHandlerTest extends TestCase
                 new BookScanner($directoryScanner, $fileIndex, $this->createStub(OutdatedBookFilesInterface::class), $logger, $cancellation, new PassThroughTransaction()),
                 $events,
                 $logger,
+                $keptLibrary ?? $this->createStub(KeptLibraryInterface::class),
             ),
             $events,
             $logger,

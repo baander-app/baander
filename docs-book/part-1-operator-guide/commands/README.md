@@ -116,6 +116,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:podcast:episode:correct](app-podcast-episode-correct.md) | Correct the title, date, season, number or description of a podcast episode for good |
 | [app:podcast:list](app-podcast-list.md) | List podcast shows, the episodes of one show, or show one episode |
 | [app:podcast:review](app-podcast-review.md) | List podcast episodes that cannot be played, and those whose date only the time of their file tells |
+| [app:podcast:show](app-podcast-show.md) | Show one podcast show, and how reading its feed goes |
 | [app:podcast:show:correct](app-podcast-show-correct.md) | Correct the title, author or description of a podcast show for good |
 | [app:genre:album:add](app-genre-album-add.md) | Assign a genre to an album |
 | [app:genre:album:remove](app-genre-album-remove.md) | Remove a genre from an album |

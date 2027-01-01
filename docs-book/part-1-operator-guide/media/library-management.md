@@ -28,6 +28,16 @@ Give the installation the folder first, as [Media folders](../getting-started/st
 
 See the [full command reference](../commands/app-library-create.md) for all options including `--sort-order`.
 
+### Podcasts that Bånder keeps itself
+
+A library of podcasts can do without a folder of yours. Bånder then makes the folder, in its own [storage](../getting-started/storage-and-data.md), and writes into no media folder:
+
+```bash
+dc exec web php bin/console app:library:create 'Podcasts' podcast --kept
+```
+
+Give members access to it as to any other library. A scan of it looks for new episodes of all its podcasts at once. Deleting the library deletes the files too, because Bånder has the only copy of them. Episodes that another program downloads belong in a library of their own, with the path of their folder.
+
 ## Scanning
 
 After creating a library, run a scan to index its contents:

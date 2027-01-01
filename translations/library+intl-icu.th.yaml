@@ -2,6 +2,7 @@ errors:
   invalid_type_with_allowed: 'ประเภทไลบรารี "{type}" ไม่ถูกต้อง ต้องเป็นค่าหนึ่งใน: {allowed}'
   slug_exists: 'มีไลบรารีที่ใช้ slug "{slug}" อยู่แล้ว'
   root_overlaps: 'พาธ "{path}" อยู่ภายในหรือครอบคลุมรูท "{root}" ของไลบรารี "{library}"'
+  root_reserved: 'พาธ "{path}" อยู่ภายในหรือครอบคลุมโฟลเดอร์ "{root}" ซึ่ง Bånder ใช้เก็บพอดแคสต์เอง'
   not_found: 'ไม่พบไลบรารี "{library}"'
   library_busy:
     scan: 'มีการสแกนอยู่แล้วสำหรับไลบรารี "{library}"'

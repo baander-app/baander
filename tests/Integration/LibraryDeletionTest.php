@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Library\Application\Command\DeleteLibraryCommand;
 use App\Library\Application\CommandHandler\DeleteLibraryHandler;
+use App\Library\Application\Service\AbandonedLibraryFolders;
 use App\Library\Application\Service\LibraryLookup;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
@@ -45,7 +46,7 @@ final class LibraryDeletionTest extends KernelTestCase
         });
         $images = $this->createStub(LibraryImagesInterface::class);
         $images->method('paths')->willReturn([]);
-        $handler = new DeleteLibraryHandler(self::getContainer()->get(LibraryLookup::class), $this->libraries, $images, $sleeper, self::getContainer()->get(TransactionPortInterface::class));
+        $handler = new DeleteLibraryHandler(self::getContainer()->get(LibraryLookup::class), $this->libraries, $images, $sleeper, self::getContainer()->get(TransactionPortInterface::class), self::getContainer()->get(AbandonedLibraryFolders::class));
 
         $handler(new DeleteLibraryCommand($library->getPublicId()->toString()));
 

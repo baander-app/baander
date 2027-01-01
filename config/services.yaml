@@ -11,6 +11,8 @@ parameters:
     env(TVDB_API_KEY): ''
     app.domain: '%env(APP_DOMAIN)%'
     app.name: 'Bånder'
+    # Files that the server writes itself, such as covers and fetched episodes; the web server and the workers share it.
+    app.storage_path: '%kernel.project_dir%/storage'
     swoole_bundle.cache_dir: '%kernel.cache_dir%/swoole_bundle'
     app.swoole.dbal.ping_interval: 10
     app.swoole.dbal.check_active_transactions: true
@@ -925,6 +927,19 @@ services:
     App\Library\Application\Port\DirectoryScannerPortInterface:
         alias: App\Library\Infrastructure\Scanner\DirectoryScanner
 
+    App\Library\Application\Port\KeptLibraryInterface:
+        alias: App\SpokenAudio\Infrastructure\FollowedPodcasts
+
+    App\Library\Application\Port\KeptLibraryFilesInterface:
+        alias: App\Library\Infrastructure\KeptLibraryFiles
+
+    App\Library\Application\Port\KeptLibraryFoldersInterface:
+        alias: App\Library\Infrastructure\Filesystem\KeptLibraryFolders
+
+    App\Library\Infrastructure\Filesystem\KeptLibraryFolders:
+        arguments:
+            $storagePath: '%app.storage_path%'
+
     App\Library\Application\Port\DiscBackupObservationPortInterface:
         alias: App\Library\Infrastructure\Doctrine\Repository\DiscBackupObservation
 
@@ -975,7 +990,7 @@ services:
     # --- Media Storage ---
     App\Media\Infrastructure\Storage\FlysystemStorage:
         arguments:
-            $basePath: '%kernel.project_dir%/storage'
+            $basePath: '%app.storage_path%'
 
     App\Media\Application\Port\StoragePortInterface:
         alias: App\Media\Infrastructure\Storage\FlysystemStorage
@@ -1257,6 +1272,14 @@ services:
         arguments:
             $musicbrainzUserLimiter: '@limiter.musicbrainz_user'
             $metadataProviderUserLimiter: '@limiter.metadata_provider_user'
+
+    App\SpokenAudio\Interface\Controller\PodcastSubscriptionController:
+        arguments:
+            $podcastSubscribeUserLimiter: '@limiter.podcast_subscribe_user'
+
+    App\SpokenAudio\Interface\Controller\PodcastEpisodeFileController:
+        arguments:
+            $podcastFetchUserLimiter: '@limiter.podcast_fetch_user'
 
     App\Metadata\Interface\Controller\MetadataBrowseController:
         arguments:

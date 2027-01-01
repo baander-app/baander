@@ -8,6 +8,7 @@ use App\Library\Application\Exception\LibraryRootUnavailableException;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\DiscoveredFile;
+use App\Library\Application\Port\KeptLibraryInterface;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Domain\Event\LibraryScanCompleted;
 use App\Library\Domain\Model\Library;
@@ -26,6 +27,9 @@ use Throwable;
  * is cancelled stops before its next directory and is marked failed too, which ends its claim;
  * the directories it published stay published. A scan that lost its claim stops without
  * touching the claim that replaced it.
+ *
+ * A kept library is not walked: the server files each file when it has fetched it, and a walk would
+ * file it a second time.
  */
 final class LibraryDiscovery
 {
@@ -38,6 +42,7 @@ final class LibraryDiscovery
         private readonly BookScanner $bookScanner,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LoggerInterface $logger,
+        private readonly KeptLibraryInterface $keptLibrary,
     ) {
     }
 
@@ -59,7 +64,7 @@ final class LibraryDiscovery
     ): ScanResult
     {
         try {
-            $result = match ($library->getType()) {
+            $result = $library->isKept() ? $this->askForNewTitles($library) : match ($library->getType()) {
                 LibraryType::Music => $this->musicScanner->scan($library, $rescan, $publishDirectory, $lease),
                 LibraryType::Movie => $this->movieScanner->scan($library, $rescan, $publishDirectory, $lease, $publishDiscBackup),
                 LibraryType::TvShow => $this->tvScanner->scan($library, $rescan, $publishDirectory, $lease),
@@ -101,6 +106,13 @@ final class LibraryDiscovery
         }
 
         return $result;
+    }
+
+    private function askForNewTitles(Library $library): ScanResult
+    {
+        $this->keptLibrary->lookForNewTitles($library->getId());
+
+        return new ScanResult(filesDiscovered: 0, filesProcessed: 0, filesSkipped: 0);
     }
 
     /** Ends the claim as failed; a claim another scan holds now stays as it is. */

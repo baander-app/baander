@@ -59,6 +59,13 @@ interface LibraryRepositoryInterface
     public function deleteSomeAlbums(Uuid $libraryId): bool;
 
     /**
+     * Makes other callers wait until the caller's transaction, which must be open, ends. The
+     * creation of a kept library makes the folder before its row is committed, and a clean-up
+     * that compares folders with rows meanwhile would take that folder for an abandoned one.
+     */
+    public function lockKeptFolders(): void;
+
+    /**
      * Claims the library for the scan $claimId until $leaseSeconds from now, by the database
      * clock. One statement that locks the library row: it succeeds while no other live claim
      * holds the library, that is when the library holds no claim, its claim has lapsed, or the

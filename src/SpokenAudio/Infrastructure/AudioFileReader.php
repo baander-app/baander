@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\SpokenAudio\Infrastructure;
 
 use App\Shared\Application\Service\OpenedFile;
+use App\Shared\Domain\ValueObject\MediaContainer;
+use App\Shared\Domain\ValueObject\MediaKind;
 use App\Shared\Infrastructure\Filesystem\OpenedFileStream;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\SpokenAudio\Application\DTO\ReadAudioFile;
@@ -71,6 +73,7 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
             ),
             array_map(static fn (FileChapter $chapter): Chapter => self::chapter($chapter, $tags->feedUrl), $chapters),
             CoverPicture::of($cover)?->hash(),
+            MediaContainer::identify(MediaKind::Audio, $probe->containerFormat, pathinfo($path, PATHINFO_EXTENSION), audioCodecs: [$probe->codec]),
         );
     }
 

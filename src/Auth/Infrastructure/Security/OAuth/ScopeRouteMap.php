@@ -93,6 +93,8 @@ final class ScopeRouteMap
         'admin_book_show', 'admin_book_correct', 'admin_book_join', 'admin_book_separate', 'admin_book_review',
         'admin_podcast_show_show', 'admin_podcast_show_correct', 'admin_podcast_show_cover_set', 'admin_podcast_show_episodes',
         'admin_podcast_episode_show', 'admin_podcast_episode_correct', 'admin_podcast_review',
+        // Addresses that can hold the key of a subscriber.
+        'podcast_subscription_index', 'podcast_subscription_create', 'podcast_subscription_end',
         'admin_qol_status', 'admin_qol_streams',
         'admin_qol_profile', 'admin_qol_reset', 'admin_recommendations_coverage',
         'admin_recommendations_source_quality', 'admin_recommendations_freshness',
@@ -220,6 +222,8 @@ final class ScopeRouteMap
         'podcast_episode_show' => [self::LIBRARY],
         'podcast_episode_position' => [self::LIBRARY],
         'podcast_episode_finished' => [self::LIBRARY],
+        'podcast_episode_file_show' => [self::LIBRARY],
+        'podcast_episode_file_request' => [self::LIBRARY],
         'book_index' => [self::LIBRARY],
         'book_author_index' => [self::LIBRARY],
         'book_series_index' => [self::LIBRARY],

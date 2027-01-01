@@ -95,7 +95,7 @@ final class PodcastListCommand extends Command
             static fn (array $item): array => [
                 PodcastConsole::date($item),
                 $item['title'],
-                AudiobookConsole::duration($item['durationMs']),
+                PodcastConsole::length($item),
                 $item['condition'],
                 AdminCommandSupport::yesNo($item['available']),
                 $item['path'],

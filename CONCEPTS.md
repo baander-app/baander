@@ -378,6 +378,12 @@ is also the slug of its library. A start leaves out a media folder that is missi
 or closed to the server and takes it back at a later start, while its library keeps its
 titles. The media volume, at `/storage/media`, holds collections that were copied instead.
 
+### Kept library
+
+A [library](#library) of podcasts whose files Bånder gets and keeps itself. Its folder lies in the
+server's own storage, is named by the library's public ID, and comes and goes with the library. A
+scan asks for new episodes and never reads the folder.
+
 ### Media container table
 
 The Shared kernel's list of the containers a library may hold, each with its file extensions, the FFmpeg demuxer that must recognize its content, and the media type of its original. Discovery, the import check, every FFmpeg and ffprobe input clause and an original's response type read it; a file whose probed format is not a container of its kind is not imported.
