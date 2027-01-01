@@ -55,5 +55,9 @@ services:
         arguments:
             $httpClient: '@baander.provider_http_transport'
 
+    Baander\HttpClient\PublicDownload:
+        arguments:
+            $httpClient: '@baander.provider_http_transport'
+
     Baander\RedisRateLimiter\Storage\RedisRateLimiterStore:
         factory: ['@App\Shared\Infrastructure\Redis\RedisRateLimiterStoreFactory', 'create']

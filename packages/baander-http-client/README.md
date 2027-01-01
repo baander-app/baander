@@ -30,6 +30,14 @@ up to a byte limit, 16 MiB unless the caller names another; a longer body raises
 response, and no more than the limit is held. `stream()` exposes response chunks.
 Provider credentials, rate limits and response interpretation remain in the application.
 
+[`PublicDownload`](src/PublicDownload.php) writes a file from an address that a person
+or a podcast feed names into a file of the caller. It follows up to ten redirects to any
+public host, asks an address without encryption with it, and checks and pins every hop
+by the same policy. `fetch()` begins a file, or learns that a known version is
+unchanged; `resume()` goes on with a part of the same version. Both end at a limit of
+bytes and of seconds. [`DownloadFailedException`](src/DownloadFailedException.php) names
+a reason and never an address, because such an address can hold a secret.
+
 The source classes stay together in [src/](src/). [Package tests](tests/)
 cover destination policy and client behavior. Application transport wiring,
 provider integration and native DNS lifecycle tests stay in the application's
