@@ -174,8 +174,8 @@ test('ends a subscription only after the question', async ({ page }) => {
   expect(writes).toEqual([{ path: `/api${SHOW_PATH}/subscription`, body: null }])
 })
 
-test('brings a list by keyboard, stops it and removes the note about what could not be added', async ({ page }) => {
-  const writes = await serveSamplePodcasts(page)
+test('brings a list by keyboard, stops it and removes the note about what could not be added', async ({ page, browserName }) => {
+  const writes = await serveSamplePodcasts(page, { noLists: 2 })
   await page.goto('/podcasts')
   const opener = page.getByRole('button', { name: 'Subscribe' })
   const heading = page.getByRole('heading', { name: 'Podcasts', exact: true })
@@ -224,11 +224,16 @@ test('brings a list by keyboard, stops it and removes the note about what could 
   await expect(page.getByText(/of your list could not be added/)).toBeHidden()
 
   const path = '/api/podcasts/subscriptions/list'
-  const sent = { path: `${path}?library=sampleLibrary00000002`, type: 'application/octet-stream' }
+  const sent = (contents: string) => ({
+    path: `${path}?library=sampleLibrary00000002`,
+    type: 'application/octet-stream',
+    // Playwright does not show what is in a file that WebKit sends.
+    body: browserName === 'webkit' ? undefined : contents,
+  })
   expect(writes).toEqual([
-    { ...sent, body: '<html/>' },
-    { ...sent, body: '<html/>' },
-    { ...sent, body: SAVED_LIST },
+    sent('<html/>'),
+    sent('<html/>'),
+    sent(SAVED_LIST),
     { path: `${path}/waiting`, body: null },
     { path: `${path}/refused`, body: null },
   ])

@@ -115,8 +115,11 @@ interface SampleWrite {
   type?: string
 }
 
-/** Answers the podcast routes from one show of 3,000 episodes, and notes what it was asked to change. */
-export async function serveSamplePodcasts(page: Page): Promise<SampleWrite[]> {
+/**
+ * Answers the podcast routes from one show of 3,000 episodes, and notes what it was asked to change. The first `noLists`
+ * files that it gets are no lists. Playwright does not show what is in a file that WebKit sends, so it cannot look.
+ */
+export async function serveSamplePodcasts(page: Page, { noLists = 0 } = {}): Promise<SampleWrite[]> {
   const writes: SampleWrite[] = []
   let choice = { oldestFirst: false, speed: null }
   let list: { waiting: number; refused: unknown[] } = { waiting: 0, refused: [] }
@@ -142,7 +145,7 @@ export async function serveSamplePodcasts(page: Page): Promise<SampleWrite[]> {
       if (request.method() === 'GET') return route.fulfill({ contentType: 'text/x-opml; charset=UTF-8', body: SAVED_LIST })
       const body = request.postDataBuffer()?.toString()
       writes.push({ path: path + url.search, body, type: request.headers()['content-type'] })
-      if (!body?.includes('<opml')) {
+      if (noLists-- > 0) {
         return route.fulfill({
           status: 422,
           json: { error: { code: 422, message: 'This is no list of podcasts. Look for an export as OPML in the other app.', details: { reason: 'no_list' } } },
