@@ -100,6 +100,19 @@ final class PodcastSubscriptionTest extends TestCase
         self::assertSame([], $this->subscriptions($other)['subscriptions']);
     }
 
+    public function testAPodcastThatNamesAnotherAddressForItselfIsAddedOnce(): void
+    {
+        $member = $this->createTestUser();
+        $library = $this->keptLibrary($member);
+        $feed = PodcastPublisher::feed('Havnesnak', ['a' => ['Molen', 1]], '<itunes:new-feed-url xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">https://media.baander.app/havnesnak.xml?format=podcast</itunes:new-feed-url>');
+        $this->publisher->answers['https://media.baander.app/havnesnak.xml'] = $this->publisher->answers['https://media.baander.app/havnesnak.xml?format=podcast'] = $feed;
+
+        $show = $this->subscribe($member, $library, 'https://media.baander.app/havnesnak.xml', 201);
+
+        self::assertSame($show, $this->subscribe($member, $library, 'https://media.baander.app/havnesnak.xml', 200));
+        self::assertSame(['https://media.baander.app/havnesnak.xml?format=podcast'], array_column($this->subscriptions($member)['subscriptions'], 'address'));
+    }
+
     #[TestWith(['Havnesnak', 'no_address'])]
     #[TestWith(['ftp://media.baander.app/a', 'no_address'])]
     #[TestWith(['https://ove:hemmelig@media.baander.app/a', 'needs_password'])]

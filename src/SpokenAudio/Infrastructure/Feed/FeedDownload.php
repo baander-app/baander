@@ -46,7 +46,7 @@ final readonly class FeedDownload implements FeedSourceInterface
     #[\Override]
     public function find(FeedAddress $typed): FetchedFeed
     {
-        return $this->at($typed) ?? throw new FeedRefusedException(FeedRefusal::NoPodcast);
+        return $this->whereItMoved($this->at($typed) ?? throw new FeedRefusedException(FeedRefusal::NoPodcast));
     }
 
     #[\Override]
@@ -66,12 +66,21 @@ final readonly class FeedDownload implements FeedSourceInterface
             unlink($path);
             throw new FeedRefusedException(FeedRefusal::NoPodcast);
         }
+
+        return $this->whereItMoved($fetched);
+    }
+
+    /**
+     * The feed at the address that it names for itself from now on, when a podcast answers there. A subscription follows it
+     * too, or the address in every directory would be another podcast than the one that was read a second time.
+     */
+    private function whereItMoved(FetchedFeed $fetched): FetchedFeed
+    {
         $movedTo = FeedAddress::fromText($fetched->read->facts->movedTo ?? '');
-        if (!$movedTo instanceof FeedAddress || in_array($movedTo->digest(), [$state->address->digest(), $fetched->address->digest()], true)) {
+        if (!$movedTo instanceof FeedAddress || $movedTo->digest() === $fetched->address->digest()) {
             return $fetched;
         }
         try {
-            // The publisher asks for it, and a podcast has to answer there.
             return $this->at($movedTo, isPageRead: false, before: $fetched->addresses) ?? $fetched;
         } catch (FeedRefusedException) {
             return $fetched;
