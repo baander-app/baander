@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { messageDestination } from '../message-destination'
+import { administrationPage, messageDestination } from '../message-destination'
 
 const about = (eventType: string, subject: object = {}) => ({ eventType, party: null, podcast: null, ...subject })
 
@@ -7,23 +7,32 @@ it.each([
   ['one new episode', about('podcast.new_episodes', { podcast: { show: 'tea', episode: 'pier' } }), '/podcasts/episodes/pier'],
   ['several new episodes', about('podcast.new_episodes', { podcast: { show: 'tea', episode: null } }), '/podcasts/shows/tea'],
   ['a party', about('party.invited', { party: 'jam' }), '/party/jam'],
-  ['a party that it does not name', about('party.joined'), '/party/invitations'],
-])('leads to the page of %s, for everybody', (_, message, page) => {
-  expect(messageDestination(message, false)).toBe(page)
-  expect(messageDestination(message, true)).toBe(page)
+  ['a party that it does not name', about('party.invited'), '/party/invitations'],
+])('goes on to the page of %s', (_, message, page) => {
+  expect(messageDestination(message)).toBe(page)
+  expect(administrationPage(message)).toBeNull()
 })
 
 it.each([
   ['library.scan_completed', '/admin/library'],
-  ['security.passkey_deleted', '/admin/security?tab=users'],
-  ['background_jobs.failed', '/admin?tab=jobs'],
-  ['user.registered', '/admin'],
-  ['admin_operations.backup', '/admin'],
-])('leads an administrator alone from %s to the administration', (event, page) => {
-  expect(messageDestination(about(event), true)).toBe(page)
-  expect(messageDestination(about(event), false)).toBeNull()
+  ['transcode.job_completed', '/admin/media?tab=transcode'],
+  ['transcode.job_failed', '/admin/media?tab=transcode'],
+  ['admin.user_registered', '/admin/security?tab=users'],
+  ['admin.health_degraded', '/admin?tab=diagnostics'],
+])('has a link to the administration for %s, and never goes there by itself', (event, page) => {
+  expect(administrationPage(about(event))).toBe(page)
+  expect(messageDestination(about(event))).toBeNull()
 })
 
-it('leads nowhere from an event without a page', () => {
-  expect(messageDestination(about('album.created'), true)).toBeNull()
+it.each([
+  'user.password_changed',
+  'user.passkey_registered',
+  'user.passkey_deleted',
+  'user.registered',
+  'token.revoked',
+  'device_code.approved',
+  'album.created',
+])('ends at its own page for %s, which is about the account of its reader or has no page', event => {
+  expect(messageDestination(about(event))).toBeNull()
+  expect(administrationPage(about(event))).toBeNull()
 })

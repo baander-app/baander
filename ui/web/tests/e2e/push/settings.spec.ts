@@ -80,8 +80,13 @@ test.describe('the page of a notification', () => {
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0)
   })
 
-  test('leads an administrator on', async ({ page }) => {
-    await signIn(page, 'ove', `/notifications/${SCAN_MESSAGE.publicId}`)
+  test('has a link to the administration for an administrator, and stays until it is pressed', async ({ page }) => {
+    const address = `/notifications/${SCAN_MESSAGE.publicId}`
+    await signIn(page, 'ove', address)
+    const link = page.getByRole('link', { name: 'Open in Admin' })
+    await expect(link).toBeVisible()
+    await expect(page).toHaveURL(address)
+    await link.press('Enter')
 
     await expect(page).toHaveURL('/admin/library')
   })

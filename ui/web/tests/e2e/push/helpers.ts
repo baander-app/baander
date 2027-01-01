@@ -61,6 +61,14 @@ export const hang = (page: Page) => page.evaluate(() => {
   (window as unknown as StandInWindow).pushStandIn.hangs = true
 })
 
+/** Changes the permission as a member does in the settings of the browser, which drops the subscription of a blocked page. */
+export const changePermission = (page: Page, permission: NotificationPermission) => page.evaluate(async next => {
+  const registration = await navigator.serviceWorker.ready
+  if (next === 'denied') await (await registration.pushManager.getSubscription())?.unsubscribe()
+  localStorage.setItem('permission', next)
+  document.dispatchEvent(new Event('visibilitychange'))
+}, permission)
+
 export const timesAsked = (page: Page) => page.evaluate(() => (window as unknown as StandInWindow).pushStandIn.asked)
 
 /** The address of the browser's subscription, or null without one. */

@@ -8,11 +8,11 @@
 
 import { createLogger } from '@/shared/lib/logger'
 import { within } from '@/shared/utils/time-limit'
+import { PUSH_LOCK } from './push-lock'
 import { pushSupport } from './push-support'
 import { wantsPush } from './push-wish'
 import { forgetSubscribedAccount, readSubscribedAccount } from './subscribed-account'
 
-const LOCK_NAME = 'baander-push'
 const ANSWER_LIMIT_MS = 5_000
 /** The browser asks its push service, and after a start it first connects to it. */
 const SUBSCRIBE_LIMIT_MS = 20_000
@@ -23,7 +23,7 @@ const logger = createLogger('PushSubscription')
 
 /** One change at a time in all tabs: `unsubscribe()` ends whatever subscription the browser has by then. */
 export function withPushLock<T>(work: () => Promise<T>): Promise<T> {
-  return navigator.locks ? navigator.locks.request(LOCK_NAME, work) : work()
+  return navigator.locks ? navigator.locks.request(PUSH_LOCK, work) : work()
 }
 
 export async function currentSubscription(): Promise<PushSubscription | null> {
@@ -55,19 +55,30 @@ function mayBeSubscribed(): Promise<boolean> {
   return readSubscribedAccount().then(account => account !== null, () => true)
 }
 
+/** Takes back what the browser still shows, which names shows and hosts to whoever sits there next. */
+async function closeShownMessages(): Promise<void> {
+  const registration = await within(ANSWER_LIMIT_MS, navigator.serviceWorker.getRegistration())
+  const shown = registration ? await within(ANSWER_LIMIT_MS, registration.getNotifications()) : []
+  shown.forEach(message => message.close())
+}
+
 /**
- * Ends the subscription of a browser whose sign-in is over. Settles within SIGN_OUT_LIMIT_MS, and at once for an account
- * that never asked for push messages here; the work goes on behind it. Never rejects.
+ * Ends the subscription of a browser whose sign-in is over, and closes the messages that it still shows. Settles within
+ * SIGN_OUT_LIMIT_MS, and at once for an account that wants no push messages here; the work goes on behind it. Never
+ * rejects.
  */
 export async function endPushOnSignOut(account: string | null): Promise<void> {
   if (pushSupport() !== 'supported') return
+  const closed = closeShownMessages().catch(error => {
+    logger.warn('The messages on the screen were not closed while signing out:', error)
+  })
   const ended = withPushLock(async () => {
     if (await mayBeSubscribed()) await endSubscription()
   }).catch(error => {
     logger.warn('The push subscription was not dropped while signing out:', error)
   })
   if (!wantsPush(account)) return
-  await within(SIGN_OUT_LIMIT_MS, ended).catch(() => {
-    logger.warn('The browser has not dropped its push subscription yet; signing out goes on')
+  await within(SIGN_OUT_LIMIT_MS, Promise.all([closed, ended])).catch(() => {
+    logger.warn('The browser has not ended its push messages yet; signing out goes on')
   })
 }

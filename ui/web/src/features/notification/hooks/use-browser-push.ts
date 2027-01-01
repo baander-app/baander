@@ -1,5 +1,4 @@
-import { useSyncExternalStore } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { useGetPushKey } from '@/shared/api-client/gen/endpoints'
 import {
@@ -8,8 +7,10 @@ import {
   turnOnPushMessages,
   UnknownPushServiceError,
 } from '../push/push-messages'
+import { currentPermission, subscribeToPermission } from '../push/push-permission'
 import { pushSupport } from '../push/push-support'
 import { usePushWish } from '../push/push-wish'
+import { useReadOnOpen } from './use-read-on-open'
 
 /** Why this browser cannot have push messages now. */
 export type PushObstacle = 'unsupported' | 'needsHomeScreen' | 'blocked' | 'serverOff'
@@ -20,64 +21,51 @@ export interface BrowserPush {
   isChanging: boolean
   obstacle: PushObstacle | null
   failure: PushFailure | null
-  turn: (isOn: boolean) => void
+  turn: (isOn: boolean) => Promise<void>
 }
 
-interface PushChange {
-  isOn: boolean
-  /** The browser's question for the permission, when the change needs one. */
-  permission: Promise<NotificationPermission> | null
-}
-
-/** Calls back when the member changes the permission in the browser itself. */
-function subscribeToPermission(listener: () => void): () => void {
-  let status: PermissionStatus | undefined
-  let isOver = false
-  navigator.permissions?.query({ name: 'notifications' }).then(answer => {
-    if (isOver) return
-    status = answer
-    status.addEventListener('change', listener)
-  }, () => {
-    // A browser that does not watch the permission still tells it when the page is seen again.
-  })
-  document.addEventListener('visibilitychange', listener)
-
-  return () => {
-    isOver = true
-    status?.removeEventListener('change', listener)
-    document.removeEventListener('visibilitychange', listener)
-  }
-}
-
-function currentPermission(): NotificationPermission {
-  return 'Notification' in window ? Notification.permission : 'default'
-}
-
-function failureOf(error: Error | null, isOn: boolean | undefined): PushFailure | null {
+function failureOf(error: unknown, isOn: boolean): PushFailure | null {
   // The line about the server says it.
-  if (error === null || error instanceof PushTurnedOffError) return null
+  if (error instanceof PushTurnedOffError) return null
   if (error instanceof UnknownPushServiceError) return 'unknownService'
 
   return isOn ? 'turnOn' : 'turnOff'
 }
 
-/** Push messages of the signed-in account in this browser. */
+/**
+ * Push messages of the signed-in account in this browser. The change is no mutation of the query client, whose
+ * mutations wait for the server: without a connection the browser can still end its messages.
+ */
 export function useBrowserPush(): BrowserPush {
   const account = useAuthStore(state => state.user?.publicId ?? null)
   const permission = useSyncExternalStore(subscribeToPermission, currentPermission)
   const isWanted = usePushWish(account)
   const support = pushSupport()
   const key = useGetPushKey({ query: { enabled: support === 'supported' } })
-  const change = useMutation({
-    scope: { id: 'browser-push' },
-    mutationFn: async ({ permission }: PushChange) => {
-      if (account === null) return
-      await (permission ? turnOnPushMessages(account, permission) : turnOffPushMessages(account))
-    },
-    onError: error => {
-      if (error instanceof PushTurnedOffError) return key.refetch()
-    },
-  })
+  useReadOnOpen(key, support === 'supported')
+  /** What the change that runs turns the messages to. */
+  const [target, setTarget] = useState<boolean | null>(null)
+  const [failure, setFailure] = useState<PushFailure | null>(null)
+  const presses = useRef(0)
+
+  const turn = async (isOn: boolean) => {
+    if (account === null) return
+    const press = ++presses.current
+    const isLatest = () => presses.current === press
+    setFailure(null)
+    // The question comes within the press itself: a browser does not ask its member a moment later. Until it is
+    // answered the messages are off, and another press asks again.
+    if (isOn && await Notification.requestPermission() !== 'granted') return
+    if (!isLatest()) return
+    setTarget(isOn)
+    try {
+      await (isOn ? turnOnPushMessages(account) : turnOffPushMessages(account))
+    } catch (error) {
+      if (error instanceof PushTurnedOffError) await key.refetch()
+      if (isLatest()) setFailure(failureOf(error, isOn))
+    }
+    if (isLatest()) setTarget(null)
+  }
 
   const obstacle = ((): PushObstacle | null => {
     if (support === 'needs-home-screen') return 'needsHomeScreen'
@@ -88,11 +76,10 @@ export function useBrowserPush(): BrowserPush {
   })()
 
   return {
-    isOn: obstacle === null && (change.isPending ? change.variables.isOn : isWanted && permission === 'granted'),
-    isChanging: change.isPending,
+    isOn: obstacle === null && (target ?? (isWanted && permission === 'granted')),
+    isChanging: target !== null,
     obstacle,
-    failure: failureOf(change.error, change.variables?.isOn),
-    // The question comes within the press itself: a browser does not ask its member a moment later.
-    turn: isOn => change.mutate({ isOn, permission: isOn ? Notification.requestPermission() : null }),
+    failure,
+    turn,
   }
 }

@@ -5,15 +5,19 @@ export function messageRoute(messageId: string): string {
   return `/notifications/${encodeURIComponent(messageId)}`
 }
 
-/** The path that `address` names, or null unless it is the page of a message on `origin`. */
-export function messagePath(address: unknown, origin: string): string | null {
+/**
+ * The path of the message's page that `address` names, or null when it names another page. The server writes its first
+ * address into a message, and this browser may use another one, so the origin is left out and never opened.
+ */
+export function messagePath(address: unknown): string | null {
   if (typeof address !== 'string') return null
-  let url: URL
+  let path: string
   try {
-    url = new URL(address, origin)
+    // A path alone needs some origin to be read.
+    path = new URL(address, 'https://baander.app').pathname
   } catch {
     return null
   }
 
-  return url.origin === origin && MESSAGE_PATH.test(url.pathname) ? url.pathname : null
+  return MESSAGE_PATH.test(path) ? path : null
 }

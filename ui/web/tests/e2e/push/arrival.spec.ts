@@ -1,17 +1,15 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { EPISODE_MESSAGE } from './fixture-state'
-import { expect, signIn, signOut, stateOf, subscribedEndpoint, test, turnOnPush } from './helpers'
+import { expect, hang, signIn, signOut, stateOf, subscribedEndpoint, test, turnOnPush } from './helpers'
 
 const ORIGIN = 'http://localhost:5191'
 const PATH = `/notifications/${EPISODE_MESSAGE.publicId}`
+/** As the server writes it, with its first address, which need not be the one that the browser uses. */
 const PAYLOAD = JSON.stringify({
   title: EPISODE_MESSAGE.title,
   body: EPISODE_MESSAGE.body,
   icon: '/icons/notification.png',
-  url: ORIGIN + PATH,
-  web_push: 8030,
-  notification: { title: EPISODE_MESSAGE.title, body: EPISODE_MESSAGE.body, navigate: ORIGIN + PATH, lang: 'en' },
-  mutable: true,
+  url: `https://music.baander.app${PATH}`,
 })
 const WITHOUT_TEXT = 'New notification in Bånder'
 
@@ -55,7 +53,7 @@ test.beforeEach(async ({ browserName, context, page, request }) => {
   await turnOnPush(page, request)
 })
 
-test('a message shows its text, and a second time in place of the first', async ({ page, request, browserName }) => {
+test('a message shows its text, a second time in place of the first, and is gone after the sign-out', async ({ page, request, browserName }) => {
   const shown = {
     title: EPISODE_MESSAGE.title,
     options: { body: EPISODE_MESSAGE.body, icon: '/icons/notification.png', lang: 'en', tag: PATH, data: { path: PATH } },
@@ -68,17 +66,19 @@ test('a message shows its text, and a second time in place of the first', async 
   await deliver(page, 'no JSON')
   await expect.poll(async () => (await shownTexts(request)).at(-1)).toEqual({ title: WITHOUT_TEXT, body: undefined })
   expect(await subscribedEndpoint(page)).not.toBeNull()
-  if (browserName === 'chromium') expect(await titlesInBrowser(page)).toEqual([WITHOUT_TEXT, EPISODE_MESSAGE.title])
+  if (browserName !== 'chromium') return
+  expect(await titlesInBrowser(page)).toEqual([WITHOUT_TEXT, EPISODE_MESSAGE.title])
+  await signOut(page)
+  await expect.poll(() => titlesInBrowser(page)).toEqual([])
 })
 
 test('a message keeps its text to itself once another tab has signed out, and ends the subscription', async ({ page, context, request }) => {
-  // Holds the subscription in the browser, as one does that has not dropped it in time.
   const other = await context.newPage()
   await other.goto('/fixture/silent')
-  await other.evaluate(() => {
-    navigator.locks.request('baander-push', () => new Promise(() => {})).catch(() => {})
-  })
+  // The browser does not drop the subscription, and the page gives up on it after a while.
+  await hang(page)
   await signOut(page)
+  await expect.poll(() => other.evaluate(async () => (await navigator.locks.query()).held?.length)).toBe(0)
   expect(await subscribedEndpoint(other)).not.toBeNull()
   await deliver(other, PAYLOAD)
 

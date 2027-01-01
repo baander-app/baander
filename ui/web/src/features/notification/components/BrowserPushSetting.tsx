@@ -50,7 +50,7 @@ export function BrowserPushSetting() {
       <Content aria-busy={isChanging}>
         <Words>
           <Label id={labelId}>{t('settings.notifications.push.label')}</Label>
-          <Description id={descriptionId}>
+          <Description id={descriptionId} role={obstacle ? 'status' : undefined}>
             {t(obstacle ? `settings.notifications.push.obstacle.${obstacle}` : 'settings.notifications.push.description')}
           </Description>
         </Words>

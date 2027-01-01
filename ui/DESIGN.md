@@ -294,6 +294,9 @@ over the well handoff time, and the centerpiece's shading fades out and back ove
 the same time. The admin bell's pane does not hold the well, because the admin
 shell has no footer player to take it from.
 
+The pane is 23rem wide, or as wide as the window leaves it, so that the words in its
+head stand on one line from a window of 390px up.
+
 An entry has its title on one line, the text of the message below it in at most two,
 and the time. A bar in the color of its category runs beside all of them. Its head has
 "Choose notifications", which leads to the section "Notifications" of the settings. That

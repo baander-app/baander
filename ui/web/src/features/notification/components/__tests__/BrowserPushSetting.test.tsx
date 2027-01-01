@@ -1,9 +1,13 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
+import { setAuthorityPending } from '@/shared/live/ownership'
+import { LiveClientProvider, startLiveClient } from '../../../../../tests/live-updates/live-client'
 import { refusedWith, renderAt } from '../../../../../tests/pages'
 import { FakePush, installPush, serverKey } from '../../../../../tests/shared/push/push-fakes'
+import { TestThemeProvider } from '../../../../../tests/TestThemeProvider'
 import { setPushWish, wantsPush } from '../../push/push-wish'
 import { BrowserPushSetting } from '../BrowserPushSetting'
 
@@ -81,6 +85,28 @@ describe('the switch for push notifications in this browser', () => {
     expect(push.requestPermission).toHaveBeenCalledOnce()
   })
 
+  it('is off while the question is open, and takes another press', async () => {
+    const answers: ((permission: NotificationPermission) => void)[] = []
+    push.requestPermission.mockImplementation(() => new Promise(resolve => {
+      answers.push(permission => {
+        push.permission = permission
+        resolve(permission)
+      })
+    }))
+    show()
+    await userEvent.click(choice())
+    expect(choice()).not.toBeChecked()
+    expect(choice()).toBeEnabled()
+    await userEvent.click(choice())
+    expect(push.requestPermission).toHaveBeenCalledTimes(2)
+    expect(push.subscribe).not.toHaveBeenCalled()
+
+    answers.forEach(answer => answer('granted'))
+    await waitFor(() => expect(choice()).toBeChecked())
+    await waitFor(() => expect(choice().closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false'))
+    expect(requests.filter(request => request === 'POST /api/push/subscribe')).toHaveLength(1)
+  })
+
   it('goes back and says why when the member refuses', async () => {
     push.answer = 'denied'
     show()
@@ -135,6 +161,25 @@ describe('the switch for push notifications in this browser', () => {
     expect(push.subscription).toBeNull()
   })
 
+  it('turns them off while the connection is lost, when everything that asks the server waits', async () => {
+    push.permission = 'granted'
+    const subscription = push.seed('ghita')
+    setPushWish('ghita', true)
+    answers.set('DELETE /api/push/subscribe', refusedWith(503, 'No connection'))
+    const live = startLiveClient(['notifications'])
+    render(<LiveClientProvider live={live}><TestThemeProvider><BrowserPushSetting /></TestThemeProvider></LiveClientProvider>)
+    act(() => onlineManager.setOnline(false))
+    setAuthorityPending(true)
+    await userEvent.click(choice())
+
+    await waitFor(() => expect(subscription.unsubscribe).toHaveBeenCalledOnce())
+    await waitFor(() => expect(choice()).not.toBeChecked())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    setAuthorityPending(false)
+    act(() => onlineManager.setOnline(true))
+    live.release()
+  })
+
   it('stays on and says it when they could not be turned off', async () => {
     push.permission = 'granted'
     push.seed('ghita').unsubscribe.mockRejectedValue(new Error('Refused'))
@@ -155,16 +200,39 @@ describe('the switch for push notifications in this browser', () => {
     setPushWish('ghita', true)
     await waitFor(() => expect(choice()).toBeChecked())
 
-    push.permission = 'denied'
-    document.dispatchEvent(new Event('visibilitychange'))
+    push.setPermission('denied')
     await waitFor(() => expect(choice()).toBeDisabled())
     expect(choice()).not.toBeChecked()
+
+    push.permission = 'granted'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => expect(choice()).toBeChecked())
+  })
+
+  it('reads again when the settings open whether the server sends any', async () => {
+    answers.set('GET /api/push/key', { data: { publicKey: null } })
+    // With the live updates, which alone decide when a cached query is read again.
+    const live = startLiveClient(['notifications'])
+    const settings = (isOpen: boolean) => (
+      <LiveClientProvider live={live}>
+        <TestThemeProvider>{isOpen && <BrowserPushSetting />}</TestThemeProvider>
+      </LiveClientProvider>
+    )
+    const { rerender } = render(settings(true))
+    await waitFor(() => expect(choice()).toBeDisabled())
+    rerender(settings(false))
+    answers.set('GET /api/push/key', { data: { publicKey: serverKey(1) } })
+    rerender(settings(true))
+
+    await waitFor(() => expect(choice()).toBeEnabled())
+    live.release()
   })
 })
 
 describe('a browser that cannot have push notifications', () => {
   async function expectObstacle(words: string) {
     await waitFor(() => expect(choice()).toHaveAccessibleDescription(words))
+    expect(screen.getByRole('status')).toHaveTextContent(words)
     expect(choice()).toBeDisabled()
     expect(choice()).not.toBeChecked()
   }

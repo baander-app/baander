@@ -89,15 +89,14 @@ describe('a message about new episodes', () => {
 })
 
 const SCAN = { category: 'background_jobs', eventType: 'library.scan_completed' } as const
-const PASSKEY = { category: 'security', eventType: 'security.passkey_deleted' } as const
+const PASSKEY = { category: 'security', eventType: 'user.passkey_deleted' } as const
 
 describe('a message of any kind', () => {
+  // The administration lies outside the shell with the player, so a press never goes there by itself.
   it.each<[string, string, Partial<NotificationItemData>, string]>([
-    ['Library scan completed', 'ROLE_ADMIN', SCAN, '/admin/library'],
-    ['Passkey removed', 'ROLE_SUPER_ADMIN', PASSKEY, '/admin/security'],
-    // Its page has the whole text, which the list cuts after two lines.
+    ['Library scan completed', 'ROLE_ADMIN', SCAN, '/notifications/message'],
     ['Library scan completed', 'ROLE_USER', SCAN, '/notifications/message'],
-    ['Passkey removed', 'ROLE_USER', PASSKEY, '/notifications/message'],
+    ['Passkey removed', 'ROLE_SUPER_ADMIN', PASSKEY, '/notifications/message'],
     ['Party invitation', 'ROLE_USER', { category: 'party', eventType: 'party.invited', party: 'jam' }, '/party/jam'],
   ])('shows its text below its title, as %s, and opens its page for %s', async (title, role, changes, page) => {
     signInWith(role)

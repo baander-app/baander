@@ -9,13 +9,18 @@ function abortError(): DOMException {
   return new DOMException('The lock request was aborted', 'AbortError')
 }
 
-type LockCallback<T> = () => Promise<T> | T
+type LockCallback<T> = (lock: { name: string } | null) => Promise<T> | T
 
 interface LockWaiter {
   grant: () => void
   reject: (error: unknown) => void
   signal?: AbortSignal
   onAbort?: () => void
+}
+
+interface LockRequestOptions {
+  signal?: AbortSignal
+  ifAvailable?: boolean
 }
 
 /** A single-lock manager: one holder at a time, FIFO waiters, abortable waits. */
@@ -26,14 +31,15 @@ export class FakeLockManager {
   readonly requests: Array<{ name: string; outcome: 'granted' | 'aborted' | 'pending' }> = []
 
   request<T>(name: string, callback: LockCallback<T>): Promise<T>
-  request<T>(name: string, options: { signal?: AbortSignal }, callback: LockCallback<T>): Promise<T>
+  request<T>(name: string, options: LockRequestOptions, callback: LockCallback<T>): Promise<T>
   request<T>(
     name: string,
-    optionsOrCallback: { signal?: AbortSignal } | LockCallback<T>,
+    optionsOrCallback: LockRequestOptions | LockCallback<T>,
     maybeCallback?: LockCallback<T>,
   ): Promise<T> {
     const options = typeof optionsOrCallback === 'function' ? {} : optionsOrCallback
     const callback = (typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback) as LockCallback<T>
+    if (options.ifAvailable && this.holder !== null) return Promise.resolve().then(() => callback(null))
     const entry = { name, outcome: 'pending' as 'granted' | 'aborted' | 'pending' }
     this.requests.push(entry)
 
@@ -51,7 +57,7 @@ export class FakeLockManager {
           this.holder = name
           waiter.signal?.removeEventListener('abort', waiter.onAbort!)
           Promise.resolve()
-            .then(callback)
+            .then(() => callback({ name }))
             .then(resolve, reject)
             .finally(() => this.release())
         },

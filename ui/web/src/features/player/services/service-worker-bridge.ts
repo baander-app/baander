@@ -62,7 +62,7 @@ export function onPressedMessage(open: (path: string) => void): void {
 }
 
 function openPressedMessage({ path, until }: OpenMessageRequest, replyPort: MessagePort | undefined): void {
-  const page = messagePath(path, window.location.origin);
+  const page = messagePath(path);
   if (!page || !openPage || !replyPort || !(until >= Date.now())) return;
   openPage(page);
   replyPort.postMessage({ type: 'SW_MESSAGE_OPENED' } satisfies OpenMessageReply);

@@ -71,14 +71,25 @@ describe('the page of a notification', () => {
     expect(screen.getByText(SCAN.body!)).toBeInTheDocument()
     expect(screen.getByText(formatDateTime(SCAN.createdAt, 'en'))).toHaveAttribute('datetime', SCAN.createdAt)
     expect(router.state.location.pathname).toBe('/notifications/scan')
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
-  it('leads an administrator there', async () => {
+  it('has a link to the administration for an administrator, and stays beside the player', async () => {
     signInWith('ROLE_USER', 'ROLE_ADMIN')
     const { router } = open(SCAN)
 
-    await screen.findByText('Another page')
+    const link = await screen.findByRole('link', { name: 'Open in Admin' })
+    expect(router.state.location.pathname).toBe('/notifications/scan')
+    await userEvent.click(link)
     expect(router.state.location.pathname).toBe('/admin/library')
+  })
+
+  it.each(['user.password_changed', 'token.revoked'])('has no such link for %s, which is about the own account', async eventType => {
+    signInWith('ROLE_USER', 'ROLE_ADMIN')
+    open({ ...SCAN, category: 'security', eventType })
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
   it.each([

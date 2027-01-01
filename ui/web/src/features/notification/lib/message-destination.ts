@@ -2,24 +2,32 @@ import { partyRoute, PARTY_INVITATIONS_ROUTE } from '@/features/party/party-rout
 import { episodeRoute, showRoute } from '@/features/podcasts/lib/podcast-routes'
 import type { NotificationItem } from '../api/notification-api'
 
-/** What a message is about, by the start of its event, for the subjects that only the administration has a page for. */
-const ADMINISTRATION: readonly (readonly [event: string, page: string])[] = [
-  ['security.', '/admin/security?tab=users'],
-  ['background_jobs.', '/admin?tab=jobs'],
-  ['library.', '/admin/library'],
-  ['user.', '/admin'],
-  ['admin_operations.', '/admin'],
-]
-
 type MessageSubject = Pick<NotificationItem, 'eventType' | 'party' | 'podcast'>
 
-/** The page that a message leads to, or null when its subject has none that this member can open. */
-export function messageDestination({ eventType, party, podcast }: MessageSubject, isAdmin: boolean): string | null {
+/**
+ * The page that a message goes on to, or null when its own page is the last one. It is never a page of the
+ * administration: that lies outside the shell with the player, and the way there ends the music.
+ */
+export function messageDestination({ eventType, party, podcast }: MessageSubject): string | null {
   if (party !== null) return partyRoute(party)
   if (podcast) return podcast.episode === null ? showRoute(podcast.show) : episodeRoute(podcast.episode)
-  // A message about a party that names none opens the invitations, where each has Join.
-  if (eventType.startsWith('party.')) return PARTY_INVITATIONS_ROUTE
-  if (!isAdmin) return null
 
+  // A message about a party that names none opens the invitations, where each has Join.
+  return eventType.startsWith('party.') ? PARTY_INVITATIONS_ROUTE : null
+}
+
+/** The start of an event, and the page on which an administrator sees what it is about. */
+const ADMINISTRATION: readonly (readonly [event: string, page: string])[] = [
+  ['library.', '/admin/library'],
+  ['transcode.', '/admin/media?tab=transcode'],
+  ['admin.user_registered', '/admin/security?tab=users'],
+  ['admin.health_degraded', '/admin?tab=diagnostics'],
+]
+
+/**
+ * The page of the administration about a message, for a link, or null without one. Events about the member's own
+ * account, such as `user.password_changed` or `token.revoked`, have none, whoever the member is.
+ */
+export function administrationPage({ eventType }: Pick<NotificationItem, 'eventType'>): string | null {
   return ADMINISTRATION.find(([event]) => eventType.startsWith(event))?.[1] ?? null
 }

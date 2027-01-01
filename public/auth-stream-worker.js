@@ -581,22 +581,26 @@
 
   // src/features/notification/push/message-address.ts
   var MESSAGE_PATH = /^\/notifications\/[\w-]+$/;
-  function messagePath(address, origin) {
+  function messagePath(address) {
     if (typeof address !== "string") return null;
-    let url;
+    let path;
     try {
-      url = new URL(address, origin);
+      path = new URL(address, "https://baander.app").pathname;
     } catch {
       return null;
     }
-    return url.origin === origin && MESSAGE_PATH.test(url.pathname) ? url.pathname : null;
+    return MESSAGE_PATH.test(path) ? path : null;
   }
+
+  // src/features/notification/push/push-lock.ts
+  var PUSH_LOCK = "baander-push";
 
   // src/features/notification/push/subscribed-account.ts
   var DB_NAME2 = "baander-push";
   var DB_VERSION2 = 1;
   var STORE_NAME2 = "push";
   var RECORD_ID2 = "subscribed-account";
+  var ANSWER_LIMIT_MS = 3e3;
   function openDb2() {
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME2, DB_VERSION2);
@@ -622,7 +626,7 @@
     }
   }
   async function readSubscribedAccount() {
-    const record = await inStore("readonly", (store) => store.get(RECORD_ID2));
+    const record = await within(ANSWER_LIMIT_MS, inStore("readonly", (store) => store.get(RECORD_ID2)));
     return record?.account ?? null;
   }
 
@@ -633,19 +637,15 @@
   var READ_LIMIT_MS = 3e3;
   var DROP_LIMIT_MS = 5e3;
   var CONFIRM_LIMIT_MS = 700;
-  function messageFrom(title, body, address) {
-    if (typeof title !== "string" || title === "") return null;
-    return {
-      title,
-      body: typeof body === "string" ? body : "",
-      path: messagePath(address, self.location.origin)
-    };
-  }
-  function readMessage({ data, notification }) {
-    if (!data) return notification ? messageFrom(notification.title, notification.body, notification.navigate) : null;
+  function readMessage({ data }) {
     try {
-      const { title, body, url } = data.json();
-      return messageFrom(title, body, url);
+      const { title, body, url } = data?.json();
+      if (typeof title !== "string" || title === "") return null;
+      return {
+        title,
+        body: typeof body === "string" ? body : "",
+        path: messagePath(url)
+      };
     } catch {
       return null;
     }
@@ -674,13 +674,15 @@
     });
   }
   async function dropSubscription() {
-    const subscription = await self.registration.pushManager.getSubscription();
-    await subscription?.unsubscribe();
+    await navigator.locks.request(PUSH_LOCK, { ifAvailable: true }, async (lock) => {
+      if (lock === null || await currentReader() !== "somebody-else") return;
+      await within(DROP_LIMIT_MS, self.registration.pushManager.getSubscription().then((subscription) => subscription?.unsubscribe()));
+    });
   }
   async function receive(event) {
     const reader = await currentReader();
     await showMessage(reader === "subscriber" ? readMessage(event) : null);
-    if (reader === "somebody-else") await within(DROP_LIMIT_MS, dropSubscription()).catch(() => {
+    if (reader === "somebody-else") await dropSubscription().catch(() => {
     });
   }
   async function nearestWindow() {
@@ -716,6 +718,6 @@
   self.addEventListener("notificationclick", (event) => {
     event.notification.close();
     const { path } = event.notification.data ?? {};
-    event.waitUntil(openMessage(messagePath(path, self.location.origin)));
+    event.waitUntil(openMessage(messagePath(path)));
   });
 })();

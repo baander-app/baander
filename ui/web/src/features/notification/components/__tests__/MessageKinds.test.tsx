@@ -1,9 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LiveCoordinatorContext } from '@/shared/live/context'
-import { startLiveClient } from '../../../../../tests/live-updates/live-client'
+import { LiveClientProvider, startLiveClient } from '../../../../../tests/live-updates/live-client'
 import { refusedWith, renderAt } from '../../../../../tests/pages'
 import { TestThemeProvider } from '../../../../../tests/TestThemeProvider'
 import { MessageKinds } from '../MessageKinds'
@@ -122,6 +120,25 @@ describe('the kinds of notifications', () => {
     expect(push).toBeChecked()
   })
 
+  it('are read again when the settings open, with what the server offers by then', async () => {
+    server.isOffered = choice => isOffered(choice) && choice.channel !== 'push'
+    // With the live updates, which alone decide when a cached query is read again.
+    const live = startLiveClient(['notifications'])
+    const settings = (isOpen: boolean) => (
+      <LiveClientProvider live={live}>
+        <TestThemeProvider>{isOpen && <MessageKinds />}</TestThemeProvider>
+      </LiveClientProvider>
+    )
+    const { rerender } = render(settings(true))
+    await screen.findByRole('switch', { name: 'Security Email' })
+    rerender(settings(false))
+    server.isOffered = isOffered
+    rerender(settings(true))
+
+    expect(await screen.findByRole('switch', { name: 'Security Push' })).toBeInTheDocument()
+    live.release()
+  })
+
   it('can be read again after a failure', async () => {
     server.failure = refusedWith(503, 'Not now')
     show()
@@ -133,15 +150,17 @@ describe('the kinds of notifications', () => {
   })
 
   it('follow a change from another tab', async () => {
-    const { client, coordinator, release } = startLiveClient(['notifications'])
-    render(
-      <QueryClientProvider client={client}>
-        <LiveCoordinatorContext.Provider value={coordinator}>
-          <TestThemeProvider><MessageKinds /></TestThemeProvider>
-        </LiveCoordinatorContext.Provider>
-      </QueryClientProvider>,
-    )
+    const live = startLiveClient(['notifications'])
+    const { coordinator, release } = live
+    render(<LiveClientProvider live={live}><TestThemeProvider><MessageKinds /></TestThemeProvider></LiveClientProvider>)
     const email = await screen.findByRole('switch', { name: 'New episodes Email' })
+    // The own choices before it, a refused one among them, keep nothing from the live updates.
+    await userEvent.click(screen.getByRole('switch', { name: 'Security Push' }))
+    await waitFor(() => expect(server.writes).toHaveLength(1))
+    server.failure = refusedWith(503, 'Not now')
+    await userEvent.click(screen.getByRole('switch', { name: 'Security Email' }))
+    await screen.findByRole('alert')
+    server.failure = null
     expect(email).not.toBeChecked()
 
     server.choices = server.choices.map(choice => ({ ...choice, enabled: true }))

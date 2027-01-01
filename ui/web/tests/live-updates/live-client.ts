@@ -1,4 +1,7 @@
+import { createElement, type ReactNode } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { vi } from 'vitest'
+import { LiveCoordinatorContext } from '@/shared/live/context'
 import { LIVE_QUERY_DESCRIPTORS } from '@/shared/live/descriptors'
 import type { LiveFamily } from '@/shared/live/protocol'
 import { OwnedQueryClient } from '@/shared/live/query-client'
@@ -30,6 +33,20 @@ export function startLiveClient(families: LiveFamily[]) {
   const releases = [() => client.dispose(), client.attach(), coordinator.start()]
 
   return { client, coordinator, release: () => releases.reverse().forEach(release => release()) }
+}
+
+interface LiveClientProps {
+  live: Pick<ReturnType<typeof startLiveClient>, 'client' | 'coordinator'>
+  children: ReactNode
+}
+
+/** Gives its children the query client of `startLiveClient`, as the application does. */
+export function LiveClientProvider({ live: { client, coordinator }, children }: LiveClientProps) {
+  return createElement(
+    QueryClientProvider,
+    { client },
+    createElement(LiveCoordinatorContext.Provider, { value: coordinator }, children),
+  )
 }
 
 /** The families whose changes make the application read `key` again. */

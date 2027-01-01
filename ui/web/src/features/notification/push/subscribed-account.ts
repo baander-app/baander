@@ -3,10 +3,14 @@
  * before it shows a text, and it can read IndexedDB but no local storage.
  */
 
+import { within } from '@/shared/utils/time-limit'
+
 const DB_NAME = 'baander-push'
 const DB_VERSION = 1
 const STORE_NAME = 'push'
 const RECORD_ID = 'subscribed-account'
+/** Pages read and write it while they hold the lock of push messages, which a silent database would keep. */
+const ANSWER_LIMIT_MS = 3_000
 
 interface AccountRecord {
   id: string
@@ -41,15 +45,15 @@ async function inStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore
 }
 
 export async function readSubscribedAccount(): Promise<string | null> {
-  const record = await inStore<AccountRecord | undefined>('readonly', store => store.get(RECORD_ID))
+  const record = await within(ANSWER_LIMIT_MS, inStore<AccountRecord | undefined>('readonly', store => store.get(RECORD_ID)))
 
   return record?.account ?? null
 }
 
 export async function rememberSubscribedAccount(account: string): Promise<void> {
-  await inStore('readwrite', store => store.put({ id: RECORD_ID, account } satisfies AccountRecord))
+  await within(ANSWER_LIMIT_MS, inStore('readwrite', store => store.put({ id: RECORD_ID, account } satisfies AccountRecord)))
 }
 
 export async function forgetSubscribedAccount(): Promise<void> {
-  await inStore('readwrite', store => store.delete(RECORD_ID))
+  await within(ANSWER_LIMIT_MS, inStore('readwrite', store => store.delete(RECORD_ID)))
 }

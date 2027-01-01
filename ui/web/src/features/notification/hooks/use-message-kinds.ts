@@ -6,6 +6,7 @@ import {
   type GetNotificationPreferenceIndex200,
 } from '@/shared/api-client/gen/endpoints'
 import { useLiveCoordinator } from '@/shared/live/context'
+import { useReadOnOpen } from './use-read-on-open'
 
 /** The kinds of messages that a member chooses, in the order of the settings. The others have no choice to make. */
 const KINDS = ['podcasts', 'party', 'background_jobs', 'security'] as const
@@ -49,7 +50,10 @@ function kindsOf({ data = [] }: GetNotificationPreferenceIndex200): MessageKinds
 }
 
 export function useMessageKinds() {
-  return useGetNotificationPreferenceIndex({ query: { staleTime: 30_000, select: kindsOf } })
+  const kinds = useGetNotificationPreferenceIndex({ query: { select: kindsOf } })
+  useReadOnOpen(kinds)
+
+  return kinds
 }
 
 export function useChooseMessages(kind: MessageKindName, channel: MessageChannel) {

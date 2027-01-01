@@ -1,5 +1,6 @@
 import { EPISODE_MESSAGE, SCAN_MESSAGE } from './fixture-state'
 import {
+  changePermission,
   expect,
   hang,
   open,
@@ -54,6 +55,35 @@ test.describe('push notifications in this browser', () => {
     await expect(pushSwitch(page)).not.toBeChecked()
     await expect.poll(async () => (await stateOf(request)).removals).toEqual([endpoint])
     expect(await subscribedEndpoint(page)).toBeNull()
+  })
+
+  test('are turned off without a connection, and need one to be turned on', async ({ page, request, context }) => {
+    await signIn(page, 'ghita', '/settings')
+    await turnOnPush(page, request)
+    await context.setOffline(true)
+    await pushSwitch(page).click()
+    await expect(pushSwitch(page)).not.toBeChecked()
+    await expect.poll(() => subscribedEndpoint(page)).toBeNull()
+
+    await pushSwitch(page).click()
+    await expect(page.getByText('Could not turn on push notifications. Try again.')).toBeVisible()
+    await expect(pushSwitch(page)).not.toBeChecked()
+  })
+
+  test('come back once a permission that was blocked is given back', async ({ page, request }) => {
+    await signIn(page, 'ghita', '/settings')
+    await turnOnPush(page, request)
+    const first = await subscribedEndpoint(page)
+    await changePermission(page, 'denied')
+    await expect(pushSwitch(page)).toBeDisabled()
+    await expect(page.getByText(/^You have blocked notifications from Bånder/)).toBeVisible()
+    await changePermission(page, 'granted')
+
+    await expect(pushSwitch(page)).toBeChecked()
+    await expect.poll(async () => (await stateOf(request)).registrations).toHaveLength(2)
+    const second = await subscribedEndpoint(page)
+    expect(second).not.toBe(first)
+    expect((await stateOf(request)).registrations.at(-1)).toEqual({ account: 'ghita', endpoint: second })
   })
 })
 

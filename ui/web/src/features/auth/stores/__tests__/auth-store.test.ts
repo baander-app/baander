@@ -605,12 +605,13 @@ describe('useAuthStore', () => {
   })
 
   describe('push messages', () => {
-    it('end after the tombstone that the service worker reads, and before the tab gives up its credentials', async () => {
+    it('end after the tombstone that the service worker reads, once the other tabs and the server hear of the sign-out', async () => {
       await hydrateFrom(liveRecord(4, 'access-token-123'))
       mockEndPushOnSignOut.mockImplementationOnce(async () => {
         expect(storage.record).toEqual({ epoch: 5, cleared: true })
+        expect(postedEvents()).toEqual([{ type: 'cleared', epoch: 5 }])
+        expect(mockDrainPendingLogouts).toHaveBeenCalledOnce()
         expect(useAuthStore.getState().isAuthenticated).toBe(true)
-        expect(postedEvents()).toEqual([])
       })
 
       await useAuthStore.getState().logout()
@@ -627,8 +628,11 @@ describe('useAuthStore', () => {
 
       const logout = useAuthStore.getState().logout()
       await vi.waitFor(() => expect(mockEndPushOnSignOut).toHaveBeenCalled())
+      // The announcement has come back to this tab by then, which must not load the login page for it.
+      await vi.waitFor(() => expect(mockLoadStoredAuth).toHaveBeenCalled())
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(useAuthStore.getState().isAuthenticated).toBe(true)
+      expect(location.href).toBe(LOGIN_PAGE)
 
       dropped()
       await logout

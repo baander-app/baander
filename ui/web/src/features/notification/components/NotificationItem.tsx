@@ -2,7 +2,6 @@ import { focusVisibleRing, textRole } from '@/shared/theme'
 import { useTranslation } from '@/shared/i18n'
 import { ContentText } from '@/shared/typography'
 import { notificationCategoryColors } from '@/features/notification/category-colors'
-import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import styled, { css } from 'styled-components'
@@ -84,7 +83,6 @@ const Join = styled.span`
 export function NotificationItem({ notification }: { notification: NotificationItemType }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const isAdmin = useIsAdmin()
   const { markRead } = useNotificationActions()
   const barColor = notificationCategoryColors[notification.category] ?? 'var(--color-muted-foreground)'
 
@@ -98,8 +96,8 @@ export function NotificationItem({ notification }: { notification: NotificationI
       }
     }
 
-    // A message without a page for its subject has its whole text on its own page.
-    navigate(messageDestination(notification, isAdmin) ?? messageRoute(notification.publicId))
+    // Its own page has the whole text, and for an administrator a link.
+    navigate(messageDestination(notification) ?? messageRoute(notification.publicId))
 
     // Close popout after navigation
     useNotificationStore.getState().setPopoutOpen(false)

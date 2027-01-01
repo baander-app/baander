@@ -37,6 +37,10 @@ export class FakePush {
   /** What the member answers when the browser asks. */
   answer: NotificationPermission = 'granted'
   readonly stored = new FakeIndexedDb()
+  /** What the browser still shows. */
+  readonly shown: { close: ReturnType<typeof vi.fn> }[] = []
+  readonly getNotifications = vi.fn(async () => this.shown)
+  readonly permissionStatus = new EventTarget()
   readonly locks = new FakeLockManager()
   private count = 0
 
@@ -59,6 +63,12 @@ export class FakePush {
     return this.subscription
   }
 
+  /** Changes the permission as a member does in the settings of the browser. */
+  setPermission(permission: NotificationPermission) {
+    this.permission = permission
+    this.permissionStatus.dispatchEvent(new Event('change'))
+  }
+
   get account(): unknown {
     return this.stored.records('push').get('subscribed-account')?.account ?? null
   }
@@ -66,12 +76,13 @@ export class FakePush {
 
 /** Gives the page a browser with push messages. The returned function takes it away again. */
 export function installPush(push: FakePush): () => void {
-  const registration = { pushManager: push }
+  const registration = { pushManager: push, getNotifications: push.getNotifications }
   const restoreLocks = installLocks(push.locks)
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
     value: { ready: Promise.resolve(registration), getRegistration: async () => registration },
   })
+  Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async () => push.permissionStatus } })
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true })
   vi.stubGlobal('PushManager', class {})
   vi.stubGlobal('Notification', {
@@ -84,6 +95,7 @@ export function installPush(push: FakePush): () => void {
     restoreLocks()
     vi.unstubAllGlobals()
     Reflect.deleteProperty(navigator, 'serviceWorker')
+    Reflect.deleteProperty(navigator, 'permissions')
     Reflect.deleteProperty(window, 'isSecureContext')
   }
 }

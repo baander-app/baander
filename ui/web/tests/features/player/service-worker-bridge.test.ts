@@ -225,7 +225,6 @@ it('goes to a pressed message, then confirms it to the worker', async () => {
 
 it.each([
   ['for another page', { path: '/admin/security' }],
-  ['for another origin', { path: `https://foreign.baander.app${MESSAGE_PATH}` }],
   ['after the worker has opened another window', { until: Date.now() - 1 }],
   ['without a time', { until: undefined }],
 ])('stays where it is at a press %s', async (_, overrides) => {

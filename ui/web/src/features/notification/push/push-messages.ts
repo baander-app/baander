@@ -6,6 +6,7 @@ import { createLogger } from '@/shared/lib/logger'
 import { within } from '@/shared/utils/time-limit'
 import { assertCurrentOwnership, capturePrincipal, type OwnershipStamp } from '@/shared/live/ownership'
 import { registerSubscription, type RegistrationRefusal } from '../api/push-api'
+import { currentPermission, subscribeToPermission } from './push-permission'
 import { currentSubscription, drop, endSubscription, subscribe, withPushLock } from './push-subscription'
 import { pushSupport } from './push-support'
 import { setPushWish, wantsPush } from './push-wish'
@@ -14,6 +15,7 @@ import { forgetSubscribedAccount, readSubscribedAccount, rememberSubscribedAccou
 const COMPARE_AFTER_MS = 60 * 60 * 1_000
 /** A request without an end would keep the lock, and with it every other change in this browser. */
 const SERVER_LIMIT_MS = 30_000
+const STORE_LIMIT_MS = 3_000
 
 const logger = createLogger('PushMessages')
 
@@ -53,7 +55,7 @@ function signedInAccount(): string | null {
 
 /** Whether any tab is signed in: this one learns of another's sign-in a moment later. */
 async function isBrowserSignedIn(): Promise<boolean> {
-  const record = await loadStoredAuth()
+  const record = await within(STORE_LIMIT_MS, loadStoredAuth())
 
   return record !== null && !isClearedRecord(record)
 }
@@ -101,7 +103,7 @@ export function alignPushMessages(): Promise<void> {
     const account = signedInAccount()
     const subscribed = await readSubscribedAccount()
     // `subscribe()` would ask for a permission that nobody has given yet.
-    const isWanted = account !== null && wantsPush(account) && Notification.permission === 'granted'
+    const isWanted = account !== null && wantsPush(account) && currentPermission() === 'granted'
     // The server refuses an account that has to confirm its address. What it has here waits with it.
     if (isWanted && !selectAwaitsVerification(useAuthStore.getState())) {
       await subscribeAccount(account, subscribed === account)
@@ -121,12 +123,12 @@ async function giveUp(account: string): Promise<void> {
   })
 }
 
-/**
- * Turns push messages on. `permission` is what the member answers to the browser, which the press itself has to ask for.
- * A member who refuses keeps them off; that is no failure.
- */
-export async function turnOnPushMessages(account: string, permission: Promise<NotificationPermission>): Promise<void> {
-  if (await permission !== 'granted') return
+/** Turns push messages on for the signed-in `account`, once the member has given the permission. */
+export async function turnOnPushMessages(account: string): Promise<void> {
+  // The question for the permission can stand longer than the sign-in.
+  if (signedInAccount() !== account) return
+  // Requests wait for a lost connection, and the member would wait with them.
+  if (!navigator.onLine) throw new Error('There is no connection')
   setPushWish(account, true)
   try {
     await alignPushMessages()
@@ -158,7 +160,8 @@ export async function turnOffPushMessages(account: string): Promise<void> {
 
 /**
  * Compares wish, permission, key and subscription when the app starts, after each sign-in, once the account has
- * confirmed its address, and when the page is seen again an hour after the last time. The returned function ends that.
+ * confirmed its address or the member has given the permission again, and when the page is seen again an hour after the
+ * last time. The returned function ends that.
  */
 export function startPushMessages(): () => void {
   if (pushSupport() !== 'supported') return () => {}
@@ -187,10 +190,17 @@ export function startPushMessages(): () => void {
     if (document.visibilityState === 'visible' && Date.now() - comparedAt >= COMPARE_AFTER_MS) compare()
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
+  let permission = currentPermission()
+  const unsubscribePermission = subscribeToPermission(() => {
+    const before = permission
+    permission = currentPermission()
+    if (permission === 'granted' && before !== 'granted') compare()
+  })
   compare()
 
   return () => {
     unsubscribe()
+    unsubscribePermission()
     document.removeEventListener('visibilitychange', onVisibilityChange)
   }
 }

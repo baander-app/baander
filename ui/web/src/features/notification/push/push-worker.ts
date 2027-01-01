@@ -3,6 +3,7 @@
 import { isClearedRecord, loadStoredAuth } from '@/shared/crypto/auth-db'
 import { within } from '@/shared/utils/time-limit'
 import { messagePath } from './message-address'
+import { PUSH_LOCK } from './push-lock'
 import { readSubscribedAccount } from './subscribed-account'
 import type { OpenMessageReply, OpenMessageRequest } from './worker-messages'
 
@@ -22,31 +23,16 @@ interface Message {
   path: string | null
 }
 
-/** What the browser read itself from a message in the declarative form. Such an event has no `data`. */
-interface DeclaredMessage {
-  title: string
-  body: string
-  navigate?: string
-}
-
-type PushEventOfMessage = PushEvent & { readonly notification?: DeclaredMessage | null }
-
-function messageFrom(title: unknown, body: unknown, address: unknown): Message | null {
-  if (typeof title !== 'string' || title === '') return null
-
-  return {
-    title,
-    body: typeof body === 'string' ? body : '',
-    path: messagePath(address, self.location.origin),
-  }
-}
-
-function readMessage({ data, notification }: PushEventOfMessage): Message | null {
-  if (!data) return notification ? messageFrom(notification.title, notification.body, notification.navigate) : null
+function readMessage({ data }: PushEvent): Message | null {
   try {
-    const { title, body, url } = data.json() as Record<string, unknown>
+    const { title, body, url } = data?.json() as Record<string, unknown>
+    if (typeof title !== 'string' || title === '') return null
 
-    return messageFrom(title, body, url)
+    return {
+      title,
+      body: typeof body === 'string' ? body : '',
+      path: messagePath(url),
+    }
   } catch {
     return null
   }
@@ -83,15 +69,19 @@ function showMessage(message: Message | null): Promise<void> {
 }
 
 async function dropSubscription(): Promise<void> {
-  const subscription = await self.registration.pushManager.getSubscription()
-  await subscription?.unsubscribe()
+  // A page that holds the lock is changing the subscription, and the next sign-in may have come meanwhile.
+  await navigator.locks.request(PUSH_LOCK, { ifAvailable: true }, async lock => {
+    if (lock === null || await currentReader() !== 'somebody-else') return
+    await within(DROP_LIMIT_MS, self.registration.pushManager.getSubscription()
+      .then(subscription => subscription?.unsubscribe()))
+  })
 }
 
 /** Shows something for every event: Safari takes the permission from a site that stays silent. */
-async function receive(event: PushEventOfMessage): Promise<void> {
+async function receive(event: PushEvent): Promise<void> {
   const reader = await currentReader()
   await showMessage(reader === 'subscriber' ? readMessage(event) : null)
-  if (reader === 'somebody-else') await within(DROP_LIMIT_MS, dropSubscription()).catch(() => {})
+  if (reader === 'somebody-else') await dropSubscription().catch(() => {})
 }
 
 async function nearestWindow(): Promise<WindowClient | undefined> {
@@ -134,5 +124,5 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   const { path } = (event.notification.data ?? {}) as { path?: unknown }
-  event.waitUntil(openMessage(messagePath(path, self.location.origin)))
+  event.waitUntil(openMessage(messagePath(path)))
 })

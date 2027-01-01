@@ -598,6 +598,7 @@
     "gone": "This notification is gone.",
     "opening": "Opening the notification…",
     "openFailed": "Could not open this notification.",
+    "openInAdmin": "Open in Admin",
     "party": {
       "join": "Join"
     }

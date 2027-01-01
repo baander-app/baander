@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import styled from 'styled-components'
 import { Switch } from '@/shared/components/ui/switch'
+import { usePressedChoice } from '@/shared/hooks/use-pressed-choice'
 import { textRole } from '@/shared/theme'
 import { useSetShowMessages } from '../api/hooks'
 import type { ShowDetail } from '../api/types'
@@ -20,20 +20,12 @@ const Choice = styled.label`
 
 /** Whether the member gets a message when the show has new episodes. */
 export function ShowMessages({ show: { publicId, choice } }: { show: ShowDetail }) {
-  const set = useSetShowMessages(publicId)
-  // Rendered before the next press. The mutation reports its `variables` a task later, so a quick second press would
-  // turn the old state once more.
-  const [wanted, setWanted] = useState<boolean | null>(null)
-
-  function change(notify: boolean) {
-    setWanted(notify)
-    set.mutate(notify, { onSettled: () => setWanted(null) })
-  }
+  const [isOn, press] = usePressedChoice(choice.notify, useSetShowMessages(publicId))
 
   return (
     <Choice>
       Tell me about new episodes
-      <Switch checked={wanted ?? choice.notify} onCheckedChange={change} />
+      <Switch checked={isOn} onCheckedChange={press} />
     </Choice>
   )
 }

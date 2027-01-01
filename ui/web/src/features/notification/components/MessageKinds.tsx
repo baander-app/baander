@@ -1,10 +1,10 @@
-import { useId, useState } from 'react'
-import { notifyManager } from '@tanstack/react-query'
+import { useId } from 'react'
 import styled from 'styled-components'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { Card, CardContent } from '@/shared/components/ui/card'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Switch } from '@/shared/components/ui/switch'
+import { usePressedChoice } from '@/shared/hooks/use-pressed-choice'
 import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import {
@@ -99,21 +99,13 @@ function ChannelSwitch({ kind, choice: { channel, isOn }, column, titleId }: Cha
   const { t } = useTranslation()
   const labelId = useId()
   const choose = useChooseMessages(kind, channel)
-  // Rendered before the next press. The mutation reports its `variables` a task later, so a quick second press would
-  // turn the old state once more.
-  const [wanted, setWanted] = useState<boolean | null>(null)
-
-  function change(next: boolean) {
-    setWanted(next)
-    // In the same queue as the new choice in the cache, which would otherwise show a moment too late.
-    choose.mutate(next, { onSettled: () => notifyManager.schedule(() => setWanted(null)) })
-  }
+  const [isShownOn, press] = usePressedChoice(isOn, choose)
 
   return (
     <>
       <Choice $column={column}>
         <span id={labelId}>{t(`settings.notifications.channel.${channel}`)}</span>
-        <Switch aria-labelledby={`${titleId} ${labelId}`} checked={wanted ?? isOn} onCheckedChange={change} />
+        <Switch aria-labelledby={`${titleId} ${labelId}`} checked={isShownOn} onCheckedChange={press} />
       </Choice>
       {choose.isError && <Failure role="alert">{t('settings.notifications.changeFailed')}</Failure>}
     </>

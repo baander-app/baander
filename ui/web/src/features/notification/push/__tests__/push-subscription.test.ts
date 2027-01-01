@@ -69,6 +69,41 @@ describe('signing out', () => {
     expect(push.getSubscription).not.toHaveBeenCalled()
   })
 
+  it('closes what the browser still shows, before the next person sits there', async () => {
+    push.seed('ghita')
+    push.shown.push({ close: vi.fn() }, { close: vi.fn() })
+    await endPushOnSignOut('ghita')
+
+    push.shown.forEach(({ close }) => expect(close).toHaveBeenCalledOnce())
+  })
+
+  it.each([
+    ['fails', async () => { throw new Error('No notifications') }],
+    ['never answers', never],
+  ])('drops the subscription and comes to its end when the search for them %s', async (_, search) => {
+    vi.useFakeTimers()
+    const subscription = push.seed('ghita')
+    push.getNotifications.mockImplementation(search)
+    const over = vi.fn()
+    endPushOnSignOut('ghita').then(over)
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_LIMIT_MS)
+
+    expect(over).toHaveBeenCalledOnce()
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('gives the lock back when the database never answers', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('indexedDB', { open: () => ({}) })
+    push.seed('ghita')
+    endPushOnSignOut('ghita')
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_LIMIT_MS)
+    expect(push.locks.isHeld()).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(push.locks.isHeld()).toBe(false)
+  })
+
   it('does not wait for an account that never asked for push messages here, but tidies up behind it', async () => {
     const left = push.seed('ove')
     const release = push.locks.hold('baander-push')

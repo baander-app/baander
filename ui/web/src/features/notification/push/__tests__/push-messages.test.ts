@@ -64,7 +64,6 @@ async function settled() {
   await vi.waitFor(() => expect(push.locks.isHeld()).toBe(false))
 }
 
-const turnOn = (account: string) => turnOnPushMessages(account, Notification.requestPermission())
 const registered = () => register.mock.calls.map(([{ endpoint }]) => endpoint)
 
 beforeEach(() => {
@@ -89,8 +88,7 @@ afterEach(() => {
 
 describe('turning push messages on', () => {
   it('subscribes with the key of the server and registers', async () => {
-    push.permission = 'default'
-    await turnOn('ghita')
+    await turnOnPushMessages('ghita')
 
     expect(push.subscribe).toHaveBeenCalledExactlyOnceWith({ userVisibleOnly: true, applicationServerKey: keyBytes(1) })
     expect(register).toHaveBeenCalledExactlyOnceWith({
@@ -103,14 +101,20 @@ describe('turning push messages on', () => {
     expect(wantsPush('ghita')).toBe(true)
   })
 
-  it.each(['denied', 'default'] as const)('leaves everything as it was when the member answers "%s"', async answer => {
-    push.permission = 'default'
-    push.answer = answer
-    await turnOn('ghita')
+  it('does nothing for an account that has signed out while the question for the permission was open', async () => {
+    signIn('ove')
+    await turnOnPushMessages('ghita')
 
-    expect(push.subscribe).not.toHaveBeenCalled()
-    expect(readKey).not.toHaveBeenCalled()
     expect(wantsPush('ghita')).toBe(false)
+    expect(readKey).not.toHaveBeenCalled()
+  })
+
+  it('fails at once without a connection', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValueOnce(false)
+
+    await expect(turnOnPushMessages('ghita')).rejects.toThrow('There is no connection')
+    expect(wantsPush('ghita')).toBe(false)
+    expect(push.subscribe).not.toHaveBeenCalled()
   })
 
   it('drops what another account has left before the worker takes messages for this one', async () => {
@@ -124,7 +128,7 @@ describe('turning push messages on', () => {
       expect(push.account).toBe('ghita')
       return push.seed(null)
     })
-    await turnOn('ghita')
+    await turnOnPushMessages('ghita')
 
     expect(left.unsubscribe).toHaveBeenCalledOnce()
     expect(registered()).toEqual([push.subscription!.endpoint])
@@ -135,7 +139,7 @@ describe('turning push messages on', () => {
       readKey.mockResolvedValue({ data: { publicKey: serverKey(2) } })
       throw refusedWith(409, 'Subscription could not be registered.')
     })
-    await turnOn('ghita')
+    await turnOnPushMessages('ghita')
 
     expect(register.mock.calls.map(([{ applicationServerKey }]) => applicationServerKey)).toEqual([serverKey(1), serverKey(2)])
     expect(new Set(registered())).toHaveProperty('size', 2)
@@ -149,7 +153,7 @@ describe('turning push messages on', () => {
     ['the server fails', refusedWith(503, 'Not now'), false],
   ])('leaves nothing behind when %s', async (_, refusal, isUnknownService) => {
     register.mockRejectedValue(refusal)
-    const failure = await turnOn('ghita').catch((error: unknown) => error)
+    const failure = await turnOnPushMessages('ghita').catch((error: unknown) => error)
 
     expect(failure instanceof UnknownPushServiceError).toBe(isUnknownService)
     expect(failure).toBeInstanceOf(Error)
@@ -163,14 +167,31 @@ describe('turning push messages on', () => {
     Object.assign(refusal.response!.data as object, { error: { details: { endpoint: 'Too long' } } })
     register.mockRejectedValue(refusal)
 
-    await expect(turnOn('ghita')).rejects.toBe(refusal)
+    await expect(turnOnPushMessages('ghita')).rejects.toBe(refusal)
   })
 
-  it('does not keep the other tabs waiting for a server that never answers', async () => {
+  it.each([
+    ['its key', () => readKey.mockReturnValue(new Promise(() => {}))],
+    ['a registration', () => register.mockReturnValue(new Promise(() => {}))],
+  ])('does not keep the other tabs waiting for a server that never answers %s', async (_, hang) => {
     vi.useFakeTimers()
-    readKey.mockReturnValue(new Promise(() => {}))
-    const failure = turnOn('ghita').catch((error: unknown) => error)
+    hang()
+    const failure = turnOnPushMessages('ghita').catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(await failure).toBeInstanceOf(Error)
+    expect(push.locks.isHeld()).toBe(false)
+  })
+
+  it('does not keep them waiting for a database that no longer takes the account', async () => {
+    vi.useFakeTimers()
+    const open = vi.fn(() => ({})).mockImplementationOnce(() => push.stored.open())
+    vi.stubGlobal('indexedDB', { open })
+    const failure = turnOnPushMessages('ghita').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(push.subscribe).not.toHaveBeenCalled()
+    // Giving the wish up reads the record once more, which has its own time.
+    await vi.advanceTimersByTimeAsync(3_000)
 
     expect(await failure).toBeInstanceOf(Error)
     expect(push.locks.isHeld()).toBe(false)
@@ -179,7 +200,7 @@ describe('turning push messages on', () => {
   it('fails when the second subscription is refused as well', async () => {
     register.mockRejectedValue(refusedWith(409, 'Subscription could not be registered.'))
 
-    await expect(turnOn('ghita')).rejects.toThrow()
+    await expect(turnOnPushMessages('ghita')).rejects.toThrow()
     expect(register).toHaveBeenCalledTimes(2)
     expect(push.subscription).toBeNull()
   })
@@ -187,7 +208,7 @@ describe('turning push messages on', () => {
 
 describe('turning push messages off', () => {
   beforeEach(async () => {
-    await turnOn('ghita')
+    await turnOnPushMessages('ghita')
   })
 
   it('ends them in the browser and on the server', async () => {
@@ -325,6 +346,52 @@ describe('the comparison', () => {
     signIn('ove')
     await vi.waitFor(() => expect(left.unsubscribe).toHaveBeenCalledOnce())
     await vi.waitFor(() => expect(push.account).toBeNull())
+  })
+
+  it('takes no address for a sign-in that ended before the browser subscribed', async () => {
+    setPushWish('ghita', true)
+    readKey.mockImplementation(async () => {
+      signOut()
+      return { data: { publicKey: serverKey(1) } }
+    })
+    await startApp()
+
+    expect(push.subscribe).not.toHaveBeenCalled()
+    expect(push.account).toBeNull()
+  })
+
+  it.each([
+    ['tells it', (permission: NotificationPermission) => push.setPermission(permission)],
+    ['tells it only when the page is seen again', (permission: NotificationPermission) => {
+      push.permission = permission
+      document.dispatchEvent(new Event('visibilitychange'))
+    }],
+  ])('subscribes again once a blocked permission is given back, when the browser %s', async (_, change) => {
+    setPushWish('ghita', true)
+    await startApp()
+    expect(register).toHaveBeenCalledOnce()
+    change('denied')
+    push.subscription = null
+    await settled()
+    expect(register).toHaveBeenCalledOnce()
+
+    change('granted')
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(2))
+    expect(registered().at(-1)).toBe(push.subscription!.endpoint)
+    change('granted')
+    await settled()
+    expect(register).toHaveBeenCalledTimes(2)
+  })
+
+  it('no longer watches the permission once it is stopped', async () => {
+    setPushWish('ghita', true)
+    push.permission = 'denied'
+    await startApp()
+    stop()
+    push.setPermission('granted')
+    await settled()
+
+    expect(register).not.toHaveBeenCalled()
   })
 
   it('drops what a sign-in that ended elsewhere has left, unless another tab is signed in', async () => {

@@ -92,7 +92,7 @@ interface AuthState {
    * Ends the session in this tab at once: the logout is recorded beside the credential tombstone and
    * delivered to the server afterwards, so the returned promise settles after the local clear, whether
    * or not the server can be reached. Only an account with push messages in this browser waits up to a
-   * second more, for the browser to drop its subscription.
+   * second more, for the browser to drop its subscription; the other tabs and the server do not wait.
    */
   logout: () => Promise<void>
   /**
@@ -127,6 +127,8 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
   let generation = 0
   // The epoch of the record this tab's credentials came from; null while it holds none.
   let heldEpoch: number | null = null
+  // While this tab waits for its browser to drop the push subscription, with the sign-out already announced.
+  let isSigningOut = false
 
   const pushToken = (token: string | null) => postTokenToWorker(token).catch((error) => {
     logger.warn('Failed to push token to service worker:', error)
@@ -185,6 +187,8 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
 
   /** Another tab ended the session: drop the credentials without writing and leave the app. */
   const applyCleared = () => {
+    // The announcement comes back to its own tab, which goes on to the login page without loading it.
+    if (isSigningOut) return
     dropCredentials()
     landOnLoginPage()
   }
@@ -344,12 +348,14 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
       // Without an entry nothing would send the logout later, so it is sent now, once, before the
       // tab clears: the same bounded wait a logout had before entries existed.
       if (epoch === null) await sendLogoutOnce({ keyPair, accessToken })
-      // The service worker already finds the tombstone. This waits a second at most, and never rejects.
-      await endPushOnSignOut(user?.publicId ?? null)
-      dropCredentials()
+      isSigningOut = true
       if (epoch !== null) publishAuthEvent({ type: 'cleared', epoch })
       else tombstoneAndBroadcast()
       drainPendingLogouts()
+      // The service worker already finds the tombstone. This waits a second at most, and never rejects.
+      await endPushOnSignOut(user?.publicId ?? null)
+      isSigningOut = false
+      dropCredentials()
     },
 
     setTokens: (accessToken, refreshToken) => {
