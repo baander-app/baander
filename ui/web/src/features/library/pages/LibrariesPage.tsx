@@ -37,6 +37,7 @@ const TopBarActions = styled.div`
 
 const ContentArea = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   padding: 0 1.5rem 1.5rem;
 `

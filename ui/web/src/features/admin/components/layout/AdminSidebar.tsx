@@ -68,6 +68,7 @@ const BrandText = styled.span`
 const Nav = styled.nav`
   flex: 1;
   padding: 0.5rem 0.25rem;
+  position: relative;
   overflow-y: auto;
 
   & > a {

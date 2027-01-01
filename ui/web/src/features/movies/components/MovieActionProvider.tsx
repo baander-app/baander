@@ -18,6 +18,7 @@ const CollectionOptions = styled.div`
   display: grid;
   gap: var(--space-xs);
   max-height: min(40vh, 24rem);
+  position: relative;
   overflow-y: auto;
 
   button {

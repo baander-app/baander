@@ -13,6 +13,7 @@ const ROW_HEIGHT = 48
 const Scroller = styled.div`
   flex: 1;
   min-height: 0;
+  position: relative;
   overflow-y: auto;
   padding: 0 var(--space-md) var(--space-md);
 `

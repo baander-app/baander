@@ -11,6 +11,7 @@ import { safeLogText } from './log-text'
 const Sources = styled.details`
   width: 220px;
   flex-shrink: 0;
+  position: relative;
   overflow: auto;
   border-right: 1px solid var(--color-border);
   background: var(--color-sidebar);

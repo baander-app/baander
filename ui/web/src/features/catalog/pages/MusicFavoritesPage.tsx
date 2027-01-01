@@ -28,6 +28,7 @@ const ROW_HEIGHT = 32
 
 const PageContainer = styled.div`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
   display: flex;

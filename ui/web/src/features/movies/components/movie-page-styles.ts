@@ -4,6 +4,7 @@ import { textRole } from '@/shared/theme'
 
 export const MoviePageContainer = styled.div`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
   display: flex;

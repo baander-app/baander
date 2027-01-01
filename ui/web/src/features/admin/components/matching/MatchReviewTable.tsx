@@ -27,6 +27,7 @@ const Description = styled.p`
 
 const TableScroll = styled.div`
   min-height: 0;
+  position: relative;
   overflow: auto;
 `
 

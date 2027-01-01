@@ -37,6 +37,7 @@ const FilterInput = styled.input`
 
 const ScrollArea = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
 `
 

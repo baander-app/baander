@@ -8,6 +8,7 @@ export const Page = styled.div`
   gap: var(--space-xl);
   height: 100%;
   min-width: 0;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
 `

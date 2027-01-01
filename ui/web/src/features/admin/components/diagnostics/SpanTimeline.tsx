@@ -51,6 +51,7 @@ const Scroll = styled.div`
   min-height: 0;
   min-width: 0;
   width: 100%;
+  position: relative;
   overflow: auto;
   overflow-anchor: none;
   isolation: isolate;

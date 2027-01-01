@@ -15,6 +15,7 @@ const Section = styled.section`
 const SectionTitle = styled.h2`
   ${textRole('label')}
   color: var(--color-muted-foreground);
+  scroll-margin-top: 0.5rem;
 
   /* The address sets the focus here for a screen reader; nothing can be pressed. */
   &:focus { outline: none; }

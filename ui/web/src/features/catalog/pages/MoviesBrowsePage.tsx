@@ -13,6 +13,7 @@ import { focusVisibleRing, textRole } from '@/shared/theme'
 
 const Page = styled.section`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
 `

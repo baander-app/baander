@@ -50,6 +50,7 @@ const ClearButton = styled.button`
 
 const TrackList = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   max-height: 70vh;
 `

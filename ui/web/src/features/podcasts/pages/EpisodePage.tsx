@@ -46,6 +46,7 @@ const Parts = styled.div`
 
   @container (max-width: 48rem) {
     grid-auto-rows: max-content;
+    position: relative;
     overflow-y: auto;
   }
 `
@@ -76,6 +77,7 @@ const NotesText = styled.div`
   padding: 0 var(--space-lg) var(--space-lg);
 
   @container (min-width: 48rem) {
+    position: relative;
     overflow-y: auto;
   }
 `

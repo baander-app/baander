@@ -7,6 +7,23 @@ const heading = (page: Page) => page.getByRole('heading', { name: 'Notifications
 const sidewaysOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 
 test.describe('the settings of notifications', () => {
+  for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    test(`scroll in their own area alone, ${width} px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await signIn(page, 'ghita', '/settings')
+      await expect(page.getByRole('heading', { name: 'Notifications', level: 2 })).toBeVisible()
+      // The devices and the keys at the end load last.
+      await page.waitForTimeout(1_500)
+      const scrolling = await page.evaluate(() => [...document.querySelectorAll('*')]
+        .filter(element => element.scrollHeight > element.clientHeight + 1
+          && (element === document.scrollingElement || /auto|scroll/.test(getComputedStyle(element).overflowY)))
+        .map(element => element === document.scrollingElement ? 'the whole page' : element.querySelector('h2')?.textContent ?? element.tagName))
+
+      expect(scrolling.filter(area => area !== 'NAV'), 'one area scrolls, and it holds the settings').toHaveLength(1)
+      expect(scrolling).not.toContain('the whole page')
+    })
+  }
+
   for (const width of [320, 390, 1440]) {
     test(`are reached from the list behind the bell, ${width} px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 })

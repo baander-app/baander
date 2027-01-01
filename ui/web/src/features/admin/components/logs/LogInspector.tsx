@@ -9,6 +9,7 @@ import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 
 const Inspector = styled.section<{ $height: number }>`
   padding: 12px;
+  position: relative;
   overflow: auto;
   min-height: 180px;
   max-height: 45vh;

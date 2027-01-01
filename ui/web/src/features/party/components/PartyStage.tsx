@@ -266,6 +266,7 @@ const PanelOverVideo = styled.aside`
   gap: var(--space-sm);
   width: min(360px, 100%);
   flex-shrink: 0;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-md);
   border-left: 1px solid var(--color-border);

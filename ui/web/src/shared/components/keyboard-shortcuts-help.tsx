@@ -60,6 +60,7 @@ const StyledDialogContent = styled(DialogContent)`
 
 const ScrollArea = styled.div`
   max-height: 60vh;
+  position: relative;
   overflow-y: auto;
 `
 

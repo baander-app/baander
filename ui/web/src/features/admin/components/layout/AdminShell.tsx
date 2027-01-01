@@ -36,6 +36,7 @@ const HeaderBar = styled.header`
 
 const MainContent = styled.main<{ $bounded: boolean }>`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   ${({ $bounded }) => $bounded && css`
     display: flex;

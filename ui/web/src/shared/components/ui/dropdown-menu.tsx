@@ -84,6 +84,7 @@ const ContentStyled = styled(DropdownMenuPrimitive.Content).attrs<DataAttributes
   max-width: calc(100vw - 1rem);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
   overflow-x: hidden;
+  position: relative;
   overflow-y: auto;
   border-radius: var(--radius-sm);
   background-color: var(--color-popover);

@@ -24,6 +24,7 @@ const Results = styled.div`
   gap: var(--space-sm);
   min-height: 0;
   padding: var(--space-md);
+  position: relative;
   overflow-y: auto;
 `
 

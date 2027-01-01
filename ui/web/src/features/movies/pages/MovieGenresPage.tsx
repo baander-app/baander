@@ -8,6 +8,7 @@ import { useMovieGenres } from '../api/browse-api'
 
 const Page = styled.section`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
 `

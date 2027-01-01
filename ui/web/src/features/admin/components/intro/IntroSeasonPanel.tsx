@@ -13,6 +13,7 @@ import { IntroError, IntroHint, IntroRow, IntroStack, IntroText } from './intro-
 
 const Scroll = styled.div`
   max-height: 24rem;
+  position: relative;
   overflow-y: auto;
 `
 

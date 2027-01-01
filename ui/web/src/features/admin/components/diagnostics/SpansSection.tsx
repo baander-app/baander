@@ -37,6 +37,7 @@ const Title = styled.h1`
 const Controls = styled.div`
   min-height: 0;
   max-height: 45%;
+  position: relative;
   overflow: auto;
   flex-shrink: 0;
   overflow-anchor: none;

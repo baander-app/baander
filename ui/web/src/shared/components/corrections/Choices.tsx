@@ -9,6 +9,7 @@ const List = styled.fieldset`
   min-width: 0;
   max-height: min(40vh, 20rem);
   margin: 0;
+  position: relative;
   overflow-y: auto;
   border: 0;
   padding: 2px;

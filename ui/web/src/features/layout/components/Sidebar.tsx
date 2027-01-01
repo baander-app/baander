@@ -87,6 +87,7 @@ const LoadingZone = styled.div`
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  position: relative;
   overflow-y: auto;
   padding: 0.5rem;
 `

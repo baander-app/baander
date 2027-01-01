@@ -30,6 +30,7 @@ const EDGE = 16
 
 const Scroller = styled.div`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   overflow-anchor: none;
   scrollbar-gutter: stable;

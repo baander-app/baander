@@ -65,6 +65,7 @@ const EmptyText = styled.p`
 
 const ScrollContainer = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
 `
 

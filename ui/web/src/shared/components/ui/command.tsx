@@ -92,6 +92,7 @@ function CommandInput({ ...props }: React.ComponentProps<typeof CommandPrimitive
 const StyledList = styled(CommandPrimitive.List)`
   max-height: min(18rem, calc(100dvh - 6rem));
   overflow-x: hidden;
+  position: relative;
   overflow-y: auto;
   scroll-padding: 0.25rem;
   outline: none;

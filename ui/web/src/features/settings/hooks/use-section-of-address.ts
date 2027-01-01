@@ -5,7 +5,6 @@ import { useLocation } from 'react-router-dom'
 const SETTLING_MS = 3_000
 /** What a member scrolls with. A press on a setting is none of it, and the setting then stays under the pointer. */
 const WAYS_TO_SCROLL = ['wheel', 'touchmove', 'keydown'] as const
-const SPACE_ABOVE_PX = 8
 
 /**
  * Brings a section into view when the address names it, with the focus on its heading. It follows the heading while
@@ -21,10 +20,7 @@ export function useSectionOfAddress(section: string) {
     const scroller = settings?.parentElement
     if (hash !== `#${section}` || !target || !settings || !scroller) return undefined
     target.focus({ preventScroll: true })
-    // `scrollIntoView()` would move the whole application, whose document is a little higher than the window.
-    const follow = new ResizeObserver(() => {
-      scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - SPACE_ABOVE_PX
-    })
+    const follow = new ResizeObserver(() => target.scrollIntoView({ block: 'start' }))
     const listening = new AbortController()
     const stop = () => {
       clearTimeout(settled)

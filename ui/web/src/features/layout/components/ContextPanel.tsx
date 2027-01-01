@@ -25,6 +25,7 @@ const ExpandedTabs = styled(Tabs)`
 `
 
 const PanelTabsContent = styled(TabsContent)<{ $scrollable?: boolean }>`
+  position: relative;
   margin-top: 0;
   min-height: 0;
   flex: 1;

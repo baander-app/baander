@@ -75,6 +75,7 @@ const ErrorText = styled(NoticeText)`
 
 const SectionList = styled.div`
   max-height: 50dvh;
+  position: relative;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

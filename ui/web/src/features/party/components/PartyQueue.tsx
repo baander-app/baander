@@ -29,6 +29,7 @@ const ROW_ESTIMATE_PX = 48
 
 const Scroller = styled.div`
   height: 24rem;
+  position: relative;
   overflow-y: auto;
 `
 

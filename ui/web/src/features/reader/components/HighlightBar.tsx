@@ -46,6 +46,7 @@ const Words = styled.p`
   max-height: 6rem;
   margin: 0;
   padding: var(--space-xs) var(--space-sm);
+  position: relative;
   overflow-y: auto;
   overflow-wrap: anywhere;
   white-space: pre-line;

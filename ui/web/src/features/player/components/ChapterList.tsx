@@ -11,6 +11,7 @@ const ROW_HEIGHT = 44
 
 const Scroller = styled.div`
   max-height: min(24rem, 50dvh);
+  position: relative;
   overflow-y: auto;
   /* The focus ring of a row reaches past it. */
   margin: 0 -4px;

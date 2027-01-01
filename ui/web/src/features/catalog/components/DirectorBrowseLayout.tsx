@@ -8,6 +8,7 @@ import { ContentText } from '@/shared/typography'
 
 const Container = styled.section`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
 `

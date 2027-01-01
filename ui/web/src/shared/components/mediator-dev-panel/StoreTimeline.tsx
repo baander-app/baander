@@ -11,6 +11,7 @@ import { textRole } from '@/shared/theme'
 const Container = styled.div`
   flex: 1;
   min-height: 0;
+  position: relative;
   overflow: auto;
   padding: 16px;
   color: var(--color-foreground);
@@ -41,6 +42,7 @@ const Inspection = styled.section`
 
 const CaptureScroll = styled.div`
   height: 320px;
+  position: relative;
   overflow: auto;
 `
 

@@ -57,6 +57,7 @@ const Form = styled.div`
   display: grid;
   gap: var(--space-md);
   max-height: min(58vh, 34rem);
+  position: relative;
   overflow-y: auto;
   padding-inline-end: var(--space-xs);
 `

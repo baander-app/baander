@@ -34,6 +34,7 @@ import { useEpisodeToGoOnWith } from '../hooks/use-episode-to-go-on-with'
 
 const Container = styled.section`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   display: grid;
   align-content: start;

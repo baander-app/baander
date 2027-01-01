@@ -35,6 +35,7 @@ const SkeletonList = styled.div`
 
 const ScrollArea = styled.div`
   max-height: 12rem;
+  position: relative;
   overflow-y: auto;
 `
 

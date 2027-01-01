@@ -54,7 +54,7 @@ const Body = styled.div`
   flex: 1;
   min-height: 0;
   min-width: 0;
-  @media (max-width: 900px) { flex-direction: column; overflow: auto; }
+  @media (max-width: 900px) { position: relative; flex-direction: column; overflow: auto; }
 `
 const Messages = styled.section`
   display: flex;

@@ -12,6 +12,7 @@ const ROW_HEIGHT = 48
 const Scroller = styled.div`
   max-height: min(40vh, 18rem);
   min-width: 0;
+  position: relative;
   overflow-y: auto;
   ${focusVisibleRing}
 `

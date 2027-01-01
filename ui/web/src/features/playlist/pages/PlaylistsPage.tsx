@@ -27,6 +27,7 @@ const PageContainer = styled.div`
 
 const ContentArea = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   background-color: color-mix(in srgb, var(--color-card) 50%, transparent);
 `
@@ -80,6 +81,7 @@ const ActionRow = styled.div`
 
 const ItemsArea = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   padding: 0 0.5rem;
 `

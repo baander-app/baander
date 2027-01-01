@@ -9,6 +9,7 @@ const Container = styled.div`
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  position: relative;
   overflow-y: auto;
   padding: 1rem 1.5rem;
 `

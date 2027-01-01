@@ -32,6 +32,7 @@ const List = styled.ul`
 
 const Scroller = styled.div`
   max-height: 24rem;
+  position: relative;
   overflow-y: auto;
 `
 

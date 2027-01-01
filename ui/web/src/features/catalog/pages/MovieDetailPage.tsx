@@ -64,6 +64,7 @@ const PageContainer = styled.div`
   display: flex;
   height: 100%;
   flex-direction: column;
+  position: relative;
   overflow-y: auto;
 `
 

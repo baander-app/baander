@@ -46,6 +46,7 @@ const ShellRow = styled.div`
 const MainContent = styled.main`
   min-width: 0;
   flex: 1;
+  position: relative;
   overflow-y: auto;
 `
 

@@ -15,6 +15,7 @@ const DEEPEST = 3
 
 const Scroller = styled.div`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-sm) 0;
 `

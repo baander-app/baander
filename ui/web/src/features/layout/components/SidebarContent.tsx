@@ -14,6 +14,7 @@ import { useRecentItems } from '../hooks/use-recent-items'
 const Nav = styled.nav`
   min-height: 0;
   flex: 1;
+  position: relative;
   overflow-y: auto;
 
   & > * + * {

@@ -37,6 +37,7 @@ const Paragraphs = styled.div`
   display: grid;
   gap: var(--space-sm);
   min-height: 0;
+  position: relative;
   overflow-y: auto;
   overflow-wrap: anywhere;
 `

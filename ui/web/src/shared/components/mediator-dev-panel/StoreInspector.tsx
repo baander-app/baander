@@ -23,6 +23,7 @@ const SelectBar = styled.div`
 
 const Content = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   padding: 0.5rem;
 `

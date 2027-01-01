@@ -82,6 +82,7 @@ const ContentStyled = styled(ContextMenuPrimitive.Content).attrs<DataAttributes>
   max-width: calc(100vw - 1rem);
   transform-origin: var(--radix-context-menu-content-transform-origin);
   overflow-x: hidden;
+  position: relative;
   overflow-y: auto;
   border-radius: var(--radius-sm);
   background-color: var(--color-popover);

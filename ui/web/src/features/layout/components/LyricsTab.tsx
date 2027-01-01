@@ -146,6 +146,7 @@ const PlainContainer = styled.div`
 
 const PlainScroll = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
 `
 

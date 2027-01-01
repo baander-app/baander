@@ -26,6 +26,7 @@ const HistoryLabel = styled.span`
 
 const HistoryList = styled.div`
   max-height: 8rem;
+  position: relative;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

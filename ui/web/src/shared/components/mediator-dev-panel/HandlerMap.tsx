@@ -8,6 +8,7 @@ interface HandlerMapProps {
 }
 
 const Container = styled.div`
+  position: relative;
   overflow-y: auto;
   padding: 0.5rem;
 `

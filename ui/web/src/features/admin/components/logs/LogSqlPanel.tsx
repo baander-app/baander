@@ -12,6 +12,7 @@ import { safeLogText } from './log-text'
 const Panel = styled.section`
   padding: 12px;
   min-height: 0;
+  position: relative;
   overflow: auto;
   ${textRole('body-sm')}
   form { display: flex; flex-direction: column; gap: 10px; }

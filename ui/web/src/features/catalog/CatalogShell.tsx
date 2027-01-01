@@ -25,6 +25,7 @@ const Toolbar = styled.div`
 
 const Content = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   padding: 1.5rem;
   transition: opacity 80ms ease-out;

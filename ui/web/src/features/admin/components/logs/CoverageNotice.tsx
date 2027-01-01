@@ -31,6 +31,7 @@ const Summary = styled.div`
 `
 const Issues = styled.div`
   max-height: min(18rem, 35vh);
+  position: relative;
   overflow: auto;
   padding: 8px 12px;
   border-top: 1px solid var(--color-border);

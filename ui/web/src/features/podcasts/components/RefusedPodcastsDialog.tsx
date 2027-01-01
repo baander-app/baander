@@ -20,6 +20,7 @@ const Title = styled(DialogTitle)`
 const Scroller = styled.div`
   max-height: min(50dvh, 24rem);
   min-width: 0;
+  position: relative;
   overflow-y: auto;
   ${focusVisibleRing}
 `

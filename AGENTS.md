@@ -56,6 +56,9 @@ report.
 
 - A defect found in or beside code a plan touches goes into the plan's units once
   verified; "deferred" is only for separate work, with the reason stated.
+- Fix a defect at its cause when you meet it. Code that works around it is not a fix, nor
+  is a comment that says why it has to. A worker that meets one outside its files tells the
+  lead at once, and the lead has it fixed in the same landing.
 - Claim only what you verified. A commit message, `ROADMAP.md` entry or report states
   what the change does and the checks its author ran, with their results; it
   attributes other agents' results or leaves them out, and names what was not

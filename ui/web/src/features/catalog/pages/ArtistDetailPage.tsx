@@ -84,6 +84,7 @@ const FavoriteAction = styled(FavoriteToggle)`
 
 const DiscographyArea = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   padding: 1rem 1.5rem;
 `

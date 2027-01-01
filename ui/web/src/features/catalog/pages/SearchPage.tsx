@@ -36,6 +36,7 @@ const SearchForm = styled.form`
 `
 const ContentArea = styled.div`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   padding: 0 var(--space-lg) var(--space-lg);
   display: grid;

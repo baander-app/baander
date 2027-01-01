@@ -65,6 +65,7 @@ const LoadingSkeleton = styled.div`
 
 const ScrollArea = styled.div<{ $isFocused: boolean }>`
   flex: 1;
+  position: relative;
   overflow-y: auto;
   outline: none;
   transition: opacity 80ms ease-out, transform 80ms ease-out;

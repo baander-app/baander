@@ -57,6 +57,7 @@ const MarkAllButton = styled.button`
 
 const PopoutBody = styled.div`
   max-height: 18rem;
+  position: relative;
   overflow-y: auto;
 `
 

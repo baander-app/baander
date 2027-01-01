@@ -35,6 +35,7 @@ const StyledTabs = styled(Tabs)`
 
 const StyledTabsContent = styled(TabsContent)`
   flex: 1 1 0;
+  position: relative;
   overflow-y: auto;
 `
 

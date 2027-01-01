@@ -73,6 +73,7 @@ const HeaderButton = styled(Button).attrs({ variant: 'ghost', size: 'sm' })`
 
 const ScrollArea = styled.div`
   max-height: min(20rem, calc(var(--radix-popover-content-available-height) - 2rem));
+  position: relative;
   overflow-y: auto;
 `
 

@@ -9,6 +9,7 @@ import { DirectorBrowseError, DirectorBrowseLoading } from '../components/Direct
 
 const Page = styled.section`
   height: 100%;
+  position: relative;
   overflow-y: auto;
   padding: var(--space-lg);
   p { ${textRole('body')} }
