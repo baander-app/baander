@@ -55,7 +55,7 @@ interface SubscribeDialogProps {
 /** Asks for the address of a podcast, and leads to its show once the server has it. */
 export function SubscribeDialog({ libraries, onClose, restoreFocus }: SubscribeDialogProps) {
   const navigate = useNavigate()
-  const subscribe = useSubscribe()
+  const subscribe = useSubscribe(show => navigate(showRoute(show)))
   const [address, setAddress] = useState('')
   const [chosen, setChosen] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -71,11 +71,8 @@ export function SubscribeDialog({ libraries, onClose, restoreFocus }: SubscribeD
   function submit(event: FormEvent) {
     event.preventDefault()
     if (address.trim() === '' || subscribe.isPending) return
-    subscribe.mutate({ address: address.trim(), library: library.publicId }, {
-      // The dialog goes with the page that it stands on.
-      onSuccess: show => navigate(showRoute(show)),
-      onError: () => field.current?.focus(),
-    })
+    // The dialog goes with the page that it stands on.
+    subscribe.mutate({ address: address.trim(), library: library.publicId }, { onError: () => field.current?.focus() })
   }
 
   return (

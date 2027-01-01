@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -138,13 +138,13 @@ describe('a page without podcasts', () => {
 describe('subscribing', () => {
   async function openDialog() {
     const user = userEvent.setup()
-    const { router } = renderAt('/podcasts', PAGES)
+    const { router, client } = renderAt('/podcasts', PAGES)
     const opener = await screen.findByRole('button', { name: 'Subscribe' })
     opener.focus()
     await user.keyboard('{Enter}')
     const dialog = within(await screen.findByRole('dialog', { name: 'Subscribe to a podcast' }))
 
-    return { user, router, opener, dialog, field: dialog.getByRole('textbox', { name: 'Address of the podcast' }) }
+    return { user, router, client, opener, dialog, field: dialog.getByRole('textbox', { name: 'Address of the podcast' }) }
   }
 
   it.each([
@@ -162,6 +162,21 @@ describe('subscribing', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(heading).toHaveFocus())
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/podcasts/subscriptions', { address: ADDRESS, library: 'shelf' })
+  })
+
+  it('opens the first show also when the empty page fills before the answer', async () => {
+    Object.assign(server, { episodes: [], shows: [] })
+    let resolve: (response: unknown) => void = () => undefined
+    post.mockReturnValue(new Promise((done) => { resolve = done }))
+    const { user, client, router } = await openDialog()
+    await user.keyboard(`${ADDRESS}{Enter}`)
+    Object.assign(server, { episodes: [anEpisode()], shows: [aShow()] })
+    await act(() => client.invalidateQueries())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    resolve({ status: 201, data: { data: { show: 'harbour-talk' } } })
+
+    await screen.findByRole('heading', { name: 'Harbour Talk' })
+    expect(router.state.location.pathname).toBe('/podcasts/shows/harbour-talk')
   })
 
   it('shows a refusal at the field, where what was typed stays', async () => {

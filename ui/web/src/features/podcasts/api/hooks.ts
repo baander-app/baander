@@ -63,15 +63,22 @@ export function useSubscriptions(enabled = true) {
   })
 }
 
-/** Subscribes, and answers the ID of the show once that is read, so that its page opens with it. */
-export function useSubscribe() {
+/**
+ * Subscribes, and gives `onSubscribed` the ID of the show once that is read, so that its page opens with it. The
+ * mutation itself tells it, because an empty page fills with the first show and takes the dialog away before the answer.
+ */
+export function useSubscribe(onSubscribed: (show: string) => void) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: async (subscription: NewSubscription) => {
       const response = await AXIOS_INSTANCE.post<ItemResponse<{ show: string }>>('/api/podcasts/subscriptions', subscription)
       return response.data.data.show
     },
-    onSuccess: show => Promise.all([invalidatePodcasts(client), client.prefetchQuery(showQuery(show))]),
+    onSuccess: async (show) => {
+      await client.prefetchQuery(showQuery(show))
+      onSubscribed(show)
+      await invalidatePodcasts(client)
+    },
   })
 }
 
