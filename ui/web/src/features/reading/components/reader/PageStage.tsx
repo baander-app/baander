@@ -5,6 +5,7 @@ import type { Point } from '@/features/reader/lib/geometry'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import type { PagePictures } from '../../services/page-pictures'
 import { pageShares } from './page-spreads'
+import { PageFailures } from './PageFailure'
 import { PagePicture } from './PagePicture'
 import {
   canMove,
@@ -150,10 +151,18 @@ export function PageStage({
                   width={`${100 * shares[index]}%`}
                   pictures={pictures}
                   readsText={hasText && step === 0}
+                  isShown={step === 0}
                 >
                   <WordMarks {...marksOn(page)} />
                 </PagePicture>
               ))}
+              <PageFailures
+                pictures={pictures}
+                pages={spread}
+                isShown={step === 0}
+                shares={shares}
+                rightToLeft={state.rightToLeft}
+              />
             </Sheet>
             {spread.filter(isBookmarked).map(page => {
               const sign = placeSign(state, spread, step, page)

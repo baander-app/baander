@@ -81,6 +81,14 @@ final readonly class PagePictureBatch
             : new self($this->source, $this->width, $first, min($first + self::pagesAt($this->width) - 1, $pageCount));
     }
 
+    /** The batch before this one; null at the beginning of the file. */
+    public function preceding(): ?self
+    {
+        return $this->firstPage === 1
+            ? null
+            : new self($this->source, $this->width, $this->firstPage - self::pagesAt($this->width), $this->firstPage - 1);
+    }
+
     public function key(): string
     {
         return $this->source->key . '-' . $this->kind() . '-' . $this->firstPage;

@@ -88,6 +88,18 @@ final class IssuePageTest extends TestCase
         self::assertSame('small', $this->body());
     }
 
+    public function testAPageThatIsReadBringsTheSmallPicturesOfTheIssueAndItsDetailsDoNot(): void
+    {
+        $queued = fn (): array => $this->connection()->fetchAllKeyValue('SELECT batch_key, waiting FROM page_picture_batches');
+        $this->draw(9, 1600, 'picture');
+
+        self::assertSame(200, $this->request('')->getStatusCode());
+        self::assertSame([], $queued());
+
+        self::assertSame(200, $this->request('/pages/9')->getStatusCode());
+        self::assertSame([$this->key . '-240-1' => null], $queued(), 'Nobody waits for them.');
+    }
+
     public function testPagesAreNamedByTheScannedContentWithinItsLibrary(): void
     {
         $sources = [];

@@ -856,8 +856,10 @@ bar, on Android with the system's media controls. Every client uses the values b
   motion a turn has none either.
 - The controls lie on `card` over the upper and lower edge of the page. They go away after three seconds
   without input and return for the pointer, a tap or the focus.
-- The place of a page has the page's proportions before its picture is there, so nothing jumps. A page
-  that fails says so in its place, with Retry, and the other pages still turn.
+- The place of a page has the page's proportions before its picture is there, so nothing jumps. Its small picture
+  stands there enlarged until the usual one comes. Where there is none either, the place says "Drawing page 61…"
+  after one second. A page that fails says so in its place, with Retry, and the other pages still turn. A pair of
+  which neither page came says it once, with one Retry for both.
 - The text of the shown page stands beside its picture for screen readers, and every turn announces the
   page.
 - A page that a link, a search result or a jump opens becomes the reading position when the member turns to another

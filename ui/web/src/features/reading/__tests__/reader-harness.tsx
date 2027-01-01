@@ -84,7 +84,7 @@ export function readerHarness() {
     api: null as unknown as MockAdapter,
     client: null as unknown as OwnedQueryClient,
     stage: { width: 1400, height: 800 },
-    /** How often the picture of a page still fails. */
+    /** How often the picture of a page still fails, not counting the small one. */
     failures: new Map<number, number>(),
     /** What the server stores. */
     marks: [] as PageMark[],
@@ -160,7 +160,8 @@ export function readerHarness() {
     const api = new MockAdapter(AXIOS_INSTANCE)
     harness.api = api
     api.onGet(TEXT_PATH).reply(({ url }) => [200, { data: { page: 1, text: `Words of page ${TEXT_PATH.exec(url!)![1]}` } }])
-    api.onGet(PAGE_PATH).reply(({ url }) => {
+    api.onGet(PAGE_PATH).reply(({ url, params }) => {
+      if ((params as { width?: number } | undefined)?.width === 240) return [200, new Blob(['jpeg'], { type: 'image/jpeg' })]
       const page = Number(PAGE_PATH.exec(url!)![1])
       const left = harness.failures.get(page) ?? 0
       harness.failures.set(page, left - 1)

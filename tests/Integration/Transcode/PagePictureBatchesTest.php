@@ -68,7 +68,7 @@ final class PagePictureBatchesTest extends TestCase
         self::assertSame([17, 33, 9], $this->waiting(), 'Looking ahead takes nothing from a reader who waits.');
     }
 
-    public function testBatchesOfReadersWhoLeftComeAfterThoseOfReadersWhoWaitTheLatestFirst(): void
+    public function testBatchesOfReadersWhoLeftComeAfterAllOthersTheLatestFirst(): void
     {
         $this->web->admit(self::batch(1));
         foreach ([9, 17, 25, 33] as $first) {
@@ -77,11 +77,25 @@ final class PagePictureBatchesTest extends TestCase
         $this->web->leave(self::reader(9, 9));
         $this->web->leave(self::reader(33, 33));
         $this->stopMarking(25);
-        self::assertSame([17, 33, 25, 9, 1], $this->waiting());
+        self::assertSame([17, 1, 33, 25, 9], $this->waiting());
 
         $this->web->watch(self::reader(9, 9));
 
-        self::assertSame([9, 17, 33, 25, 1], $this->waiting(), 'Its reader is back, and it was queued before the other.');
+        self::assertSame([9, 17, 1, 33, 25], $this->waiting(), 'Its reader is back, and it was queued before the other.');
+    }
+
+    public function testTheSmallPicturesOfAFileThatIsReadComeBeforeThePagesThatWereLeft(): void
+    {
+        $source = self::batch(9)->source;
+        $small = PagePictureBatch::around($source, 200, 30, 240);
+        $this->web->join(self::reader(33, 33));
+        $this->web->leave(self::reader(33, 33));
+        $this->web->admit($small);
+        $this->web->admit(self::batch(41));
+
+        $order = array_map(static fn (PagePictureWork $work): string => $work->batch->key(), $this->media->pending(10));
+
+        self::assertSame([self::batch(41)->key(), $small->key(), self::batch(33)->key()], $order);
     }
 
     public function testAPageToReadIsClaimedBeforeTheOverviewThatWasAskedForEarlier(): void

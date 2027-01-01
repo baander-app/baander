@@ -19,6 +19,9 @@ async function openOverview(page: Page) {
 
 test('loads the small pictures of an overview that are in sight or near it, a few at a time', async ({ page }) => {
   const server = await openIssue(page, { pageCount: 100, readPage: 50 })
+  await expect(picture(page, 50)).toBeVisible()
+  // The shown pages asked for theirs, too, until the large ones came.
+  server.pictures.length = 0
   server.delay = 40
   await openOverview(page)
   const entry = (number: number) => panel(page).getByRole('button', { name: `Page ${number}`, exact: true })

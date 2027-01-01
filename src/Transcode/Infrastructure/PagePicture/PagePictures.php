@@ -22,6 +22,9 @@ final readonly class PagePictures implements PagePicturesInterface, PageWordsInt
     /** A reader within this many pages of a batch's end needs the next batch soon. */
     private const int LAST_PAGES = 2;
 
+    /** As many batches of small pictures are queued at once, which are 240 pages. Those farther away follow with the reader. */
+    private const int OVERVIEW_BATCHES = 10;
+
     public function __construct(
         private PagePictureFiles $files,
         private PagePictureBatchesInterface $batches,
@@ -32,7 +35,12 @@ final readonly class PagePictures implements PagePicturesInterface, PageWordsInt
     #[\Override]
     public function page(DocumentSource $source, int $pageCount, int $page, int $width): string
     {
-        return $this->result($source, $pageCount, $page, $width);
+        $picture = $this->result($source, $pageCount, $page, $width);
+        if ($width !== self::OVERVIEW_WIDTH) {
+            $this->prepareOverview($source, $pageCount, $page);
+        }
+
+        return $picture;
     }
 
     #[\Override]
@@ -56,6 +64,25 @@ final readonly class PagePictures implements PagePicturesInterface, PageWordsInt
         }
 
         return $picture;
+    }
+
+    /**
+     * Somebody reads the file, so its overview is soon wanted, and a small picture stands for a page that is still
+     * being drawn. They are drawn while nobody waits for anything, from this page on.
+     */
+    private function prepareOverview(DocumentSource $source, int $pageCount, int $page): void
+    {
+        $near = PagePictureBatch::around($source, $pageCount, $page, self::OVERVIEW_WIDTH);
+        if ($this->files->holds($near, $page)) {
+            return;
+        }
+        $left = self::OVERVIEW_BATCHES;
+        for ($batch = $near; $batch !== null && $left > 0; $batch = $batch->following($pageCount), --$left) {
+            $this->prepare($batch);
+        }
+        for ($batch = $near->preceding(); $batch !== null && $left > 0; $batch = $batch->preceding(), --$left) {
+            $this->prepare($batch);
+        }
     }
 
     private function prepare(?PagePictureBatch $batch): void

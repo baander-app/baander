@@ -16,7 +16,8 @@ interface PagePicturesInterface
     public const array WIDTHS = [self::OVERVIEW_WIDTH, 1600, 2400];
 
     /**
-     * The JPEG of a page. Waits while the page is drawn; the pages around it follow without a wait.
+     * The JPEG of a page. Waits while the page is drawn; the pages around it follow without a wait, and so do the
+     * small pictures of the pages near it.
      *
      * @return string the absolute path of a complete picture, which can leave the cache at any time
      *

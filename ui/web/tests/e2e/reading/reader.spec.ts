@@ -83,6 +83,32 @@ test('keeps the place of a page while its picture loads', async ({ page }) => {
   expect(waiting.width / waiting.height).toBeCloseTo(595 / 842, 2)
 })
 
+test('shows the small picture of a page that is still being drawn, and names a wait without one', async ({ page }) => {
+  const server = await serveSampleIssue(page, { readPage: 4 })
+  const gates = { small: Promise.withResolvers<void>(), usual: Promise.withResolvers<void>() }
+  await page.route(/\/pages\/4\?width=/, async route => {
+    await (route.request().url().includes('width=240') ? gates.small : gates.usual).promise
+    await route.fallback()
+  })
+  await page.setViewportSize(PHONE)
+  await page.goto(ISSUE_PATH)
+  await expect(reader(page)).toBeVisible()
+  await expect(page.getByText('Drawing page 4…')).toBeVisible()
+  const place = await box(page.locator('[data-page="4"]'))
+
+  gates.small.resolve()
+  await expect(page.getByText('Drawing page 4…')).toHaveCount(0)
+  await expect.poll(() => server.pictures.filter(({ page: number, width }) => number === 4 && width === 240).length).toBe(1)
+  const small = page.locator('[data-page="4"] img')
+  await expect(small).toHaveCount(1)
+  expect(await box(small)).toEqual(place)
+
+  gates.usual.resolve()
+  await expect(picture(page, 4)).toBeVisible()
+  await expect(small).toHaveCount(1)
+  expect(await box(page.locator('[data-page="4"]'))).toEqual(place)
+})
+
 test('offers a failed page again in its place, and goes on turning', async ({ page }) => {
   const server = await serveSampleIssue(page)
   server.failing.add(1)

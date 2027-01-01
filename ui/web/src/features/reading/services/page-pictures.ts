@@ -1,13 +1,16 @@
 import { PictureLine, type PictureFailure, type PictureSlot } from './picture-line'
 import { PAGE_WIDTHS } from './reader-api'
+import { SmallPictures } from './small-pictures'
 
 const PAGES_BEFORE = 2
 const PAGES_AFTER = 4
 /** The server draws one page after the other, for all readers together, so more requests would only wait. */
 const REQUESTS_AT_ONCE = 2
 
-/** What a page shows: its picture, a sharper one over it once that is there, or why there is none. */
+/** What a page shows: its picture, before that a small one, a sharper one over it once that is there, or why there is none. */
 export interface PagePicture {
+  /** Null as soon as the usual picture is there. */
+  readonly smallSrc: string | null
   readonly src: string | null
   readonly largeSrc: string | null
   readonly failure: PictureFailure | null
@@ -22,7 +25,7 @@ export interface ShownPages {
   large: readonly number[]
 }
 
-const NOTHING_YET: PagePicture = { src: null, largeSrc: null, failure: null }
+const NOTHING_YET: PagePicture = { smallSrc: null, src: null, largeSrc: null, failure: null }
 
 function pagesBetween(first: number, last: number): number[] {
   return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => first + index)
@@ -39,9 +42,14 @@ export class PagePictures extends PictureLine {
   private shown: readonly number[] = []
   private inSight: readonly PictureSlot[] = []
   private around: readonly number[] = []
+  /** Those of the shown pages that have no usual picture yet. They are asked for beside the usual ones. */
+  private readonly small: SmallPictures
+  private withoutPicture = ''
 
   constructor(issueId: string) {
     super(issueId, REQUESTS_AT_ONCE)
+    this.small = new SmallPictures(issueId)
+    this.small.subscribe(() => this.publish())
   }
 
   picture(page: number): PagePicture {
@@ -88,6 +96,7 @@ export class PagePictures extends PictureLine {
     this.inSight = []
     this.around = []
     super.clear()
+    this.small.clear()
   }
 
   /** Until the pages in sight are there, those around keep the pictures they have and give up their requests. */
@@ -96,7 +105,19 @@ export class PagePictures extends PictureLine {
     this.need([...this.inSight, ...(this.inSight.every(isSettled) ? around : around.filter(isSettled))])
   }
 
+  private needSmallPictures(): void {
+    const pages = this.shown.filter(page => {
+      const usual = this.find(page, PAGE_WIDTHS.usual)
+
+      return !usual || !isSettled(usual)
+    })
+    if (pages.join() === this.withoutPicture) return
+    this.withoutPicture = pages.join()
+    this.small.show(pages)
+  }
+
   protected publish(): void {
+    this.needSmallPictures()
     if (this.inSight.every(isSettled) && this.around.some(page => !this.find(page, PAGE_WIDTHS.usual))) {
       this.needPages()
       return
@@ -109,12 +130,13 @@ export class PagePictures extends PictureLine {
     for (const page of pages) {
       const usual = this.find(page, PAGE_WIDTHS.usual)
       const next: PagePicture = {
+        smallSrc: usual?.src ? null : this.small.src(page),
         src: usual?.src ?? null,
         largeSrc: this.find(page, PAGE_WIDTHS.large)?.src ?? null,
         failure: usual?.failure ?? null,
       }
       const known = this.picture(page)
-      if (known.src === next.src && known.largeSrc === next.largeSrc && known.failure === next.failure) continue
+      if ((Object.keys(next) as (keyof PagePicture)[]).every(part => known[part] === next[part])) continue
       this.pictures.set(page, next)
       changed = true
     }

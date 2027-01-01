@@ -31,8 +31,8 @@ interface PagePictureBatchesInterface
     public function leave(PagePictureRequest $request): void;
 
     /**
-     * The batches no live claim holds: those that requests wait for now, the oldest first; then those whose
-     * readers left, the latest first; then those drawn ahead.
+     * The batches no live claim holds: those that requests wait for now, the oldest first; then those drawn
+     * ahead, the oldest first; then those whose readers left, the latest first.
      *
      * @return list<PagePictureWork>
      */

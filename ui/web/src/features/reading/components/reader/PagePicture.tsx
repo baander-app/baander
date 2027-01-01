@@ -1,11 +1,9 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { VisuallyHidden } from 'radix-ui'
 import styled, { css } from 'styled-components'
-import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
-import { issueProblem } from '../../lib/issue-state'
 import type { PagePictures } from '../../services/page-pictures'
 import { usePagePicture } from '../../services/use-page-pictures'
 import { usePageText } from '../../services/use-reader-queries'
@@ -46,23 +44,31 @@ const Blank = styled(Skeleton)`
   border-radius: 0;
 `
 
-const Failure = styled.div`
-  display: flex;
-  height: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-  background-color: var(--color-card);
-`
-
-const Reason = styled.p`
+const Waiting = styled.p`
   ${textRole('body')}
+  position: absolute;
+  top: calc(50% - 0.75em);
+  right: 0;
+  left: 0;
   margin: 0;
-  color: var(--color-destructive);
+  color: var(--color-muted-foreground);
   text-align: center;
 `
+
+/** A wait below this is over before anybody has read about it. */
+const WAIT_IS_NAMED_AFTER_MS = 1000
+
+/** Says after a while which page is on its way, where nothing of it is there yet. */
+function NamedWait({ page }: { page: number }) {
+  const [isLong, setIsLong] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setIsLong(true), WAIT_IS_NAMED_AFTER_MS)
+
+    return () => clearTimeout(timer)
+  }, [])
+
+  return <Waiting aria-live="polite">{isLong && `Drawing page ${page}…`}</Waiting>
+}
 
 /** The page's words, which a picture cannot give to a screen reader. */
 function PageText({ issueId, page }: { issueId: string; page: number }) {
@@ -93,13 +99,15 @@ interface PagePictureProps {
   width: string
   pictures: PagePictures
   readsText: boolean
+  /** Whether the page is in sight, and not ready beside it for a finger to pull in. */
+  isShown: boolean
   /** What lies on the picture. */
   children?: ReactNode
 }
 
-export function PagePicture({ issueId, coverUrl, page, width, pictures, readsText, children }: PagePictureProps) {
-  const { src, largeSrc, failure } = usePagePicture(pictures, page)
-  const mayComeBack = failure === 'failed' || failure === 'unavailable'
+export function PagePicture({ issueId, coverUrl, page, width, pictures, readsText, isShown, children }: PagePictureProps) {
+  const { smallSrc, src, largeSrc, failure } = usePagePicture(pictures, page)
+  const isOnItsWay = !src && !failure
 
   return (
     <Page style={{ width }} data-page={page}>
@@ -107,23 +115,15 @@ export function PagePicture({ issueId, coverUrl, page, width, pictures, readsTex
       {largeSrc && <Picture src={largeSrc} alt="" decoding="async" draggable={false} />}
       {src && <Tint />}
       {src && children}
-      {failure && (
-        <Failure role="alert">
-          <Reason>{failure === 'failed' ? 'This page could not be loaded.' : issueProblem(failure)}</Reason>
-          {mayComeBack && (
-            <Button
-              variant="ghost"
-              aria-label={`Retry page ${page}`}
-              onPointerDown={event => event.stopPropagation()}
-              onClick={() => pictures.retry(page)}
-            >
-              Retry
-            </Button>
-          )}
-        </Failure>
+      {isOnItsWay && <Blank aria-hidden />}
+      {isOnItsWay && coverUrl && <Cover url={coverUrl} />}
+      {isOnItsWay && !coverUrl && !smallSrc && isShown && <NamedWait page={page} />}
+      {isOnItsWay && smallSrc && (
+        <>
+          <Picture src={smallSrc} alt="" draggable={false} />
+          <Tint />
+        </>
       )}
-      {!src && !failure && <Blank aria-hidden />}
-      {!src && !failure && coverUrl && <Cover url={coverUrl} />}
       {readsText && <PageText issueId={issueId} page={page} />}
     </Page>
   )

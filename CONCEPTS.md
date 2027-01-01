@@ -872,7 +872,8 @@ and has a text layer, gives the issue its pages.
 ### Page picture
 
 A page of an [issue](#issue) as a JPEG, drawn by the media worker when a reader first asks
-for it. Pages are drawn eight at a time and kept until the folder passes its limit.
+for it. Pages are drawn eight at a time and kept until the folder passes its limit. What nobody waits for gives
+way to what somebody does. Small pictures of the pages near the one that is read follow without being asked for.
 
 ### Recognized page
 

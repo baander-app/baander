@@ -12,6 +12,7 @@ use App\Transcode\Application\Port\BookPreparationInterface;
 use App\Transcode\Application\Port\Document\ComicArchivePortInterface;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\DocumentSource;
+use App\Transcode\Application\Port\Document\PagePicturesInterface;
 use App\Transcode\Application\Port\Document\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -53,7 +54,10 @@ final readonly class PagePictureExecutor
             $outcome === DocumentOutcome::Done
                 ? $this->batches->complete($claim)
                 : $this->fail($claim, $outcome, 'the program ended with ' . $outcome->value);
-            $batch->isBook ? $this->preparedBooks->evict() : $this->files->evict();
+            // This lists the whole cache while the slot is held, and small pictures hardly fill it.
+            if ($batch->width !== PagePicturesInterface::OVERVIEW_WIDTH) {
+                $batch->isBook ? $this->preparedBooks->evict() : $this->files->evict();
+            }
         } catch (Throwable $error) {
             // The daemon may still run the command, so only the end of the whole unit is safe.
             if ($error instanceof NativeExecutionException && $error->uncertain) {

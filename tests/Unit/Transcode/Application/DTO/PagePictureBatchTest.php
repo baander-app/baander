@@ -49,6 +49,12 @@ final class PagePictureBatchTest extends TestCase
         }
 
         self::assertSame($batches, $found);
+
+        $backwards = [];
+        for ($batch = PagePictureBatch::around(self::source(), 100, 100, $width); $batch !== null; $batch = $batch->preceding()) {
+            $backwards[] = [$batch->firstPage, $batch->lastPage];
+        }
+        self::assertSame(array_reverse($batches), $backwards);
     }
 
     /** @return iterable<string, array{int|null, string, list<array{int, int}>}> */

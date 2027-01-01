@@ -45,6 +45,7 @@ final class PagePicturesTest extends TestCase
         mkdir($this->storage);
         $this->files = new PagePictureFiles(self::createStub(SystemSettingsPortInterface::class), $this->storage);
         $this->batches = new InMemoryPagePictureBatches();
+        $this->drawAt(240, self::PAGES, ...range(1, self::PAGES));
     }
 
     protected function tearDown(): void
@@ -99,6 +100,30 @@ final class PagePicturesTest extends TestCase
 
         $this->expectException(PagePictureFailedException::class);
         $this->pictures()->words(self::source(), self::PAGES, 12);
+    }
+
+    public function testAPageThatSomebodyReadsBringsTheSmallPicturesAroundIt(): void
+    {
+        $pages = 1000;
+        $this->drawAt(1600, $pages, 500, 990);
+
+        $this->pictures()->page(self::source(), $pages, 500, 1600);
+
+        self::assertSame([481, 505, 529, 553, 577, 601, 625, 649, 673, 697], $this->queued(), 'From the page on, and not the whole file at once.');
+        self::assertSame([], array_filter($this->batches->waiting), 'Nobody waits for them.');
+
+        $this->batches->works = [];
+        $this->pictures()->page(self::source(), $pages, 990, 1600);
+        self::assertSame([985, 961, 937, 913, 889, 865, 841, 817, 793, 769], $this->queued());
+    }
+
+    public function testNothingIsQueuedForAnOverviewAlone(): void
+    {
+        $this->drawAt(240, 100, 30);
+
+        $this->pictures()->page(self::source(), 100, 30, 240);
+
+        self::assertSame([], $this->batches->works);
     }
 
     /** @param list<string> $ahead */
@@ -249,12 +274,23 @@ final class PagePicturesTest extends TestCase
         $this->files->publish(PagePictureBatch::around(self::source(), self::PAGES, $page, null), $page, $file);
     }
 
+    /** @return list<int> the first pages of the batches in the queue, in their order */
+    private function queued(): array
+    {
+        return array_values(array_map(static fn (PagePictureWork $work): int => $work->batch->firstPage, $this->batches->works));
+    }
+
     private function draw(int ...$pages): void
+    {
+        $this->drawAt(1600, self::PAGES, ...$pages);
+    }
+
+    private function drawAt(int $width, int $pageCount, int ...$pages): void
     {
         $scratch = $this->files->scratch('test');
         foreach ($pages as $page) {
             file_put_contents($scratch . '/' . $page, 'picture');
-            $this->files->publish(PagePictureBatch::around(self::source(), self::PAGES, $page, 1600), $page, $scratch . '/' . $page);
+            $this->files->publish(PagePictureBatch::around(self::source(), $pageCount, $page, $width), $page, $scratch . '/' . $page);
         }
     }
 

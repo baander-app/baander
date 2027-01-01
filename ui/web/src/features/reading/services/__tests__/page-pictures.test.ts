@@ -18,11 +18,15 @@ interface Request {
 }
 
 let requests: Request[]
+/** Small pictures have a line of their own. */
+let smallRequests: Request[]
 let alive: Set<string>
 let pictures: PagePictures
 
 const settled = () => new Promise<void>(resolve => { setTimeout(resolve, 0) })
 const asked = () => requests.map(({ page, width }) => width === 1600 ? page : `${page} large`)
+const request = (page: number) => requests.findLast(other => other.page === page)!
+const small = (page: number) => smallRequests.findLast(other => other.page === page)!
 const show = (pages: number[], more: Partial<ShownPages> = {}) => (
   pictures.show({ pages, pageCount: 106, forward: true, large: [], ...more })
 )
@@ -35,6 +39,7 @@ const everyPage = Array.from({ length: 106 }, (_, index) => index + 1)
 
 beforeEach(() => {
   requests = []
+  smallRequests = []
   alive = new Set()
   let made = 0
   vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
@@ -45,7 +50,8 @@ beforeEach(() => {
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(url => { alive.delete(url) })
   vi.mocked(fetchPagePicture).mockReset().mockImplementation((_, page, width, signal, wantedSince) => (
     new Promise((resolve, reject) => {
-      requests.push({
+      const line = width === 240 ? smallRequests : requests
+      line.push({
         page,
         width,
         signal,
@@ -65,6 +71,45 @@ beforeEach(() => {
 })
 
 afterEach(() => { vi.restoreAllMocks() })
+
+describe('the small pictures of the shown pages', () => {
+  it('stand in until the usual ones are there, and are let go then', async () => {
+    show([12, 13])
+    expect(smallRequests.map(({ page }) => page)).toEqual([12, 13])
+    await small(12).answer()
+    const { smallSrc } = pictures.picture(12)
+    expect(smallSrc).toMatch(/^blob:/)
+    expect(pictures.picture(12).src).toBeNull()
+
+    await request(12).answer()
+    expect(pictures.picture(12)).toMatchObject({ smallSrc: null, src: expect.stringMatching(/^blob:/) as string })
+    expect(alive.has(smallSrc!)).toBe(false)
+  })
+
+  it('are given up when the usual one comes first, and for pages that are left', async () => {
+    show([12, 13])
+    await request(12).answer()
+    expect(small(12).signal.aborted).toBe(true)
+    expect(small(13).signal.aborted).toBe(false)
+
+    show([40, 41])
+    expect(small(13).signal.aborted).toBe(true)
+    expect(smallRequests.map(({ page }) => page)).toEqual([12, 13, 40, 41])
+  })
+
+  it('are not asked for where the usual pictures are ready already', async () => {
+    show([12, 13])
+    await answerAll()
+    show([14, 15])
+    expect(smallRequests.map(({ page }) => page)).toEqual([12, 13])
+  })
+
+  it('say nothing of a failure of their own', async () => {
+    show([12])
+    await small(12).fail()
+    expect(pictures.picture(12)).toMatchObject({ smallSrc: null, failure: null })
+  })
+})
 
 describe('the pictures of an open issue', () => {
   it('asks for the shown pages first, then ahead, then behind, two at a time', async () => {
@@ -161,7 +206,7 @@ describe('the pictures of an open issue', () => {
   it('keeps a failed page failed until it is asked for again', async () => {
     show([12])
     await requests[0].fail()
-    expect(pictures.picture(12)).toEqual({ src: null, largeSrc: null, failure: 'failed' })
+    expect(pictures.picture(12)).toEqual({ smallSrc: null, src: null, largeSrc: null, failure: 'failed' })
     show([12], { large: [12] })
     expect(pictures.picture(12).failure).toBe('failed')
 

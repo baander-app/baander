@@ -13,6 +13,7 @@ use App\Transcode\Application\DTO\PagePictureRequest;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\DocumentSource;
+use App\Transcode\Application\Port\Document\PagePicturesInterface;
 use App\Transcode\Infrastructure\PagePicture\PagePictureExecutor;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -307,6 +308,19 @@ final class PagePictureExecutorTest extends TestCase
 
         // Eight sparse pages hold 1.6 GB, and 90 percent of the limit of 1 GiB leave room for four.
         self::assertCount(4, $this->drawn());
+    }
+
+    public function testSmallPicturesLeaveTheCleaningOfTheCacheToTheNextBatchOfPagesToRead(): void
+    {
+        $this->documents->bytes = 200 * 1024 ** 2;
+        $small = PagePictureBatch::around(self::batch($this->storage . '/a.pdf')->source, 100, 1, PagePicturesInterface::OVERVIEW_WIDTH);
+        $kept = fn (): int => array_filter(range(1, 24), fn (int $page): bool => $this->files->holds($small, $page)) |> count(...);
+
+        $this->execute($this->claimOf($small));
+        self::assertSame(24, $kept());
+
+        $this->execute($this->claim(9));
+        self::assertSame(4, $kept() + count($this->drawn()));
     }
 
     public function testWordsAreReadForTheRequestedPageFirstAndThenForAllOthersAtOnce(): void

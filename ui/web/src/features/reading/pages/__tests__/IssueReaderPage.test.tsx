@@ -43,6 +43,22 @@ describe('reading an issue', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' })).toBeChecked()
   })
 
+  it('says once why a pair of pages did not come, and tries both again', async () => {
+    // Each fails once ahead of the reader and once in sight.
+    reader.failures.set(2, 2)
+    reader.failures.set(3, 2)
+    await openIssue()
+    await waitFor(() => expect(askedPages()).toContain(5))
+    press('ArrowRight')
+    const retry = await screen.findByRole('button', { name: 'Retry pages 2 and 3' })
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('These pages could not be loaded.')
+    await userEvent.click(retry)
+    await screen.findByRole('img', { name: 'Page 2' })
+    await screen.findByRole('img', { name: 'Page 3' })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('shows one page below 880 px', async () => {
     reader.stage = { width: 879, height: 800 }
     await openIssue()
