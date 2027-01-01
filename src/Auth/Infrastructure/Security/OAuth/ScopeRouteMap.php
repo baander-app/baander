@@ -217,6 +217,7 @@ final class ScopeRouteMap
         'podcast_show_index' => [self::LIBRARY],
         'podcast_show_show' => [self::LIBRARY],
         'podcast_show_episodes' => [self::LIBRARY],
+        'podcast_show_messages' => [self::LIBRARY],
         'podcast_show_order' => [self::LIBRARY],
         'podcast_show_speed' => [self::LIBRARY],
         'podcast_episode_index' => [self::LIBRARY],

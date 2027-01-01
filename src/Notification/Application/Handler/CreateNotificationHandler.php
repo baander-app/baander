@@ -59,6 +59,11 @@ final class CreateNotificationHandler
 
         foreach ($recipientUserIds as $userIdString) {
             $userId = Uuid::fromString($userIdString);
+            $user = $this->userRepository->findByUuid($userId);
+            // An account can be deleted after the event, and the foreign key then refuses its message.
+            if ($user === null) {
+                continue;
+            }
 
             $notification = Notification::create(
                 userId: $userId,
@@ -72,7 +77,7 @@ final class CreateNotificationHandler
 
             $this->notificationRepository->save($notification);
 
-            $this->dispatchEmailCommand($userId, $category, $resolved, $notification);
+            $this->dispatchEmailCommand($user, $category, $resolved, $notification);
             $this->dispatchPushCommand($userId, $category, $title, $body, $notification);
             $this->dispatchWebhookCommand($userId, $category, $title, $body, $notification);
         }
@@ -91,25 +96,19 @@ final class CreateNotificationHandler
      * @param array{titleKey: string, bodyKey: string, parameters: array{title: array<string, mixed>, body: array<string, mixed>}} $content
      */
     private function dispatchEmailCommand(
-        Uuid $userId,
+        User $user,
         NotificationCategory $category,
         array $content,
         Notification $notification,
     ): void {
-        try {
-            $user = $this->userRepository->findByUuid($userId);
-        } catch (\Throwable) {
-            return;
-        }
-
         // A guest account set up without an address gets its notifications in the app and by push only.
-        $email = $user?->getEmail();
-        if ($user === null || $email === null || !$user->isEmailVerified()) {
+        $email = $user->getEmail();
+        if ($email === null || !$user->isEmailVerified()) {
             return;
         }
 
         $this->bus->dispatch(new SendEmailCommand(
-            userId: $userId,
+            userId: $user->getId(),
             userEmail: $email,
             category: $category,
             titleKey: $content['titleKey'],
@@ -188,6 +187,10 @@ final class CreateNotificationHandler
 
         if ($eventName === 'party.invited' && isset($payload['party_id'])) {
             return ['party_id' => $payload['party_id']];
+        }
+
+        if ($eventName === 'podcast.new_episodes') {
+            return ['podcast_show_id' => $payload['show_id'], 'podcast_episode_id' => $payload['count'] === 1 ? $payload['episode_id'] : null];
         }
 
         return null;

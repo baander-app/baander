@@ -41,6 +41,11 @@ party:
     title: "You can join the party"
     body: "{host} let you into their {kind, select, jam {jam} other {watch party}}. Open its link to join."
 
+podcast:
+  new_episodes:
+    title: "{show}"
+    body: "{count, plural, =1 {{episode}} other {# new episodes, the newest: {episode}}}"
+
 # Used when an event lacks the value.
 parameter:
   unknown_passkey_name: "Unknown"
@@ -58,3 +63,4 @@ email:
     background_jobs: "You received this email because you have background job notifications enabled in {appName}."
     media_changes: "You received this email because you have media change notifications enabled in {appName}."
     party: "You received this email because you have party notifications enabled in {appName}."
+    podcasts: "You received this email because you have podcast notifications enabled in {appName}."

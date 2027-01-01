@@ -29,6 +29,7 @@ final readonly class FeedReading
         private FeedSourceInterface $source,
         private FeedFiling $filing,
         private FeedPictures $pictures,
+        private EpisodeNews $news,
         private SystemSettingsPortInterface $settings,
         private TransactionPortInterface $transaction,
         private ClockInterface $clock,
@@ -81,7 +82,10 @@ final readonly class FeedReading
                 $this->logger->warning('A podcast moved to an address that another show of its library has.', ['show' => $show->getPublicId()->toString()]);
             }
         }
+        // A worker files the older episodes of a new show in the first reading.
+        $before = $feed->getState()->readAt === null ? null : $this->news->before($show->getId());
         $this->filing->file($show, $feed, $fetched->read, [$former->url, ...$fetched->addresses]);
+        $this->news->tell($show, $before);
         $feed->wasRead($now, $fetched->etag, $fetched->modified, $this->feeds->newest($show->getId()));
 
         return $this->feeds->askForNewest($show->getId(), $this->settings->get(SpokenAudioSettingDefinitions::AHEAD), $now);

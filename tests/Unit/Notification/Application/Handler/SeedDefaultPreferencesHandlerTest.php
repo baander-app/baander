@@ -18,8 +18,8 @@ final class SeedDefaultPreferencesHandlerTest extends TestCase
         $preferenceRepository = $this->createMock(NotificationPreferenceRepositoryInterface::class);
         $userId = Uuid::generate();
 
-        // 4 categories × 4 channels = 16 preferences
-        $preferenceRepository->expects($this->exactly(16))->method('save');
+        // 5 categories × 4 channels = 20 preferences
+        $preferenceRepository->expects($this->exactly(20))->method('save');
 
         $handler = new SeedDefaultPreferencesHandler($preferenceRepository);
         $handler(new SeedDefaultPreferencesCommand($userId));
@@ -55,11 +55,11 @@ final class SeedDefaultPreferencesHandlerTest extends TestCase
         $this->assertCount(1, $securityEmail);
         $this->assertTrue(reset($securityEmail)['enabled']);
 
-        // Check that Push is enabled for party invitations alone, and Webhook for no category
+        // Check that Push is enabled for party invitations and new episodes alone, and Webhook for no category
         $pushPrefs = array_filter($savedPreferences, fn (array $p) => $p['channel'] === 'push');
-        $this->assertCount(4, $pushPrefs);
+        $this->assertCount(5, $pushPrefs);
         foreach ($pushPrefs as $pref) {
-            $this->assertSame($pref['category'] === 'party', $pref['enabled']);
+            $this->assertSame(in_array($pref['category'], ['party', 'podcasts'], true), $pref['enabled']);
         }
 
         $partyEmail = array_filter($savedPreferences, fn (array $p) => $p['category'] === 'party' && $p['channel'] === 'email');

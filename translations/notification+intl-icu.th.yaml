@@ -35,6 +35,11 @@ party:
   admitted:
     title: "คุณเข้าร่วมปาร์ตี้ได้แล้ว"
     body: "{host} อนุญาตให้คุณเข้าร่วม{kind, select, jam {แจม} other {วอทช์ปาร์ตี้}}แล้ว เปิดลิงก์เพื่อเข้าร่วม"
+podcast:
+  new_episodes:
+    title: "{show}"
+    body: "{count, plural, =1 {{episode}} other {ตอนใหม่ # ตอน ตอนล่าสุด: {episode}}}"
+
 # Used when an event lacks the value.
 parameter:
   unknown_passkey_name: ไม่ทราบชื่อ
@@ -51,3 +56,4 @@ email:
     background_jobs: "คุณได้รับอีเมลนี้เนื่องจากคุณเปิดการแจ้งเตือนงานเบื้องหลังไว้ใน {appName}"
     media_changes: "คุณได้รับอีเมลนี้เนื่องจากคุณเปิดการแจ้งเตือนการเปลี่ยนแปลงสื่อไว้ใน {appName}"
     party: "คุณได้รับอีเมลนี้เนื่องจากคุณเปิดการแจ้งเตือนปาร์ตี้ไว้ใน {appName}"
+    podcasts: "คุณได้รับอีเมลนี้เพราะเปิดการแจ้งเตือนพอดแคสต์ใน {appName}"

@@ -22,6 +22,10 @@
             {{ 'email.footer.background_jobs'|trans({appName: appName}, 'notification', locale) }}
         {% elseif category == 'media_changes' %}
             {{ 'email.footer.media_changes'|trans({appName: appName}, 'notification', locale) }}
+        {% elseif category == 'party' %}
+            {{ 'email.footer.party'|trans({appName: appName}, 'notification', locale) }}
+        {% elseif category == 'podcasts' %}
+            {{ 'email.footer.podcasts'|trans({appName: appName}, 'notification', locale) }}
         {% endif %}
     </p>
 </body>

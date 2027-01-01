@@ -19,6 +19,7 @@ use App\Shared\Interface\Request\QueryParameters;
 use App\Shared\Interface\Resource\AbstractResource;
 use App\SpokenAudio\Application\Command\ReportEpisodePositionCommand;
 use App\SpokenAudio\Application\Command\SetEpisodeFinishedCommand;
+use App\SpokenAudio\Application\Command\SetShowMessagesCommand;
 use App\SpokenAudio\Application\Command\SetShowOrderCommand;
 use App\SpokenAudio\Application\Command\SetShowSpeedCommand;
 use App\SpokenAudio\Application\Port\MemberPodcastsInterface;
@@ -26,6 +27,7 @@ use App\SpokenAudio\Application\Query\ShowListing;
 use App\SpokenAudio\Application\Query\ShowOrder;
 use App\SpokenAudio\Interface\Request\ListeningPositionRequest;
 use App\SpokenAudio\Interface\Request\SetPodcastEpisodeFinishedRequest;
+use App\SpokenAudio\Interface\Request\SetPodcastShowMessagesRequest;
 use App\SpokenAudio\Interface\Request\SetPodcastShowOrderRequest;
 use App\SpokenAudio\Interface\Request\SetPodcastShowSpeedRequest;
 use App\SpokenAudio\Interface\Resource\ContinuedPodcastEpisodeResource;
@@ -287,6 +289,49 @@ final readonly class PodcastController
         return $this->choice(new SetShowSpeedCommand($this->member(), PublicId::fromString($publicId), $this->scopes->current(), $payload->speed));
     }
 
+    #[OA\Operation\Put(
+        path: '/api/podcasts/shows/{publicId}/messages',
+        operationId: 'podcastShowMessages',
+        summary: 'Choose whether the member is told about new episodes of a show',
+        description: 'Off at first. A message comes when an episode is filed that came out after all the show had.',
+        parameters: [
+            new OA\Parameter(name: 'publicId', in: 'path', description: 'Show public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType\Json(schema: new OA\Schema(ref: SetPodcastShowMessagesRequest::class)),
+        ),
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'How the member hears the show',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: PodcastShowChoiceResource::class)], required: ['data']),
+                ),
+            ),
+            new OA\Response(
+                response: '401',
+                description: 'Authentication required',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'Show not found',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '422',
+                description: 'Invalid choice',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class)),
+            ),
+        ],
+    )]
+    #[Route('/api/podcasts/shows/{publicId}/messages', name: 'podcast_show_messages', methods: ['PUT'])]
+    public function messages(#[MapRequestPayload] SetPodcastShowMessagesRequest $payload, string $publicId): JsonResponse
+    {
+        return $this->choice(new SetShowMessagesCommand($this->member(), PublicId::fromString($publicId), $this->scopes->current(), $payload->notify));
+    }
+
     #[OA\Operation\Get(
         path: '/api/podcasts/episodes',
         operationId: 'podcastEpisodeIndex',
@@ -517,7 +562,7 @@ final readonly class PodcastController
         return $this->answer(['data' => ListeningStateResource::from($this->dispatch($command))]);
     }
 
-    private function choice(SetShowOrderCommand|SetShowSpeedCommand $command): JsonResponse
+    private function choice(SetShowOrderCommand|SetShowSpeedCommand|SetShowMessagesCommand $command): JsonResponse
     {
         return $this->answer(['data' => PodcastShowChoiceResource::from($this->dispatch($command))]);
     }

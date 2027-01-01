@@ -59,14 +59,28 @@ final readonly class ShowChoiceStore implements ShowChoiceStoreInterface
     }
 
     #[\Override]
+    public function setMessages(Uuid $member, Uuid $show, bool $notify): void
+    {
+        $this->transaction()->executeStatement(
+            <<<'SQL'
+                INSERT INTO podcast_show_choices (user_id, show_id, oldest_first, notify)
+                VALUES (:member, :show, FALSE, :notify)
+                ON CONFLICT (user_id, show_id) DO UPDATE SET notify = EXCLUDED.notify
+                SQL,
+            ['member' => $member->toString(), 'show' => $show->toString(), 'notify' => $notify],
+            ['notify' => Types::BOOLEAN],
+        );
+    }
+
+    #[\Override]
     public function find(Uuid $member, Uuid $show): ShowChoice
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT oldest_first, speed FROM podcast_show_choices WHERE user_id = :member AND show_id = :show',
+            'SELECT oldest_first, speed, notify FROM podcast_show_choices WHERE user_id = :member AND show_id = :show',
             ['member' => $member->toString(), 'show' => $show->toString()],
         );
 
-        return $row === false ? new ShowChoice() : new ShowChoice($row['oldest_first'], $row['speed'] === null ? null : new ListeningSpeed($row['speed']));
+        return $row === false ? new ShowChoice() : new ShowChoice($row['oldest_first'], $row['speed'] === null ? null : new ListeningSpeed($row['speed']), $row['notify']);
     }
 
     private function transaction(): Connection

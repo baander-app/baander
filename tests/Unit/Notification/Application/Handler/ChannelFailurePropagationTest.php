@@ -87,7 +87,7 @@ final class ChannelFailurePropagationTest extends TestCase
             new WebhookDestinationPolicy(),
             new WebhookSecretCodec('test-app-secret'),
         );
-        $handler = new SendWebhookHandler($delivery, new NullLogger());
+        $handler = new SendWebhookHandler($delivery, $this->createStub(NotificationPreferenceRepositoryInterface::class), new NullLogger());
 
         $this->expectExceptionObject($failure);
         $handler(new SendWebhookCommand(Uuid::generate(), NotificationCategory::Security, 'Title', 'Body', 'notification-1'));

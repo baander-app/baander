@@ -540,6 +540,65 @@ final class PodcastImportTest extends KernelTestCase
         self::assertSame(['2'], array_column($this->episodes('title'), 0));
     }
 
+    public function testAMemberIsToldOfANewEpisodeInTheFolderOfAShow(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'one', ['title' => 'Molen', 'date' => '2026-12-01']);
+        $this->mp3('Harbour/2.mp3', 'two', ['title' => 'Kajen', 'date' => '2026-12-02']);
+        $this->scanAndImport();
+        $member = $this->listenerTo('Harbour');
+
+        // One that came out before, and a file that nobody can play.
+        $this->mp3('Harbour/0.mp3', 'zero', ['title' => 'Fra arkivet', 'date' => '2026-01-01']);
+        $this->file('Harbour/9.mp3', 'No sound.');
+        $this->scanAndImport();
+        self::assertSame([], $this->news());
+
+        // The folder gets another name in the same moment.
+        rename("{$this->root}/Harbour", "{$this->root}/Havnen");
+        $this->mp3('Havnen/3.mp3', 'three', ['title' => 'Broen', 'date' => '2026-12-03']);
+        $this->scanAndImport();
+
+        self::assertSame([[$member, 'Havnen', 'Broen', '1']], $this->news());
+        $this->scanAndImport();
+        self::assertCount(1, $this->news());
+    }
+
+    public function testEpisodesThatShareADayAreNewAndADayToComeHoldsUpNoneAfterIt(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'one', ['title' => 'Molen', 'date' => '2026']);
+        // Somebody mistyped the year.
+        $this->mp3('Harbour/2.mp3', 'two', ['title' => 'Kajen', 'date' => '2062-12-03']);
+        $this->scanAndImport();
+        $this->listenerTo('Harbour');
+
+        $this->mp3('Harbour/3.mp3', 'three', ['title' => 'Broen', 'date' => '2026']);
+        $this->scanAndImport();
+
+        self::assertSame(['Broen'], array_column($this->news(), 2));
+    }
+
+    /** @return string the ID of a member who wants to be told about new episodes of the show */
+    private function listenerTo(string $title): string
+    {
+        $member = Uuid::v7()->toString();
+        $this->connection()->executeStatement(
+            "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Ove Sprogøe', ?, 'test-only', now(), now())",
+            [$member, new PublicId()->toString(), $member . '@baander.app'],
+        );
+        $this->connection()->executeStatement('INSERT INTO user_library_access (user_id, library_id) SELECT ?, library_id FROM podcast_shows WHERE title = ?', [$member, $title]);
+        $this->connection()->executeStatement('INSERT INTO podcast_show_choices (user_id, show_id, oldest_first, notify) SELECT ?, id, FALSE, TRUE FROM podcast_shows WHERE title = ?', [$member, $title]);
+
+        return $member;
+    }
+
+    /** @return list<list<string>> who is told of which show, its newest episode, and how many there are */
+    private function news(): array
+    {
+        return $this->connection()->fetchAllNumeric(
+            "SELECT payload->>'user_id', payload->>'show_title', payload->>'episode_title', payload->>'count' FROM domain_event_outbox WHERE event_name = 'podcast.new_episodes' ORDER BY id",
+        );
+    }
+
     /** Corrects the title of a show and lets a member choose its order. */
     private function correctAndChoose(string $title): string
     {

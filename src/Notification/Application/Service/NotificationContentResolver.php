@@ -90,6 +90,15 @@ final class NotificationContentResolver
             // Party: an invitation by name, or the admission of a request to join
             'party.invited' => self::partyInvitation($payload),
 
+            'podcast.new_episodes' => [
+                'titleKey' => 'podcast.new_episodes.title',
+                'bodyKey' => 'podcast.new_episodes.body',
+                'parameters' => [
+                    'title' => ['show' => $payload['show_title']],
+                    'body' => ['episode' => $payload['episode_title'], 'count' => $payload['count']],
+                ],
+            ],
+
             default => [
                 'titleKey' => "{$eventName}.title",
                 'bodyKey' => "{$eventName}.body",

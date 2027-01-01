@@ -13,6 +13,9 @@ enum NotificationCategory: string
     /** Invitations to parties and admissions after a request to join. */
     case Party = 'party';
 
+    /** New episodes of the shows that the member chose. */
+    case Podcasts = 'podcasts';
+
     /**
      * Whether the channel delivers this category for a user with no stored preference for it: what
      * a new account is seeded with, what the preference list shows, and what delivery applies.
@@ -22,7 +25,7 @@ enum NotificationCategory: string
         return match (true) {
             $channel === NotificationChannel::InApp,
             $this === self::Security && $channel === NotificationChannel::Email,
-            $this === self::Party && $channel === NotificationChannel::Push => true,
+            in_array($this, [self::Party, self::Podcasts], true) && $channel === NotificationChannel::Push => true,
             default => false,
         };
     }
@@ -35,6 +38,7 @@ enum NotificationCategory: string
             self::MediaChanges => '#0f3460',
             self::AdminOperations => '#1a2744',
             self::Party => '#2a1b3d',
+            self::Podcasts => '#3d2a1b',
         };
     }
 
@@ -48,7 +52,8 @@ enum NotificationCategory: string
             self::BackgroundJobs,
             self::MediaChanges,
             self::AdminOperations,
-            self::Party => 'email.header.default',
+            self::Party,
+            self::Podcasts => 'email.header.default',
         };
     }
 }

@@ -32,9 +32,10 @@ final class NotificationCategoryTest extends TestCase
         $this->assertSame('email.header.default', NotificationCategory::MediaChanges->headerTitle());
         $this->assertSame('email.header.default', NotificationCategory::AdminOperations->headerTitle());
         $this->assertSame('email.header.default', NotificationCategory::Party->headerTitle());
+        $this->assertSame('email.header.default', NotificationCategory::Podcasts->headerTitle());
     }
 
-    public function testEveryCategoryIsOnInTheAppAndOnlySecurityEmailAndPartyPushAreAlsoOn(): void
+    public function testEveryCategoryIsOnInTheAppAndOnlySecurityEmailAndThePushOfPartiesAndPodcastsAreAlsoOn(): void
     {
         $enabled = [];
         foreach (NotificationCategory::cases() as $category) {
@@ -53,13 +54,15 @@ final class NotificationCategoryTest extends TestCase
             'admin_operations:in_app',
             'party:in_app',
             'party:push',
+            'podcasts:in_app',
+            'podcasts:push',
         ], $enabled);
     }
 
     public function testAllCategoriesHaveValues(): void
     {
         $cases = NotificationCategory::cases();
-        $this->assertCount(5, $cases);
+        $this->assertCount(6, $cases);
 
         $values = array_map(static fn(NotificationCategory $c) => $c->value, $cases);
         $this->assertContains('security', $values);

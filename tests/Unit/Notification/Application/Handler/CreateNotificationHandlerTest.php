@@ -55,6 +55,7 @@ final class CreateNotificationHandlerTest extends TestCase
         $this->notificationRepository = $this->createStub(NotificationRepositoryInterface::class);
         $this->libraryMembershipQuery = $this->createStub(LibraryMembershipQueryPort::class);
         $this->userRepository = $this->createStub(UserRepositoryInterface::class);
+        $this->userRepository->method('findByUuid')->willReturnCallback(fn (Uuid $id): User => $this->user($id, isVerified: false));
         $this->bus = $this->createStub(MessageBusInterface::class);
 
         $translator->method('trans')->willReturnCallback(
@@ -261,9 +262,10 @@ final class CreateNotificationHandlerTest extends TestCase
         $this->createHandler()($command);
     }
 
-    public function testEmailCommandNotDispatchedWhenUserNotFound(): void
+    public function testAnAccountThatIsGoneGetsNothing(): void
     {
         $this->userRepository = $this->createMock(UserRepositoryInterface::class);
+        $this->notificationRepository = $this->createMock(NotificationRepositoryInterface::class);
         $this->bus = $this->createMock(MessageBusInterface::class);
 
         $userId = Uuid::generate();
@@ -276,9 +278,8 @@ final class CreateNotificationHandlerTest extends TestCase
             eventName: 'user.password_changed',
         );
 
-        // Push and webhook are still dispatched, only email is skipped
-        $this->bus->expects($this->exactly(2))->method('dispatch')
-            ->willReturnCallback(fn (object $m) => new Envelope($m));
+        $this->notificationRepository->expects($this->never())->method('save');
+        $this->bus->expects($this->never())->method('dispatch');
 
         $this->createHandler()($command);
     }
@@ -286,6 +287,7 @@ final class CreateNotificationHandlerTest extends TestCase
     public function testEmailCommandCarriesTranslationKeysAndParametersInsteadOfText(): void
     {
         $userId = Uuid::generate();
+        $this->userRepository = $this->createStub(UserRepositoryInterface::class);
         $this->userRepository->method('findByUuid')->willReturn($this->verifiedUser($userId));
 
         $emails = [];
@@ -401,6 +403,11 @@ final class CreateNotificationHandlerTest extends TestCase
 
     private function verifiedUser(Uuid $userId): User
     {
+        return $this->user($userId, isVerified: true);
+    }
+
+    private function user(Uuid $userId, bool $isVerified): User
+    {
         return User::reconstitute(new UserState(
             id: $userId,
             publicId: new PublicId(),
@@ -410,7 +417,7 @@ final class CreateNotificationHandlerTest extends TestCase
             totpSecretCiphertext: null,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
-            emailVerifiedAt: new \DateTimeImmutable('-1 day'),
+            emailVerifiedAt: $isVerified ? new \DateTimeImmutable('-1 day') : null,
         ));
     }
 }

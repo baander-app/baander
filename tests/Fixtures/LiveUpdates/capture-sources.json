@@ -3344,7 +3344,7 @@
       "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastShowChoiceEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["user_id", "show_id", "oldest_first", "speed"],
+      "relevant_columns": ["user_id", "show_id", "oldest_first", "speed", "notify"],
       "excluded_columns": [],
       "families": ["activity"],
       "scope_routes": ["user"],

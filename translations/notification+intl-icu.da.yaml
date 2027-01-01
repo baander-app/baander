@@ -41,6 +41,11 @@ party:
     title: "Du kan være med i partyet"
     body: "{host} har lukket dig ind i sin {kind, select, jam {jam} other {watch party}}. Åbn linket for at være med."
 
+podcast:
+  new_episodes:
+    title: "{show}"
+    body: "{count, plural, =1 {{episode}} other {# nye afsnit, det nyeste: {episode}}}"
+
 # Used when an event lacks the value.
 parameter:
   unknown_passkey_name: "Ukendt"
@@ -58,3 +63,4 @@ email:
     background_jobs: "Du modtager denne e-mail, fordi du har slået notifikationer om baggrundsjob til i {appName}."
     media_changes: "Du modtager denne e-mail, fordi du har slået notifikationer om medieændringer til i {appName}."
     party: "Du modtager denne e-mail, fordi du har slået notifikationer om partyer til i {appName}."
+    podcasts: "Du får denne e-mail, fordi du har slået beskeder om podcasts til i {appName}."

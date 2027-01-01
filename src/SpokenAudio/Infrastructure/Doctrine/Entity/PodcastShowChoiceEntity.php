@@ -30,5 +30,9 @@ class PodcastShowChoiceEntity
         /** In hundredths; null follows the member's default. */
         #[ORM\Column(type: 'smallint', nullable: true)]
         private ?int $speed,
+
+        /** Whether the member is told about new episodes. */
+        #[ORM\Column(type: 'boolean', options: ['default' => false])]
+        private bool $notify,
     ) {}
 }

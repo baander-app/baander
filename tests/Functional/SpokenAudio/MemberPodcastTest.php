@@ -110,14 +110,26 @@ final class MemberPodcastTest extends TestCase
         $this->grant($other, $this->library);
 
         self::assertSame(['Of 2026-03-15', 'Of 2026-03-08', 'Of 2026-03-01'], $this->titles($this->path($show) . '/episodes'));
-        self::assertSame(['oldestFirst' => true, 'speed' => null], $this->put($this->path($show) . '/order', ['oldestFirst' => true]));
+        self::assertSame(['oldestFirst' => true, 'speed' => null, 'notify' => false], $this->put($this->path($show) . '/order', ['oldestFirst' => true]));
 
         self::assertSame(['Of 2026-03-01', 'Of 2026-03-08', 'Of 2026-03-15'], $this->titles($this->path($show) . '/episodes'));
         self::assertSame(['Of 2026-03-08'], $this->titles($this->path($show) . '/episodes?q=08'));
         self::assertSame(['Of 2026-03-15', 'Of 2026-03-08', 'Of 2026-03-01'], $this->titles($this->path($show) . '/episodes', $other));
-        self::assertSame(['oldestFirst' => true, 'speed' => 1.25], $this->put($this->path($show) . '/speed', ['speed' => 1.25]));
-        self::assertSame(['oldestFirst' => false, 'speed' => 1.25], $this->put($this->path($show) . '/order', ['oldestFirst' => false]));
-        self::assertSame(['oldestFirst' => false, 'speed' => 1.25], $this->read($this->path($show))['choice']);
+        self::assertSame(['oldestFirst' => true, 'speed' => 1.25, 'notify' => false], $this->put($this->path($show) . '/speed', ['speed' => 1.25]));
+        self::assertSame(['oldestFirst' => false, 'speed' => 1.25, 'notify' => false], $this->put($this->path($show) . '/order', ['oldestFirst' => false]));
+        self::assertSame(['oldestFirst' => false, 'speed' => 1.25, 'notify' => false], $this->read($this->path($show))['choice']);
+    }
+
+    public function testEachChoiceForAShowLeavesTheOthersAlone(): void
+    {
+        $show = $this->show($this->library, 'Harbour Talk', ['2026-03-01']);
+
+        $this->put($this->path($show) . '/messages', ['notify' => true]);
+        $this->put($this->path($show) . '/order', ['oldestFirst' => true]);
+        $this->put($this->path($show) . '/speed', ['speed' => 1.5]);
+
+        self::assertSame(['oldestFirst' => true, 'speed' => 1.5, 'notify' => true], $this->read($this->path($show))['choice']);
+        self::assertSame(['oldestFirst' => true, 'speed' => 1.5, 'notify' => false], $this->put($this->path($show) . '/messages', ['notify' => false]));
     }
 
     public function testAShowWithAnEpisodeOfAnUnknownDayIsOrderedBySeasonAndNumber(): void
@@ -145,12 +157,14 @@ final class MemberPodcastTest extends TestCase
         $this->put($this->path($show) . '/speed', ['speed' => 1.5]);
 
         self::assertSame([1.5, 1.5, null], array_column(array_column($this->read(self::EPISODES), 'listening'), 'speed'));
-        self::assertSame(['oldestFirst' => false, 'speed' => null], $this->put($this->path($show) . '/speed', ['speed' => null]));
+        self::assertSame(['oldestFirst' => false, 'speed' => null, 'notify' => false], $this->put($this->path($show) . '/speed', ['speed' => null]));
         self::assertSame(422, $this->statusOf('PUT', $this->path($show) . '/speed', ['speed' => 1.52]));
         self::assertSame(422, $this->statusOf('PUT', $this->path($show) . '/order', ['oldestFirst' => 'maybe']));
         $foreign = $this->show($this->podcastLibrary(), 'Foreign', ['2026-03-01']);
         self::assertSame(404, $this->statusOf('PUT', $this->path($foreign) . '/speed', ['speed' => 1.5]));
         self::assertSame(404, $this->statusOf('PUT', $this->path($foreign) . '/order', ['oldestFirst' => true]));
+        self::assertSame(404, $this->statusOf('PUT', $this->path($foreign) . '/messages', ['notify' => true]));
+        self::assertSame(422, $this->statusOf('PUT', $this->path($show) . '/messages', ['notify' => 'maybe']));
     }
 
     #[TestWith([self::SHOWS . '?sort=added'])]

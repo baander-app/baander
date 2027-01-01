@@ -23957,7 +23957,8 @@
                                 "background_jobs",
                                 "media_changes",
                                 "admin_operations",
-                                "party"
+                                "party",
+                                "podcasts"
                             ]
                         }
                     },
@@ -41041,6 +41042,88 @@
                 }
             }
         },
+        "/api/podcasts/shows/{publicId}/messages": {
+            "put": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Choose whether the member is told about new episodes of a show",
+                "description": "Off at first. A message comes when an episode is filed that came out after all the show had.",
+                "operationId": "podcastShowMessages",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetPodcastShowMessagesRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "How the member hears the show",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastShowChoiceResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid choice",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/podcasts/episodes": {
             "get": {
                 "tags": [
@@ -49456,7 +49539,8 @@
                                         "security",
                                         "background_jobs",
                                         "media_changes",
-                                        "party"
+                                        "party",
+                                        "podcasts"
                                     ]
                                 },
                                 "channel": {
@@ -51306,6 +51390,18 @@
                 },
                 "required": [
                     "speed"
+                ]
+            },
+            "SetPodcastShowMessagesRequest": {
+                "type": "object",
+                "properties": {
+                    "notify": {
+                        "type": "boolean",
+                        "description": "Whether the member gets a message about new episodes"
+                    }
+                },
+                "required": [
+                    "notify"
                 ]
             },
             "SetPodcastEpisodeFinishedRequest": {
@@ -58668,6 +58764,28 @@
                         "maxLength": 21,
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
+                    "podcast": {
+                        "type": "object",
+                        "description": "The show that a Podcasts notification is about, and null for every other notification",
+                        "nullable": true,
+                        "properties": {
+                            "show": {
+                                "type": "string",
+                                "description": "Public ID of the show",
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "episode": {
+                                "type": "string",
+                                "description": "Public ID of the new episode; null for several",
+                                "nullable": true,
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            }
+                        },
+                        "required": [
+                            "show",
+                            "episode"
+                        ]
+                    },
                     "isRead": {
                         "type": "boolean",
                         "description": "Whether the notification has been read"
@@ -58686,6 +58804,7 @@
                     "body",
                     "parameters",
                     "party",
+                    "podcast",
                     "isRead",
                     "createdAt"
                 ]
@@ -62247,11 +62366,16 @@
                         "nullable": true,
                         "minimum": 0.5,
                         "maximum": 3
+                    },
+                    "notify": {
+                        "type": "boolean",
+                        "description": "Whether the member is told about new episodes"
                     }
                 },
                 "required": [
                     "oldestFirst",
-                    "speed"
+                    "speed",
+                    "notify"
                 ]
             },
             "PodcastEpisodeDetailResource": {

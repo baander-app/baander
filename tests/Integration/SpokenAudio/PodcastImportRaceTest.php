@@ -26,7 +26,7 @@ final class PodcastImportRaceTest extends TestCase
     protected function setUp(): void
     {
         $this->setUpRace();
-        FixtureTables::copy($this->observer, ['libraries', 'library_file_index', 'podcast_shows', 'podcast_episodes', 'podcast_chapters']);
+        FixtureTables::copy($this->observer, ['libraries', 'library_file_index', 'podcast_shows', 'podcast_episodes', 'podcast_chapters', 'podcast_show_choices']);
         $this->library = Uuid::v7();
         $this->observer->executeStatement(
             "INSERT INTO libraries (id, public_id, name, slug, path, type, filesystem_type, sort_order, created_at, updated_at)

@@ -27,6 +27,7 @@ final class SeedDefaultPreferencesHandler
             NotificationCategory::BackgroundJobs,
             NotificationCategory::MediaChanges,
             NotificationCategory::Party,
+            NotificationCategory::Podcasts,
         ];
 
         foreach ($categories as $category) {

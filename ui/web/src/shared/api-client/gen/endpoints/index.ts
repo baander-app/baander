@@ -1901,6 +1901,7 @@ export const UpdatePreferenceRequestPreferencesItemCategory = {
   background_jobs: 'background_jobs',
   media_changes: 'media_changes',
   party: 'party',
+  podcasts: 'podcasts',
 } as const;
 
 export type UpdatePreferenceRequestPreferencesItemChannel = typeof UpdatePreferenceRequestPreferencesItemChannel[keyof typeof UpdatePreferenceRequestPreferencesItemChannel];
@@ -3188,6 +3189,11 @@ export interface SetPodcastShowSpeedRequest {
      * @nullable
      */
   speed: number | null;
+}
+
+export interface SetPodcastShowMessagesRequest {
+  /** Whether the member gets a message about new episodes */
+  notify: boolean;
 }
 
 export interface SetPodcastEpisodeFinishedRequest {
@@ -8603,6 +8609,24 @@ export interface MetadataProviderResource {
  */
 export type NotificationResourceParameters = { [key: string]: unknown } | null;
 
+/**
+ * The show that a Podcasts notification is about, and null for every other notification
+ * @nullable
+ */
+export type NotificationResourcePodcast = {
+  /**
+     * Public ID of the show
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  show: string;
+  /**
+     * Public ID of the new episode; null for several
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  episode: string | null;
+} | null;
+
 export interface NotificationResource {
   /**
      * Public notification identifier (Nanoid)
@@ -8632,6 +8656,11 @@ export interface NotificationResource {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   party: string | null;
+  /**
+     * The show that a Podcasts notification is about, and null for every other notification
+     * @nullable
+     */
+  podcast: NotificationResourcePodcast;
   /** Whether the notification has been read */
   isRead: boolean;
   /** Creation timestamp */
@@ -11454,6 +11483,8 @@ export interface PodcastShowChoiceResource {
      * @nullable
      */
   speed: number | null;
+  /** Whether the member is told about new episodes */
+  notify: boolean;
 }
 
 /**
@@ -16134,6 +16165,7 @@ export const GetNotificationIndexCategory = {
   media_changes: 'media_changes',
   admin_operations: 'admin_operations',
   party: 'party',
+  podcasts: 'podcasts',
 } as const;
 
 export type GetNotificationIndex200 = {
@@ -18695,6 +18727,10 @@ export type PodcastShowOrder200 = {
 };
 
 export type PodcastShowSpeed200 = {
+  data: PodcastShowChoiceResource;
+};
+
+export type PodcastShowMessages200 = {
   data: PodcastShowChoiceResource;
 };
 
@@ -69515,6 +69551,86 @@ export const usePodcastShowSpeed = <TError = ErrorType<ApiError | ValidationErro
         TContext
       > => {
       return useMutation(getPodcastShowSpeedMutationOptions(options), queryClient);
+    }
+
+export const getPodcastShowMessagesUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/shows/${encodeURIComponent(String(publicId))}/messages`
+}
+
+/**
+ * Off at first. A message comes when an episode is filed that came out after all the show had.
+ * @summary Choose whether the member is told about new episodes of a show
+ * @param publicId Show public ID
+ */
+export const podcastShowMessages = async (publicId: string,
+    setPodcastShowMessagesRequest: SetPodcastShowMessagesRequest, options?: Parameters<typeof customInstance>[1]): Promise<PodcastShowMessages200> => {
+
+  return customInstance<PodcastShowMessages200>(getPodcastShowMessagesUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setPodcastShowMessagesRequest)
+  }
+);}
+
+
+
+
+
+export const getPodcastShowMessagesMutationKey = () => ['podcastShowMessages'] as const;
+
+export const getPodcastShowMessagesMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastShowMessages>>, TError,PodcastShowMessagesMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastShowMessages>>, TError,PodcastShowMessagesMutationVariables, TContext> => {
+
+const mutationKey = getPodcastShowMessagesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastShowMessages>>, PodcastShowMessagesMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  podcastShowMessages(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastShowMessagesMutationResult = NonNullable<Awaited<ReturnType<typeof podcastShowMessages>>>
+    export type PodcastShowMessagesMutationBody = BodyType<SetPodcastShowMessagesRequest>
+    export type PodcastShowMessagesMutationError = ErrorType<ApiError | ValidationError>
+    export type PodcastShowMessagesMutationVariables = {
+/** Show public ID */
+publicId: string;data: BodyType<SetPodcastShowMessagesRequest>}
+
+    /**
+ * Off at first. A message comes when an episode is filed that came out after all the show had.
+ * @summary Choose whether the member is told about new episodes of a show
+ */
+export const usePodcastShowMessages = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastShowMessages>>, TError,PodcastShowMessagesMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastShowMessages>>,
+        TError,
+        PodcastShowMessagesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastShowMessagesMutationOptions(options), queryClient);
     }
 
 export const getPodcastEpisodeIndexUrl = (params?: PodcastEpisodeIndexParams,) => {

@@ -24,5 +24,8 @@ interface ShowChoiceStoreInterface
 
     public function setSpeed(Uuid $member, Uuid $show, ?ListeningSpeed $speed): void;
 
+    /** @param bool $notify whether the member is told about new episodes */
+    public function setMessages(Uuid $member, Uuid $show, bool $notify): void;
+
     public function find(Uuid $member, Uuid $show): ShowChoice;
 }

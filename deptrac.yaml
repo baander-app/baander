@@ -48,7 +48,7 @@ deptrac:
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Member Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Reading: ['Reading Domain', 'Reading Application', 'Reading Infrastructure', 'Reading Resources', 'Reading Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Album Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
-        SpokenAudio: ['SpokenAudio Domain', 'SpokenAudio Application', 'SpokenAudio Infrastructure', 'SpokenAudio Resources', 'SpokenAudio Interface']
+        SpokenAudio: ['SpokenAudio New Episodes Event Contract', 'SpokenAudio Domain', 'SpokenAudio Application', 'SpokenAudio Infrastructure', 'SpokenAudio Resources', 'SpokenAudio Interface']
         Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Sound Picture Contract', 'Transcode Document Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
@@ -770,8 +770,13 @@ deptrac:
     # =============================================
     - name: 'SpokenAudio Domain'
       collectors:
-        - type: classLike
-          value: '^App\\SpokenAudio\\Domain\\'
+        - type: bool
+          must:
+            - type: classLike
+              value: '^App\\SpokenAudio\\Domain\\'
+          must_not:
+            - type: classLike
+              value: '^App\\SpokenAudio\\Domain\\Event\\NewEpisodesArrived$'
 
     - name: 'SpokenAudio Application'
       collectors:
@@ -1027,6 +1032,12 @@ deptrac:
       collectors:
         - type: classLike
           value: '^App\\Party\\Domain\\Event\\PartyInvitationIssued$'
+
+    # New episodes are a published notification contract like a party invitation.
+    - name: 'SpokenAudio New Episodes Event Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\SpokenAudio\\Domain\\Event\\NewEpisodesArrived$'
 
     - name: 'Party Watch Membership Contract'
       collectors:
@@ -2359,6 +2370,9 @@ deptrac:
       - 'Shared Interface'
 
     # --- SpokenAudio ---
+    'SpokenAudio New Episodes Event Contract':
+      - Core
+      - 'Shared Domain'
     'SpokenAudio Domain':
       - Core
       - 'Shared Domain'
@@ -2372,6 +2386,7 @@ deptrac:
       - 'Media Image Contract'
       - 'Scheduler Schedulable Contract'
       - 'UserPreference Settings Contract'
+      - 'SpokenAudio New Episodes Event Contract'
       - 'SpokenAudio Domain'
       - 'Shared Domain'
       - 'Shared Application'
@@ -2577,6 +2592,7 @@ deptrac:
       - Core
       - 'Auth Device Approval Event Contract'
       - 'Party Invitation Event Contract'
+      - 'SpokenAudio New Episodes Event Contract'
       - 'Shared Domain'
     'Notification Application':
       - Core

@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Notification\Domain\Event;
 
 use App\Auth\Domain\Event\OAuth\DeviceCodeApproved;
+use App\Auth\Domain\Event\OAuth\TokenRevoked;
 use App\Auth\Domain\Event\Passkey\PasskeyDeleted;
 use App\Auth\Domain\Event\Passkey\PasskeyRegistered;
 use App\Auth\Domain\Event\PasswordChanged;
-use App\Auth\Domain\Event\OAuth\TokenRevoked;
 use App\Auth\Domain\Event\UserRegistered;
 use App\Catalog\Domain\Event\AlbumCreated;
 use App\Library\Domain\Event\LibraryScanCompleted;
 use App\Playlist\Domain\Event\PlaylistCreated;
 use App\Playlist\Domain\Event\SmartPlaylistSynced;
 use App\Shared\Domain\Model\Uuid;
+use App\SpokenAudio\Domain\Event\NewEpisodesArrived;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -45,6 +46,7 @@ final class EventWiringTest extends TestCase
             [DeviceCodeApproved::class],
             [UserRegistered::class],
             [AlbumCreated::class],
+            [NewEpisodesArrived::class],
             [LibraryScanCompleted::class],
             [PlaylistCreated::class],
             [SmartPlaylistSynced::class],

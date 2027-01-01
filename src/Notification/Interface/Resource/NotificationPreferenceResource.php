@@ -13,7 +13,7 @@ use OpenApi\Spec as OA;
         'category' => new OA\Schema(
             description: 'Notification category',
             type: 'string',
-            enum: ['security', 'background_jobs', 'media_changes', 'admin_operations', 'party'],
+            enum: ['security', 'background_jobs', 'media_changes', 'admin_operations', 'party', 'podcasts'],
         ),
         'channel' => new OA\Schema(
             description: 'Notification channel',

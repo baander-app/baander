@@ -73,9 +73,9 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
     #[\Override]
     public function show(PublicId $id, LibraryReadScope $scope, Uuid $member): ?HeardShow
     {
-        /** @var (ShowRow&array{oldest_first: bool, speed: ?int, is_followed: bool, is_own: ?bool, unanswered_since: ?string})|null $row */
+        /** @var (ShowRow&array{oldest_first: bool, speed: ?int, notify: bool, is_followed: bool, is_own: ?bool, unanswered_since: ?string})|null $row */
         $row = $this->rows(
-            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', show.description, COALESCE(choice.oldest_first, FALSE) AS oldest_first, choice.speed,'
+            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', show.description, COALESCE(choice.oldest_first, FALSE) AS oldest_first, choice.speed, COALESCE(choice.notify, FALSE) AS notify,'
             . " feed.show_id IS NOT NULL AS is_followed, feed.added_by = :member AS is_own, CASE WHEN feed.failing_since < now() - INTERVAL '1 day' THEN feed.failing_since END AS unanswered_since "
             . PodcastRows::SHOWS . ' LEFT JOIN podcast_feeds feed ON feed.show_id = show.id LEFT JOIN podcast_show_choices choice ON choice.show_id = show.id AND choice.user_id = :member'
             . ' WHERE show.public_id = :id AND held.episodes > 0 AND ' . self::inScope($scope, 'show'),
@@ -84,7 +84,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
 
         return $row === null ? null : new HeardShow(
             PodcastRows::show($row),
-            new ShowChoice($row['oldest_first'], $row['speed'] === null ? null : new ListeningSpeed($row['speed'])),
+            new ShowChoice($row['oldest_first'], $row['speed'] === null ? null : new ListeningSpeed($row['speed']), $row['notify']),
             $row['is_followed'] ? new FollowedFeed($row['is_own'] === true, $row['unanswered_since'] === null ? null : new DateTimeImmutable($row['unanswered_since'])) : null,
         );
     }

@@ -58,7 +58,7 @@ final class MutationRouteInventoryTest extends TestCase
         'marks in books, BookMarkTest' => ['book_bookmark_set', 'book_highlight_add', 'book_mark_change', 'book_mark_remove'],
         'listening positions, ListeningPositionTest' => ['audiobook_position', 'audiobook_finished', 'audiobook_speed'],
         'podcast positions, EpisodePositionTest' => ['podcast_episode_position', 'podcast_episode_finished'],
-        'podcast choices, MemberPodcastTest' => ['podcast_show_order', 'podcast_show_speed'],
+        'podcast choices, MemberPodcastTest' => ['podcast_show_messages', 'podcast_show_order', 'podcast_show_speed'],
         'podcast subscriptions, PodcastSubscriptionTest' => ['podcast_subscription_create', 'podcast_subscription_end'],
         'podcast lists, PodcastListTest' => ['podcast_list_bring', 'podcast_list_end'],
         'files of podcast episodes, AwaitedEpisodeTest' => ['podcast_episode_file_request'],

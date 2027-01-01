@@ -33,6 +33,7 @@ final readonly class EpisodeFiling
         private EpisodeDescriber $episodes,
         private ShowPlacement $placement,
         private ShowDescription $description,
+        private EpisodeNews $news,
         private ClockInterface $clock,
     ) {}
 
@@ -49,6 +50,7 @@ final readonly class EpisodeFiling
             return new FiledEpisodes();
         }
 
+        $before = $this->news->before($show->getId());
         // Before the first change, because an episode can be the one from which another takes its former picture.
         $pictures = array_map(static fn (PodcastEpisode $twin): ?string => $twin->getEmbeddedCoverHash(), $found->twins);
         $filedAs = $formerCovers = [];
@@ -79,6 +81,7 @@ final readonly class EpisodeFiling
         }
         $this->podcasts->removeShows($emptied);
         $this->description->renew($show, $entry->described, $entry->folderName);
+        $this->news->tell($show, $before);
         foreach (array_diff($shows, $emptied) as $id) {
             $former = $this->podcasts->findShow(Uuid::fromString($id));
             if ($former !== null) {

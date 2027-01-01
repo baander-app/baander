@@ -14,6 +14,7 @@ use App\Catalog\Domain\Event\AlbumCreated;
 use App\Library\Domain\Event\LibraryScanCompleted;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Party\Domain\Event\PartyInvitationIssued;
+use App\SpokenAudio\Domain\Event\NewEpisodesArrived;
 use App\Transcode\Domain\Event\TranscodeJobCompleted;
 use App\Transcode\Domain\Event\TranscodeJobFailed;
 
@@ -43,6 +44,9 @@ final class EventCategoryResolver
 
         // Party events
         PartyInvitationIssued::class => NotificationCategory::Party,
+
+        // Podcast events
+        NewEpisodesArrived::class => NotificationCategory::Podcasts,
 
         // Excluded from notifications (not in the map):
         // - MetadataSynced (async context, no user)

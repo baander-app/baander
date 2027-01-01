@@ -37,6 +37,16 @@ use OpenApi\Spec as OA;
             maxLength: PublicId::LENGTH,
             pattern: PublicId::SCHEMA_PATTERN,
         ),
+        'podcast' => new OA\Schema(
+            description: 'The show that a Podcasts notification is about, and null for every other notification',
+            type: 'object',
+            nullable: true,
+            properties: [
+                'show' => new OA\Schema(description: 'Public ID of the show', type: 'string', pattern: PublicId::SCHEMA_PATTERN),
+                'episode' => new OA\Schema(description: 'Public ID of the new episode; null for several', type: 'string', nullable: true, pattern: PublicId::SCHEMA_PATTERN),
+            ],
+            required: ['show', 'episode'],
+        ),
         'isRead' => new OA\Schema(description: 'Whether the notification has been read', type: 'boolean'),
         'createdAt' => new OA\Schema(
             description: 'Creation timestamp',
@@ -44,7 +54,7 @@ use OpenApi\Spec as OA;
             format: 'date-time',
         ),
     ],
-    required: ['publicId', 'category', 'eventType', 'title', 'body', 'parameters', 'party', 'isRead', 'createdAt'],
+    required: ['publicId', 'category', 'eventType', 'title', 'body', 'parameters', 'party', 'podcast', 'isRead', 'createdAt'],
     component: 'NotificationResource',
 )]
 final class NotificationResource extends AbstractResource
@@ -61,6 +71,7 @@ final class NotificationResource extends AbstractResource
             'body' => $source->getBody(),
             'parameters' => $source->getParameters(),
             'party' => self::party($source),
+            'podcast' => self::podcast($source),
             'isRead' => $source->isRead(),
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
         ];
@@ -78,5 +89,15 @@ final class NotificationResource extends AbstractResource
         $party = $notification->getReferenceData()['party_id'] ?? null;
 
         return is_string($party) ? $party : null;
+    }
+
+    /** @return ?array{show: string, episode: ?string} */
+    private static function podcast(Notification $notification): ?array
+    {
+        $reference = $notification->getReferenceData();
+
+        return $notification->getCategory() === NotificationCategory::Podcasts && is_string($reference['podcast_show_id'] ?? null)
+            ? ['show' => $reference['podcast_show_id'], 'episode' => $reference['podcast_episode_id'] ?? null]
+            : null;
     }
 }
