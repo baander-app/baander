@@ -93,13 +93,15 @@ final class AdminUserControllerTest extends TestCase
             "SELECT p.category || '/' || p.channel, p.enabled FROM notification_preferences p JOIN users u ON u.id = p.user_id WHERE u.email = ?",
             ['seeded@baander.app'],
         );
-        $this->assertCount(16, $rows);
+        $this->assertCount(20, $rows);
         $this->assertTrue($rows['security/email']);
         $this->assertFalse($rows['background_jobs/email']);
         $this->assertFalse($rows['media_changes/push']);
         $this->assertTrue($rows['media_changes/in_app']);
         $this->assertTrue($rows['party/push']);
         $this->assertFalse($rows['party/email']);
+        $this->assertTrue($rows['podcasts/push']);
+        $this->assertFalse($rows['podcasts/webhook']);
     }
 
     public function testSuperAdminCanCreateUserWithRoles(): void
