@@ -32,6 +32,8 @@ final class SpokenAudioForeignKeys implements ForeignKeyDeclarationProviderInter
         yield new ForeignKeyDeclaration('fk_podcast_feeds_added_by', 'podcast_feeds', 'added_by', 'users', 'id', 'SET NULL');
         yield new ForeignKeyDeclaration('fk_podcast_enclosures_episode_id', 'podcast_enclosures', 'episode_id', 'podcast_episodes', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_podcast_enclosures_show_id', 'podcast_enclosures', 'show_id', 'podcast_shows', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_podcast_awaited_subscriptions_user_id', 'podcast_awaited_subscriptions', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_podcast_awaited_subscriptions_library_id', 'podcast_awaited_subscriptions', 'library_id', 'libraries', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_podcast_show_choices_user_id', 'podcast_show_choices', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_podcast_show_choices_show_id', 'podcast_show_choices', 'show_id', 'podcast_shows', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_listening_positions_audiobook_file_id', 'listening_positions', 'audiobook_file_id', 'audiobook_files', 'id', 'SET NULL');

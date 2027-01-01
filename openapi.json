@@ -41593,6 +41593,168 @@
                 }
             }
         },
+        "/api/podcasts/subscriptions/list": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Save the member's own subscriptions for another app",
+                "description": "An OPML file with the names and addresses. An address can hold the key of the member.",
+                "operationId": "podcastListSave",
+                "responses": {
+                    "200": {
+                        "description": "The list",
+                        "content": {
+                            "text/x-opml": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Subscribe to the podcasts of a list from another app",
+                "description": "Takes an OPML file of up to 4 MiB and 1,000 podcasts. The server subscribes to them in the background, one after the other, and the subscriptions say how far it is.",
+                "operationId": "podcastListBring",
+                "parameters": [
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Public ID of a library that the server keeps itself",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/octet-stream": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "description": "The list was read",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BroughtPodcastListResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Library not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Refused. `details.reason` is one of no_list, list_too_large, list_too_long, too_many_awaited, guest_account, subscribing_disabled and library_not_kept.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "More than ten attempts to subscribe in a minute",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/subscriptions/list/{part}": {
+            "delete": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Stop what is still to come of a list, or remove the note about what could not be added",
+                "operationId": "podcastListEnd",
+                "parameters": [
+                    {
+                        "name": "part",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "waiting",
+                                "refused"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "None of them is left"
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/podcasts/subscriptions": {
             "get": {
                 "tags": [
@@ -62173,6 +62335,29 @@
                     "failure"
                 ]
             },
+            "BroughtPodcastListResource": {
+                "type": "object",
+                "description": "What a list of podcasts has. Those that are neither known nor added have an address that the server does not ask.",
+                "properties": {
+                    "found": {
+                        "type": "integer",
+                        "description": "The podcasts of the list, each address once"
+                    },
+                    "known": {
+                        "type": "integer",
+                        "description": "Those that the library had already"
+                    },
+                    "added": {
+                        "type": "integer",
+                        "description": "Those that the server subscribes to now"
+                    }
+                },
+                "required": [
+                    "found",
+                    "known",
+                    "added"
+                ]
+            },
             "PodcastSubscriptionsResource": {
                 "type": "object",
                 "description": "The podcasts that the member subscribed to, and where another one can go",
@@ -62206,12 +62391,53 @@
                         "items": {
                             "$ref": "#/components/schemas/PodcastSubscriptionResource"
                         }
+                    },
+                    "list": {
+                        "type": "object",
+                        "description": "What is left of the lists that the member brought from other apps",
+                        "properties": {
+                            "waiting": {
+                                "type": "integer",
+                                "description": "The podcasts that the server has still to subscribe to"
+                            },
+                            "refused": {
+                                "type": "array",
+                                "description": "Those that could not be added, until the member removes them",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "address": {
+                                            "type": "string",
+                                            "description": "Null for one that the server does not ask, which can hold a password",
+                                            "nullable": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Why, in the language of the member"
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "address",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "waiting",
+                            "refused"
+                        ]
                     }
                 },
                 "required": [
                     "maySubscribe",
                     "libraries",
-                    "subscriptions"
+                    "subscriptions",
+                    "list"
                 ]
             },
             "DiscMenuSession": {

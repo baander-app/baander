@@ -155,7 +155,7 @@ final class PodcastSubscriptionTest extends TestCase
         $this->assertJsonResponse($this->send($this->createTestUser('stranger@baander.app'), $kept, self::FEED), 404);
         $this->assertJsonResponse($this->delegatedRequest('GET', '/api/podcasts/subscriptions', $member, ['library']), 403);
         $admin = $this->createSuperAdminUser();
-        $this->setting($member, $admin);
+        $this->forbid($member, $admin);
         self::assertSame('subscribing_disabled', $this->refusal($this->send($member, $kept, self::FEED)));
         self::assertFalse($this->subscriptions($member)['maySubscribe']);
         self::assertSame([], $this->publisher->asked);
@@ -177,23 +177,5 @@ final class PodcastSubscriptionTest extends TestCase
         $this->deliver();
         self::assertSame(450, $this->connection()->fetchOne('SELECT count(*) FROM podcast_episodes'));
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM podcast_feeds WHERE next_read_at <= now()'));
-    }
-
-    /** @return array<string, mixed> */
-    private function subscriptions(User $member): array
-    {
-        return $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/podcasts/subscriptions', $member), 200, 'data')['data'];
-    }
-
-    private function refusal(Response $response): string
-    {
-        $answer = $this->assertJsonResponse($response, 422);
-
-        return $answer['error']['details']['reason'] ?? self::fail((string) $response->getContent());
-    }
-
-    private function setting(User $member, User $admin): void
-    {
-        $this->assertJsonResponse($this->authenticatedRequest('PUT', "/api/admin/users/{$member->getPublicId()->toString()}/settings/podcast.subscribe", $admin, ['value' => false]), 200);
     }
 }

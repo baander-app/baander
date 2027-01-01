@@ -45,6 +45,7 @@ use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
 use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
 use App\SpokenAudio\Application\Message\ReadPodcastFeedMessage;
+use App\SpokenAudio\Application\Message\SubscribeFromListMessage;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
@@ -77,6 +78,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new RecognizePagesMessage(true, $id->toString(), $id->toString(), 2),
             new ReadPodcastFeedMessage($id->toString()),
             new FetchEpisodesMessage($id->toString()),
+            new SubscribeFromListMessage($id->toString(), $id->toString()),
             new ExtractAlbumCoverCommand($id),
             new SendWebhookCommand($id, NotificationCategory::Security, 'title', 'body', 'notification'),
             new SendPushCommand($id, NotificationCategory::Security, 'title', 'body', 'notification'),

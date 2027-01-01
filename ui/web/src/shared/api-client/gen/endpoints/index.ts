@@ -11552,10 +11552,43 @@ export interface PodcastEpisodeFileResource {
   failure: PodcastEpisodeFileResourceFailure;
 }
 
+/**
+ * What a list of podcasts has. Those that are neither known nor added have an address that the server does not ask.
+ */
+export interface BroughtPodcastListResource {
+  /** The podcasts of the list, each address once */
+  found: number;
+  /** Those that the library had already */
+  known: number;
+  /** Those that the server subscribes to now */
+  added: number;
+}
+
 export type PodcastSubscriptionsResourceLibrariesItem = {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   publicId: string;
   name: string;
+};
+
+export type PodcastSubscriptionsResourceListRefusedItem = {
+  name: string;
+  /**
+     * Null for one that the server does not ask, which can hold a password
+     * @nullable
+     */
+  address: string | null;
+  /** Why, in the language of the member */
+  message: string;
+};
+
+/**
+ * What is left of the lists that the member brought from other apps
+ */
+export type PodcastSubscriptionsResourceList = {
+  /** The podcasts that the server has still to subscribe to */
+  waiting: number;
+  /** Those that could not be added, until the member removes them */
+  refused: PodcastSubscriptionsResourceListRefusedItem[];
 };
 
 /**
@@ -11567,6 +11600,8 @@ export interface PodcastSubscriptionsResource {
   /** The libraries that take podcasts from feeds and that the member can open */
   libraries: PodcastSubscriptionsResourceLibrariesItem[];
   subscriptions: PodcastSubscriptionResource[];
+  /** What is left of the lists that the member brought from other apps */
+  list: PodcastSubscriptionsResourceList;
 }
 
 /**
@@ -18720,6 +18755,18 @@ export type PodcastEpisodeFileRequest200 = {
 
 export type PodcastEpisodeFileRequest202 = {
   data: PodcastEpisodeFileResource;
+};
+
+export type PodcastListBringParams = {
+  /**
+   * Public ID of a library that the server keeps itself
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library: string;
+};
+
+export type PodcastListBring202 = {
+  data: BroughtPodcastListResource;
 };
 
 export type PodcastSubscriptionIndex200 = {
@@ -70169,6 +70216,277 @@ export const usePodcastEpisodeFileRequest = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getPodcastEpisodeFileRequestMutationOptions(options), queryClient);
+    }
+
+export const getPodcastListSaveUrl = () => {
+
+
+
+
+  return `/api/podcasts/subscriptions/list`
+}
+
+/**
+ * An OPML file with the names and addresses. An address can hold the key of the member.
+ * @summary Save the member's own subscriptions for another app
+ */
+export const podcastListSave = async ( options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+
+  return customInstance<Blob>(getPodcastListSaveUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastListSaveQueryKey = () => {
+    const queryKey = [
+    `/api/podcasts/subscriptions/list`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof podcastListSave>>, ErrorType<ApiError>>;
+    }
+
+
+export const getPodcastListSaveQueryOptions = <TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastListSaveQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastListSave>>> = ({ signal }) => podcastListSave({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> }
+}
+
+export type PodcastListSaveQueryResult = NonNullable<Awaited<ReturnType<typeof podcastListSave>>>
+export type PodcastListSaveQueryError = ErrorType<ApiError>
+
+
+/**
+ * An OPML file with the names and addresses. An address can hold the key of the member.
+ * @summary Save the member's own subscriptions for another app
+ */
+export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastListSave>>,
+          TError,
+          Awaited<ReturnType<typeof podcastListSave>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> }
+/**
+ * An OPML file with the names and addresses. An address can hold the key of the member.
+ * @summary Save the member's own subscriptions for another app
+ */
+export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastListSave>>,
+          TError,
+          Awaited<ReturnType<typeof podcastListSave>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> }
+/**
+ * An OPML file with the names and addresses. An address can hold the key of the member.
+ * @summary Save the member's own subscriptions for another app
+ */
+export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> }
+/**
+ * An OPML file with the names and addresses. An address can hold the key of the member.
+ * @summary Save the member's own subscriptions for another app
+ */
+export function usePodcastListSave<TData = Awaited<ReturnType<typeof podcastListSave>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastListSave>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> } {
+
+  const queryOptions = getPodcastListSaveQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof podcastListSave>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastListBringUrl = (params: PodcastListBringParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/podcasts/subscriptions/list?${stringifiedParams}` : `/api/podcasts/subscriptions/list`
+}
+
+/**
+ * Takes an OPML file of up to 4 MiB and 1,000 podcasts. The server subscribes to them in the background, one after the other, and the subscriptions say how far it is.
+ * @summary Subscribe to the podcasts of a list from another app
+ */
+export const podcastListBring = async (podcastListBringBody: Blob,
+    params: PodcastListBringParams, options?: Parameters<typeof customInstance>[1]): Promise<PodcastListBring202> => {
+
+  return customInstance<PodcastListBring202>(getPodcastListBringUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: podcastListBringBody
+  }
+);}
+
+
+
+
+
+export const getPodcastListBringMutationKey = () => ['podcastListBring'] as const;
+
+export const getPodcastListBringMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastListBring>>, TError,PodcastListBringMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastListBring>>, TError,PodcastListBringMutationVariables, TContext> => {
+
+const mutationKey = getPodcastListBringMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastListBring>>, PodcastListBringMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  podcastListBring(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastListBringMutationResult = NonNullable<Awaited<ReturnType<typeof podcastListBring>>>
+    export type PodcastListBringMutationBody = BodyType<Blob>
+    export type PodcastListBringMutationError = ErrorType<ApiError>
+    export type PodcastListBringMutationVariables = {data: BodyType<Blob>;params: PodcastListBringParams}
+
+    /**
+ * Takes an OPML file of up to 4 MiB and 1,000 podcasts. The server subscribes to them in the background, one after the other, and the subscriptions say how far it is.
+ * @summary Subscribe to the podcasts of a list from another app
+ */
+export const usePodcastListBring = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastListBring>>, TError,PodcastListBringMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastListBring>>,
+        TError,
+        PodcastListBringMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastListBringMutationOptions(options), queryClient);
+    }
+
+export const getPodcastListEndUrl = (part: 'waiting' | 'refused',) => {
+
+
+
+
+  return `/api/podcasts/subscriptions/list/${encodeURIComponent(String(part))}`
+}
+
+/**
+ * @summary Stop what is still to come of a list, or remove the note about what could not be added
+ */
+export const podcastListEnd = async (part: 'waiting' | 'refused', options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getPodcastListEndUrl(part),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastListEndMutationKey = () => ['podcastListEnd'] as const;
+
+export const getPodcastListEndMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastListEnd>>, TError,PodcastListEndMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastListEnd>>, TError,PodcastListEndMutationVariables, TContext> => {
+
+const mutationKey = getPodcastListEndMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastListEnd>>, PodcastListEndMutationVariables> = (props) => {
+          const {part} = props ?? {};
+
+          return  podcastListEnd(part,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastListEndMutationResult = NonNullable<Awaited<ReturnType<typeof podcastListEnd>>>
+
+    export type PodcastListEndMutationError = ErrorType<ApiError>
+    export type PodcastListEndMutationVariables = {part: 'waiting' | 'refused'}
+
+    /** @summary Stop what is still to come of a list, or remove the note about what could not be added */
+export const usePodcastListEnd = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastListEnd>>, TError,PodcastListEndMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastListEnd>>,
+        TError,
+        PodcastListEndMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastListEndMutationOptions(options), queryClient);
     }
 
 export const getPodcastSubscriptionIndexUrl = () => {

@@ -13,6 +13,7 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Domain\Model\PublicId;
 use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
 use App\SpokenAudio\Application\Message\ReadPodcastFeedMessage;
+use App\SpokenAudio\Application\Message\SubscribeFromListMessage;
 use App\Tests\Fixtures\Podcasts\PodcastPublisher;
 use Baander\HttpClient\PublicDownload;
 use PHPUnit\Framework\Attributes\After;
@@ -22,6 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
+use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /** A library that the server keeps in a temporary folder, a publisher in place of the network, and a worker. */
@@ -73,23 +75,64 @@ trait FollowsPodcasts
         return $show;
     }
 
+    /** @return array<string, mixed> */
+    private function subscriptions(User $member): array
+    {
+        return $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/podcasts/subscriptions', $member), 200, 'data')['data'];
+    }
+
+    private function refusal(Response $response): string
+    {
+        $answer = $this->assertJsonResponse($response, 422);
+
+        return $answer['error']['details']['reason'] ?? self::fail((string) $response->getContent());
+    }
+
+    /** Takes the right to subscribe away. */
+    private function forbid(User $member, User $admin): void
+    {
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', "/api/admin/users/{$member->getPublicId()->toString()}/settings/podcast.subscribe", $admin, ['value' => false]), 200);
+    }
+
     /** Handles the messages that wait, and those that they send, as a worker does. */
     private function deliver(): void
     {
-        $transport = static::getContainer()->get('messenger.transport.async');
-        self::assertInstanceOf(InMemoryTransport::class, $transport);
         $bus = static::getContainer()->get(MessageBusInterface::class);
         for ($turn = 0; $turn < 50; ++$turn) {
-            $waiting = array_filter([...$transport->get()], static fn (Envelope $envelope): bool => $envelope->getMessage() instanceof FetchEpisodesMessage || $envelope->getMessage() instanceof ReadPodcastFeedMessage);
+            $waiting = $this->queued(FetchEpisodesMessage::class, ReadPodcastFeedMessage::class, SubscribeFromListMessage::class);
             if ($waiting === []) {
                 return;
             }
             foreach ($waiting as $envelope) {
-                $transport->ack($envelope);
+                $this->transport()->ack($envelope);
                 $bus->dispatch($envelope->with(new ReceivedStamp('async')));
             }
         }
         self::fail('The messages do not end.');
+    }
+
+    private function transport(): InMemoryTransport
+    {
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        return $transport;
+    }
+
+    /**
+     * The messages of these kinds that no worker has taken, those with a delay included.
+     *
+     * @return list<Envelope>
+     */
+    private function queued(string ...$kinds): array
+    {
+        $ids = static fn (array $envelopes): array => array_map(static fn (Envelope $envelope): mixed => $envelope->last(TransportMessageIdStamp::class)?->getId(), $envelopes);
+        $taken = $ids([...$this->transport()->getAcknowledged(), ...$this->transport()->getRejected()]);
+
+        return array_filter(
+            $this->transport()->getSent(),
+            static fn (Envelope $envelope): bool => in_array($envelope->getMessage()::class, $kinds, true) && !in_array($ids([$envelope])[0], $taken, true),
+        ) |> array_values(...);
     }
 
     /** @return list<string> */

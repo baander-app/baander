@@ -20,8 +20,12 @@ final readonly class FeedRepair
     /** Mistakes that are mended. Behind them the feed breaks off. */
     private const int MOST_MENDED = 100_000;
 
-    /** libxml compares each attribute of a tag with all others, in the version that Debian has. */
+    /** What a tag of a feed has at most. */
     private const int TAG_BYTES = 8192;
+
+    /** libxml compares each attribute of a tag with all others, in the version that Debian has. */
+    private const int MOST_ATTRIBUTES = 100;
+    private const string VALUE = '~"[^"]*+"|\'[^\']*+\'~';
 
     /** Entities in one text. libxml measures what it has of the text before it adds the next one. */
     private const int MOST_SIGNS = 50_000;
@@ -158,11 +162,12 @@ final readonly class FeedRepair
      * Ends the file before what no feed has and what costs a reader minutes or hours: a declaration, a tag or a text of
      * many parts, and more tags than the longest feed has.
      *
-     * @param \Closure(): void $breathe called between the parts
+     * @param \Closure(): void $breathe  called between the parts
+     * @param int              $tagBytes the length of a tag, which is larger where the texts stand in attributes
      *
      * @return bool whether it did
      */
-    public static function cutCrafted(string $path, \Closure $breathe): bool
+    public static function cutCrafted(string $path, \Closure $breathe, int $tagBytes = self::TAG_BYTES): bool
     {
         $file = fopen($path, 'r+b') ?: throw new \RuntimeException('The feed cannot be read.');
         try {
@@ -171,7 +176,7 @@ final readonly class FeedRepair
             // What ends the marked text, the comment or the instruction in which the reading stands.
             $closing = null;
             while (true) {
-                if (strlen($text) - $at <= self::TAG_BYTES && !feof($file)) {
+                while (strlen($text) - $at <= $tagBytes && !feof($file)) {
                     $breathe();
                     $begin += $at;
                     $text = substr($text, $at) . stream_get_contents($file, self::PART_BYTES);
@@ -210,13 +215,25 @@ final readonly class FeedRepair
                     }
                     continue;
                 }
-                // Everything else ends the reading.
-                $isTag = preg_match('~[a-z_:/\x80-\xFF]~i', $sign) === 1;
-                $length = $isTag && preg_match(self::TAG, $text, $tag, 0, $at) === 1 ? strlen($tag[0]) : 0;
-                if ($length > self::TAG_BYTES || ($length === 0 && $isTag && strlen($text) - $at > self::TAG_BYTES)) {
+                // No tag begins with another sign, and libxml ends there.
+                if (preg_match('~[a-z_:/\x80-\xFF]~i', $sign) !== 1) {
+                    ++$at;
+                    continue;
+                }
+                $isClosed = preg_match(self::TAG, $text, $tag, 0, $at);
+                if ($isClosed === 0 && strlen($text) - $at <= $tagBytes) {
+                    // The file breaks off in this tag.
+                    ftruncate($file, $begin + $at);
+
+                    return false;
+                }
+                // PCRE gives up on a tag of very many parts.
+                $length = $isClosed === 1 ? strlen($tag[0]) : PHP_INT_MAX;
+                // An attribute takes five bytes at least.
+                if ($length > $tagBytes || ($length > 5 * self::MOST_ATTRIBUTES && preg_match_all(self::VALUE, $tag[0]) > self::MOST_ATTRIBUTES)) {
                     break;
                 }
-                $at += max(1, $length);
+                $at += $length;
             }
             ftruncate($file, $begin + $at);
 

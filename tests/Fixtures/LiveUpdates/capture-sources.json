@@ -392,6 +392,20 @@
     },
     {
       "parent": "users",
+      "child": "podcast_awaited_subscriptions",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
+      "child": "podcast_awaited_subscriptions",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "users",
       "child": "podcast_show_choices",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -3312,6 +3326,18 @@
       "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastEnclosureEntity.php",
       "classification": "excluded",
       "reason": "How far a file is matters to the member who waits for it, whose app asks. That it came or went changes the episode, which is captured."
+    },
+    {
+      "table": "podcast_awaited_subscriptions",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastAwaitedSubscriptionEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["user_id", "library_id", "name", "state", "reason"],
+      "excluded_columns": ["id", "address", "address_digest", "tries", "next_try_at", "created_at"],
+      "families": ["catalog"],
+      "scope_routes": ["user"],
+      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/SubscriptionQuery.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "podcast_show_choices",

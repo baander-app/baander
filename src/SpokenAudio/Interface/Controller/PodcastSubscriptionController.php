@@ -10,11 +10,14 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\Controller\DispatchesMessagesTrait;
+use App\Shared\Interface\Controller\TranslatorTrait;
 use App\Shared\Interface\DTO\ApiError;
 use App\SpokenAudio\Application\Command\EndPodcastSubscriptionCommand;
 use App\SpokenAudio\Application\Command\SubscribeToPodcastCommand;
 use App\SpokenAudio\Application\DTO\Subscribed;
 use App\SpokenAudio\Application\Port\SubscriptionsInterface;
+use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
+use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use App\SpokenAudio\Interface\Request\SubscribeToPodcastRequest;
 use App\SpokenAudio\Interface\Resource\PodcastSubscriptionsResource;
 use OpenApi\Spec as OA;
@@ -34,6 +37,7 @@ final readonly class PodcastSubscriptionController
 {
     use ApiResponsesTrait;
     use DispatchesMessagesTrait;
+    use TranslatorTrait;
 
     public function __construct(
         private SubscriptionsInterface $subscriptions,
@@ -66,7 +70,10 @@ final readonly class PodcastSubscriptionController
     public function index(): JsonResponse
     {
         return $this->json(
-            ['data' => PodcastSubscriptionsResource::from($this->subscriptions->of($this->member(), $this->scopes->current()))],
+            ['data' => PodcastSubscriptionsResource::from(
+                $this->subscriptions->of($this->member(), $this->scopes->current()),
+                fn (FeedRefusal|SubscriptionRefusal $reason): string => $this->trans('errors.subscription.' . $reason->value, domain: 'spoken_audio'),
+            )],
             headers: ['Cache-Control' => 'private, no-store'],
         );
     }

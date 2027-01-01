@@ -7,6 +7,8 @@ namespace App\SpokenAudio\Application\CommandHandler;
 use App\SpokenAudio\Application\Command\ReadDueFeedsCommand;
 use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
 use App\SpokenAudio\Application\Message\ReadPodcastFeedMessage;
+use App\SpokenAudio\Application\Message\SubscribeFromListMessage;
+use App\SpokenAudio\Application\Port\AwaitedSubscriptionsInterface;
 use App\SpokenAudio\Application\Port\EpisodeQueueInterface;
 use App\SpokenAudio\Application\Port\PodcastFeedStoreInterface;
 use Psr\Clock\ClockInterface;
@@ -21,6 +23,7 @@ final readonly class ReadDueFeedsHandler
     public function __construct(
         private PodcastFeedStoreInterface $feeds,
         private EpisodeQueueInterface $files,
+        private AwaitedSubscriptionsInterface $awaited,
         private MessageBusInterface $bus,
         private ClockInterface $clock,
     ) {}
@@ -36,6 +39,9 @@ final readonly class ReadDueFeedsHandler
         // Takes up what a worker left when it died. It does nothing while a round runs.
         $this->files->askAgain($this->clock->now());
         $this->bus->dispatch(new FetchEpisodesMessage());
+        foreach ($this->awaited->due($this->clock->now()) as $member) {
+            $this->bus->dispatch(new SubscribeFromListMessage($member->toString()));
+        }
 
         return sprintf('Queued the reading of %d %s.', count($due), count($due) === 1 ? 'feed' : 'feeds');
     }

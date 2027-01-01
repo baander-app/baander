@@ -39,6 +39,7 @@ use App\Shared\Infrastructure\Messenger\ResultStampMiddleware;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
 use App\SpokenAudio\Application\Message\FetchEpisodesMessage;
 use App\SpokenAudio\Application\Message\ReadPodcastFeedMessage;
+use App\SpokenAudio\Application\Message\SubscribeFromListMessage;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -183,6 +184,11 @@ return static function (ContainerConfigurator $container): void {
             'default' => true,
         ],
         FetchEpisodesMessage::class => [
+            'transport' => 'async',
+            'resource_class' => 'io',
+            'default' => true,
+        ],
+        SubscribeFromListMessage::class => [
             'transport' => 'async',
             'resource_class' => 'io',
             'default' => true,

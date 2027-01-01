@@ -9,10 +9,13 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\DTO\PodcastLibrary;
 use App\SpokenAudio\Application\Port\SubscriptionsInterface;
+use App\SpokenAudio\Application\Query\RefusedPodcast;
 use App\SpokenAudio\Application\Query\Subscription;
 use App\SpokenAudio\Application\Query\Subscriptions;
 use App\SpokenAudio\Application\Service\SubscriptionPermission;
+use App\SpokenAudio\Domain\ValueObject\AwaitedState;
 use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
+use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -60,6 +63,14 @@ final readonly class SubscriptionQuery implements SubscriptionsInterface
             $this->permission->refusal($member) === null,
             array_column($libraries, 'name', 'public_id'),
             array_map(self::subscription(...), $feeds) |> array_values(...),
+            $this->connection->fetchOne('SELECT count(*) FROM podcast_awaited_subscriptions WHERE user_id = :member AND state = :waiting', ['member' => $member->toString(), 'waiting' => AwaitedState::Waiting->value]),
+            array_map(
+                static fn (array $row): RefusedPodcast => new RefusedPodcast($row['name'], $row['address'], FeedRefusal::tryFrom($row['reason']) ?? SubscriptionRefusal::from($row['reason'])),
+                $this->connection->fetchAllAssociative(
+                    'SELECT name, address, reason FROM podcast_awaited_subscriptions WHERE user_id = :member AND state = :refused ORDER BY created_at, id',
+                    ['member' => $member->toString(), 'refused' => AwaitedState::Refused->value],
+                ),
+            ),
         );
     }
 
