@@ -48,6 +48,7 @@ class ListeningModel(private val core: ClientCore, private val news: News, priva
      */
     val subscriptions by lazy { core.shown("podcasts.subscriptions") }
     val subscribing = Subscribing(core, news)
+    val lists = PodcastLists(core, news)
 
     fun show(id: String) = ShowModel(core, news, id, dates, isAdministrator)
     fun episode(id: String) = core.shown("podcasts.episode", "episodeId" to id, "dates" to dates)

@@ -53,6 +53,13 @@ class FakeCore : ClientCore {
     /** The pictures of the server, and the files of books. */
     val pictures = mutableMapOf<String, ByteArray>()
 
+    /** What the server gives under the name of an operation, such as the list of the member's podcasts. */
+    val files = mutableMapOf<String, ByteArray>()
+
+    /** What the app has given with its newest call that takes bytes. */
+    var given: ByteArray? = null
+        private set
+
     /** The pages of an open issue. */
     var pageOf: (Int) -> ByteArray? = { null }
 
@@ -110,14 +117,21 @@ class FakeCore : ClientCore {
         return json.decodeFromJsonElement(value, answers[name]?.invoke(parameters) ?: JsonNull)
     }
 
-    override suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray) {
+    override suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray): JsonElement {
         calls += "$name $parameters"
+        given = bytes
+        isAnswered.first { it }
+        return answers[name]?.invoke(parameters) ?: JsonNull
     }
 
     override suspend fun receive(name: String, parameters: JsonObject, file: FileReceiver) = file.take(ByteBuffer.wrap(take(name, parameters)))
 
     override suspend fun take(name: String, parameters: JsonObject): ByteArray {
         calls += "$name $parameters"
+        if (name in files) {
+            isAnswered.first { it }
+            return files.getValue(name)
+        }
         val picture = if (name == "reading.picture") pageOf(parameters.getValue("page").jsonPrimitive.int) else pictures[(parameters["address"] ?: parameters["path"])?.jsonPrimitive?.content]
         return picture ?: throw ClientFailure("There is no such picture.", "not_found", 404)
     }

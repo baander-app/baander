@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -69,9 +70,9 @@ import app.baander.playing.Speeds
 import app.baander.playing.rateText
 import app.baander.search.wordsAtPauses
 
-/** What somebody can go on with and the shows on a shelf each, and all episodes below them, the newest first. The button of [onSubscribe] stands above them. */
+/** What somebody can go on with and the shows on a shelf each, and all episodes below them, the newest first. What the [tools] have stands above them. */
 @Composable
-fun PodcastsHome(ways: Ways, onSection: (Section) -> Unit, onSubscribe: (() -> Unit)?) {
+fun PodcastsHome(ways: Ways, onSection: (Section) -> Unit, tools: PodcastTools) {
     val listening = ways.personal.listening
     val begun = listening.begunEpisodes
     val shows = listening.someShows
@@ -79,17 +80,27 @@ fun PodcastsHome(ways: Ways, onSection: (Section) -> Unit, onSubscribe: (() -> U
     Following(begun, shows)
     Readable(begun, shows) {
         val width = Modifier.width(ArtworkShape.Book.shelfWidth)
+        val margin = Modifier.padding(horizontal = BaanderTheme.pageMargin)
+        val onSubscribe = tools.onSubscribe.takeIf { BaanderTheme.hasLargeText }
         val head = @Composable {
-            Column(Modifier.acrossPage().padding(bottom = 8.dp), Arrangement.spacedBy(Space.Md)) {
-                if (onSubscribe != null) Box(Modifier.padding(horizontal = BaanderTheme.pageMargin)) { SubscribeButton(onSubscribe) }
-                if (begun.rows.isNotEmpty()) {
-                    Shelf(stringResource(R.string.shelf_continue_listening)) { items(begun.rows) { BegunCard(it, ways, width) } }
+            Column(Modifier.acrossPage().padding(bottom = 8.dp)) {
+                tools.lines(margin)
+                Column(verticalArrangement = Arrangement.spacedBy(Space.Md)) {
+                    if (onSubscribe != null) Box(margin) { PodcastButtons(tools, canSave = false, isBelow = true) }
+                    if (begun.rows.isNotEmpty()) {
+                        Shelf(stringResource(R.string.shelf_continue_listening)) { items(begun.rows) { BegunCard(it, ways, width) } }
+                    }
+                    Shelf(stringResource(R.string.section_shows), onOpen = { onSection(Section.AllShows) }) { items(shows.rows) { ShowCard(it, ways, width) } }
                 }
-                Shelf(stringResource(R.string.section_shows), onOpen = { onSection(Section.AllShows) }) { items(shows.rows) { ShowCard(it, ways, width) } }
             }
             if (episodes.total != 0) SectionTitle(stringResource(R.string.shelf_newest_episodes), Modifier.padding(horizontal = Space.Sm))
         }
-        val empty = @Composable { Nothing(withoutPodcasts(ways), stringResource(R.string.subscribe).takeIf { onSubscribe != null }, onSubscribe ?: {}) }
+        val empty = @Composable {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                tools.lines(margin)
+                Nothing(withoutPodcasts(ways), stringResource(R.string.subscribe).takeIf { onSubscribe != null }, onSubscribe ?: {})
+            }
+        }
         LongRows(episodes, empty, head = head.takeIf { shows.rows.isNotEmpty() }) { _, episode -> EpisodeRow(episode, ways, namesShow = true) }
     }
 }
@@ -117,12 +128,15 @@ fun ShowRow(show: Item, ways: Ways) =
     }
 
 @Composable
-fun AllShows(ways: Ways, onSubscribe: (() -> Unit)?) {
+fun AllShows(ways: Ways, tools: PodcastTools) {
     val shows = ways.personal.listening.shows
     Browsing(shows)
     val nothing = if (shows.words.isEmpty()) withoutPodcasts(ways) else stringResource(R.string.podcasts_not_found)
     LongCards(shows.list, ArtworkShape.Book, { Nothing(nothing) }, head = {
-        BrowseHead(shows, stringResource(R.string.podcasts_hint)) { if (onSubscribe != null) SubscribeButton(onSubscribe) }
+        Column {
+            tools.lines(Modifier)
+            BrowseHead(shows, stringResource(R.string.podcasts_hint)) { PodcastButtons(tools, canSave = true, isBelow = true) }
+        }
     }) { ShowCard(it, ways) }
 }
 
@@ -245,6 +259,16 @@ private fun ShowDetails(show: Item, model: ShowModel, ways: Ways, onClose: () ->
         }
     }
 
+/** The line along the lower edge of a [list] tells that more of it lies below. */
+@Composable
+internal fun Modifier.lineWhileMore(list: LazyListState): Modifier {
+    val color = BaanderTheme.colors.border
+    return drawWithContent {
+        drawContent()
+        if (list.canScrollForward) drawRect(color, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+    }
+}
+
 /** From this width on the chapters and the notes stand beside each other. */
 private val BesideWidth = 768.dp
 
@@ -259,13 +283,7 @@ fun PodcastEpisodePage(shown: Shown, ways: Ways, onBack: () -> Unit) = SpokenPag
         Column(modifier) {
             SectionTitle(stringResource(R.string.chapters), Modifier.padding(horizontal = margin))
             val list = rememberLazyListState(firstShown(current))
-            val color = BaanderTheme.colors.border
-            // The line tells that more chapters lie below.
-            val line = Modifier.drawWithContent {
-                drawContent()
-                if (list.canScrollForward) drawRect(color, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
-            }
-            LazyColumn(Modifier.fillMaxWidth().then(line), list, rowPadding) { chapters(episode, current, ways) }
+            LazyColumn(Modifier.fillMaxWidth().lineWhileMore(list), list, rowPadding) { chapters(episode, current, ways) }
         }
     }
     val notes = @Composable { modifier: Modifier ->

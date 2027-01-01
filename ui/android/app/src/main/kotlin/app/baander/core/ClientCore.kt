@@ -25,8 +25,8 @@ interface ClientCore {
     /** Carries out an operation, or reads the present value of a state. It throws a ClientFailure. */
     suspend fun <Value> call(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Value
 
-    /** An operation on [bytes]. */
-    suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray)
+    /** An operation on [bytes], with what it answers. */
+    suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray): JsonElement
 
     /** Reads bytes, such as a picture. */
     suspend fun take(name: String, parameters: JsonObject): ByteArray
@@ -82,9 +82,8 @@ class RunningCore(private val client: BaanderClient) : ClientCore {
         return withContext(Dispatchers.Default) { json.decodeFromJsonElement(value, answer) }
     }
 
-    override suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray) {
+    override suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray): JsonElement =
         client.upload<JsonElement, JsonObject>(name, parameters, Bytes(bytes, "application/octet-stream"))
-    }
 
     override suspend fun take(name: String, parameters: JsonObject): ByteArray = client.bytes(name, parameters).data
     override suspend fun receive(name: String, parameters: JsonObject, file: FileReceiver) = client.receive(name, parameters, file)

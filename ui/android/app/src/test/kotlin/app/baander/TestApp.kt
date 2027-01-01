@@ -1,12 +1,17 @@
 package app.baander
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -44,6 +49,11 @@ class TestApp {
     /** What the person answers when Android asks, null while they think about it, and what it has asked for. */
     var allowsNetwork: Boolean? = false
     val asked = mutableListOf<String>()
+
+    /** How the app has opened Android's chooser for documents. */
+    val choosers = mutableListOf<Intent>()
+    private var chooserCode = 0
+    var hasChooser = true
 
     /** What Android has kept of the start pages while the app was away. */
     var saved = SavedStateHandle()
@@ -85,6 +95,18 @@ class TestApp {
 
     fun keptByAndroid(): Bundle = saved.savedStateProvider().saveState()
 
+    /** The person picks a [document] in the chooser, or leaves it without one. */
+    fun pick(document: Uri?) {
+        android.activityResultRegistry.dispatchResult(chooserCode, if (document == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, Intent().setData(document))
+    }
+
+    /** Android has ended the app [before] while its chooser was open, and the answer comes to this one. */
+    fun awaitChooserOf(before: TestApp) {
+        val kept = Bundle().also(before.android.activityResultRegistry::onSaveInstanceState)
+        android.activityResultRegistry.onRestoreInstanceState(kept)
+        chooserCode = before.chooserCode
+    }
+
     /** The person had refused it at an earlier question. */
     fun refuseNetwork() = shadowOf(context.packageManager).setShouldShowRequestPermissionRationale(Manifest.permission.ACCESS_LOCAL_NETWORK, true)
 
@@ -104,6 +126,12 @@ class TestApp {
     private val android = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                if (contract !is RequestPermission) {
+                    if (!hasChooser) throw ActivityNotFoundException()
+                    choosers += contract.createIntent(context, input)
+                    chooserCode = requestCode
+                    return
+                }
                 asked += "$input"
                 val answer = allowsNetwork ?: return
                 if (answer) allowNetwork()

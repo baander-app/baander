@@ -162,6 +162,18 @@
     <string name="subscribe_asking">Subscribing…</string>
     <string name="library">Library</string>
     <string name="subscription_end">End subscription</string>
+    <!-- Podcasts of another app, which it exports as a file. -->
+    <string name="list_text">You have podcasts in another app? Save them there as an OPML file and bring the whole list.</string>
+    <string name="list_bring">Bring a list</string>
+    <!-- In place of Bring a list, while the file is on its way to the server. -->
+    <string name="list_bringing">Bringing…</string>
+    <string name="list_no_app">No app on this device can choose a file.</string>
+    <!-- Beside how many podcasts of the list are still to come. -->
+    <string name="list_stop">Stop</string>
+    <string name="list_refused_title">Podcasts that could not be added</string>
+    <string name="list_remove_note">Remove this note</string>
+    <string name="subscriptions_save">Save my subscriptions</string>
+    <string name="subscriptions_not_saved">Your subscriptions could not be saved. Try again.</string>
 
     <!-- Magazines, newspapers and comics. -->
     <string name="all_issues">All issues of this title</string>

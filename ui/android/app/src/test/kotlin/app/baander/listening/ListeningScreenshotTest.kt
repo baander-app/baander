@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +22,7 @@ import app.baander.checkAccessibility
 import app.baander.hold
 import app.baander.listening.SampleListening.Companion.FEED
 import app.baander.listening.SampleListening.Companion.NO_PODCAST
+import app.baander.listening.SampleListening.Companion.REFUSED
 import app.baander.listening.SampleListening.Companion.serveNoPodcasts
 import app.baander.listening.SampleListening.Companion.serveSubscriptions
 import app.baander.playing.SamplePlaying.showBook
@@ -40,13 +42,21 @@ import org.robolectric.RuntimeEnvironment
 private fun ComposeTestRule.subscribeTo(address: String) {
     onNode(hasSetTextAction()).performTextInput(address)
     // The page below the sheet has a button of this name too.
-    onAllNodes(hasText("Subscribe") and hasClickAction()).onLast().performClick()
+    onAllNodes(hasText("Subscribe") and hasClickAction()).onLast().performScrollTo().performClick()
 }
 
 private fun ComposeTestRule.openAtlas() {
     pressTab("All shows")
     press("Atlas of Small Inventions")
 }
+
+private fun ComposeTestRule.bring(app: TestApp) {
+    press("Bring a list")
+    app.pick(Documents.installed().add("overcast.opml"))
+}
+
+/** A phone has the sections as tabs, and a tablet has them in the sidebar. */
+private fun ComposeTestRule.openSection(name: String) = onAllNodes(hasText(name) and hasClickAction()).onFirst().performClick()
 
 /** Compares the pages of audiobooks and podcasts with their pictures in `src/test/screenshots`, on phones and on tablets. */
 @OptIn(ExperimentalRoborazziApi::class)
@@ -61,7 +71,7 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
     }
 
     /** The kind that a page belongs to, what tells that it is there, how it comes about, and what the core says besides the sample. */
-    enum class Sample(val kind: String, val shown: String, val way: ComposeTestRule.() -> Unit = {}, val prepare: FakeCore.() -> Unit = {}) {
+    enum class Sample(val kind: String, val shown: String, val way: ComposeTestRule.(TestApp) -> Unit = {}, val prepare: FakeCore.() -> Unit = {}) {
         Books("Audiobooks", "Continue listening"),
         AllBooks("Audiobooks", "Order: Title", { pressTab("All audiobooks") }),
         BooksNotFound("Audiobooks", "No audiobook has these words", {
@@ -82,7 +92,19 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
             serveSubscriptions("Podcasts", "For the children")
             refuse("podcasts.subscribe", NO_PODCAST)
         }),
+        SubscribeListRefused("Podcasts", "This is no list of podcasts", { press("Subscribe"); bring(it) }, {
+            serveSubscriptions("Podcasts", "For the children")
+            refuse("podcasts.bringList", "This is no list of podcasts. Look for an export as OPML in the other app.")
+        }),
+        SubscribeBringing("Podcasts", "Bringing…", { press("Subscribe"); it.core.isAnswering = false; bring(it) }),
+        PodcastsList("Podcasts", "are still to come", {}, { serveSubscriptions("Podcasts", waiting = 32, refused = REFUSED) }),
+        PodcastsEmptyList("Podcasts", "are still to come", {}, {
+            serveNoPodcasts()
+            serveSubscriptions("Podcasts", waiting = 32, refused = REFUSED, canExport = false)
+        }),
         AllShows("Podcasts", "Order: Title", { pressTab("All shows") }),
+        AllShowsList("Podcasts", "are still to come", { openSection("All shows") }, { serveSubscriptions("Podcasts", waiting = 32, refused = REFUSED) }),
+        ListRefused("Podcasts", "Podcasts that could not be added", { press("Show them") }, { serveSubscriptions("Podcasts", refused = REFUSED) }),
         Show("Podcasts", "Words of a title", { pressTab("All shows"); press("Harbour Talk") }),
         ShowOrder("Podcasts", "Oldest first", { pressTab("All shows"); press("Harbour Talk"); press("Newest first") }),
         ShowSpeed("Podcasts", "Use the default speed", { pressTab("All shows"); press("Harbour Talk"); press("Speed: 1.25×"); press("1.5×") }),
@@ -112,7 +134,7 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
         compose.setContent { app.Content() }
         compose.await("Recently played")
         compose.press(page.kind)
-        page.way(compose)
+        page.way(compose, app)
         compose.await(page.shown)
         compose.awaitPictures(app.grethe.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
@@ -125,7 +147,8 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
         private val inLargeText = onTablet + listOf(Sample.BookDetails, Sample.AllBooks, Sample.EpisodeWithoutNotes)
 
         /** What a subscription asks for, in the windows that leave it the least room. */
-        private val ofSubscriptions = listOf(Sample.Subscribe, Sample.SubscribeRefused, Sample.ShowEnd)
+        private val ofSubscriptions = listOf(Sample.Subscribe, Sample.SubscribeRefused, Sample.SubscribeListRefused, Sample.ShowEnd)
+        private val ofLists = listOf(Sample.PodcastsList, Sample.AllShowsList, Sample.ListRefused)
         private val onOtherPhones = listOf(Sample.Books, Sample.Book, Sample.Podcasts, Sample.Show, Sample.Episode)
 
         @JvmStatic
@@ -136,6 +159,11 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
                 ofSubscriptions.flatMap { page ->
                     listOf(arrayOf<Any>(page, Screen.Tablet, true, 100), arrayOf<Any>(page, Screen.SmallPhone, false, 200), arrayOf<Any>(page, Screen.PhoneSideways, true, 100))
                 } +
+                ofLists.flatMap { page ->
+                    listOf(Screen.Tablet, Screen.UprightTablet, Screen.PhoneSideways).map { arrayOf<Any>(page, it, true, 100) } +
+                        listOf(arrayOf<Any>(page, Screen.Phone, true, 200), arrayOf<Any>(page, Screen.SmallPhone, false, 200))
+                } +
+                listOf(arrayOf<Any>(Sample.PodcastsEmptyList, Screen.SmallPhone, false, 200)) +
                 onOtherPhones.flatMap { page ->
                     listOf(arrayOf<Any>(page, Screen.SmallPhone, true, 100), arrayOf<Any>(page, Screen.SmallPhone, false, 200), arrayOf<Any>(page, Screen.PhoneSideways, true, 100))
                 } +

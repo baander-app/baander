@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import app.baander.FakeCore
 import app.baander.SampleLibrary
 import app.baander.TestApp
+import app.baander.client.ClientFailure
 import app.baander.playing.SamplePlaying
 import java.io.ByteArrayOutputStream
 import kotlinx.serialization.json.JsonObject
@@ -151,6 +152,12 @@ class SampleListening(private val core: FakeCore) {
             "null"
         }
         answer("podcasts.subscribe") { """{"show":"atlas"}""" }
+        answer("podcasts.bringList") {
+            val size = given?.size ?: 0
+            if (size == 0) throw ClientFailure(UNREADABLE, "file_unreadable")
+            if (size > 4 * 1024 * 1024) throw ClientFailure(TOO_LARGE, "file_too_large")
+            """{"message":"$BROUGHT"}"""
+        }
         answer("podcasts.endQuestion") { asked ->
             val show = checkNotNull(asked["show"]).jsonObject.text("title")
             val library = asked["libraries"]?.jsonArray?.firstOrNull()?.jsonObject?.text("name") ?: "its library"
@@ -234,20 +241,46 @@ class SampleListening(private val core: FakeCore) {
         private const val NOTES = """[{"text":"On the first cold morning the harbour master opens the drawer with the logbooks, and finds that <b>somebody</b> has been answering him.\n\nPictures and a map: ","address":null},
             {"text":"$LINK","address":"$LINK"},{"text":"\nMusic by Lily Broberg.","address":null}]"""
 
+        const val BROUGHT = "Bånder adds 32 podcasts, which takes about 3 minutes. You need not wait here."
+        const val UNREADABLE = "This file is empty or cannot be read."
+        const val TOO_LARGE = "This file is too large for a list of podcasts."
+        const val NO_ANSWER = "Nothing answered at this address. Check it, or try again later."
 
-        /** The member may subscribe in these [libraries]. Without one nobody can. */
-        fun FakeCore.serveSubscriptions(vararg libraries: String) = serve("podcasts.subscriptions") {
+        /** What could not be added of a list, each podcast with the reason. */
+        val REFUSED = listOf(
+            "Kirsten Walther Talks to Gardeners About Everything That Grows Between Paving Stones" to NO_ANSWER,
+            "Night Ferry" to NO_PODCAST,
+            "Salt and Rope" to NO_ANSWER,
+        )
+
+        /**
+         * The member may subscribe in these [libraries]. Without one nobody can. Of their list so many podcasts are still to come, and
+         * the [refused] ones could not be added.
+         */
+        fun FakeCore.serveSubscriptions(
+            vararg libraries: String, waiting: Int = 0, refused: List<Pair<String, String>> = emptyList(), canExport: Boolean = true,
+        ) = serve("podcasts.subscriptions") {
             val listed = libraries.joinToString {
                 """{"publicId":"${it.lowercase().replace(' ', '-')}","name":"$it","sharedText":"Everybody who can open $it will see this podcast."}"""
             }
             val empty = if (libraries.isEmpty()) NO_LIBRARY else "Subscribe to a podcast with its address."
             SampleLibrary.value(
-                """{"maySubscribe":true,"canSubscribe":${libraries.isNotEmpty()},"emptyText":"$empty","libraries":[$listed],"subscriptions":[]}""",
+                """{"maySubscribe":true,"canSubscribe":${libraries.isNotEmpty()},"emptyText":"$empty","libraries":[$listed],"subscriptions":[],
+                    "canExport":$canExport,"list":${lists(waiting, refused)}}""",
             )
+        }
+
+        private fun lists(waiting: Int, refused: List<Pair<String, String>>): String {
+            fun told(count: Int, what: String) = if (count == 0) "" else "$count ${if (count == 1) "podcast" else "podcasts"} of your list $what."
+            val action = if (refused.isEmpty()) "" else if (refused.size == 1) "Show it" else "Show them"
+            return """{"waiting":$waiting,"waitingText":"${told(waiting, if (waiting == 1) "is still to come" else "are still to come")}",
+                "refused":[${refused.joinToString { (name, message) -> """{"name":"$name","message":"$message"}""" }}],
+                "refusedText":"${told(refused.size, "could not be added")}","refusedAction":"$action"}"""
         }
 
         fun FakeCore.serveNoPodcasts() {
             for (name in listOf("podcasts.continueListening", "podcasts.episodes", "podcasts.shows")) serve(name) { SampleLibrary.list(emptyList()) }
+            serveSubscriptions("Podcasts", canExport = false)
         }
 
         private fun JsonObject.text(name: String) = this[name]?.jsonPrimitive?.content.orEmpty()

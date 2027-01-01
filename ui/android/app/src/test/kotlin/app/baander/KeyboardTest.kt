@@ -3,6 +3,7 @@ package app.baander
 import android.view.KeyEvent
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -12,9 +13,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
 import androidx.test.platform.app.InstrumentationRegistry
 import app.baander.listening.SampleListening
+import app.baander.listening.SampleListening.Companion.NO_ANSWER
+import app.baander.listening.SampleListening.Companion.REFUSED
+import app.baander.listening.SampleListening.Companion.serveSubscriptions
 import app.baander.playing.SamplePlaying
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.showSong
@@ -130,10 +135,63 @@ class KeyboardTest {
         giveFocusTo("Subscribe")
         enter()
         compose.await("Address of the podcast")
-        assertEquals(listOf("Address of the podcast | https://", "Cancel", "Subscribe"), round())
+        assertEquals(listOf("Address of the podcast | https://", "Bring a list", "Cancel", "Subscribe"), round())
         press(KeyEvent.KEYCODE_ESCAPE)
         compose.awaitGone("Address of the podcast")
         assertEquals("Subscribe", focused)
+    }
+
+    private fun openPodcasts(waiting: Int, refused: List<Pair<String, String>>) {
+        SampleListening(core).into(app)
+        core.serveSubscriptions("Podcasts", waiting = waiting, refused = refused)
+        open()
+        giveFocusTo("Podcasts")
+        enter()
+        compose.await("Continue listening")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aLineThatGoesGivesTheFocusToWhatFollowsIt() {
+        openPodcasts(waiting = 2, REFUSED)
+        giveFocusTo("Stop")
+        enter()
+        core.serveSubscriptions("Podcasts", refused = REFUSED)
+        core.changed()
+        compose.awaitGone("Stop")
+        assertEquals("Show them", focused)
+
+        enter()
+        compose.await("Podcasts that could not be added")
+        assertEquals(listOf("Close", "Remove this note"), round())
+        tab()
+        enter()
+        compose.awaitGone("Podcasts that could not be added")
+        assertEquals("Show them", focused)
+        core.serveSubscriptions("Podcasts")
+        core.changed()
+        compose.awaitGone("Show them")
+        assertTrue(focused, focused.startsWith("Ropes"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theArrowsScrollALongListOfWhatCouldNotBeAdded() {
+        openPodcasts(waiting = 0, (1..40).map { "Podcast $it" to NO_ANSWER })
+        giveFocusTo("Show them")
+        enter()
+        compose.await("Podcast 1")
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("", focused)
+        compose.onNodeWithText("Podcast 40").assertDoesNotExist()
+        var presses = 0
+        while (focused.isEmpty() && presses < 60) {
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            presses++
+        }
+        assertEquals("Close", focused)
+        assertTrue("$presses presses", presses > 10)
+        compose.onNodeWithText("Podcast 40").assertIsDisplayed()
     }
 
     @Test

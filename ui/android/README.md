@@ -534,6 +534,17 @@ Their pages are in `app/src/main/kotlin/app/baander/listening`. An item is an ep
   sheet again, also when Android has ended the app meanwhile. The server reads the feed before it answers, which can take 15
   seconds. `Subscribing` waits for that in the model of the account, so the answer also reaches an activity that Android has
   made again.
+- **Podcasts of another app.** The same sheet takes a list as a file from Android's chooser, which needs no permission. The
+  chooser shows files of every type, because few apps know one for OPML. `ListFile` reads one byte more than the 4 MiB that the
+  server takes, and nothing of a file that it cannot read, so the core tells both with its own sentences. When Android has
+  ended the app behind the chooser, the file waits in the sheet until the libraries are there.
+- **Progress of a list.** The core words how many podcasts are still to come and how many could not be added. `ListLines` shows
+  that on both pages. `Subscribable` holds what a screen reader has heard of it, because a line moves to another place when the
+  first podcast arrives. A line whose button has the focus stays until the next control has taken it.
+- **Saved subscriptions.** The button is there while `canExport` is true: in the head of the page on a tablet, and beside the
+  order on a phone or with a large text. Android makes the file with the type `application/octet-stream`. With the type of the
+  server, a second file in the same folder would be called `podcasts.opml (1)`. If the save fails, the app removes the file,
+  provided that it is still empty.
 - **End of a subscription.** The details of a show have the button while `mayEnd` is true. The core words the question, and the
   app leaves the page once the show is gone.
 - **Administrators.** The core gets their role with `administrator`, so they can end the subscription of somebody else. The

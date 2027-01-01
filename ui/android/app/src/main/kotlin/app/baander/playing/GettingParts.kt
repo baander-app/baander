@@ -26,18 +26,19 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
 /**
- * Has a screen reader say the [sentence] when it is new. The node is a live region for one second only, since Android reports every
- * new layout inside of one, and a percentage that changes makes one. A row that merges its texts needs this itself.
+ * Has a screen reader say the text when its [news] are new, which can be its sentence or what it is about. The node is a live region
+ * for one second only, since Android reports every new layout inside of one, and a number that changes makes one. A row that merges
+ * its texts needs this itself.
  */
 @Composable
-internal fun Modifier.saying(sentence: String?): Modifier {
-    var said by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(sentence) {
+internal fun Modifier.saying(news: Any?): Modifier {
+    var said by remember { mutableStateOf<Any?>(null) }
+    LaunchedEffect(news) {
         said = null
         delay(1.seconds)
-        said = sentence
+        said = news
     }
-    return semantics { if (sentence != null && sentence != said) liveRegion = LiveRegionMode.Polite }
+    return semantics { if (news != null && news != said) liveRegion = LiveRegionMode.Polite }
 }
 
 /** How far the server is with the file of an episode, or why it does not come. For a screen reader it has no percentage. */
