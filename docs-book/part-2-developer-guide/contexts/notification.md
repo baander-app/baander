@@ -103,7 +103,7 @@ All endpoints are prefixed with `/api`.
 
 `markRead` and `delete` load the notification by `publicId` and refuse it unless it belongs to the signed-in user.
 
-A listed notification carries `party`, the public ID of the party a Party notification invites to, read from its stored reference data; it is null for every other notification. The rest of the reference data can hold internal IDs and is not returned.
+A listed notification carries `party`, the public ID of the party a Party notification invites to, read from its stored reference data; it is null for every other notification. `podcast` names the show that a Podcasts notification is about, and its episode when there is one alone. The rest of the reference data can hold internal IDs and is not returned.
 
 ### Preferences
 
@@ -112,7 +112,7 @@ A listed notification carries `party`, the public ID of the party a Party notifi
 | GET | `/api/notifications/preferences` | `PreferenceController` | List notification preferences |
 | PUT | `/api/notifications/preferences` | `PreferenceController` | Update notification preferences |
 
-`NotificationCategory::enabledByDefault()` decides a channel for a user with no stored preference: every category in the app, Security also by email, and Party also by push. New accounts are seeded with it, the preference list shows it, and email and push delivery apply it.
+`NotificationCategory::enabledByDefault()` decides a channel for a user with no stored preference: every category in the app, Security also by email, and Party and Podcasts also by push. New accounts are seeded with it, the preference list shows it, and email and push delivery apply it. Webhooks ask the preference for Podcasts alone; for every other category the filter of the webhook decides. An account that is gone by the time of the replay gets no notification.
 
 ### Push Subscriptions
 
@@ -157,7 +157,7 @@ The whole controller is gated with `#[IsGranted('ROLE_ADMIN')]`, so only admins 
 | Depends on | Auth | User identification and authentication |
 | Depends on | Library | `LibraryMembershipQueryPort` for scoping media-change notification recipients |
 | Depends on | UserPreference | `SendEmailHandler` resolves the email language through `UserSettingsContractInterface` (the `UserPreference Settings Contract` Deptrac layer) |
-| Depends on | Auth, Library, Transcode, Catalog, Party | `EventCategoryResolver` names their event classes to map them to categories: Auth's security events to Security, `LibraryScanCompleted`, `TranscodeJobCompleted` and `TranscodeJobFailed` to BackgroundJobs, `AlbumCreated` to MediaChanges, and `PartyInvitationIssued` to Party (the `Party Invitation Event Contract` Deptrac layer) |
+| Depends on | Auth, Library, Transcode, Catalog, Party, SpokenAudio | `EventCategoryResolver` names their event classes to map them to categories: Auth's security events to Security, `LibraryScanCompleted`, `TranscodeJobCompleted` and `TranscodeJobFailed` to BackgroundJobs, `AlbumCreated` to MediaChanges, `PartyInvitationIssued` to Party (the `Party Invitation Event Contract` Deptrac layer), and `NewEpisodesArrived` to Podcasts (the `SpokenAudio New Episodes Event Contract` layer) |
 | Depended on by | All contexts | Any context that emits domain events can trigger notifications |
 
 ## Infrastructure

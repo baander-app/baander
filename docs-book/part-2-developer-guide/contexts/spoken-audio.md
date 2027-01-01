@@ -210,6 +210,12 @@ The address of a feed can hold a key. No message, log entry or exception contain
 
 `ReadDueFeedsCommand` runs every 15 minutes and sends one message for each feed whose time has come. [`FeedSchedule`](../../../src/SpokenAudio/Domain/Service/FeedSchedule.php) says when the next time is. A reading writes only when the feed still has the time with which it began, so a message that is delivered twice files once.
 
+### Messages about new episodes
+
+Whoever files episodes asks [`EpisodeNews`](../../../src/SpokenAudio/Application/Service/EpisodeNews.php) before that when the newest episode of the show came out, and tells it afterwards: `FeedReading` for a feed, and `EpisodeFiling` for a folder, behind `ShowPlacement`, which alone knows a show whose folder was renamed. What was created since and did not come out before that one is new: many files have a day and no time, and some only a year. It writes one `NewEpisodesArrived` into the outbox for each member with the choice `notify` who can open the library, in the transaction of the filing.
+
+A show without an episode is new itself and brings no message, and neither does a feed that has not been read to its end once, because a worker files its older episodes. Only episodes that members can play count, before and after: a file that nobody can play has the day of the file, and would stand before all later ones. A day in the future does not count either, which is a mistake in the tags of a file. The [notification context](notification.md) makes the message.
+
 ### Lists from other apps
 
 `POST /api/podcasts/subscriptions/list` takes an OPML file. [`OpmlFile`](../../../src/SpokenAudio/Infrastructure/Feed/OpmlFile.php) goes through its tags once, from the front to the back. It does without libxml, because OPML has its texts in attributes, and a tag of 4 MiB takes libxml 26 seconds. An ampersand that is not written as one and a file that breaks off lose nothing that way, and entities that a file declares are never looked up. The name of a podcast is its `title`, else its `text`, else the host of its address.
@@ -247,7 +253,7 @@ Every statement about a turn names the address with which it began and the state
 | `PUT /api/audiobooks/{publicId}/position`, `/finished`, `/speed` | The member's state in the book |
 | `GET /api/podcasts/shows` | Shows by title, or with the newest episode first; `q` and `library` narrow the list |
 | `GET /api/podcasts/shows/{publicId}`, `/episodes` | One show with the member's choices, and its episodes in the member's order |
-| `PUT /api/podcasts/shows/{publicId}/order`, `/speed` | The member's choices for the show |
+| `PUT /api/podcasts/shows/{publicId}/order`, `/speed`, `/messages` | The member's choices for the show |
 | `GET /api/podcasts/episodes` | The episodes of all shows, the newest first; `q` and `library` narrow the list |
 | `GET /api/podcasts/episodes/{publicId}` | One episode with its description and chapters |
 | `PUT /api/podcasts/episodes/{publicId}/position`, `/finished` | The member's state in the episode |

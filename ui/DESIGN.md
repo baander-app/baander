@@ -781,6 +781,9 @@ Every client shows shows and episodes in this way. What is not named here is as 
   who can open Podcasts will see this podcast.", with the name of the library. A choice of the library stands there
   only when there are several. A refusal is a sentence at the field, and what was typed stays. After success the
   show opens.
+- **New episodes:** the page of a show has the switch "Tell me about new episodes" beside its order and speed, with its
+  label always in sight. The message names the show as its title and the episode below it, and opens the episode, or
+  the show when there are several. In the Android app a second line says where the messages appear.
 - **A list from another app:** below the address the dialog has one sentence about it and the button "Bring a list", which
   opens the file chooser. The dialog closes when the server has the list. Below the heading of Podcasts and of All shows
   stands a line of text with a word to act on it: "32 podcasts of your list are still to come." with "Stop", and "3

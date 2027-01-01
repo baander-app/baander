@@ -38,6 +38,8 @@ A list has at most 1,000 podcasts and 4 MiB, and an account has at most 1,000 th
 
 ### New episodes
 
+**Tell me about new episodes** on the page of a show gives a member a message when a newer episode comes in, in the list of messages of the web app and the desktop app. It is off at first, and each member chooses for themselves, also for a show from a folder. Several episodes at once are one message. Older episodes that a publisher adds later bring none. The Android app has the switch and no list of messages yet.
+
 Bånder asks a feed every hour while the show had an episode in the last 30 days, every 6 hours while the last one is at most 180 days old, and once a day after that. A [scan](../commands/app-library-scan.md) of the library asks all its feeds at once.
 
 A publisher can correct an episode, and Bånder takes that over: the episode keeps its marks and places. An episode that the feed no longer lists stays. What an administrator [corrected](#corrections) does not change.

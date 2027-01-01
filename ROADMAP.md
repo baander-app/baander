@@ -621,6 +621,11 @@ endpoints: browser music and video run independently of it. Available hardware i
 an iPhone 13 and an Apple TV 4K; no Android device or suitable Chromecast or DLNA
 receiver is identified, and AirPlay hardware acceptance is outstanding.
 
+- **Messages.** The server sends push messages, and no app of Bånder subscribes to them: the web
+  app needs a service worker with the handlers, the question for the permission and the public key,
+  and a press has to open what the message is about, where the server now names the page
+  `/notifications/{id}`, which no app has. No app has a page for the kinds of messages either, and
+  the stored choice "in the app" is not applied. The Android app has no list of messages.
 - **Subsonic-compatible API** ([operator
   guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open:
   qualification with mobile and desktop applications and AirPlay, Chromecast or DLNA
@@ -977,7 +982,7 @@ plays music, radio, films and series online. Open:
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
 - **Audiobooks and podcasts.** Subscriptions to feeds leave out a search in a directory of podcasts
   (it would tell another company what the household looks for, so the owner decides), chapters and
-  transcripts that a feed links to, messages about new episodes, listening offline, and following
+  transcripts that a feed links to, listening offline, and following
   the feed of a show on the disk. A list from another app brings neither its groups nor what was
   heard there; the lists that were tried were written by hand and not exported by such an app.
   Podcasts of real publishers were tried on a trial server, in

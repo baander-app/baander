@@ -159,8 +159,9 @@ A category filter selects which notifications trigger a webhook. The available c
 | `media_changes` | New albums. Nothing raises the album-created event yet, so no notification arrives in this category |
 | `admin_operations` | Alerts to administrators: a new user registration, and a component that turns unhealthy while `notifications.admin_alerts` is on |
 | `party` | Invitations to a [watch party](../media/watch-parties.md). Unless the user chooses otherwise, they arrive in the app and by push, not by email |
+| `podcasts` | New episodes of the [shows that a user chose](../media/podcasts.md#new-episodes). In the app, and by push where a client subscribes to it, not by email. They reach a webhook only when the user turned that on, because their titles can be those of a library that is closed to others |
 
-Set `category_filter` to `null` (or omit it when creating) to receive all categories.
+Set `category_filter` to `null` (or omit it when creating) to receive all categories. A webhook then gets the messages about podcasts of those users alone who turned webhooks on for them.
 
 ## Email
 
