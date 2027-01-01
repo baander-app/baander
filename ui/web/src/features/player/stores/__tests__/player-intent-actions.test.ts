@@ -269,6 +269,25 @@ describe('player user intent', () => {
     ])
   })
 
+  it('names the chosen copy of a song that is in the queue twice', () => {
+    const handle = vi.fn(async () => {})
+    unregister = registerPlaybackIntentHandler(handle)
+    usePlayerStore.setState({ queue: [tracks[0], tracks[1], tracks[0]], currentIndex: 0, currentTrack: tracks[0] })
+    usePlayerStore.getState().playQueueIndex(2)
+    expect(handle).toHaveBeenCalledExactlyOnceWith({
+      action: 'load', media: { kind: 'song', publicId: 'first' }, occurrence: 1, position: 0, desiredState: 'playing',
+    })
+  })
+
+  it('plays nothing from a place without an available song', () => {
+    const handle = vi.fn(async () => {})
+    unregister = registerPlaybackIntentHandler(handle)
+    usePlayerStore.setState({ queue: [tracks[0], { ...tracks[1], available: false }] })
+    usePlayerStore.getState().playQueueIndex(1)
+    usePlayerStore.getState().playQueueIndex(2)
+    expect(handle).not.toHaveBeenCalled()
+  })
+
   it('does not discard a pause or clear while earlier intents await acknowledgement', () => {
     const handle = vi.fn(() => new Promise<void>(() => {}))
     unregister = registerPlaybackIntentHandler(handle)

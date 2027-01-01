@@ -86,6 +86,11 @@ function isStaleControl(error: unknown): boolean {
   return response?.status === 409 && response.data?.error?.details?.reason === 'playback_control_stale_revision'
 }
 
+/** Where a copy of a song stands in the queue, which can hold several. Copies are counted from 0. */
+function indexOfCopy(queue: string[], publicId: string | null, occurrence = 0): number {
+  return queue.findIndex(value => value === publicId && occurrence-- === 0)
+}
+
 /** A request this tab was refused for unconfirmed playback, which an override may start again. */
 class RefusedRequest {
   private readonly intent: PlaybackIntent
@@ -961,10 +966,12 @@ export class PlaybackSessionCoordinator {
       if (intent.action === 'queue' && 'operation' in intent && intent.operation.type === 'restore') intent = this.restoreQueue(intent.operation)
       let rowVideoLoad = false
       let abandon: AbortSignal | undefined
+      let chosenCopy: number | undefined
       if (intent.action === 'load') {
-        const { preferLocalWhenStopped, abandon: abandonLoad, ...load } = intent
+        const { preferLocalWhenStopped, abandon: abandonLoad, occurrence, ...load } = intent
         rowVideoLoad = load.media.kind === 'video' && preferLocalWhenStopped === true
         abandon = abandonLoad
+        chosenCopy = occurrence
         intent = load
       }
       if (rowVideoLoad && isStoppedRemoteForVideoResume(this.snapshot, this.endpoint.incarnationId) &&
@@ -991,7 +998,8 @@ export class PlaybackSessionCoordinator {
       }
       if (intent.action === 'load' && intent.media.kind === 'song' && intent.queue === undefined) {
         const queue = [...this.snapshot.queue]
-        let index = queue[this.snapshot.currentTrackIndex] === intent.media.publicId ? this.snapshot.currentTrackIndex : queue.indexOf(intent.media.publicId)
+        let index = chosenCopy === undefined ? -1 : indexOfCopy(queue, intent.media.publicId, chosenCopy)
+        if (index < 0) index = queue[this.snapshot.currentTrackIndex] === intent.media.publicId ? this.snapshot.currentTrackIndex : queue.indexOf(intent.media.publicId)
         if (index < 0) { index = queue.length; queue.push(intent.media.publicId) }
         intent = { ...intent, queue, currentTrackIndex: index }
       }
@@ -1213,27 +1221,23 @@ export class PlaybackSessionCoordinator {
     const snapshot = this.snapshot!
     const queue = [...snapshot.queue]
     if (operation.type === 'clear') return { action: 'queue', queue: [], currentTrackIndex: 0 }
-    const find = (id: string | null, occurrence = 0) => {
-      if (id === null) return -1
-      return queue.findIndex(value => value === id && occurrence-- === 0)
-    }
     let current = snapshot.currentTrackIndex
     if (operation.type === 'append') queue.push(...operation.tracks.filter(id => !queue.includes(id)))
     if (operation.type === 'insert') {
-      const previous = find(operation.afterPublicId, operation.afterOccurrence)
+      const previous = indexOfCopy(queue, operation.afterPublicId, operation.afterOccurrence)
       if (operation.afterPublicId !== null && previous < 0) throw new Error('The insertion point is no longer in the queue.')
       const at = operation.afterPublicId === null ? queue.length : previous + 1
       queue.splice(at, 0, ...operation.tracks)
       if (at <= current) current += operation.tracks.length
     }
     if (operation.type === 'remove' || operation.type === 'reorder') {
-      const from = find(operation.publicId, operation.occurrence)
+      const from = indexOfCopy(queue, operation.publicId, operation.occurrence)
       if (from < 0) throw new Error('The selected queue item is no longer available.')
       const currentWasMoved = from === current
       const [item] = queue.splice(from, 1)
       if (from < current) current--
       if (operation.type === 'reorder') {
-        const target = find(operation.beforePublicId, operation.beforeOccurrence)
+        const target = indexOfCopy(queue, operation.beforePublicId, operation.beforeOccurrence)
         const to = target < 0 ? queue.length : target
         queue.splice(to, 0, item)
         current = currentWasMoved ? to : current + (to <= current ? 1 : 0)

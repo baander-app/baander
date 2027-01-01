@@ -1525,6 +1525,21 @@ describe('browser playback coordination', () => {
     await selection
   })
 
+  it.each([
+    { case: 'the second copy while the first one plays', current: 0, occurrence: 1, index: 2 },
+    { case: 'the first copy while the second one plays', current: 2, occurrence: 0, index: 0 },
+    { case: 'the copy that plays when none was chosen', current: 2, occurrence: undefined, index: 2 },
+    { case: 'the copy that plays when the chosen one has left the queue', current: 2, occurrence: 5, index: 2 },
+  ])('loads $case', async ({ current, occurrence, index }) => {
+    const h = controlledServer({ queue: ['first', 'second', 'first'], currentTrackIndex: current })
+    const selection = requestPlayback({ action: 'load', media: { kind: 'song', publicId: 'first' }, occurrence })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    expect(h.requests[0].payload).toMatchObject({ queue: ['first', 'second', 'first'], currentTrackIndex: index })
+    expect(h.requests[0].payload).not.toHaveProperty('occurrence')
+    h.settle(0)
+    await selection
+  })
+
   it.each(['rejected', 'superseded'])('rejects a settled %s request without inferring success from playback state', async outcome => {
     const h = controlledServer()
     const result = requestPlayback({ action: 'play' }).then(() => 'unexpected success', error => error as Error)

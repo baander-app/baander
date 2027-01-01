@@ -23,7 +23,7 @@ export function followClearedQueue(cleared: ClearedQueue | null, queue: Track[])
   return cleared.stage === 'clearing' && isSameQueue(queue, cleared.queue) ? cleared : null
 }
 
-export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, runtime: PlayerRuntimeActions): Partial<PlayerRuntimeActions> & Pick<PlayerState, 'undoClearQueue'> {
+export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, runtime: PlayerRuntimeActions): Partial<PlayerRuntimeActions> & Pick<PlayerState, 'undoClearQueue' | 'playQueueIndex'> {
   let mutedVolume: number | undefined
   let volumeWait: ReturnType<typeof setTimeout> | undefined
   let lastClear = 0
@@ -102,6 +102,13 @@ export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, r
     playTrackFromList: (songs, position) => {
       const track = songs[position]
       if (Number.isInteger(position) && track) playTrack(track, songs)
+    },
+    playQueueIndex: index => {
+      const { queue } = get()
+      const track = queue[index]
+      if (!track || track.available === false) return
+      submit({ action: 'load', media: { kind: 'song', publicId: track.publicId }, occurrence: occurrenceAt(queue, index),
+        position: 0, desiredState: 'playing' })
     },
     setIsPlaying: playing => {
       const song = playing ? songBesideFilm() : null

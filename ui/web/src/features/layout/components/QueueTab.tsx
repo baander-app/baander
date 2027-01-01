@@ -1,6 +1,6 @@
 import styled from 'styled-components'
-import { useCallback } from 'react'
-import { usePlayerStore } from '@/features/player/stores/player-store'
+import { useMemo } from 'react'
+import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { Button } from '@/shared/components/ui/button'
 import { SortableContainer, SortableItem } from '@/shared/components/ui/dnd-sortable'
 import { QueueRow } from './QueueRow'
@@ -63,24 +63,26 @@ const EmptySubtitle = styled.p`
 
 const noop = () => {}
 
+/** One ID for each place in the queue: a song can stand in it several times. */
+function placeIds(queue: Track[]): string[] {
+  const copies = new Map<string, number>()
+  return queue.map(({ publicId }) => {
+    const copy = (copies.get(publicId) ?? 0) + 1
+    copies.set(publicId, copy)
+    return `${publicId} ${copy}`
+  })
+}
+
 export function QueueTab() {
   const { t } = useTranslation()
   const queue = usePlayerStore((s) => s.queue)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue)
-  const playTrack = usePlayerStore((s) => s.playTrack)
+  const playQueueIndex = usePlayerStore((s) => s.playQueueIndex)
   const clearQueue = usePlayerStore((s) => s.clearQueue)
   const reorderQueue = usePlayerStore((s) => s.reorderQueue)
 
-  const handlePlay = useCallback(
-    (track: Parameters<typeof playTrack>[0]) => playTrack(track),
-    [playTrack],
-  )
-
-  const handleRemove = useCallback(
-    (index: number) => removeFromQueue(index),
-    [removeFromQueue],
-  )
+  const ids = useMemo(() => placeIds(queue), [queue])
 
   if (queue.length === 0) {
     return (
@@ -101,7 +103,7 @@ export function QueueTab() {
       </HeaderRow>
 
       <StyledSortableList
-        items={queue.map((t) => t.publicId)}
+        items={ids}
         direction="vertical"
         onReorder={noop}
         dndContextProps={{
@@ -109,17 +111,15 @@ export function QueueTab() {
           onDragEnd: (event) => {
             const { active, over } = event
             if (over && active.id !== over.id) {
-              const fromIndex = queue.findIndex((t) => t.publicId === active.id)
-              const toIndex = queue.findIndex((t) => t.publicId === over.id)
-              reorderQueue(fromIndex, toIndex)
+              reorderQueue(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
             }
           },
         }}
       >
         {queue.map((track, index) => (
           <QueueItem
-            key={`${track.publicId}-${index}`}
-            id={track.publicId}
+            key={ids[index]}
+            id={ids[index]}
             $current={currentIndex === index}
             showHandle={currentIndex !== index}
             handleLabel={`Move ${track.title}`}
@@ -129,8 +129,8 @@ export function QueueTab() {
               track={track}
               index={index}
               isCurrent={currentIndex === index}
-              onPlay={handlePlay}
-              onRemove={handleRemove}
+              onPlay={playQueueIndex}
+              onRemove={removeFromQueue}
             />
           </QueueItem>
         ))}

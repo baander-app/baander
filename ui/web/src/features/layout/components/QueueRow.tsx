@@ -109,7 +109,7 @@ interface QueueRowProps {
   track: Track
   index: number
   isCurrent: boolean
-  onPlay: (track: Track) => void
+  onPlay: (index: number) => void
   onRemove: (index: number) => void
 }
 
@@ -132,7 +132,7 @@ export const QueueRow = memo(function QueueRow({
         )}
       </IndexCell>
 
-      <TitleButton disabled={unavailable} onClick={() => onPlay(track)}>
+      <TitleButton disabled={unavailable} onClick={() => onPlay(index)}>
         <TrackTitle textRole="body-sm" text={track.title} language={track.albumLanguage} $isCurrent={isCurrent} />
         {(unavailable || track.artistName) && (
           <TrackDetail>

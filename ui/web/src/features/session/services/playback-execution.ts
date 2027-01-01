@@ -90,6 +90,8 @@ export type PlaybackIntent =
       rate?: number
       /** Aborted when the listener gives the request up: a transfer it opened for this tab then fails before it starts. */
       abandon?: AbortSignal
+      /** Which copy of the song in the session's queue, counted from 0. Without it the current copy, or else the first. */
+      occurrence?: number
     }
   /** `song` is what the music player shows while the session holds a film: it plays unless a device has that film open. */
   | { action: 'play'; song?: { publicId: string; position: number } }

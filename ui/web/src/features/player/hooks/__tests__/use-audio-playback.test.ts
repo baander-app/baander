@@ -1295,6 +1295,34 @@ describe('useAudioPlayback', () => {
       expect(usePlayerStore.getState().currentIndex).toBe(1)
     })
 
+    it.each([
+      { case: 'another copy of it', queue: ['t0', 't1', 't2', 't1'], index: 3 },
+      { case: 'the same song of another queue', queue: ['t2', 't1'], index: 1 },
+    ])('shows the place that was asked for when the next song is preloaded and $case is played', async ({ queue, index }) => {
+      resetStore({
+        queue: [track('t0'), track('t1'), track('t2'), track('t1')],
+        currentIndex: 0,
+        currentTrack: track('t0'),
+        isPlaying: true,
+      })
+      renderHook(() => useAudioPlayback())
+      const [a, b] = capturedAudioElements
+      await act(async () => { timeUpdate(a, 95, 100) })
+      await act(async () => { b.dispatchEvent(new Event('canplaythrough')) })
+
+      const command = loadCommand()
+      command.payload = {
+        ...command.payload,
+        media: { kind: 'song', publicId: 't1' },
+        queue,
+        currentTrackIndex: index,
+      }
+      await act(async () => { await getPlaybackAdapter('song')!.execute(command, new AbortController().signal) })
+
+      expect(usePlayerStore.getState().currentIndex).toBe(index)
+      expect(usePlayerStore.getState().queue.map(({ publicId }) => publicId)).toEqual(queue)
+    })
+
     it('crossfades before ended and retains the outgoing element until the fade completes', async () => {
       seedQueue(0, 2)
       resetStore({

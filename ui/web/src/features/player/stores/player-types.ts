@@ -122,7 +122,12 @@ export type PlayerRuntimeActions = PlayerQueueActions & PlayerPlaybackActions & 
 
 export type PlayerState = PlayerQueueState & PlayerPlaybackState & PlayerPreferences & PlayerVolumeRequest & PlayerClearedQueue & PlayerLeftSong
   & PlayerQueueActions & PlayerPlaybackActions & PlayerPreferenceActions
-  & { undoClearQueue: () => void; runtimeActions: PlayerRuntimeActions }
+  & {
+    undoClearQueue: () => void
+    /** Plays the song at this place of the queue, which can hold the same song several times. */
+    playQueueIndex: (index: number) => void
+    runtimeActions: PlayerRuntimeActions
+  }
 export type PersistedPlayerState = PlayerPreferences & Pick<PlayerQueueState, 'queue' | 'currentIndex'> & PlayerLeftSong
 
 /** Slices share one commit so queue, selection, and preferences change atomically. */

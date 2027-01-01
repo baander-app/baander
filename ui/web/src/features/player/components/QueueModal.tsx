@@ -160,9 +160,9 @@ const RemoveButton = styled.button`
 export function QueueModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   const queue = usePlayerStore((s) => s.queue)
-  const currentTrack = usePlayerStore((s) => s.currentTrack)
+  const currentIndex = usePlayerStore((s) => s.currentIndex)
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue)
-  const playTrack = usePlayerStore((s) => s.playTrack)
+  const playQueueIndex = usePlayerStore((s) => s.playQueueIndex)
   const clearQueue = usePlayerStore((s) => s.clearQueue)
 
   return (
@@ -193,9 +193,9 @@ export function QueueModal({ open, onClose }: { open: boolean; onClose: () => vo
                 <QueueItem
                   key={`${track.publicId}-${index}`}
                   track={track}
-                  isCurrent={currentTrack?.publicId === track.publicId}
+                  isCurrent={currentIndex === index}
                   index={index}
-                  onSelect={() => playTrack(track)}
+                  onSelect={() => playQueueIndex(index)}
                   onRemove={() => removeFromQueue(index)}
                 />
               ))}

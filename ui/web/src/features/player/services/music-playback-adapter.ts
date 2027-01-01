@@ -3,6 +3,7 @@ import { getSongIndex, type PlaybackCommandResource } from '@/shared/api-client/
 import type { PlaybackExecutionAdapter, PlaybackObservation } from '@/features/session/services/playback-execution'
 import { readTrackResource } from '../stores/player-availability'
 import { usePlayerStore } from '../stores/player-store'
+import { resolveNextIndex } from '../stores/player-queue-navigation'
 import { getCurrentTime, updateTime } from '../stores/player-time-tracker'
 import { canSeekStream, invalidatePlaybackSelection, isUnsupportedOriginalStream, isTrackStream } from '../stores/player-playback-runtime'
 import type { Track } from '../stores/player-types'
@@ -105,6 +106,13 @@ export function createMusicPlaybackAdapter(runtime: Runtime): PlaybackExecutionA
     }
     return ids.map(id => cached.get(id) ?? { publicId: id, title: id, available: false })
   }
+  /** The preloaded song is the next one of the shown queue. The same song can stand elsewhere in it, or in another queue. */
+  const isNextInShownQueue = (payload: Payload) => {
+    const { queue, currentIndex, shuffle, repeat, shuffleBag } = usePlayerStore.getState()
+    return resolveNextIndex(queue, currentIndex, shuffle, repeat, shuffleBag) === payload.currentTrackIndex
+      && queue.length === payload.queue.length
+      && queue.every((track, index) => track.publicId === payload.queue[index])
+  }
   const retainPrepared = (payload: Payload, queue: Track[], audio: HTMLAudioElement, preloaded: boolean) => {
     if (payload.position > 0 && !canSeekStream(audio)) throw new Error('This stream cannot resume at the requested position yet.')
     prepared = { payload, queue, audio, src: audio.src, preloaded }
@@ -125,7 +133,7 @@ export function createMusicPlaybackAdapter(runtime: Runtime): PlaybackExecutionA
       retainPrepared(payload, retainedQueue, selected, false)
       return
     }
-    const preloaded = allowPreloaded ? runtime.preparedAudio(track.publicId) : undefined
+    const preloaded = allowPreloaded && isNextInShownQueue(payload) ? runtime.preparedAudio(track.publicId) : undefined
     if (preloaded) {
       retainPrepared(payload, retainedQueue, preloaded, true)
       return
