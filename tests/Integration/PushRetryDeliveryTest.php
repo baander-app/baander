@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Auth\Application\Port\SignInSessionsInterface;
+use App\Notification\Application\DTO\PushServerKeys;
+use App\Notification\Application\Port\PushPaceInterface;
+use App\Notification\Application\Port\PushServerKeysInterface;
 use App\Notification\Application\DTO\SendPushCommand;
 use App\Notification\Application\DTO\SendPushToSubscriptionCommand;
 use App\Notification\Application\Handler\SendPushHandler;
@@ -99,6 +103,11 @@ final class PushRetryDeliveryTest extends TestCase
                 }
             }
 
+            public function removeUnlessRenewed(PushSubscriptionEntity $subscription): void
+            {
+                $this->remove($subscription);
+            }
+
             public function find(Uuid $id): ?PushSubscriptionEntity
             {
                 return array_find($this->subscriptions, static fn (PushSubscriptionEntity $subscription): bool => $subscription->getId()->equals($id));
@@ -159,7 +168,7 @@ final class PushRetryDeliveryTest extends TestCase
         $preferences->method('isEnabled')->willReturn(true);
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturnMap([[NotificationSettingDefinitions::PUSH_ENABLED, true]]);
-        $delivery = new WebPushDelivery($subscriptions, $webPush, 'vapid-public-key', 'vapid-private-key');
+        $delivery = new WebPushDelivery($subscriptions, $webPush, $this->serverKeys(), $this->createStub(SignInSessionsInterface::class), 'mailto:push@baander.app');
         // The bus the fan-out handler dispatches to, set once the bus that runs it exists.
         $dispatcher = new class implements MessageBusInterface {
             public ?MessageBusInterface $bus = null;
@@ -175,7 +184,7 @@ final class PushRetryDeliveryTest extends TestCase
                 new ServiceLocator(['async' => static fn () => $async]),
             )),
             new HandleMessageMiddleware(new HandlersLocator([
-                SendPushCommand::class => [new SendPushHandler($preferences, $delivery, $dispatcher, new NullLogger(), $settings)],
+                SendPushCommand::class => [new SendPushHandler($preferences, $delivery, $dispatcher, new NullLogger(), $settings, $this->withinPace())],
                 SendPushToSubscriptionCommand::class => [new SendPushToSubscriptionHandler($delivery, new NullLogger(), 'baander.app', new JsonEncoder(), $settings)],
             ])),
         ]);
@@ -240,5 +249,20 @@ final class PushRetryDeliveryTest extends TestCase
             $connection->close();
         }
     }
-}
 
+    private function serverKeys(): PushServerKeysInterface
+    {
+        $keys = $this->createStub(PushServerKeysInterface::class);
+        $keys->method('current')->willReturn(new PushServerKeys('public', 'private'));
+
+        return $keys;
+    }
+
+    private function withinPace(): PushPaceInterface
+    {
+        $pace = $this->createStub(PushPaceInterface::class);
+        $pace->method('allows')->willReturn(true);
+
+        return $pace;
+    }
+}

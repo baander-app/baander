@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Notification\Application\Port\PushDeliveryPortInterface;
+use App\Notification\Application\Port\PushServerKeysInterface;
+use Minishlink\WebPush\VAPID;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
-/**
- * VAPID keys are optional configuration. Without them the push adapter must still build and
- * report push as unconfigured, or every push message is retried into the failure transport.
- */
+/** VAPID keys are optional configuration: without them the server makes its own pair, so that push works on every installation. */
 final class PushWithoutVapidKeysTest extends KernelTestCase
 {
     private const array KEYS = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'];
@@ -43,12 +42,15 @@ final class PushWithoutVapidKeysTest extends KernelTestCase
         }
     }
 
-    public function testThePushAdapterBuildsWithoutAKeyPairAndReportsPushAsUnconfigured(): void
+    public function testTheServerUsesAPairOfItsOwn(): void
     {
         self::bootKernel();
-        $delivery = self::getContainer()->get(PushDeliveryPortInterface::class);
+        self::assertInstanceOf(PushDeliveryPortInterface::class, self::getContainer()->get(PushDeliveryPortInterface::class));
+        $keys = self::getContainer()->get(PushServerKeysInterface::class);
 
-        self::assertInstanceOf(PushDeliveryPortInterface::class, $delivery);
-        self::assertFalse($delivery->isConfigured());
+        $pair = $keys->current();
+
+        self::assertSame(65, strlen(VAPID::validate(['subject' => 'mailto:push@baander.app', 'publicKey' => $pair->publicKey, 'privateKey' => $pair->privateKey])['publicKey']));
+        self::assertEquals($pair, $keys->current());
     }
 }

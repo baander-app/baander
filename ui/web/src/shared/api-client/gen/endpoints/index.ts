@@ -16210,10 +16210,36 @@ export type PatchNotificationMarkAllRead200 = {
   data: PatchNotificationMarkAllRead200Data;
 };
 
+export type GetNotificationPreferenceIndex200DataItemCategory = typeof GetNotificationPreferenceIndex200DataItemCategory[keyof typeof GetNotificationPreferenceIndex200DataItemCategory];
+
+
+export const GetNotificationPreferenceIndex200DataItemCategory = {
+  security: 'security',
+  background_jobs: 'background_jobs',
+  media_changes: 'media_changes',
+  admin_operations: 'admin_operations',
+  party: 'party',
+  podcasts: 'podcasts',
+} as const;
+
+export type GetNotificationPreferenceIndex200DataItemChannel = typeof GetNotificationPreferenceIndex200DataItemChannel[keyof typeof GetNotificationPreferenceIndex200DataItemChannel];
+
+
+export const GetNotificationPreferenceIndex200DataItemChannel = {
+  in_app: 'in_app',
+  email: 'email',
+  push: 'push',
+  webhook: 'webhook',
+} as const;
+
 export type GetNotificationPreferenceIndex200DataItem = {
-  category?: string;
-  channel?: string;
-  enabled?: boolean;
+  category: GetNotificationPreferenceIndex200DataItemCategory;
+  channel: GetNotificationPreferenceIndex200DataItemChannel;
+  enabled: boolean;
+  /** @nullable */
+  updatedAt: string | null;
+  /** Whether the choice changes anything for this user. An app shows only those. */
+  isOffered: boolean;
 };
 
 export type GetNotificationPreferenceIndex200 = {
@@ -16226,6 +16252,18 @@ export type PutNotificationPreferenceUpdate200Data = {
 
 export type PutNotificationPreferenceUpdate200 = {
   data: PutNotificationPreferenceUpdate200Data;
+};
+
+export type GetPushKey200Data = {
+  /**
+     * In base64url. Null while push messages are turned off on this server.
+     * @nullable
+     */
+  publicKey: string | null;
+};
+
+export type GetPushKey200 = {
+  data: GetPushKey200Data;
 };
 
 export type PostPushSubscribeBodyKeys = {
@@ -49204,6 +49242,121 @@ export const usePutNotificationPreferenceUpdate = <TError = ErrorType<ApiError |
       return useMutation(getPutNotificationPreferenceUpdateMutationOptions(options), queryClient);
     }
 
+export const getGetPushKeyUrl = () => {
+
+
+
+
+  return `/api/push/key`
+}
+
+/**
+ * The VAPID public key that a browser takes as `applicationServerKey`. A browser that subscribed with another key has to subscribe again.
+ * @summary Get the public key for push subscriptions
+ */
+export const getPushKey = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPushKey200> => {
+
+  return customInstance<GetPushKey200>(getGetPushKeyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPushKeyQueryKey = () => {
+    const queryKey = [
+    `/api/push/key`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getPushKey>>, ErrorType<unknown>>;
+    }
+
+
+export const getGetPushKeyQueryOptions = <TData = Awaited<ReturnType<typeof getPushKey>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushKey>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPushKeyQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPushKey>>> = ({ signal }) => getPushKey({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPushKey>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPushKey>>, TError> }
+}
+
+export type GetPushKeyQueryResult = NonNullable<Awaited<ReturnType<typeof getPushKey>>>
+export type GetPushKeyQueryError = ErrorType<unknown>
+
+
+/**
+ * The VAPID public key that a browser takes as `applicationServerKey`. A browser that subscribed with another key has to subscribe again.
+ * @summary Get the public key for push subscriptions
+ */
+export function useGetPushKey<TData = Awaited<ReturnType<typeof getPushKey>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushKey>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPushKey>>,
+          TError,
+          Awaited<ReturnType<typeof getPushKey>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPushKey>>, TError> }
+/**
+ * The VAPID public key that a browser takes as `applicationServerKey`. A browser that subscribed with another key has to subscribe again.
+ * @summary Get the public key for push subscriptions
+ */
+export function useGetPushKey<TData = Awaited<ReturnType<typeof getPushKey>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushKey>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPushKey>>,
+          TError,
+          Awaited<ReturnType<typeof getPushKey>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPushKey>>, TError> }
+/**
+ * The VAPID public key that a browser takes as `applicationServerKey`. A browser that subscribed with another key has to subscribe again.
+ * @summary Get the public key for push subscriptions
+ */
+export function useGetPushKey<TData = Awaited<ReturnType<typeof getPushKey>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushKey>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPushKey>>, TError> }
+/**
+ * The VAPID public key that a browser takes as `applicationServerKey`. A browser that subscribed with another key has to subscribe again.
+ * @summary Get the public key for push subscriptions
+ */
+export function useGetPushKey<TData = Awaited<ReturnType<typeof getPushKey>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushKey>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPushKey>>, TError> } {
+
+  const queryOptions = getGetPushKeyQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getPushKey>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getPostPushSubscribeUrl = () => {
 
 
@@ -49213,7 +49366,7 @@ export const getPostPushSubscribeUrl = () => {
 }
 
 /**
- * A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones.
+ * A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones. A subscription ends with the sign-in that registered it last.
  * @summary Subscribe to push notifications
  */
 export const postPushSubscribe = async (postPushSubscribeBody: PostPushSubscribeBody, options?: Parameters<typeof customInstance>[1]): Promise<PostPushSubscribe200 | PostPushSubscribe201> => {
@@ -49266,7 +49419,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostPushSubscribeMutationVariables = {data: BodyType<PostPushSubscribeBody>}
 
     /**
- * A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones.
+ * A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones. A subscription ends with the sign-in that registered it last.
  * @summary Subscribe to push notifications
  */
 export const usePostPushSubscribe = <TError = ErrorType<ApiError | void | ValidationError>,

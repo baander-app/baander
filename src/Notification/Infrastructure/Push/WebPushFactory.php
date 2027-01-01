@@ -13,8 +13,8 @@ final readonly class WebPushFactory
 {
     public function __construct(private PushTransport $transport) {}
 
-    /** @param array<string, mixed> $auth */
-    public function create(array $auth): WebPush
+    /** @param array<string, mixed> $auth for every message that brings none of its own */
+    public function create(array $auth = []): WebPush
     {
         $handlers = HandlerStack::create($this->transport);
         // Never install a redirect path around the destination-enforcing handler.

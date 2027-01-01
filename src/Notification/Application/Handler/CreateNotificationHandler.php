@@ -14,9 +14,11 @@ use App\Notification\Application\DTO\SendWebhookCommand;
 use App\Notification\Application\DTO\TranslatableParameter;
 use App\Notification\Application\Service\NotificationContentResolver;
 use App\Notification\Domain\Model\Notification;
+use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
 use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\Service\EventCategoryResolver;
 use App\Notification\Domain\ValueObject\NotificationCategory;
+use App\Notification\Domain\ValueObject\NotificationChannel;
 use App\Shared\Domain\Model\Setting\SupportedLanguages;
 use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -30,6 +32,7 @@ final class CreateNotificationHandler
         private readonly NotificationContentResolver $contentResolver,
         private readonly TranslatorInterface $translator,
         private readonly NotificationRepositoryInterface $notificationRepository,
+        private readonly NotificationPreferenceRepositoryInterface $preferenceRepository,
         private readonly LibraryMembershipQueryPort $libraryMembershipQuery,
         private readonly UserRepositoryInterface $userRepository,
         private readonly MessageBusInterface $bus,
@@ -74,6 +77,7 @@ final class CreateNotificationHandler
                 referenceData: $referenceData,
                 // An event can have several texts, which its name alone does not tell apart.
                 parameters: [...$englishParameters, 'titleKey' => $resolved['titleKey'], 'bodyKey' => $resolved['bodyKey']],
+                isListed: !$category->isOffered(NotificationChannel::InApp) || $this->preferenceRepository->isEnabled($userId, $category, NotificationChannel::InApp),
             );
 
             $this->notificationRepository->save($notification);

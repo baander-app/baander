@@ -141,7 +141,7 @@ final class ScopeRouteMap
         // Notifications, push subscriptions and listening parties.
         'notification_index', 'notification_unread_count', 'notification_mark_read',
         'notification_mark_all_read', 'notification_delete', 'notification_preference_index',
-        'notification_preference_update', 'push_subscribe', 'push_unsubscribe', 'push_remove_all',
+        'notification_preference_update', 'push_key', 'push_subscribe', 'push_unsubscribe', 'push_remove_all',
         'party_invitation_index', 'party_invitation_invite', 'party_invitation_revoke', 'party_member_index',
         'party_member_update_me', 'party_member_transfer_host', 'party_session_create', 'party_session_index',
         'party_session_show', 'party_session_join', 'party_session_leave', 'party_session_end',

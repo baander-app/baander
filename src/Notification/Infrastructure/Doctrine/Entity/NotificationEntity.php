@@ -49,6 +49,9 @@ class NotificationEntity
     #[ORM\Column(type: 'json', nullable: true, options: ['jsonb' => true])]
     private ?array $parameters = null;
 
+    #[ORM\Column(name: 'listed', type: 'boolean', options: ['default' => true])]
+    private bool $isListed = true;
+
     #[ORM\Column(type: 'datetime_immutable', options: ['default' => 'now()'])]
     private \DateTimeImmutable $createdAt;
 
@@ -155,6 +158,16 @@ class NotificationEntity
     public function setParameters(?array $parameters): void
     {
         $this->parameters = $parameters;
+    }
+
+    public function isListed(): bool
+    {
+        return $this->isListed;
+    }
+
+    public function setIsListed(bool $isListed): void
+    {
+        $this->isListed = $isListed;
     }
 
     public function getCreatedAt(): \DateTimeImmutable

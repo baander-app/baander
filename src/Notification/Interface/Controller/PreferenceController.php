@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notification\Interface\Controller;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Notification\Application\Service\OfferedChoices;
 use App\Notification\Domain\Model\NotificationPreference;
 use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
 use App\Notification\Domain\ValueObject\NotificationCategory;
@@ -35,6 +36,7 @@ final class PreferenceController
 
     public function __construct(
         private readonly NotificationPreferenceRepositoryInterface $preferenceRepository,
+        private readonly OfferedChoices $offeredChoices,
         private readonly Security $security,
     ) {
     }
@@ -59,10 +61,16 @@ final class PreferenceController
                                 items: new OA\Schema(
                                     type: 'object',
                                     properties: [
-                                        'category' => new OA\Schema(type: 'string'),
-                                        'channel' => new OA\Schema(type: 'string'),
+                                        'category' => new OA\Schema(type: 'string', enum: ['security', 'background_jobs', 'media_changes', 'admin_operations', 'party', 'podcasts']),
+                                        'channel' => new OA\Schema(type: 'string', enum: ['in_app', 'email', 'push', 'webhook']),
                                         'enabled' => new OA\Schema(type: 'boolean'),
+                                        'updatedAt' => new OA\Schema(type: ['string', 'null'], format: 'date-time'),
+                                        'isOffered' => new OA\Schema(
+                                            description: 'Whether the choice changes anything for this user. An app shows only those.',
+                                            type: 'boolean',
+                                        ),
                                     ],
+                                    required: ['category', 'channel', 'enabled', 'updatedAt', 'isOffered'],
                                 ),
                             ),
                         ],
@@ -82,6 +90,7 @@ final class PreferenceController
         $existing = $this->preferenceRepository->findByUserId($userId);
         $existingMap = $this->buildPreferenceMap($existing);
 
+        $isOffered = $this->offeredChoices->of($userId);
         $allPreferences = [];
         foreach (NotificationCategory::cases() as $category) {
             foreach (NotificationChannel::cases() as $channel) {
@@ -93,6 +102,7 @@ final class PreferenceController
                     'channel'   => $channel->value,
                     'enabled'   => $enabled,
                     'updatedAt' => null,
+                    'isOffered' => $isOffered($category, $channel),
                 ];
             }
         }

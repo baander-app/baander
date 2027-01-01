@@ -7,6 +7,7 @@ namespace App\Notification\Application\Handler;
 use App\Notification\Application\DTO\PushSendReport;
 use App\Notification\Application\DTO\SendPushToSubscriptionCommand;
 use App\Notification\Application\Port\PushDeliveryPortInterface;
+use App\Notification\Application\Service\PushPayload;
 use App\Notification\Application\Settings\NotificationSettingDefinitions;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use Psr\Log\LoggerInterface;
@@ -42,17 +43,7 @@ final class SendPushToSubscriptionHandler
             return;
         }
 
-        if (!$this->delivery->isConfigured()) {
-            $this->logger->info('Push delivery skipped because no VAPID key pair is configured.', [
-                'channel' => 'notification.push',
-                'notification_id' => $command->notificationPublicId,
-                'subscription_id' => $command->subscriptionId->toString(),
-            ]);
-
-            return;
-        }
-
-        // Null: removed meanwhile, by the user or after an earlier expiry answer.
+        // Null: removed meanwhile, or its sign-in has ended.
         $report = $this->delivery->send($command->subscriptionId, $command->userId, $this->payload($command));
         if ($report === null || $report->delivered) {
             return;
@@ -88,11 +79,10 @@ final class SendPushToSubscriptionHandler
 
     private function payload(SendPushToSubscriptionCommand $command): string
     {
-        return $this->jsonEncoder->encode([
-            'title' => $command->title,
-            'body' => $command->body,
-            'icon' => '/icons/notification.png',
-            'url' => sprintf('https://%s/notifications/%s', $this->appDomain, $command->notificationPublicId),
-        ], 'json');
+        return new PushPayload($this->jsonEncoder)->encode(
+            $command->title,
+            $command->body,
+            "https://{$this->appDomain}/notifications/{$command->notificationPublicId}",
+        );
     }
 }

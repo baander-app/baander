@@ -29,12 +29,13 @@ final class Notification
         private readonly DateTimeImmutable $createdAt,
         private readonly ?array $referenceData,
         private readonly ?array $parameters,
+        private readonly bool $isListed,
     ) {
         $this->isRead = $isRead;
     }
 
     /**
-     * Create a new notification.
+     * Create a new notification. One that is not listed exists for the push message and the email that lead to it.
      *
      * @param array<string, mixed>|null $referenceData
      * @param array<string, mixed>|null $parameters
@@ -47,6 +48,7 @@ final class Notification
         string $body,
         ?array $referenceData = null,
         ?array $parameters = null,
+        bool $isListed = true,
     ): self {
         return new self(
             Uuid::generate(),
@@ -60,6 +62,7 @@ final class Notification
             new DateTimeImmutable(),
             $referenceData,
             $parameters,
+            $isListed,
         );
     }
 
@@ -83,6 +86,7 @@ final class Notification
         DateTimeImmutable $createdAt,
         ?array $referenceData = null,
         ?array $parameters = null,
+        bool $isListed = true,
     ): self {
         return new self(
             $id,
@@ -96,6 +100,7 @@ final class Notification
             $createdAt,
             $referenceData,
             $parameters,
+            $isListed,
         );
     }
 
@@ -146,6 +151,11 @@ final class Notification
     public function isRead(): bool
     {
         return $this->isRead;
+    }
+
+    public function isListed(): bool
+    {
+        return $this->isListed;
     }
 
     public function getCreatedAt(): DateTimeImmutable

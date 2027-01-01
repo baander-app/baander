@@ -20,6 +20,7 @@ use App\Notification\Application\DTO\TranslatableParameter;
 use App\Notification\Application\Handler\CreateNotificationHandler;
 use App\Notification\Application\Service\NotificationContentResolver;
 use App\Notification\Domain\Model\Notification;
+use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
 use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\Service\EventCategoryResolver;
 use App\Notification\Domain\ValueObject\NotificationCategory;
@@ -43,6 +44,7 @@ final class CreateNotificationHandlerTest extends TestCase
     private NotificationContentResolver $contentResolver;
     private TranslatorInterface $translator;
     private NotificationRepositoryInterface&Stub $notificationRepository;
+    private NotificationPreferenceRepositoryInterface&Stub $preferenceRepository;
     private LibraryMembershipQueryPort&Stub $libraryMembershipQuery;
     private UserRepositoryInterface&Stub $userRepository;
     private MessageBusInterface&Stub $bus;
@@ -53,6 +55,8 @@ final class CreateNotificationHandlerTest extends TestCase
         $this->contentResolver = new NotificationContentResolver();
         $translator = $this->createStub(TranslatorInterface::class);
         $this->notificationRepository = $this->createStub(NotificationRepositoryInterface::class);
+        $this->preferenceRepository = $this->createStub(NotificationPreferenceRepositoryInterface::class);
+        $this->preferenceRepository->method('isEnabled')->willReturn(true);
         $this->libraryMembershipQuery = $this->createStub(LibraryMembershipQueryPort::class);
         $this->userRepository = $this->createStub(UserRepositoryInterface::class);
         $this->userRepository->method('findByUuid')->willReturnCallback(fn (Uuid $id): User => $this->user($id, isVerified: false));
@@ -71,6 +75,7 @@ final class CreateNotificationHandlerTest extends TestCase
             $this->contentResolver,
             $this->translator,
             $this->notificationRepository,
+            $this->preferenceRepository,
             $this->libraryMembershipQuery,
             $this->userRepository,
             $this->bus,

@@ -11,6 +11,9 @@ interface PushSubscriptionRepositoryInterface
 {
     public function remove(PushSubscriptionEntity $subscription): void;
 
+    /** Removes the subscription unless its browser has registered it again since it was read. */
+    public function removeUnlessRenewed(PushSubscriptionEntity $subscription): void;
+
     public function find(Uuid $id): ?PushSubscriptionEntity;
 
     /**

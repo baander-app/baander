@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Notification\Interface\Controller;
 
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
+use App\Auth\Application\Port\SignInSessionsInterface;
 use App\Notification\Application\DTO\PushSubscriptionRegistration;
 use App\Notification\Application\DTO\PushSubscriptionRegistrationResult;
+use App\Notification\Application\Port\PushServerKeysInterface;
 use App\Notification\Application\Port\PushSubscriptionRegistrationPortInterface;
 use App\Notification\Application\Port\PushSubscriptionRemovalPortInterface;
+use App\Notification\Application\Settings\NotificationSettingDefinitions;
+use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
@@ -37,7 +41,51 @@ final class PushSubscriptionController
         private readonly Security $security,
         private readonly PushSubscriptionRemovalPortInterface $subscriptionRemoval,
         private readonly array $allowedPushDomains,
+        private readonly PushServerKeysInterface $serverKeys,
+        private readonly SignInSessionsInterface $signIns,
+        private readonly SystemSettingsPortInterface $systemSettings,
     ) {
+    }
+
+    /**
+     * Get the key that a browser subscribes with.
+     */
+    #[OA\Operation\Get(
+        path: '/api/push/key',
+        summary: 'Get the public key for push subscriptions',
+        description: 'The VAPID public key that a browser takes as `applicationServerKey`. A browser that subscribed with another key has to subscribe again.',
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'The key',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'publicKey' => new OA\Schema(
+                                        description: 'In base64url. Null while push messages are turned off on this server.',
+                                        type: ['string', 'null'],
+                                    ),
+                                ],
+                                required: ['publicKey'],
+                            ),
+                        ],
+                        required: ['data'],
+                    ),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/key', name: 'key', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function key(): JsonResponse
+    {
+        $isOn = $this->systemSettings->get(NotificationSettingDefinitions::PUSH_ENABLED) === true;
+
+        return $this->successResponse(['publicKey' => $isOn ? $this->serverKeys->current()->publicKey : null]);
     }
 
     /**
@@ -46,7 +94,7 @@ final class PushSubscriptionController
     #[OA\Operation\Post(
         path: '/api/push/subscribe',
         summary: 'Subscribe to push notifications',
-        description: 'A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones.',
+        description: 'A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones. A subscription ends with the sign-in that registered it last.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType(
@@ -170,6 +218,8 @@ final class PushSubscriptionController
             authKey: $data['keys']['auth'],
             contentEncoding: $data['contentEncoding'],
             userAgent: self::userAgent($request),
+            chainId: $this->signIns->currentChain(),
+            serverKey: $this->serverKeys->current()->publicKey,
         );
         $result = $this->subscriptionRegistration->registerForUser(Uuid::fromString($user->getId()), $registration);
         if ($result === PushSubscriptionRegistrationResult::Conflict) {

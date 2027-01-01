@@ -30,8 +30,12 @@ parameters:
         - fcm.googleapis.com
         - updates.push.services.mozilla.com
         - push.services.mozilla.com
-        - web.push.apple.com
+        # Safari uses several hosts below it.
+        - push.apple.com
         - gcm.googleapis.com
+        # The test channels of Chrome, and Microsoft Edge.
+        - jmt17.google.com
+        - notify.windows.com
     # Handler results that ResultStampMiddleware copies into a typed stamp on the default bus.
     app.result_stamp_classes:
         - App\Shared\Infrastructure\Messenger\Stamp\PartyMemberResultStamp
@@ -1158,12 +1162,10 @@ services:
 
     Minishlink\WebPush\WebPush:
         factory: ['@App\Notification\Infrastructure\Push\WebPushFactory', 'create']
+
+    App\Notification\Infrastructure\Push\WebPushDelivery:
         arguments:
-            $auth:
-                VAPID:
-                    subject: 'mailto:admin@baander.app'
-                    publicKey: '%env(VAPID_PUBLIC_KEY)%'
-                    privateKey: '%env(VAPID_PRIVATE_KEY)%'
+            $contact: 'mailto:admin@baander.app'
 
     App\Notification\Application\Handler\SendPushToSubscriptionHandler:
         arguments:

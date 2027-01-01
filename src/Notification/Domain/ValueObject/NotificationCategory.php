@@ -30,6 +30,19 @@ enum NotificationCategory: string
         };
     }
 
+    /**
+     * Whether a user's choice for the channel changes anything: security and administration are always in the app,
+     * nothing raises new albums yet, and webhooks belong to the server.
+     */
+    public function isOffered(NotificationChannel $channel): bool
+    {
+        return match ($this) {
+            self::AdminOperations, self::MediaChanges => false,
+            self::Security => in_array($channel, [NotificationChannel::Email, NotificationChannel::Push], true),
+            default => $channel !== NotificationChannel::Webhook,
+        };
+    }
+
     public function headerColor(): string
     {
         return match ($this) {

@@ -39,6 +39,13 @@ class PushSubscriptionEntity
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
+    /** The sign-in in which the browser registered it last. */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $chainId = null;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $serverKey = null;
+
     public function __construct(
         Uuid $userId,
         string $endpoint,
@@ -46,6 +53,8 @@ class PushSubscriptionEntity
         string $authKey,
         string $contentEncoding,
         ?string $userAgent = null,
+        ?string $chainId = null,
+        ?string $serverKey = null,
     ) {
         $this->id = new Uuid();
         $this->userId = $userId;
@@ -54,6 +63,8 @@ class PushSubscriptionEntity
         $this->authKey = $authKey;
         $this->contentEncoding = $contentEncoding;
         $this->userAgent = $userAgent;
+        $this->chainId = $chainId === null ? null : Uuid::fromString($chainId);
+        $this->serverKey = $serverKey;
         $this->createdAt = new \DateTimeImmutable();
     }
 
@@ -85,6 +96,16 @@ class PushSubscriptionEntity
     public function getContentEncoding(): string
     {
         return $this->contentEncoding;
+    }
+
+    public function getChainId(): ?string
+    {
+        return $this->chainId?->toString();
+    }
+
+    public function getServerKey(): ?string
+    {
+        return $this->serverKey;
     }
 
     public function getCreatedAt(): \DateTimeImmutable

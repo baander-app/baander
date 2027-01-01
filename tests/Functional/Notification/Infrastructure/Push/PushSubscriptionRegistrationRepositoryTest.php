@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Notification\Infrastructure\Push;
 
+use App\Auth\Application\Port\SignInSessionsInterface;
+use App\Notification\Application\DTO\PushServerKeys;
+use App\Notification\Application\Port\PushPaceInterface;
+use App\Notification\Application\Port\PushServerKeysInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Notification\Application\DTO\PushSubscriptionRegistration;
 use App\Notification\Application\DTO\PushSubscriptionRegistrationResult;
@@ -83,8 +87,8 @@ final class PushSubscriptionRegistrationRepositoryTest extends TestCase
 
             return new Envelope($message);
         });
-        $delivery = new WebPushDelivery($subscriptions, $webPush, 'vapid-public-key', 'vapid-private-key');
-        (new SendPushHandler($preferences, $delivery, $bus, new NullLogger(), $settings))(
+        $delivery = new WebPushDelivery($subscriptions, $webPush, $this->serverKeys(), $this->createStub(SignInSessionsInterface::class), 'mailto:push@baander.app');
+        (new SendPushHandler($preferences, $delivery, $bus, new NullLogger(), $settings, $this->withinPace()))(
             new SendPushCommand($owner->getId(), NotificationCategory::Security, 'Title', 'Body', 'rotation'),
         );
         $this->assertCount(1, $queued);
@@ -140,5 +144,21 @@ final class PushSubscriptionRegistrationRepositoryTest extends TestCase
             $kept,
         );
         $this->assertSame(1, (int) $connection->fetchOne('SELECT count(*) FROM push_subscriptions WHERE user_id = ?', [$other->getId()->toString()]));
+    }
+
+    private function serverKeys(): PushServerKeysInterface
+    {
+        $keys = $this->createStub(PushServerKeysInterface::class);
+        $keys->method('current')->willReturn(new PushServerKeys('public', 'private'));
+
+        return $keys;
+    }
+
+    private function withinPace(): PushPaceInterface
+    {
+        $pace = $this->createStub(PushPaceInterface::class);
+        $pace->method('allows')->willReturn(true);
+
+        return $pace;
     }
 }

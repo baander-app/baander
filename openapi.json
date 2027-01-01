@@ -24261,15 +24261,45 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "category": {
-                                                        "type": "string"
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "security",
+                                                            "background_jobs",
+                                                            "media_changes",
+                                                            "admin_operations",
+                                                            "party",
+                                                            "podcasts"
+                                                        ]
                                                     },
                                                     "channel": {
-                                                        "type": "string"
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "in_app",
+                                                            "email",
+                                                            "push",
+                                                            "webhook"
+                                                        ]
                                                     },
                                                     "enabled": {
                                                         "type": "boolean"
+                                                    },
+                                                    "updatedAt": {
+                                                        "type": "string",
+                                                        "format": "date-time",
+                                                        "nullable": true
+                                                    },
+                                                    "isOffered": {
+                                                        "type": "boolean",
+                                                        "description": "Whether the choice changes anything for this user. An app shows only those."
                                                     }
-                                                }
+                                                },
+                                                "required": [
+                                                    "category",
+                                                    "channel",
+                                                    "enabled",
+                                                    "updatedAt",
+                                                    "isOffered"
+                                                ]
                                             }
                                         }
                                     }
@@ -24345,13 +24375,53 @@
                 }
             }
         },
+        "/api/push/key": {
+            "get": {
+                "tags": [
+                    "Push"
+                ],
+                "summary": "Get the public key for push subscriptions",
+                "description": "The VAPID public key that a browser takes as `applicationServerKey`. A browser that subscribed with another key has to subscribe again.",
+                "operationId": "get_push_key",
+                "responses": {
+                    "200": {
+                        "description": "The key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "publicKey": {
+                                                    "type": "string",
+                                                    "description": "In base64url. Null while push messages are turned off on this server.",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "required": [
+                                                "publicKey"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/push/subscribe": {
             "post": {
                 "tags": [
                     "Push"
                 ],
                 "summary": "Subscribe to push notifications",
-                "description": "A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones.",
+                "description": "A user keeps at most 20 subscriptions; registering another evicts the longest-registered ones. A subscription ends with the sign-in that registered it last.",
                 "operationId": "post_push_subscribe",
                 "requestBody": {
                     "content": {

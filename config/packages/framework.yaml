@@ -31,6 +31,7 @@ parameters:
         metadata_provider_user: 'Discogs and Last.fm searches per user on the open metadata search routes'
         podcast_subscribe_user: 'Attempts to subscribe to a podcast per user'
         podcast_fetch_user: 'Podcast episodes that a user has the server fetch'
+        notification_push_user: 'Push messages of one kind to a user, security left out'
         lrclib: 'LRCLIB requests from every process together (one every two seconds)'
         discovery_endpoint_ip: 'Discovery registration and pairing requests per IP'
         # Email verification
@@ -202,6 +203,11 @@ framework:
             policy: sliding_window
             limit: 30
             interval: '60 minutes'
+        # A member can raise messages for another, by inviting and taking back in a loop. Those beyond the limit stay in the list.
+        notification_push_user:
+            policy: sliding_window
+            limit: 10
+            interval: '10 minutes'
         # LRCLIB allows an address it cannot identify about 45 requests a minute. Every LRCLIB
         # request, from workers and web requests alike, reserves a turn here first. The atomic
         # store refills this one-token bucket two seconds after each turn is taken, so all
@@ -286,6 +292,8 @@ when@test:
             podcast_subscribe_user:
                 limit: 10000
             podcast_fetch_user:
+                limit: 10000
+            notification_push_user:
                 limit: 10000
             lrclib:
                 limit: 10000

@@ -7,6 +7,7 @@ namespace App\Notification\Application\Handler;
 use App\Notification\Application\DTO\SendPushCommand;
 use App\Notification\Application\DTO\SendPushToSubscriptionCommand;
 use App\Notification\Application\Port\PushDeliveryPortInterface;
+use App\Notification\Application\Port\PushPaceInterface;
 use App\Notification\Application\Settings\NotificationSettingDefinitions;
 use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
 use App\Notification\Domain\ValueObject\NotificationChannel;
@@ -29,6 +30,7 @@ final class SendPushHandler
         private readonly MessageBusInterface $bus,
         private readonly LoggerInterface $logger,
         private readonly SystemSettingsPortInterface $systemSettings,
+        private readonly PushPaceInterface $pace,
     ) {
     }
 
@@ -47,15 +49,6 @@ final class SendPushHandler
             return;
         }
 
-        if (!$this->delivery->isConfigured()) {
-            $this->logger->info('Push delivery skipped because no VAPID key pair is configured.', [
-                'channel' => 'notification.push',
-                'notification_id' => $command->notificationPublicId,
-            ]);
-
-            return;
-        }
-
         if (!$this->preferenceRepository->isEnabled(
             $command->userId,
             $command->category,
@@ -64,7 +57,21 @@ final class SendPushHandler
             return;
         }
 
-        foreach ($this->delivery->subscriptionsOf($command->userId) as $subscriptionId) {
+        $subscriptions = $this->delivery->subscriptionsOf($command->userId);
+        if ($subscriptions === []) {
+            return;
+        }
+        if (!$this->pace->allows($command->userId, $command->category)) {
+            $this->logger->info('Push delivery skipped because the user got too many of this kind in a short time.', [
+                'channel' => 'notification.push',
+                'notification_id' => $command->notificationPublicId,
+                'category' => $command->category->value,
+            ]);
+
+            return;
+        }
+
+        foreach ($subscriptions as $subscriptionId) {
             $this->bus->dispatch(new SendPushToSubscriptionCommand(
                 subscriptionId: $subscriptionId,
                 userId: $command->userId,

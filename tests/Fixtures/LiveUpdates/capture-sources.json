@@ -2691,7 +2691,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "user_id", "category", "event_type", "title", "body", "is_read", "reference_data", "parameters", "created_at"],
-      "excluded_columns": [],
+      "excluded_columns": ["listed"],
       "families": ["notifications"],
       "scope_routes": ["user"],
       "readers": ["src/Notification/Infrastructure/Doctrine/Repository/NotificationRepository.php"],
@@ -3010,12 +3010,18 @@
       "response_cache": "authoritative-read"
     },
     {
+      "table": "push_server_keys",
+      "mapping": "src/Notification/Infrastructure/Doctrine/Entity/PushServerKeysEntity.php",
+      "classification": "excluded",
+      "reason": "The server's own key pair for push messages. A browser compares the public key when it starts; no list or page shows it."
+    },
+    {
       "table": "push_subscriptions",
       "mapping": "src/Notification/Infrastructure/Doctrine/Entity/PushSubscriptionEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "user_id", "content_encoding", "user_agent", "created_at"],
-      "excluded_columns": ["endpoint", "public_key", "auth_key"],
+      "excluded_columns": ["endpoint", "public_key", "auth_key", "chain_id", "server_key"],
       "families": ["notifications"],
       "scope_routes": ["user"],
       "readers": ["src/Notification/Infrastructure/Push/PushSubscriptionRepository.php"],

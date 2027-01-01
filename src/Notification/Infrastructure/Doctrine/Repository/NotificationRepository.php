@@ -39,6 +39,7 @@ final class NotificationRepository implements NotificationRepositoryInterface
         $entity->setIsRead($notification->isRead());
         $entity->setReferenceData($notification->getReferenceData());
         $entity->setParameters($notification->getParameters());
+        $entity->setIsListed($notification->isListed());
 
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
@@ -67,6 +68,7 @@ final class NotificationRepository implements NotificationRepositoryInterface
         $qb->select('e')
             ->from(NotificationEntity::class, 'e')
             ->where('e.userId = :userId')
+            ->andWhere('e.isListed = true')
             ->setParameter('userId', $userId, 'uuid')
             ->orderBy('e.id', $direction === 'asc' ? 'ASC' : 'DESC');
 
@@ -120,6 +122,7 @@ final class NotificationRepository implements NotificationRepositoryInterface
             ->select('COUNT(e.id)')
             ->from(NotificationEntity::class, 'e')
             ->where('e.userId = :userId')
+            ->andWhere('e.isListed = true')
             ->andWhere('e.isRead = false')
             ->setParameter('userId', $userId, 'uuid')
             ->getQuery()
@@ -170,6 +173,7 @@ final class NotificationRepository implements NotificationRepositoryInterface
             $entity->getCreatedAt(),
             $entity->getReferenceData(),
             $entity->getParameters(),
+            $entity->isListed(),
         );
     }
 }

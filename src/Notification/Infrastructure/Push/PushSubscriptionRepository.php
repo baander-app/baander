@@ -57,11 +57,12 @@ final class PushSubscriptionRepository implements PushSubscriptionRepositoryInte
         $row = $connection->executeQuery(
             <<<'SQL'
                 INSERT INTO push_subscriptions AS subscription
-                    (id, user_id, endpoint, public_key, auth_key, content_encoding, user_agent, created_at)
-                VALUES (:id, :owner, :endpoint, :public_key, :auth_key, :encoding, :agent, :created_at)
+                    (id, user_id, endpoint, public_key, auth_key, content_encoding, user_agent, created_at, chain_id, server_key)
+                VALUES (:id, :owner, :endpoint, :public_key, :auth_key, :encoding, :agent, :created_at, :chain, :server_key)
                 ON CONFLICT (endpoint) DO UPDATE
                 SET public_key = EXCLUDED.public_key, auth_key = EXCLUDED.auth_key,
-                    content_encoding = EXCLUDED.content_encoding, user_agent = EXCLUDED.user_agent
+                    content_encoding = EXCLUDED.content_encoding, user_agent = EXCLUDED.user_agent,
+                    chain_id = EXCLUDED.chain_id, server_key = EXCLUDED.server_key
                 WHERE subscription.user_id = EXCLUDED.user_id
                 RETURNING subscription.id, OLD.id AS previous_id
                 SQL,
@@ -69,7 +70,7 @@ final class PushSubscriptionRepository implements PushSubscriptionRepositoryInte
                 'id' => new Uuid(), 'owner' => $ownerId, 'endpoint' => $subscription->endpoint,
                 'public_key' => $subscription->publicKey, 'auth_key' => $subscription->authKey,
                 'encoding' => $subscription->contentEncoding, 'agent' => $subscription->userAgent,
-                'created_at' => new \DateTimeImmutable(),
+                'created_at' => new \DateTimeImmutable(), 'chain' => $subscription->chainId, 'server_key' => $subscription->serverKey,
             ],
             ['id' => 'uuid', 'owner' => 'uuid', 'created_at' => 'datetime_immutable'],
         )->fetchAssociative();
@@ -103,6 +104,19 @@ final class PushSubscriptionRepository implements PushSubscriptionRepositoryInte
     {
         $this->entityManager->remove($subscription);
         $this->entityManager->flush();
+    }
+
+    public function removeUnlessRenewed(PushSubscriptionEntity $subscription): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            <<<'SQL'
+                DELETE FROM push_subscriptions
+                WHERE id = :id AND chain_id IS NOT DISTINCT FROM CAST(:chain AS uuid) AND server_key IS NOT DISTINCT FROM :server_key
+                SQL,
+            ['id' => $subscription->getId(), 'chain' => $subscription->getChainId(), 'server_key' => $subscription->getServerKey()],
+            ['id' => 'uuid'],
+        );
+        $this->detachIdentity($subscription->getId()->toString());
     }
 
     public function removeForUser(Uuid $ownerId, string $endpoint): void
