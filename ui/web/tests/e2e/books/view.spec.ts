@@ -1,0 +1,51 @@
+import { expect, test, type Page } from '@playwright/test'
+import { openBook, PHONE, press, reachFixture, reader } from './book-page'
+
+test.beforeEach(reachFixture)
+
+const panel = (page: Page) => page.getByRole('dialog', { name: 'View' })
+const openView = async (page: Page) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  await press(page, page.getByRole('button', { name: 'View', exact: true }))
+  await expect(panel(page)).toBeVisible()
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 650 }]) {
+  test(`shows every choice at once in a window of ${viewport.width} x ${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await openView(page)
+    for (const name of ['Scroll', 'Narrow', 'Wider', 'Inverted']) await expect(page.getByRole('radio', { name })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('switch', { name: 'Simple text' })).toBeInViewport({ ratio: 1 })
+    expect(await panel(page).evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0)
+  })
+}
+
+test('changes the pages beside it, and returns the focus to its button', async ({ page }) => {
+  await openView(page)
+  await panel(page).getByRole('button', { name: 'Larger' }).click()
+  await expect(panel(page).getByText(/^Text size, 110\s%$/)).toBeVisible()
+  await page.getByRole('radio', { name: 'Warm' }).click()
+  await expect(reader(page)).toHaveAttribute('data-paper', 'warm')
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+
+  const view = page.getByRole('button', { name: 'View', exact: true })
+  await view.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('radio', { name: 'Two where they fit' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(view).toBeFocused()
+})
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: PHONE })
+
+  test('reaches every choice on a phone', async ({ page }) => {
+    await openView(page)
+    const simple = page.getByRole('switch', { name: 'Simple text' })
+    await simple.scrollIntoViewIfNeeded()
+    await simple.click()
+    await expect(simple).toBeChecked()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
+  })
+})

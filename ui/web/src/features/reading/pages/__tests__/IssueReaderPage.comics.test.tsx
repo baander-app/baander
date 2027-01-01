@@ -118,14 +118,14 @@ describe.each(DIRECTIONS)('an issue that is read from $name', ({ issue, onwardKe
 })
 
 describe('the reading direction of a title', () => {
-  const choices = () => within(screen.getByRole('group', { name: 'Reading direction of this title' }))
+  const choices = () => within(screen.getByRole('radiogroup', { name: 'Reading direction of this title' }))
   const choose = async (name: string) => {
     await userEvent.click(button('View'))
-    await userEvent.click(choices().getByRole('menuitemradio', { name }))
+    await userEvent.click(choices().getByRole('radio', { name }))
     await userEvent.keyboard('{Escape}')
   }
 
-  it('is chosen in the menu View for this title alone, and the pages stand turned at once', async () => {
+  it('is chosen in the panel View for this title alone, and the pages stand turned at once', async () => {
     await openIssue({ ...COMIC, ...at(2) })
     await choose('Right to left')
     expect(announced()).toHaveTextContent('Pages 2 and 3 of 12')
@@ -155,7 +155,7 @@ describe('the reading direction of a title', () => {
     press('ArrowRight')
     expect(announced()).toHaveTextContent('Pages 2 and 3 of 12')
     await userEvent.click(button('View'))
-    expect(choices().getByRole('menuitemradio', { name: 'Left to right' })).toBeChecked()
+    expect(choices().getByRole('radio', { name: 'Left to right' })).toBeChecked()
   })
 
   it('can be taken back in a magazine from left to right that the member once turned', async () => {
@@ -167,22 +167,22 @@ describe('the reading direction of a title', () => {
     expect(isAtLeft(button('Next page'))).toBe(false)
     expect(useReaderViewStore.getState().directions).toEqual({ '': {} })
     await userEvent.click(button('View'))
-    expect(screen.queryByRole('group', { name: 'Reading direction of this title' })).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Reading direction of this title' })).toBeNull()
   })
 
   it('stands after Shift pairs, for comics and for what is read from right to left', async () => {
     await openIssue(RIGHT_TO_LEFT)
     await userEvent.click(button('View'))
-    expect(choices().getByRole('menuitemradio', { name: 'Right to left' })).toBeChecked()
-    const groups = screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))
+    expect(choices().getByRole('radio', { name: 'Right to left' })).toBeChecked()
+    const groups = screen.getAllByRole('radiogroup').map(group => document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent)
     expect(groups).toEqual(['Pages', 'Reading direction of this title', 'Size', 'Paper'])
   })
 
   it('is no choice in a magazine that is read from left to right', async () => {
     await openIssue()
     await userEvent.click(button('View'))
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' })).toBeVisible()
-    expect(screen.queryByRole('group', { name: 'Reading direction of this title' })).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Shift pairs' })).toBeVisible()
+    expect(screen.queryByRole('radiogroup', { name: 'Reading direction of this title' })).toBeNull()
   })
 })
 

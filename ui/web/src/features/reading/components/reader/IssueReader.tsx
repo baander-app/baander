@@ -350,12 +350,14 @@ export function IssueReader({
               page={state.page}
               bookmarked={marks.isBookmarked(state.page)}
               view={view}
+              zoom={state.view.zoom}
               rightToLeft={state.rightToLeft}
               twoPages={showsTwoPages(state)}
               shifted={state.shifted}
               full={full}
               panel={panel.tab}
               short={state.stage.width < TOOLBAR_ROOM}
+              hasWords={!coversPages}
               onBack={onLeave}
               onBookmark={() => marks.toggleBookmark(state.page)}
               onSwitchSearch={panel.switchSearch}

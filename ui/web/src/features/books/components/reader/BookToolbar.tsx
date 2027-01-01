@@ -4,7 +4,7 @@ import { useDownloadBook } from '../../api/hooks'
 import type { BookDetail } from '../../api/types'
 import type { BookLook } from '../../stores/book-look-store'
 import type { BookTab } from './BookPanel'
-import { BookViewMenu } from './BookViewMenu'
+import { BookViewPanel } from './BookViewPanel'
 
 interface BookToolbarProps {
   book: BookDetail
@@ -14,8 +14,10 @@ interface BookToolbarProps {
   isFixed: boolean
   full: boolean
   panel: BookTab | null
-  /** Whether the download and full screen have to stand in the menu. */
+  /** Whether the download and full screen have to stand in the panel View. */
   short: boolean
+  /** Whether there is room for words in the place of the icons. */
+  hasWords: boolean
   onBack: () => void
   onBookmark: () => void
   onSwitchSearch: () => void
@@ -33,6 +35,7 @@ export function BookToolbar({
   full,
   panel,
   short,
+  hasWords,
   onBack,
   onBookmark,
   onSwitchSearch,
@@ -57,6 +60,7 @@ export function BookToolbar({
       search={{ label: 'Search this book', on: panel === 'search', press: onSwitchSearch }}
       lists={{
         label: 'Contents and bookmarks',
+        word: 'Contents',
         on: panel === 'contents' || panel === 'bookmarks',
         press: onSwitchLists,
       }}
@@ -69,8 +73,9 @@ export function BookToolbar({
       onSwitchFull={onSwitchFull}
       onBack={onBack}
       short={short}
-      renderMenu={entries => (
-        <BookViewMenu
+      hasWords={hasWords}
+      renderView={entries => (
+        <BookViewPanel
           look={look}
           isFixed={isFixed}
           entries={entries}

@@ -3,9 +3,10 @@ import { ArrowLeft, Bookmark, Download, Maximize2, Minimize, PanelRight, Search 
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { BarHasWords } from '../lib/bar-has-words'
 import { IconControl } from './IconControl'
 import { PlaybackControl } from './PlaybackControl'
-import type { MenuEntry } from './ViewMenuFrame'
+import type { PanelEntry } from './ViewPanel'
 
 const Names = styled.div`
   flex: 1;
@@ -43,17 +44,19 @@ interface ReaderToolbarProps {
   bookmark: ToggleControl & { press: () => void }
   /** Null where there are no words. */
   search: ToggleControl & { press: () => void } | null
-  lists: ToggleControl & { press: (byKey: boolean) => void }
+  lists: ToggleControl & { word: string; press: (byKey: boolean) => void }
   /** Null without the permission. */
-  download: MenuEntry | null
+  download: PanelEntry | null
   full: boolean
   /** Null where full screen would change nothing. */
   onSwitchFull: (() => void) | null
   onBack: () => void
-  /** Whether the download and full screen have to stand in the menu. */
+  /** Whether the download and full screen have to stand in the panel View. */
   short: boolean
-  /** The menu View, with the entries that the bar has no room for. */
-  renderMenu: (entries: readonly MenuEntry[]) => ReactNode
+  /** Whether there is room for words in the place of the icons. */
+  hasWords: boolean
+  /** The panel View, with the entries that the bar has no room for. */
+  renderView: (entries: readonly PanelEntry[]) => ReactNode
 }
 
 /** What the upper bar of an open issue or book holds, in one row. */
@@ -69,13 +72,14 @@ export function ReaderToolbar({
   onSwitchFull,
   onBack,
   short,
-  renderMenu,
+  hasWords,
+  renderView,
 }: ReaderToolbarProps) {
   const fullScreen = onSwitchFull && { label: full ? 'Leave full screen' : 'Full screen', run: onSwitchFull }
 
   return (
-    <>
-      <IconControl label="Back" onClick={onBack}>
+    <BarHasWords value={hasWords}>
+      <IconControl label="Back" shortcut="Esc" onClick={onBack}>
         <ArrowLeft />
       </IconControl>
       <Names>
@@ -83,33 +87,35 @@ export function ReaderToolbar({
         {caption && <Caption>{caption}</Caption>}
       </Names>
       <PlaybackControl />
-      <IconControl label={bookmark.label} on={bookmark.on} onClick={bookmark.press}>
+      <IconControl label={bookmark.label} shortcut="B" on={bookmark.on} onClick={bookmark.press}>
         <Bookmark fill={bookmark.on ? 'currentColor' : 'none'} />
       </IconControl>
       {search && (
-        <IconControl label={search.label} on={search.on} aria-expanded={search.on} onClick={search.press}>
+        <IconControl label={search.label} word="Search" on={search.on} aria-expanded={search.on} onClick={search.press}>
           <Search />
         </IconControl>
       )}
       <IconControl
         label={lists.label}
+        word={lists.word}
+        shortcut="O"
         on={lists.on}
         aria-expanded={lists.on}
         onClick={({ detail }: MouseEvent) => lists.press(detail === 0)}
       >
         <PanelRight />
       </IconControl>
-      {renderMenu(short ? [download, fullScreen].filter(entry => entry !== null) : [])}
+      {renderView(short ? [download, fullScreen].filter(entry => entry !== null) : [])}
       {!short && download && (
-        <IconControl label={download.label} disabled={download.disabled} onClick={download.run}>
+        <IconControl label={download.label} word="Download" disabled={download.disabled} onClick={download.run}>
           <Download />
         </IconControl>
       )}
       {!short && fullScreen && (
-        <IconControl label={fullScreen.label} onClick={fullScreen.run}>
+        <IconControl label={fullScreen.label} word={fullScreen.label} shortcut="F" onClick={fullScreen.run}>
           {full ? <Minimize /> : <Maximize2 />}
         </IconControl>
       )}
-    </>
+    </BarHasWords>
   )
 }

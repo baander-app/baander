@@ -473,6 +473,7 @@ export function BookReader({
               full={full}
               panel={panel.tab}
               short={stageSize.width < TOOLBAR_ROOM}
+              hasWords={!coversPages}
               onBack={onLeave}
               onBookmark={toggleBookmark}
               onSwitchSearch={panel.switchSearch}

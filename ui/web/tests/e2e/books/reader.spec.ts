@@ -112,7 +112,7 @@ test('keeps the first words in sight when the text gets larger, and the choice a
 test('scrolls through the text, and goes on into the next chapter', async ({ page }) => {
   const server = await openBook(page, { place: { section: 2, character: 0 } })
   await press(page, page.getByRole('button', { name: 'View', exact: true }))
-  await page.getByRole('menuitemradio', { name: 'Scroll' }).click()
+  await page.getByRole('radio', { name: 'Scroll' }).click()
   await page.keyboard.press('Escape')
   for (let step = 0; step < 12 && !(await share(page).textContent())!.includes('100'); step++) {
     await page.keyboard.press('PageDown')

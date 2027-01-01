@@ -38,9 +38,9 @@ describe('reading an issue', () => {
   it('pairs pages 1 and 2 with Shift pairs', async () => {
     await openIssue()
     await userEvent.click(screen.getByRole('button', { name: 'View' }))
-    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Shift pairs' }))
     expect(announced()).toHaveTextContent('Pages 1 and 2 of 12')
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Shift pairs' })).toBeChecked()
   })
 
   it('says once why a pair of pages did not come, and tries both again', async () => {
@@ -66,7 +66,8 @@ describe('reading an issue', () => {
     expect(announced()).toHaveTextContent('Page 2 of 12')
 
     await userEvent.click(screen.getByRole('button', { name: 'View' }))
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('radio', { name: 'One page' })).toBeVisible()
+    expect(screen.queryByRole('switch', { name: 'Shift pairs' })).toBeNull()
   })
 
   it('opens at the page another device reported, even when an older answer is cached', async () => {

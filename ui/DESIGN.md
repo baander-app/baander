@@ -833,7 +833,7 @@ screen takes the navigation away too. What plays meanwhile is paused with a butt
 bar, on Android with the system's media controls. Every client uses the values below.
 
 - In a window narrower than 768px or lower than 480px, as on a phone in either position, the reader covers the
-  navigation, and Back leads out of it. What it covers takes no focus. Full screen stands in the menu there only
+  navigation, and Back leads out of it. What it covers takes no focus. Full screen stands in the panel View there only
   where the browser has it.
 - One page stands alone below 880px of the reader's own width, and two stand side by side from there on,
   with the cover alone. A member can also choose one page or two pages for every width. "Shift pairs" moves
@@ -997,7 +997,7 @@ A title has a direction. One that is read from right to left turns the reader ro
 - The ribbon of a bookmark stays at the outer corner of its page.
 - The offers of other issues, "Back to page 12", the panel and the bars keep their places, and the names of pages
   keep the order of reading: "Pages 2 and 3 of 64".
-- The menu View has the group "Reading direction of this title" with "Left to right" and "Right to left", after
+- The panel View has the group "Reading direction of this title" with "Left to right" and "Right to left", after
   Shift pairs. It is there for comics and for any title that is read from right to left. The choice counts for
   that title, for the account on that device. A change moves nothing across the window; the pages stand turned at
   once.
@@ -1005,10 +1005,18 @@ A title has a direction. One that is read from right to left turns the reader ro
 
 #### View and paper
 
-- The menu View holds the pages, Shift pairs, the direction where a title has the choice, the size and the paper. It stays open after a choice, so that the
-  pages show it. Where the upper bar has no room, it also has the download and full screen; on Android it has
-  neither, because the reader has the whole window there and the app saves no originals. The upper bar keeps
-  one row at 390px.
+- The panel View holds the pages, Shift pairs while two pages are shown, the direction where a title has the choice,
+  the size and the paper. The choices of a group stand side by side, and the chosen one has the `selected` fill. A
+  paper has a disc of 16px before its name, in the color that white has on it. The panel is 22.5 rem wide and hangs at
+  the end of the upper bar; where the reader covers the navigation it is a sheet from below, at most 70 % of the window
+  high. Neither darkens the page, and both stay open after a choice, so that the page shows it.
+- A group is one stop of the Tab key, and its arrows choose. Escape and a press outside close the panel, and that
+  press does nothing else.
+- While a page is enlarged the group is called "Size, 156 %" and none of its choices is on. Either of them leads back.
+- Where the upper bar has no room, the panel also has the download and full screen; on Android it has neither,
+  because the reader has the whole window there and the app saves no originals. The upper bar keeps one row at 390px.
+- From 880px of the reader's width on the buttons of the upper bar are words: Search, Pages or Contents, View, Download
+  and Full screen. Back and the ribbon stay icons. A tooltip has the whole name and the key: "Pages and bookmarks (O)".
 - The choices count for all issues, for the account on that device; the direction counts for its title. Shift
   pairs belongs to the open issue.
 - The paper is one color operation on the picture of a page, in the small pictures too. The tokens are
@@ -1019,7 +1027,7 @@ A title has a direction. One that is read from right to left turns the reader ro
 | As printed | none |
 | Warm | multiplies the page with a warm white |
 | Dimmed | multiplies the page with a grey |
-| Inverted | turns lightness round and keeps the hue, photos included |
+| Inverted | turns lightness round and keeps the hue, photos included. Magazines and comics call it "Inverted, photos too" |
 
 - A paper changes no layout and loads no picture again. Skeletons, the reason of a failed page, the sign of a
   bookmark and what lies on the words are not part of the picture and keep their colors.
@@ -1088,7 +1096,7 @@ Links keep the look that the publisher gives them.
 - A link to the web asks first: "Open baander.app in the browser?", with the whole address below, and the buttons Open
   and Cancel.
 
-The menu View has other choices for a book. They count for all books, for the account on that device.
+The panel View has other choices for a book, in this order. They count for all books, for the account on that device.
 
 | Choice | Values |
 |---|---|
@@ -1096,8 +1104,8 @@ The menu View has other choices for a book. They count for all books, for the ac
 | Text size | 70, 80, 90, 100, 110, 125, 150, 175, 200, 250 and 300 %, also with the keys `+`, `-` and `0`. 100 % is 18px where the publisher keeps the browser's size |
 | Margins | Narrow, Normal, Wide |
 | Lines | As printed, Wide, Wider |
+| Paper | as for magazines, without "photos too" |
 | Simple text | off or on |
-| Paper | as for magazines |
 
 - A choice keeps the first word in sight in sight.
 - "Simple text" leaves out the fonts and colors of the publisher: Geist and the fonts that follow it, black on white,

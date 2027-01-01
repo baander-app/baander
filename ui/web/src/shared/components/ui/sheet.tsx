@@ -263,14 +263,17 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  dims = true,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
+  /** False for a sheet whose choices change what stands behind it. */
+  dims?: boolean
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay />
+      {dims && <SheetOverlay />}
       <StyledContent data-side={side} {...props}>
         {children}
         {showCloseButton && (

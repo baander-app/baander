@@ -423,19 +423,19 @@ describe('the issues beside this one', () => {
   })
 })
 
-describe('the menu View', () => {
-  const choose = async (role: 'menuitemradio' | 'menuitem', name: string) => {
+describe('the panel View', () => {
+  const choose = async (name: string) => {
     await userEvent.click(button('View'))
-    await userEvent.click(screen.getByRole(role, { name }))
+    await userEvent.click(screen.getByRole('radio', { name }))
     await userEvent.keyboard('{Escape}')
   }
 
   it('keeps the layout, the size and the paper for every issue of the account on this device', async () => {
     useAuthStore.setState({ user: { publicId: 'ghita', email: 'ghita@baander.app', name: 'Ghita Nørby', roles: [] } })
     await openIssue()
-    await choose('menuitemradio', 'One page')
-    await choose('menuitemradio', 'Fit width')
-    await choose('menuitemradio', 'Warm')
+    await choose('One page')
+    await choose('Fit width')
+    await choose('Warm')
     press('ArrowRight')
     press('PageDown')
     press('PageDown')
@@ -453,10 +453,46 @@ describe('the menu View', () => {
     expect(screen.queryByRole('button', { name: 'Full screen' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Download the file' })).toBeNull()
     await userEvent.click(button('View'))
-    expect(screen.getByRole('menuitem', { name: 'Download the file' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Full screen' }))
+    expect(screen.getByRole('button', { name: 'Download the file' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     await userEvent.click(button('View'))
-    expect(screen.getByRole('menuitem', { name: 'Leave full screen' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Leave full screen' })).toBeInTheDocument()
+  })
+
+  it('stays open after a choice, and its groups are one stop each, in which the arrows choose', async () => {
+    await openIssue()
+    await userEvent.click(button('View'))
+    act(() => screen.getByRole('radio', { name: 'Two where they fit' }).focus())
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'One page' })).toHaveFocus()
+    expect(screen.getByRole('radio', { name: 'One page' })).toBeChecked()
+    // The pairs have gone with the second page.
+    expect(screen.queryByRole('switch', { name: 'Shift pairs' })).toBeNull()
+    await userEvent.tab()
+    expect(screen.getByRole('radio', { name: 'Fit page' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('radio', { name: 'As printed' })).toHaveFocus()
+    expect(screen.getByRole('radio', { name: 'Inverted, photos too' })).toBeVisible()
+  })
+
+  it('says how large an enlarged page is, and either size leads back', async () => {
+    await openIssue()
+    press('+')
+    press('+')
+    await userEvent.click(button('View'))
+    const size = screen.getByRole('radiogroup', { name: /^Size, 1[0-9]{2}\s%$/ })
+    expect(within(size).queryByRole('radio', { checked: true })).toBeNull()
+    await userEvent.click(within(size).getByRole('radio', { name: 'Fit page' }))
+    expect(within(screen.getByRole('radiogroup', { name: 'Size' })).getByRole('radio', { checked: true })).toHaveAccessibleName('Fit page')
+  })
+
+  it('has words in the upper bar where there is room, and the keys in the tooltips', async () => {
+    await openIssue()
+    expect(['Search this issue', 'Pages and bookmarks', 'View', 'Download the file', 'Full screen'].map(name => button(name).textContent))
+      .toEqual(['Search', 'Pages', 'View', 'Download', 'Full screen'])
+    expect(button('Pages and bookmarks')).toHaveAttribute('aria-keyshortcuts', 'O')
+    expect(button('Back')).toHaveAttribute('aria-keyshortcuts', 'Escape')
   })
 
   it('leaves the keys to its entries while it is open', async () => {

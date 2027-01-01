@@ -153,10 +153,9 @@ test('has everything for the keyboard alone', async ({ page }) => {
 
   await button(page, 'View').focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menuitemradio', { name: 'Two where they fit' })).toBeFocused()
+  await expect(page.getByRole('radio', { name: 'Two where they fit' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('menuitemradio', { name: 'One page' })).toBeFocused()
-  await page.keyboard.press('Enter')
+  await expect(page.getByRole('radio', { name: 'One page' })).toBeChecked()
   await page.keyboard.press('Escape')
   await expect(announced(page)).toHaveText('Page 12 of 100')
   await expect(button(page, 'View')).toBeFocused()
@@ -200,9 +199,9 @@ test('puts the paper over the pages without a change of their place or another p
 
   for (const [name, color] of [['Warm', [246, 230, 200]], ['Dimmed', [173, 173, 173]], ['Inverted', [0, 0, 0]]] as const) {
     await button(page, 'View').click()
-    await page.getByRole('menuitemradio', { name }).click()
+    await page.getByRole('radio', { name }).click()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await near([...color])
     expect(await restingBox(picture(page, 6))).toEqual(place)
     expect(await restingBox(sign(page, 6))).toEqual(signPlace)

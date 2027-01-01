@@ -616,9 +616,9 @@ it('offers nothing to choose about the text of a book with a fixed layout', asyn
   mount()
   await screen.findByRole('region', { name: 'Fyrmesteren' })
   say(seen('open', { ...FIRST_PAGE, chapter: null }))
-  fireEvent.keyDown(button('View'), { key: 'Enter' })
+  fireEvent.click(button('View'))
 
-  expect(await screen.findByRole('menuitemradio', { name: 'Inverted' })).toBeInTheDocument()
-  expect(screen.queryByRole('menuitemcheckbox', { name: 'Simple text' })).toBeNull()
+  expect(await screen.findByRole('radio', { name: 'Inverted' })).toBeInTheDocument()
+  expect(screen.queryByRole('switch', { name: 'Simple text' })).toBeNull()
   expect(screen.queryByText(/^Text size/)).toBeNull()
 })

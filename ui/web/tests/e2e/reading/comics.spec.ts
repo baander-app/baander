@@ -101,9 +101,9 @@ test('offers no words, neither by a button nor by Enter, and asks the server for
 test('keeps the direction that the member chose for the title, also in its next issue and after a reload', async ({ page }) => {
   await openIssue(page, { ...MANGA, readPage: 2 })
   await button(page, 'View').click()
-  const direction = page.getByRole('group', { name: 'Reading direction of this title' })
-  await expect(direction.getByRole('menuitemradio', { name: 'Right to left' })).toBeChecked()
-  await direction.getByRole('menuitemradio', { name: 'Left to right' }).click()
+  const direction = page.getByRole('radiogroup', { name: 'Reading direction of this title' })
+  await expect(direction.getByRole('radio', { name: 'Right to left' })).toBeChecked()
+  await direction.getByRole('radio', { name: 'Left to right' }).click()
   await page.keyboard.press('Escape')
   await expectLeftOf(picture(page, 2), picture(page, 3))
 

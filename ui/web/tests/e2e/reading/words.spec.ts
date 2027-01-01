@@ -159,9 +159,9 @@ test('keeps a highlight on its words in every size, layout and paper', async ({ 
 
   const choose = async (name: string) => {
     await page.getByRole('button', { name: 'View' }).click()
-    await page.getByRole('menuitemradio', { name }).click()
+    await page.getByRole('radio', { name }).click()
     await page.keyboard.press('Escape')
-    await expect(page.locator('[role="menu"]')).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'View' })).toHaveCount(0)
   }
   const colors = new Set<string>()
   const color = () => line.evaluate(element => getComputedStyle(element).backgroundColor)
@@ -201,9 +201,9 @@ test('lies on light paper as ink does, which makes nothing below it paler, and a
   await page.keyboard.press('0')
 
   await page.getByRole('button', { name: 'View' }).click()
-  await page.getByRole('menuitemradio', { name: 'Inverted' }).click()
+  await page.getByRole('radio', { name: 'Inverted' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.locator('[role="menu"]')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'View' })).toHaveCount(0)
   // The fill of inverted paper lightens what is dark there, such as this sky, and never turns it black.
   const blend = onPage(page, 4, '[data-highlight="yellow"] > div')
   await expect.poll(() => blend.evaluate(element => getComputedStyle(element).mixBlendMode)).toBe('normal')
@@ -273,10 +273,10 @@ test('brings a find, a highlight and the word cursor into sight on a page that i
   const last = wordsOf(9).length - 1
   const server = await openIssue(page, { readPage: 2, marks: [highlightOver(9, last - 1, last, 'blue')] })
   await page.getByRole('button', { name: 'View' }).click()
-  await page.getByRole('menuitemradio', { name: 'One page' }).click()
-  await page.getByRole('menuitemradio', { name: 'Fit width' }).click()
+  await page.getByRole('radio', { name: 'One page' }).click()
+  await page.getByRole('radio', { name: 'Fit width' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.locator('[role="menu"]')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'View' })).toHaveCount(0)
 
   await page.keyboard.press('o')
   await page.getByRole('tab', { name: 'Bookmarks' }).click()

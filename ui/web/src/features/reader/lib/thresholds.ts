@@ -10,7 +10,7 @@ export const NARROW_WINDOW = '(max-width: 767px)'
  */
 export const WIDE_READER = 880
 
-/** Below this width of the pages the upper bar leaves the download and full screen to the menu, in px. */
+/** Below this width of the pages the upper bar leaves the download and full screen to the panel View, in px. */
 export const TOOLBAR_ROOM = 600
 
 /** Below this width of the pages the lower bar has no room for the way back, and that of a book has two rows, in px. */

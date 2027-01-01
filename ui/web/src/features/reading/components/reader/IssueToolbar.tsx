@@ -5,7 +5,7 @@ import { issueLabel } from '../../lib/issue-label'
 import type { ReaderView } from '../../stores/reader-view-store'
 import { IssueName } from '../IssueName'
 import type { PanelTab } from './IssuePanel'
-import { ViewMenu } from './ViewMenu'
+import { IssueViewPanel } from './IssueViewPanel'
 
 interface IssueToolbarProps {
   issue: IssueDetail
@@ -13,13 +13,17 @@ interface IssueToolbarProps {
   page: number
   bookmarked: boolean
   view: ReaderView
+  /** How much larger than the chosen size the page is shown. */
+  zoom: number
   rightToLeft: boolean
   twoPages: boolean
   shifted: boolean
   full: boolean
   panel: PanelTab | null
-  /** Whether the download and full screen have to stand in the menu. */
+  /** Whether the download and full screen have to stand in the panel View. */
   short: boolean
+  /** Whether there is room for words in the place of the icons. */
+  hasWords: boolean
   onBack: () => void
   onBookmark: () => void
   onSwitchSearch: () => void
@@ -36,12 +40,14 @@ export function IssueToolbar({
   page,
   bookmarked,
   view,
+  zoom,
   rightToLeft,
   twoPages,
   shifted,
   full,
   panel,
   short,
+  hasWords,
   onBack,
   onBookmark,
   onSwitchSearch,
@@ -69,6 +75,7 @@ export function IssueToolbar({
       search={isComic ? null : { label: 'Search this issue', on: panel === 'search', press: onSwitchSearch }}
       lists={{
         label: 'Pages and bookmarks',
+        word: 'Pages',
         on: panel === 'pages' || panel === 'bookmarks',
         press: onSwitchLists,
       }}
@@ -81,9 +88,11 @@ export function IssueToolbar({
       onSwitchFull={onSwitchFull}
       onBack={onBack}
       short={short}
-      renderMenu={entries => (
-        <ViewMenu
+      hasWords={hasWords}
+      renderView={entries => (
+        <IssueViewPanel
           view={view}
+          zoom={zoom}
           twoPages={twoPages}
           shifted={shifted}
           rightToLeft={isComic || isRightToLeftTitle || rightToLeft ? rightToLeft : null}
