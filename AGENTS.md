@@ -225,8 +225,10 @@ There are no production deployments (reconfirmed 2026-10-03). Favor the intended
 future design over backward compatibility: remove obsolete paths, add no
 compatibility layers or migration fallbacks for hypothetical installations, and
 redesign schemas when the task justifies it. A schema change lands as a forward
-migration; do not rewrite migration history. Keep fresh-install tests and protect
-local user data unless its reset is authorized.
+migration; do not rewrite migration history. Its version is later than every one on
+`master` at the moment it lands: an installation that has applied a later one refuses the
+update. Rename a migration before the push when another landed first. Keep fresh-install
+tests and protect local user data unless its reset is authorized.
 
 Remove this policy only when the user explicitly says the first production release
 has been cut; never infer that from a commit, tag, build or deployment preparation.

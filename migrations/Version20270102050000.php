@@ -13,7 +13,7 @@ use Doctrine\Migrations\AbstractMigration;
  * index wrote at least three entries into the inbox of the live updates, which the projector empties at 4,000 a
  * second: a library with 200,000 files would keep every other change from its readers for two minutes.
  */
-final class Version20270101230000 extends AbstractMigration
+final class Version20270102050000 extends AbstractMigration
 {
     private const string FILE_INDEX = "'{id,library_id,path,hash,size,extension,modified_at,available}', '{catalog,libraries,activity,admin-media,playlists,recommendations}', '{library}'";
 

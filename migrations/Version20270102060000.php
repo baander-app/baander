@@ -8,7 +8,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /** A change of a movie collection looks up its movies for the live updates, and read all movies for it. */
-final class Version20270101231000 extends AbstractMigration
+final class Version20270102060000 extends AbstractMigration
 {
     public function getDescription(): string
     {

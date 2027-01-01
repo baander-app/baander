@@ -12,7 +12,7 @@ use Doctrine\Migrations\AbstractMigration;
  * of these titles waited for it. Songs, credits, plays, podcast episodes and moved recommendations are now captured once
  * per statement. The listeners of an artist are found with an index probe for each listener, not by reading every play.
  */
-final class Version20270101183000 extends AbstractMigration
+final class Version20270102010000 extends AbstractMigration
 {
     /** False for the rows that a foreign key deletes or clears, whose audiences the parent's capture records. */
     private const string NOT_CASCADED = 'pg_trigger_depth() = 0';
