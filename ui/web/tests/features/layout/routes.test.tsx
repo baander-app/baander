@@ -5,8 +5,11 @@ import { AdminShell } from '@/features/admin/components/layout/AdminShell'
 import { SuperAdminRoute } from '@/features/admin/components/layout/SuperAdminRoute'
 import { AdminPartiesPage } from '@/features/admin/pages/AdminPartiesPage'
 import { SpansPage } from '@/features/admin/pages/SpansPage'
+import { AudiobooksHomePage } from '@/features/audiobooks/pages/AudiobooksHomePage'
 import { PageLoading } from '@/features/layout/components/PageLoading'
 import { appRoutes, protectedRoutes } from '@/features/layout/routes'
+import { PodcastsHomePage } from '@/features/podcasts/pages/PodcastsHomePage'
+import { ReadingHomePage } from '@/features/reading/pages/ReadingHomePage'
 
 /** The paths of the routes that load their own code with no parent to show a failure to load it. */
 function unguardedLazyRoutes(routes: RouteObject[], guarded = false): string[] {
@@ -125,16 +128,18 @@ describe('route structure', () => {
     })
   })
 
-  it('media type home routes exist', () => {
-    const appShellRoutes = protectedRoutes[0].children?.[0]?.children as Array<{ path: string }>
-    const paths = appShellRoutes.map((r) => r.path)
+  it.each(['/movies', '/tv', '/podcasts', '/audiobooks', '/concerts', '/reading'])('%s is the home of a media type', url => {
+    expect(matchRoutes(protectedRoutes, url)?.at(-1)?.route.path).toBe(url)
+  })
 
-    expect(paths).toContain('/movies')
-    expect(paths).toContain('/tv')
-    expect(paths).toContain('/podcasts')
-    expect(paths).toContain('/audiobooks')
-    expect(paths).toContain('/concerts')
-    expect(paths).toContain('/reading')
+  it.each([
+    { url: '/podcasts', page: PodcastsHomePage },
+    { url: '/audiobooks', page: AudiobooksHomePage },
+    { url: '/reading', page: ReadingHomePage },
+  ])('loads the page at $url when it is opened', async ({ url, page }) => {
+    const route = matchRoutes(protectedRoutes, url)?.at(-1)?.route
+
+    expect(typeof route?.lazy === 'function' && (await route.lazy()).Component).toBe(page)
   })
 
   it('serves Reading under its own name alone', () => {
