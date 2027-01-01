@@ -41744,7 +41744,8 @@
                             "enum": [
                                 "waiting",
                                 "refused"
-                            ]
+                            ],
+                            "pattern": "waiting|refused"
                         }
                     }
                 ],

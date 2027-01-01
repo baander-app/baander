@@ -8,8 +8,6 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
 use App\SpokenAudio\Application\Query\RefusedPodcast;
 use App\SpokenAudio\Application\Query\Subscriptions;
-use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
-use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use OpenApi\Spec as OA;
 
 #[OA\Schema(
@@ -56,7 +54,7 @@ final class PodcastSubscriptionsResource extends AbstractResource
 {
     /**
      * @param Subscriptions $source
-     * @param ?\Closure(FeedRefusal|SubscriptionRefusal): string $explain says why a podcast of a list could not be added
+     * @param ?\Closure(string): string $explain gives the sentence for the reason why a podcast of a list could not be added
      *
      * @return array<string, mixed>
      */
@@ -76,7 +74,7 @@ final class PodcastSubscriptionsResource extends AbstractResource
                     static fn (RefusedPodcast $podcast): array => [
                         'name' => $podcast->name,
                         'address' => $podcast->address,
-                        'message' => $explain === null ? $podcast->reason->value : $explain($podcast->reason),
+                        'message' => $explain === null ? $podcast->reason : $explain($podcast->reason),
                     ],
                     $source->refused,
                 ),

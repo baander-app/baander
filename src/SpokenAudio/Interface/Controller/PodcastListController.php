@@ -19,7 +19,6 @@ use App\SpokenAudio\Application\DTO\ListedPodcast;
 use App\SpokenAudio\Application\Port\PodcastListFormatInterface;
 use App\SpokenAudio\Application\Port\SubscriptionsInterface;
 use App\SpokenAudio\Application\Query\Subscription;
-use App\SpokenAudio\Domain\ValueObject\AwaitedState;
 use App\SpokenAudio\Interface\Resource\BroughtPodcastListResource;
 use OpenApi\Spec as OA;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -145,7 +144,7 @@ final readonly class PodcastListController
         operationId: 'podcastListEnd',
         summary: 'Stop what is still to come of a list, or remove the note about what could not be added',
         parameters: [
-            new OA\Parameter(name: 'part', in: 'path', required: true, schema: new OA\Schema(type: 'string', enum: [AwaitedState::class])),
+            new OA\Parameter(name: 'part', in: 'path', required: true, schema: new OA\Schema(type: 'string', enum: ['waiting', 'refused'])),
         ],
         responses: [
             new OA\Response(response: '204', description: 'None of them is left'),
@@ -156,10 +155,10 @@ final readonly class PodcastListController
             ),
         ],
     )]
-    #[Route(self::PATH . '/{part}', name: 'podcast_list_end', methods: ['DELETE'])]
-    public function end(AwaitedState $part): JsonResponse
+    #[Route(self::PATH . '/{part}', name: 'podcast_list_end', requirements: ['part' => 'waiting|refused'], methods: ['DELETE'])]
+    public function end(string $part): JsonResponse
     {
-        $this->dispatch(new EndPodcastListCommand($this->member(), $part));
+        $this->dispatch($part === 'waiting' ? EndPodcastListCommand::stop($this->member()) : EndPodcastListCommand::removeNote($this->member()));
 
         return $this->noContent();
     }

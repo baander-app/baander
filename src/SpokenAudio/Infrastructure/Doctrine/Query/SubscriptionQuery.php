@@ -15,7 +15,6 @@ use App\SpokenAudio\Application\Query\Subscriptions;
 use App\SpokenAudio\Application\Service\SubscriptionPermission;
 use App\SpokenAudio\Domain\ValueObject\AwaitedState;
 use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
-use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -65,7 +64,7 @@ final readonly class SubscriptionQuery implements SubscriptionsInterface
             array_map(self::subscription(...), $feeds) |> array_values(...),
             $this->connection->fetchOne('SELECT count(*) FROM podcast_awaited_subscriptions WHERE user_id = :member AND state = :waiting', ['member' => $member->toString(), 'waiting' => AwaitedState::Waiting->value]),
             array_map(
-                static fn (array $row): RefusedPodcast => new RefusedPodcast($row['name'], $row['address'], FeedRefusal::tryFrom($row['reason']) ?? SubscriptionRefusal::from($row['reason'])),
+                static fn (array $row): RefusedPodcast => new RefusedPodcast($row['name'], $row['address'], $row['reason']),
                 $this->connection->fetchAllAssociative(
                     'SELECT name, address, reason FROM podcast_awaited_subscriptions WHERE user_id = :member AND state = :refused ORDER BY created_at, id',
                     ['member' => $member->toString(), 'refused' => AwaitedState::Refused->value],

@@ -975,11 +975,12 @@ plays music, radio, films and series online. Open:
   `use-movie-browse-origin.ts` restores on back navigation while the narrow panel is
   open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
-- **Audiobooks and podcasts.** Subscriptions to feeds leave out a list from another program
-  (OPML), a search in a directory of podcasts (it would tell another company what the household
-  looks for, so the owner decides), chapters and transcripts that a feed links to, messages
-  about new episodes, listening offline, and following the feed of a show on the disk. Two
-  podcasts of real publishers were tried on a trial server, in the web app, the desktop app and the
+- **Audiobooks and podcasts.** Subscriptions to feeds leave out a search in a directory of podcasts
+  (it would tell another company what the household looks for, so the owner decides), chapters and
+  transcripts that a feed links to, messages about new episodes, listening offline, and following
+  the feed of a show on the disk. [Lists from other apps](docs/plans/2027-01-01-0926-feat-podcast-lists-plan.md)
+  were tried with real podcasts in the web app, and not yet in the desktop app and on an Android
+  emulator. Two podcasts of real publishers were tried on a trial server, in the web app, the desktop app and the
   Android app on an emulator, and eight feeds were read. Subsonic clients see neither kind, and
   Android TV leaves both out. The Android app has played them on emulators only, never on a real phone or tablet or with a
   screen reader. Safari has not been tried; WebKit plays at normal speed while the server

@@ -16,8 +16,6 @@ use App\SpokenAudio\Application\Command\EndPodcastSubscriptionCommand;
 use App\SpokenAudio\Application\Command\SubscribeToPodcastCommand;
 use App\SpokenAudio\Application\DTO\Subscribed;
 use App\SpokenAudio\Application\Port\SubscriptionsInterface;
-use App\SpokenAudio\Domain\ValueObject\FeedRefusal;
-use App\SpokenAudio\Domain\ValueObject\SubscriptionRefusal;
 use App\SpokenAudio\Interface\Request\SubscribeToPodcastRequest;
 use App\SpokenAudio\Interface\Resource\PodcastSubscriptionsResource;
 use OpenApi\Spec as OA;
@@ -72,7 +70,7 @@ final readonly class PodcastSubscriptionController
         return $this->json(
             ['data' => PodcastSubscriptionsResource::from(
                 $this->subscriptions->of($this->member(), $this->scopes->current()),
-                fn (FeedRefusal|SubscriptionRefusal $reason): string => $this->trans('errors.subscription.' . $reason->value, domain: 'spoken_audio'),
+                fn (string $reason): string => $this->trans('errors.subscription.' . $reason, domain: 'spoken_audio'),
             )],
             headers: ['Cache-Control' => 'private, no-store'],
         );

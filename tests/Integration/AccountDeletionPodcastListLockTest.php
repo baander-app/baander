@@ -20,7 +20,6 @@ use App\SpokenAudio\Application\Port\SubscriptionsInterface;
 use App\SpokenAudio\Application\Service\ListSubscribing;
 use App\SpokenAudio\Application\Service\SubscriptionPermission;
 use App\SpokenAudio\Application\Settings\SpokenAudioSettingDefinitions;
-use App\SpokenAudio\Domain\ValueObject\AwaitedState;
 use App\SpokenAudio\Infrastructure\Doctrine\AwaitedSubscriptionStore;
 use App\SpokenAudio\Infrastructure\Doctrine\ListeningPositionStore;
 use App\SpokenAudio\Infrastructure\Doctrine\PodcastFeedStore;
@@ -89,7 +88,7 @@ final class AccountDeletionPodcastListLockTest extends TestCase
         $this->meet(function (callable $meanwhile): void {
             $manager = $this->entityManager();
             new EndPodcastListHandler(new AwaitedSubscriptionStore($this->writer), new ListeningPositionStore($this->writer), new PodcastFeedStore($this->writer), PartyCreationRace::transaction($manager, $meanwhile))(
-                new EndPodcastListCommand($this->member['id'], AwaitedState::Waiting),
+                EndPodcastListCommand::stop($this->member['id']),
             );
         });
     }

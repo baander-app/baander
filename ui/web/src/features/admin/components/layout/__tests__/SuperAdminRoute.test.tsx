@@ -2,7 +2,7 @@ import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { protectedRoutes } from '@/features/layout/routes'
 import { render } from '../../../../../../tests/test-utils'
@@ -46,6 +46,9 @@ function open(address: string) {
 }
 
 describe('the super-admin parties route', () => {
+  // The routes load it on demand, which takes longer than a query waits while other tests run.
+  beforeAll(() => import('@/features/admin/admin-area'), 30_000)
+
   afterEach(() => {
     cleanup()
     useAuthStore.setState(initialAuth, true)

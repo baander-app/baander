@@ -2367,6 +2367,7 @@ deptrac:
       - 'Auth Guest Account Contract'
       - 'Library Files Discovered Contract'
       - 'Library Media Files Contract'
+      - 'Library Read Scope Contract'
       - 'Library Type Contract'
       - 'Media Image Contract'
       - 'Scheduler Schedulable Contract'

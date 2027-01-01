@@ -84,7 +84,7 @@ return [
     'limits' => [
         'Folders on a network share (SMB or NFS) and on drives formatted with exFAT or NTFS have not been tried yet.',
         'Bånder does not watch your folders. New files reach the catalog after a scan that you start, once the background workers have read what it found.',
-        'Podcasts come from the feeds that members subscribe to, or from episodes in a folder of yours. Bånder fetches nothing for the shows in a folder. The Android app on a TV does not show podcasts yet.',
+        'Podcasts come from the feeds that members subscribe to, one by one or with the list that another podcast app exports, or from episodes in a folder of yours. Bånder fetches nothing for the shows in a folder. The Android app on a TV does not show podcasts yet.',
         'A scan picks files by extension. Finding a file does not guarantee that a browser can play the codec inside it.',
         'A scan does not clear away the entries of deleted files. A song stays in the list, marked unavailable; a film or a series is hidden until its file returns.',
     ],
