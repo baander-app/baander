@@ -38,6 +38,8 @@ final readonly class DeploymentRuntimeEnvironment implements JsonSerializable
         EnvironmentVariable::VIDEO_ENCODER,
         EnvironmentVariable::TMDB_BEARER_TOKEN,
         EnvironmentVariable::TVDB_API_KEY,
+        // The worker sends the webhooks. Without it, one to the operator's network is accepted and never delivered.
+        EnvironmentVariable::WEBHOOK_LAN_ALLOWLIST,
         EnvironmentVariable::VAPID_PRIVATE_KEY, EnvironmentVariable::VAPID_PUBLIC_KEY, EnvironmentVariable::STREAM_URL_HMAC_SECRET, EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY,
         EnvironmentVariable::APP_URL, EnvironmentVariable::DEFAULT_URI,
         // The managed preset turns OpenTelemetry export off unless the operator sets a collector.

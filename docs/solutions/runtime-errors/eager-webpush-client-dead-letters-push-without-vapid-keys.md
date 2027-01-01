@@ -17,6 +17,8 @@ tags: [vapid, web-push, env-example, lazy-service, autowire, dead-letter, worker
 
 # An eager WebPush client dead-letters every push message without VAPID keys
 
+> Since 2027-01-01 a server without VAPID keys makes a pair of its own, and `WebPushDelivery` passes the pair to the client with each message. `isConfigured()` is gone with that, and push is off only through `notifications.push_enabled`. What this page says about eager constructors and about tests that stub the client still holds.
+
 ## Problem
 
 VAPID keys are optional configuration, but the `Minishlink\WebPush\WebPush` client validates them in its constructor and was injected eagerly into `WebPushDelivery`. On a server without keys, every `SendPushCommand` failed while its handler was being constructed, was retried three times and was dead-lettered, even with push turned off.

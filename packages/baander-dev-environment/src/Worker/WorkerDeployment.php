@@ -106,6 +106,7 @@ class WorkerDeployment
                 EnvironmentVariable::VIDEO_ENCODER,
                 EnvironmentVariable::TMDB_BEARER_TOKEN,
                 EnvironmentVariable::TVDB_API_KEY,
+                EnvironmentVariable::WEBHOOK_LAN_ALLOWLIST,
                 EnvironmentVariable::VAPID_PRIVATE_KEY,
                 EnvironmentVariable::VAPID_PUBLIC_KEY,
                 EnvironmentVariable::STREAM_URL_HMAC_SECRET,

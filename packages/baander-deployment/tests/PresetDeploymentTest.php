@@ -997,10 +997,12 @@ final class PresetDeploymentTest extends TestCase
     {
         $data = self::configuration();
         $data['environment']['TVDB_API_KEY'] = 'fixture-tvdb-key';
+        $data['environment']['WEBHOOK_LAN_ALLOWLIST'] = '192.168.1.0/24';
 
         $worker = Renderer::workerEnvironment(Configuration::fromArray($data), $this->profile());
 
         self::assertSame('fixture-tvdb-key', $worker['TVDB_API_KEY'] ?? null);
+        self::assertSame('192.168.1.0/24', $worker['WEBHOOK_LAN_ALLOWLIST'] ?? null);
         ksort($worker);
         self::assertSame($worker, new DeploymentRuntimeEnvironment($worker)->variables);
     }
