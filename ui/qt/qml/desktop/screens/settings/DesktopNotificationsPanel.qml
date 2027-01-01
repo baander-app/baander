@@ -3,7 +3,10 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The notifications panel, which opens above the bell of the sidebar; `openRequested` names the page to open. */
+/**
+ * The notifications panel, which opens above the bell of the sidebar. `openRequested` names the page to open, and
+ * `choicesRequested` asks for the kinds of notifications in the settings.
+ */
 FocusScope {
     id: root
 
@@ -13,6 +16,8 @@ FocusScope {
     property real panelBottom: root.height - 8
     property real panelWidth: 340
     property real panelMaxHeight: 440
+    /** Whether the account may open the pages of the administration. */
+    property bool isAdmin: false
 
     readonly property bool open: root.center ? root.center.panelOpen : false
     /** Has the focus again after the panel closes. */
@@ -21,6 +26,7 @@ FocusScope {
     readonly property alias panel: panel
     readonly property alias closeButton: closeButton
     readonly property alias markAllButton: markAllButton
+    readonly property alias choicesButton: choicesButton
     readonly property alias retryButton: retryButton
     readonly property alias emptyLabel: emptyLabel
     readonly property alias errorLabel: errorLabel
@@ -32,6 +38,7 @@ FocusScope {
 
     signal closeRequested()
     signal openRequested(string path)
+    signal choicesRequested()
 
     anchors.fill: parent
     visible: root.open
@@ -75,13 +82,15 @@ FocusScope {
         case "podcastEpisode": return PodcastRoutes.episode(notification.openId)
         case "podcastShow": return PodcastRoutes.show(notification.openId)
         }
-        switch (String(notification.eventType).split(".")[0]) {
+        const source = String(notification.eventType).split(".")[0]
+        if (source === "party") return "/party/invitations"
+        if (!root.isAdmin) return ""
+        switch (source) {
         case "security": return "/admin/security?tab=users"
         case "background_jobs": return "/admin?tab=jobs"
         case "library": return "/admin/library"
         case "user":
         case "admin_operations": return "/admin"
-        case "party": return "/party/invitations"
         default: return ""
         }
     }
@@ -152,18 +161,6 @@ FocusScope {
                     variant: "danger"
                 }
 
-                DesktopButton {
-                    id: markAllButton
-                    objectName: "desktopNotificationsMarkAll"
-                    Layout.alignment: Qt.AlignVCenter
-                    visible: root.center ? root.center.badgeCount > 0 : false
-                    onVisibleChanged: if (!visible && root.open && markAllButton.activeFocus) closeButton.forceActiveFocus()
-                    text: "Mark all read"
-                    variant: "ghost"
-                    size: "sm"
-                    onClicked: root.markAllRead()
-                }
-
                 DesktopIconButton {
                     id: closeButton
                     objectName: "desktopNotificationsClose"
@@ -173,6 +170,34 @@ FocusScope {
                     size: "iconSm"
                     variant: "ghost"
                     onClicked: root.closePanel()
+                }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 4
+
+                DesktopButton {
+                    id: choicesButton
+                    objectName: "desktopNotificationsChoices"
+                    text: "Choose notifications"
+                    variant: "ghost"
+                    size: "sm"
+                    onClicked: {
+                        root.closePanel()
+                        root.choicesRequested()
+                    }
+                }
+
+                DesktopButton {
+                    id: markAllButton
+                    objectName: "desktopNotificationsMarkAll"
+                    visible: root.center ? root.center.badgeCount > 0 : false
+                    onVisibleChanged: if (!visible && root.open && markAllButton.activeFocus) closeButton.forceActiveFocus()
+                    text: "Mark all read"
+                    variant: "ghost"
+                    size: "sm"
+                    onClicked: root.markAllRead()
                 }
             }
 

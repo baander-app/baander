@@ -1452,7 +1452,7 @@ TestCase {
             verify(area.left < middle && area.right > middle);
         };
         tryVerify(() => shell.notificationsPanel.emptyLabel.visible);
-        tryVerify(() => panel.height < 120, 1000, "one line has a panel of " + panel.height);
+        tryVerify(() => panel.height < 140, 1000, "one line has a panel of " + panel.height);
         checkPlace();
 
         const rows = [1, 2, 3, 4, 5, 6].map(n => ({ publicId: "n" + n, eventType: "security.sign_in", title: "New sign-in " + n,

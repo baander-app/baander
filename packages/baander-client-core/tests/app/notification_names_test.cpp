@@ -205,3 +205,202 @@ TEST_CASE_FIXTURE(Fixture, "what comes is told of while its screen is hidden, an
     REQUIRE(messages.size() == 1);
     CHECK(messages.back()["title"] == Json("New sign-in"));
 }
+
+namespace {
+
+struct KindsFixture : Fixture
+{
+    KindsFixture()
+    {
+        watching = watch("notifications.kinds", kinds);
+        answerKinds();
+    }
+
+    /** What the server answers, from the latest stored choices. */
+    void answerKinds() { open("GET", kPath).answer(200, Json::object({{"data", choices}})); }
+    static Json choice(const char *kind, const char *channel, bool isOn, bool isOffered = true)
+    {
+        return Json::object({{"category", kind}, {"channel", channel}, {"enabled", isOn}, {"updatedAt", nullptr}, {"isOffered", isOffered}});
+    }
+    void set(const char *kind, const char *channel, bool isOn)
+    {
+        const Json given = Json::object({{"kind", kind}, {"channel", channel}, {"isOn", isOn}});
+        settings.push_back(names.call("notifications.setKind", {.parameters = given}, [this](NamedOutcome told) { outcomes.push_back(std::move(told)); }));
+    }
+    test::FakeHttp::Exchange &sent() { return open("PUT", kPath); }
+    /** "podcasts: in_app+ push-" and so on. */
+    std::string shownKinds() const
+    {
+        std::string text;
+        for (const Json &row : kinds["rows"].items()) {
+            text += (text.empty() ? "" : ", ") + row["kind"].string() + ":";
+            for (const Json &channel : row["channels"].items()) text += " " + channel["channel"].string() + (channel["isOn"].boolean() ? "+" : "-");
+        }
+        return text;
+    }
+
+    static constexpr const char *kPath = "/api/notifications/preferences/";
+    /** In the order of the server, which is another one than that of the page. */
+    Json choices = Json::array({
+        choice("security", "in_app", true, false), choice("security", "email", true), choice("security", "push", false),
+        choice("background_jobs", "in_app", true), choice("background_jobs", "webhook", false, false),
+        choice("media_changes", "in_app", true, false), choice("admin_operations", "email", false),
+        choice("podcasts", "in_app", true), choice("podcasts", "email", false), choice("podcasts", "push", true), choice("podcasts", "webhook", false, false),
+        choice("party", "push", false, false),
+    });
+    Json kinds;
+    std::vector<NamedOutcome> outcomes;
+    std::vector<Connection> settings;
+    Connection watching;
+};
+
+constexpr const char *kAsStored = "podcasts: in_app+ push+ email-, background_jobs: in_app+, security: push- email+";
+
+} // namespace
+
+TEST_CASE_FIXTURE(KindsFixture, "each kind of notification has the channels that do something")
+{
+    CHECK(shownKinds() == kAsStored);
+    CHECK(kinds["rows"].at(0) == json(R"({"kind": "podcasts", "title": "New episodes",
+        "about": "Of the podcasts where you turned on “Tell me about new episodes”.", "channels": [
+            {"channel": "in_app", "label": "In the app", "isOn": true},
+            {"channel": "push", "label": "Push", "isOn": true},
+            {"channel": "email", "label": "Email", "isOn": false}]})"));
+    CHECK(kinds["rows"].at(1)["title"] == Json("Library scans"));
+    CHECK(kinds["rows"].at(2)["title"] == Json("Security"));
+    CHECK(kinds["value"]["pushNote"] == Json("Push notifications come to the browsers in which you turned them on."));
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "where push is not offered nothing is said of it, and a change on another device shows")
+{
+    choices = Json::array({choice("podcasts", "in_app", false), choice("podcasts", "push", true, false), choice("party", "in_app", true)});
+    change("notifications");
+    pass(std::chrono::seconds(1));
+    answerKinds();
+    CHECK(shownKinds() == "podcasts: in_app-, party: in_app+");
+    CHECK(kinds["rows"].at(1)["title"] == Json("Invitations"));
+    CHECK(kinds["value"]["pushNote"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "a choice shows at once and stays when the server has it")
+{
+    set("podcasts", "push", false);
+    const std::string chosen = "podcasts: in_app+ push- email-, background_jobs: in_app+, security: push- email+";
+    CHECK(shownKinds() == chosen);
+    clock.settle();
+    CHECK(sent().json() == json(R"({"preferences": [{"category": "podcasts", "channel": "push", "enabled": false}]})"));
+    CHECK(outcomes.empty());
+    sent().answer(200, json(R"({"data": {"updated": true}})"));
+    REQUIRE(outcomes.size() == 1);
+    CHECK(outcomes[0].has_value());
+    CHECK(shownKinds() == chosen);
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "a refused choice goes back, also without a connection")
+{
+    set("podcasts", "push", false);
+    clock.settle();
+    sent().answer(500);
+    CHECK(outcomes.at(0).error().message == "Could not change this choice. Try again.");
+    CHECK(shownKinds() == kAsStored);
+
+    set("security", "push", true);
+    clock.settle();
+    CHECK(shownKinds().ends_with("security: push+ email+"));
+    sent().fail(HttpError::Unreachable);
+    REQUIRE(outcomes.size() == 2);
+    CHECK_FALSE(outcomes[1].has_value());
+    CHECK(shownKinds() == kAsStored);
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "two quick changes of a switch end in the last one")
+{
+    set("podcasts", "push", false);
+    set("podcasts", "push", true);
+    clock.settle();
+    CHECK(shownKinds() == kAsStored);
+    CHECK(sent().json()["preferences"].at(0)["enabled"] == Json(false));
+    const std::size_t asked = http.count();
+    sent().answer(200);
+    clock.settle();
+    // The second waits for the first, so the server cannot take them in another order.
+    REQUIRE(http.count() == asked + 1);
+    CHECK(shownKinds() == kAsStored);
+    CHECK(sent().json()["preferences"].at(0)["enabled"] == Json(true));
+    sent().answer(200);
+    CHECK(outcomes.size() == 2);
+    CHECK(shownKinds() == kAsStored);
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "of two quick changes the one that the server took stays")
+{
+    const std::string off = "podcasts: in_app+ push- email-, background_jobs: in_app+, security: push- email+";
+    SUBCASE("the first")
+    {
+        set("podcasts", "push", false);
+        set("podcasts", "push", true);
+        clock.settle();
+        sent().answer(200);
+        clock.settle();
+        sent().answer(500);
+        CHECK(shownKinds() == off);
+    }
+    SUBCASE("the second")
+    {
+        set("podcasts", "push", true);
+        set("podcasts", "push", false);
+        clock.settle();
+        sent().answer(500);
+        CHECK(shownKinds() == off);
+        clock.settle();
+        sent().answer(200);
+        CHECK(shownKinds() == off);
+    }
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "a saved choice stays while another one is on its way, and a page that opens then has both")
+{
+    set("podcasts", "email", true);
+    set("background_jobs", "in_app", false);
+    const std::string both = "podcasts: in_app+ push+ email+, background_jobs: in_app-, security: push- email+";
+    clock.settle();
+    sent().answer(200);
+    CHECK(shownKinds() == both);
+
+    watching.disconnect();
+    watching = watch("notifications.kinds", kinds);
+    answerKinds();
+    CHECK(shownKinds() == both);
+    clock.settle();
+    sent().answer(200);
+    CHECK(shownKinds() == both);
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "a refused choice goes back while another one is on its way")
+{
+    set("podcasts", "push", false);
+    set("podcasts", "email", true);
+    clock.settle();
+    sent().answer(500);
+    CHECK(shownKinds() == "podcasts: in_app+ push+ email+, background_jobs: in_app+, security: push- email+");
+    clock.settle();
+    sent().answer(200);
+    CHECK(shownKinds() == "podcasts: in_app+ push+ email+, background_jobs: in_app+, security: push- email+");
+}
+
+TEST_CASE_FIXTURE(KindsFixture, "a choice without its kind is not sent, and kinds that cannot be read say so")
+{
+    const std::size_t asked = http.count();
+    set("", "push", true);
+    clock.settle();
+    CHECK(outcomes.at(0).error().code == "missing_parameter");
+    CHECK(http.count() == asked);
+
+    watching.disconnect();
+    watching = watch("notifications.kinds", kinds);
+    open("GET", kPath).answer(500);
+    CHECK(kinds["failure"]["message"] == Json("Could not load the kinds of notifications."));
+    (*commands)(WatchCommand::Retry);
+    answerKinds();
+    CHECK(shownKinds() == kAsStored);
+}

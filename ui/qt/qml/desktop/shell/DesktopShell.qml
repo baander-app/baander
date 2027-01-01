@@ -729,7 +729,12 @@ FocusScope {
         id: notificationsPanel
         center: notificationCenter
         panelBottom: sidebar.bellTop - 8
+        isAdmin: root.isAdmin
         onCloseRequested: notificationCenter.closePanel()
+        onChoicesRequested: {
+            root.navigate("/settings")
+            routeView.currentScreen.showMessages()
+        }
     }
 
     DesktopDialog {

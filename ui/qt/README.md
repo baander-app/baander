@@ -1404,14 +1404,19 @@ with Tab and the arrow keys. The reads behind `ClientRead` are tested in the cli
 
 ### Settings, account and notifications
 
-`SettingsPage` and `qml/desktop/screens/settings/` provide audio, video, party and subtitle preferences,
-appearance mood/accent controls that apply to `DesktopTheme` immediately, account profile/email/password
+`SettingsPage` and `qml/desktop/screens/settings/` provide audio, video, party and subtitle preferences, the kinds of
+notifications, appearance mood/accent controls that apply to `DesktopTheme` immediately, account profile/email/password
 step-up dialogs, security status, setting up and turning off two-factor sign-in (`SettingsTwoFactorDialog`, with the
 QR code the client core makes), the passkey list with deletion after the same step-up, registered-device rename/forget, signed-in-device revocation, companion pairing codes and unpairing,
 personal OAuth connection management, sidebar configuration editing and application per media type, and a
 notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
 goes to the page it is about. `notifications.list` names the party, the podcast or the episode with `openKind` and
-`openId`. For every other kind the panel chooses the page by the `eventType`, or offers none.
+`openId`. For every other kind the panel chooses the page by the `eventType`, or offers none. The pages of the
+administration are offered to administrators only. "Choose notifications" in the head of the panel closes it and calls
+`SettingsPage.showMessages()`, which opens the settings at "Notifications" and keeps that part at the top of the view while
+those above it load, until somebody scrolls.
+`SettingsMessagesSection` shows `notifications.kinds`: a card for each kind of notification with its explanation and a switch
+for each channel. A switch moves at once. When the server refuses the change, it goes back and the reason stands in the card.
 `DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size and whether the theme
 follows the system under "Appearance", and under "Desktop app" hardware decoding, refresh rate matching, whether the
 music goes on when the window is closed, and whether notifications appear on the desktop. With hardware decoding off,

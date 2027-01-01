@@ -131,6 +131,7 @@ layout and the theme, so those names fail there with its answer.
 | `notifications.list` | A list, the newest first. A row also has `openKind` and `openId`, which say what it leads to: a `party`, a `podcastEpisode`, or the `podcastShow` of several new episodes. Both are empty for every other notification |
 | `notifications.unreadCount` | `count` |
 | `notifications.arrived` | One message about the unread notifications that have come since the watch began, or since the message before: `count`, `title` and `text`. It says nothing before the first, and goes on while its screen is hidden |
+| `notifications.kinds` | A list, one row for each kind of notification that the member chooses: `kind`, `title`, `about` and `channels`, each with `channel` (`in_app`, `push` or `email`), `label` and `isOn`. A channel that would do nothing for this member is left out, and so is a kind without channels. `value.pushNote` says which browsers get push notifications, and is empty where push is not offered. A choice shows at once, and one that the server refuses goes back |
 | `recommendations.forYou` | Suggested songs, at most `limit`: `song`, `explanation` |
 | `recommendations.bySource` | Rows with `key`, `title` and `items`; an item has the `target` it recommends and its `target_type` |
 | `activity.history` | A list of the music that was played: `title`, `song`, `album`, `playedAt`, `playsText` |
@@ -739,6 +740,7 @@ again after a failure.
 | `radio.star`, `radio.unstar` | `stationId` | nothing |
 | `notifications.markRead`, `notifications.delete` | `publicId` | nothing |
 | `notifications.markAllRead` | | nothing |
+| `notifications.setKind` | `kind`, `channel`, `isOn` | nothing |
 | `genres.create` | `name`, `slug`, `parentId`, `mbid` | the genre |
 | `genres.update` | `genre` (its present slug), and what `genres.create` takes | the genre |
 | `genres.delete` | `slug` | the server's |

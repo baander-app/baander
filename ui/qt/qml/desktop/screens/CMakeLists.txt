@@ -285,6 +285,7 @@ qt_add_qml_module(desktop_screens
         settings/SettingsCrossfade.qml
         settings/SettingsDates.qml
         settings/SettingsDocument.qml
+        settings/SettingsMessagesSection.qml
         settings/SettingsPasskeyDialog.qml
         settings/SettingsPasskeys.qml
         settings/SettingsTwoFactor.qml

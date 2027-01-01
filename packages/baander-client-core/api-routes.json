@@ -4969,6 +4969,30 @@
       }
     },
     {
+      "method": "get",
+      "path": "/api/notifications/preferences/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data",
+          "data.category",
+          "data.channel",
+          "data.enabled",
+          "data.isOffered"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/notifications/preferences/",
+      "request": [
+        "preferences"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
       "method": "patch",
       "path": "/api/notifications/{publicId}/read",
       "request": [],

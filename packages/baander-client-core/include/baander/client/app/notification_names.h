@@ -9,7 +9,8 @@ namespace baander::client {
 
 /**
  * The member's notifications and how many of them are unread. A notification says with `openKind` (`party`, `podcastShow` or
- * `podcastEpisode`) and `openId` what it leads to. Both are empty for every other one.
+ * `podcastEpisode`) and `openId` what it leads to. Both are empty for every other one. Beside them stand the kinds of
+ * notifications, with the channels by which the member gets each.
  */
 void addNotificationNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live);
 

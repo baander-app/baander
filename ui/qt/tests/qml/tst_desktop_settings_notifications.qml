@@ -377,18 +377,21 @@ TestCase {
             { tag: "party without id", eventType: "party.invited", path: "/party/invitations" },
             { tag: "one new episode", eventType: "podcast.new_episodes", openKind: "podcastEpisode", openId: "the pier", path: "/podcasts/episodes/the%20pier" },
             { tag: "several new episodes", eventType: "podcast.new_episodes", openKind: "podcastShow", openId: "talk", path: "/podcasts/shows/talk" },
-            { tag: "security", eventType: "security.new_login", path: "/admin/security?tab=users" },
-            { tag: "jobs", eventType: "background_jobs.failed", path: "/admin?tab=jobs" },
-            { tag: "library", eventType: "library.scan_finished", path: "/admin/library" },
-            { tag: "user", eventType: "user.registered", path: "/admin" },
-            { tag: "operations", eventType: "admin_operations.backup", path: "/admin" },
+            { tag: "security", eventType: "security.new_login", path: "/admin/security?tab=users", administered: true },
+            { tag: "jobs", eventType: "background_jobs.failed", path: "/admin?tab=jobs", administered: true },
+            { tag: "library", eventType: "library.scan_finished", path: "/admin/library", administered: true },
+            { tag: "user", eventType: "user.registered", path: "/admin", administered: true },
+            { tag: "operations", eventType: "admin_operations.backup", path: "/admin", administered: true },
             { tag: "other", eventType: "something.else", path: "" }
         ]
     }
 
     function test_each_notification_names_its_page(data) {
-        const panel = createTemporaryObject(panelComponent, testCase.Window.window.contentItem)
-        compare(panel.subjectPath({ eventType: data.eventType, openKind: data.openKind || "", openId: data.openId || "" }), data.path)
+        const panel = createTemporaryObject(panelComponent, testCase.Window.window.contentItem, { isAdmin: true })
+        const notification = { eventType: data.eventType, openKind: data.openKind || "", openId: data.openId || "" }
+        compare(panel.subjectPath(notification), data.path)
+        panel.isAdmin = false
+        compare(panel.subjectPath(notification), data.administered ? "" : data.path)
     }
 
     ScreenReader { id: reader }
@@ -414,7 +417,7 @@ TestCase {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
         api.routes = routes
         const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { client: createClient(api) })
-        const panel = createTemporaryObject(panelComponent, testCase.Window.window.contentItem, { center: center })
+        const panel = createTemporaryObject(panelComponent, testCase.Window.window.contentItem, { center: center, isAdmin: true })
         center.openPanel()
         tryCompare(panel.notificationsRepeater, "count", 30)
         tryVerify(() => panel.activeFocus)
@@ -427,7 +430,7 @@ TestCase {
             if (stops.indexOf(focused()) >= 0) break
             stops.push(focused())
         }
-        compare(stops, ["Mark all read", "Close notifications", "Open: Message 0"])
+        compare(stops, ["Close notifications", "Choose notifications", "Mark all read", "Open: Message 0"])
 
         findChild(panel, "desktopNotificationOpen-n0").forceActiveFocus()
         for (let presses = 0; presses < 3; ++presses) keyClick(Qt.Key_Down)
@@ -452,7 +455,7 @@ TestCase {
         findChild(panel, "desktopNotificationDelete-n0").forceActiveFocus()
         keyClick(Qt.Key_Return)
         tryVerify(() => panel.emptyLabel.visible)
-        tryVerify(() => focused() === "Close notifications")
+        tryVerify(() => focused() === "Choose notifications")
     }
 
     function test_shell_layout_preferences_load_apply_and_save() {

@@ -3,7 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Desktop settings, account, security, devices, connections, notifications link and sidebar
+ * Desktop settings, kinds of notifications, account, security, devices, connections and sidebar
  * editor. Mirrors the web Settings page using the client core and the auth controller.
  */
 FocusScope {
@@ -29,6 +29,8 @@ FocusScope {
     readonly property alias forcedSubtitlesToggle: forcedSubtitlesToggle
     readonly property alias partyHistoryToggle: partyHistoryToggle
     readonly property alias appearanceSection: appearanceSection
+    readonly property alias messagesPart: messagesPart
+    readonly property alias messagesSection: messagesSection
     readonly property alias accountSection: accountSection
     readonly property alias securitySection: securitySection
     readonly property alias devicesSection: devicesSection
@@ -39,6 +41,10 @@ FocusScope {
     readonly property alias aboutSection: aboutSection
     readonly property alias downloadsButton: downloadsButton
     readonly property alias conflictDialog: conflictDialog
+
+    /** The part that stays at the top of the view until somebody scrolls, while those above it load and change their height. */
+    property Item heldPart: null
+    property bool holding: false
 
     signal equalizerRequested()
     signal adminRequested()
@@ -54,6 +60,34 @@ FocusScope {
 
     function focusInitial() {
         root.forceActiveFocus()
+    }
+
+    /** Goes to the kinds of notifications. */
+    function showMessages() {
+        root.heldPart = messagesPart
+        root.holdPart()
+        messagesPart.forceActiveFocus()
+    }
+
+    function holdPart() {
+        if (root.heldPart === null) return
+        const view = scroll.flickableItem
+        root.holding = true
+        // The margin of the page stays above it.
+        view.contentY = Math.max(0, Math.min(root.heldPart.y, view.contentHeight - view.height))
+        root.holding = false
+    }
+
+    Connections {
+        target: scroll.flickableItem
+        function onContentYChanged() { if (!root.holding) root.heldPart = null }
+        function onContentHeightChanged() { root.holdPart() }
+        function onHeightChanged() { root.holdPart() }
+    }
+
+    Connections {
+        target: root.heldPart
+        function onYChanged() { root.holdPart() }
     }
 
     SettingsController {
@@ -224,6 +258,34 @@ FocusScope {
                     width: parent.width
                     visible: root.localSettings !== null
                     settings: root.localSettings
+                }
+            }
+
+            // Notifications
+            Column {
+                id: messagesPart
+                width: parent.width
+                spacing: 10
+
+                // While it has the focus, the page around it draws no ring, and Tab goes on to the first switch.
+                activeFocusOnTab: activeFocus
+                Accessible.role: Accessible.Grouping
+                Accessible.name: "Notifications"
+                Accessible.focusable: true
+
+                DesktopText {
+                    width: parent.width
+                    text: "Notifications"
+                    heading: true
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                }
+
+                SettingsMessagesSection {
+                    id: messagesSection
+                    objectName: "settingsMessagesSection"
+                    width: parent.width
+                    client: root.client
                 }
             }
 

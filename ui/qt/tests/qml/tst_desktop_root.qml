@@ -341,7 +341,7 @@ TestCase {
                 notification.isRead = true;
                 return ok({});
             }
-        });
+        }, { isAdmin: true });
         const panel = f.shell.notificationsPanel;
         const row = () => findChild(panel, "desktopNotification-n1");
 

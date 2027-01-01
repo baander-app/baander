@@ -9,11 +9,16 @@
 #include "baander/client/library/resource.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <iterator>
+#include <list>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace baander::client {
@@ -119,6 +124,129 @@ private:
     Scope scope_;
 };
 
+constexpr const char *kPreferences = "/api/notifications/preferences/";
+
+struct Kind
+{
+    /** The server's category. */
+    std::string_view name;
+    const char *title;
+    const char *about;
+};
+
+/** The kinds that a member chooses, in the order of the page. The server has others, which are not the member's to choose. */
+constexpr auto kKinds = std::to_array<Kind>({
+    {"podcasts", "New episodes", "Of the podcasts where you turned on “Tell me about new episodes”."},
+    {"party", "Invitations", "When somebody invites you to a party or lets you in."},
+    {"background_jobs", "Library scans", "When Bånder has finished reading a library."},
+    {"security", "Security", "Changes to your password, passkeys and signed-in devices. They always appear in the app."},
+});
+
+struct Channel
+{
+    std::string_view name;
+    const char *label;
+};
+
+constexpr auto kChannels = std::to_array<Channel>({{"in_app", "In the app"}, {"push", "Push"}, {"email", "Email"}});
+
+std::string choiceId(std::string_view kind, std::string_view channel)
+{
+    return std::string(kind) + '.' + std::string(channel);
+}
+
+/** The server's row for each pair of a kind and a channel as one row for each kind, with the channels that do something for this member. */
+Json::Array kindsOf(const Json::Array &choices)
+{
+    Json::Array kinds;
+    for (const Kind &kind : kKinds) {
+        Json::Array channels;
+        for (const Channel &channel : kChannels) {
+            const auto choice = std::ranges::find(choices, choiceId(kind.name, channel.name), [](const Json &row) { return row["publicId"].string(); });
+            if (choice == choices.end() || !(*choice)["isOffered"].boolean()) continue;
+            channels.push_back(Json::object({{"channel", std::string(channel.name)}, {"label", channel.label}, {"isOn", (*choice)["enabled"].boolean()}}));
+        }
+        if (channels.empty()) continue;
+        kinds.push_back(Json::object({{"kind", std::string(kind.name)}, {"title", kind.title}, {"about", kind.about}, {"channels", std::move(channels)}}));
+    }
+    return kinds;
+}
+
+ResourceRequest kindsRequest()
+{
+    return {.path = kPreferences, .families = {"notifications"},
+            // What merge() finds a row by.
+            .describeRow = [](Json &row) { row.set("publicId", choiceId(row["category"].string(), row["channel"].string())); },
+            .arrange = kindsOf, .failure = "Could not load the kinds of notifications."};
+}
+
+/** The choices of kinds on their way to the server. Every watch shows them as made, and a refused one no longer. */
+class KindChoices
+{
+public:
+    KindChoices(Loop &loop, ApiClient &api) : changes_(loop, api) {}
+
+    void follow(Resource &resource, Scope &scope) { changes_.follow(resource, scope); }
+
+    void set(const std::string &kind, const std::string &channel, bool isOn, OwnChanges::Report report)
+    {
+        const Json body = Json::object({{"preferences", Json::array({Json::object({{"category", kind}, {"channel", channel}, {"enabled", isOn}})})}});
+        const auto choice = made_.insert(made_.end(), {.id = choiceId(kind, channel), .isOn = isOn});
+        ++underway_;
+        changes_.send(jsonRequest("PUT", kPreferences, body), "Could not change this choice. Try again.",
+                      [this, choice, report = std::move(report)](std::expected<Json, Failure> outcome) {
+            if (!outcome) made_.erase(choice);
+            // A saved one stays until the resources have it, which is when none is underway.
+            if (--underway_ == 0) made_.clear();
+            changed();
+            report(std::move(outcome));
+        }, [saved = *choice](Resource &shown, const Json &) { shown.merge(Json::object({{"publicId", saved.id}, {"enabled", saved.isOn}})); });
+        changed();
+    }
+
+    /** Puts them into the rows of a ResourceState. */
+    void show(Json &state) const
+    {
+        bool offersPush = false;
+        for (Json &kind : state.member("rows").mutableItems()) {
+            for (Json &channel : kind.member("channels").mutableItems()) {
+                const std::string name = channel["channel"].string();
+                offersPush |= name == "push";
+                const auto last = std::ranges::find(made_ | std::views::reverse, choiceId(kind["kind"].string(), name), &Choice::id);
+                if (last != made_.rend()) channel.set("isOn", last->isOn);
+            }
+        }
+        state.set("value", Json::object({{"pushNote", offersPush ? "Push notifications come to the browsers in which you turned them on." : ""}}));
+    }
+
+    Signal<> changed;
+
+private:
+    struct Choice
+    {
+        std::string id;
+        bool isOn;
+    };
+
+    OwnChanges changes_;
+    /** In the order they were made. */
+    std::list<Choice> made_;
+    int underway_ = 0;
+};
+
+void addKinds(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api)
+{
+    const auto choices = std::make_shared<KindChoices>(loop, api);
+    routes.read("notifications.kinds", kindsRequest(), {
+        .follow = [choices](const Json &, Resource &resource, Scope &scope) { choices->follow(resource, scope); },
+        .complete = [choices](Json &state, const Json &) { choices->show(state); },
+        .dependsOn = {&choices->changed},
+    });
+    addChange(names, "notifications.setKind", {"kind", "channel", "isOn"}, [choices](const Json &given, OwnChanges::Report report) {
+        choices->set(given["kind"].string(), given["channel"].string(), given["isOn"].boolean(), std::move(report));
+    });
+}
+
 } // namespace
 
 void addNotificationNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live)
@@ -151,6 +279,7 @@ void addNotificationNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdat
         request.path = pathOf(given);
         changes->send(std::move(request), "Could not delete the notification.", std::move(report));
     });
+    addKinds(names, routes, loop, api);
 }
 
 } // namespace baander::client

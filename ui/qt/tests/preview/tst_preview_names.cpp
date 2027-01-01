@@ -115,6 +115,7 @@ private slots:
         one("lyrics.song", u"hasText lines"_s, text(R"({"publicId": "<song>"})"));
         row("notifications.list", u"publicId isRead"_s);
         one("notifications.unreadCount", u"count"_s);
+        row("notifications.kinds", u"kind title about channels"_s);
         row("recommendations.forYou", u"song"_s, text(R"({"limit": 12})"));
         row("recommendations.bySource", u"key title items"_s);
         row("activity.history", u"title playedAt"_s);
