@@ -49,7 +49,7 @@ export interface BookMark extends Passage {
 /** How the book looks. Every choice but the size is one of the values of the design. */
 export interface Look {
   readonly flow: 'pages' | 'scroll'
-  /** `fitting` shows two pages from 900 px on. */
+  /** `fitting` shows two pages from 880 px on. */
   readonly pages: 'fitting' | 'one' | 'two'
   /** The size of ordinary text in CSS pixels. */
   readonly size: number

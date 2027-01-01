@@ -203,14 +203,14 @@ describe('the pages side by side', () => {
     showsTwoPages(chooseLayout(layout)(reader({ width, height: 800 }, 4)))
   )
 
-  it('are two from 900 px on where they have to fit', () => {
-    expect(at(899, 'fitting')).toBe(false)
-    expect(at(900, 'fitting')).toBe(true)
+  it('are two from 880 px on where they have to fit', () => {
+    expect(at(879, 'fitting')).toBe(false)
+    expect(at(880, 'fitting')).toBe(true)
   })
 
   it('are as many as the member chose, whatever the width', () => {
-    expect([at(899, 'two'), at(900, 'two')]).toEqual([true, true])
-    expect([at(899, 'one'), at(900, 'one')]).toEqual([false, false])
+    expect([at(879, 'two'), at(880, 'two')]).toEqual([true, true])
+    expect([at(879, 'one'), at(880, 'one')]).toEqual([false, false])
   })
 
   it('keep the page when the choice changes', () => {

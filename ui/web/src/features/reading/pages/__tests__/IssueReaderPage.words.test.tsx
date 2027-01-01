@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { aBookmark, aHighlight } from '../../__tests__/fixtures'
 import {
   announced,
-  isCovered,
   ISSUE,
   ISSUE_PATH,
+  NARROW,
   press,
   readerHarness,
   SAMPLE_WORDS,
@@ -633,7 +633,7 @@ describe('the finds of a search', () => {
   })
 
   it('stay on a phone, where the panel gives way to the chosen page', async () => {
-    vi.stubGlobal('matchMedia', isCovered)
+    reader.stage = NARROW
     reader.api.onGet('/api/reading/issues/issue-1/search').reply(200, {
       data: { total: 1, pages: [{ page: 9, line: [{ text: 'harbour', match: true }] }] },
     })

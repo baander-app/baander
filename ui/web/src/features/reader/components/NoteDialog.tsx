@@ -8,7 +8,7 @@ import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole } from '@/shared/theme'
 import { markRefusal } from '../lib/mark-notices'
 import { MAX_NOTE_LENGTH } from '../lib/marks'
-import { COVERS_PAGES } from '../lib/thresholds'
+import { NARROW_WINDOW } from '../lib/thresholds'
 
 const Form = styled.form`
   display: grid;
@@ -57,7 +57,7 @@ interface FrameProps {
 
 /** A dialog, and on a phone a sheet from below. */
 function Frame({ title, changed, onClose, restoreFocus, children }: FrameProps) {
-  const narrow = useMediaQuery(COVERS_PAGES)
+  const narrow = useMediaQuery(NARROW_WINDOW)
   const onOpenChange = (open: boolean) => { if (!open) onClose() }
   const content = {
     'aria-describedby': undefined,

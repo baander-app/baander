@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import styled from 'styled-components'
 import { placeBar } from '@/features/reader/components/place-bar'
 import type { Size } from '@/features/reader/lib/geometry'
-import { COVERS_PAGES } from '@/features/reader/lib/thresholds'
+import { NARROW_WINDOW } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/components/ui/sheet'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
@@ -98,7 +98,7 @@ interface NotePanelProps {
 
 /** What a note says, beside its number, and on a phone in a sheet from below. */
 export function NotePanel({ note, language, stage, onGo, onClose, onDone }: NotePanelProps) {
-  const isNarrow = useMediaQuery(COVERS_PAGES)
+  const isNarrow = useMediaQuery(NARROW_WINDOW)
   const panel = useRef<HTMLDivElement>(null)
   const title = `Note ${note.label}`.trim()
 

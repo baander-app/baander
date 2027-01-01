@@ -209,7 +209,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         """{"key":"1-${page * 1000}","title":"${nameOf(page)}","place":${placeAt(page)},"shown":${asked != null && page in inSight()},
             "line":[{"text":"…and said that ","match":false},{"text":"the lamp","match":true},{"text":" had burned <i>all</i> night, whatever the harbour office wrote…","match":false}]}"""
 
-    private val hasPair get() = view["pages"] == "two" || view["pages"] == "fitting" && size.first >= 900
+    private val hasPair get() = view["pages"] == "two" || view["pages"] == "fitting" && size.first >= 880
     private fun inSight() = if (hasPair) (page - page % 2).let { it..it + 1 } else page..page
     private fun textOf(page: Int) = PARAGRAPHS.indices.joinToString("\\n") { PARAGRAPHS[(page + it) % PARAGRAPHS.size] }
 

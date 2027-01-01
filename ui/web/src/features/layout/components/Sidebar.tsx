@@ -112,6 +112,7 @@ export function Sidebar() {
   const { isLoading } = useSidebarConfig(activeMedia)
   const setActiveTab = useContextPanelStore((state) => state.setActiveTab)
   const setMode = useContextPanelStore((state) => state.setMode)
+  const isCovered = useContextPanelStore((state) => state.isCovered)
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -133,6 +134,7 @@ export function Sidebar() {
   return (
     <SidebarAside
       aria-label="Sidebar"
+      inert={isCovered}
       $expanded={navigationExpanded}
       data-collapsed={!navigationExpanded}
       onKeyDown={(event) => {

@@ -3,7 +3,7 @@ import { clamp, type Size } from './geometry.ts'
 import type { Look, MarkColor } from './messages.ts'
 
 /** Two pages stand side by side from this width on. */
-const TWO_PAGES_FROM = 900
+const TWO_PAGES_FROM = 880
 
 /** The longest line, as a multiple of the size of the text. */
 const LONGEST_LINE = 38

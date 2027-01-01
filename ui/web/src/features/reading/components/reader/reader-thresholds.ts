@@ -1,6 +1,3 @@
-/** Two pages stand side by side from this width of the reader, in px. */
-export const TWO_PAGES_FROM = 900
-
 /** The largest zoom, as a multiple of the fitted size. */
 export const MAX_ZOOM = 4
 

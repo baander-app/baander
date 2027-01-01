@@ -54,6 +54,8 @@ export interface ContextPanelState {
    * leaves the panel closed. Never persisted.
    */
   yieldsRoom: boolean
+  /** Whether the open page covers the whole window, so that nothing behind it takes the focus. Never persisted. */
+  isCovered: boolean
 
   setMode: (mode: ContextPanelMode) => void
   toggleMode: () => void
@@ -69,6 +71,7 @@ export interface ContextPanelState {
   /** Shows the saved tab again in place of the party tab. */
   closeParty: () => void
   setYieldsRoom: (yieldsRoom: boolean) => void
+  setIsCovered: (isCovered: boolean) => void
   setWidth: (width: number) => void
   setLayoutPreferencesRead: (read: boolean) => void
   restorePreferences: (preferences: Pick<ContextPanelState, 'mode' | 'activeTab'>) => void
@@ -93,6 +96,7 @@ export const useContextPanelStore = create<ContextPanelState>()(
       showsParty: false,
       focusRequest: 0,
       yieldsRoom: false,
+      isCovered: false,
       layoutPreferencesRead: false,
 
       setMode: (mode) => set({ mode }),
@@ -116,6 +120,7 @@ export const useContextPanelStore = create<ContextPanelState>()(
       openParty: () => set((state) => ({ isOpen: true, showsParty: true, ...requestedFocus(state) })),
       closeParty: () => set({ showsParty: false }),
       setYieldsRoom: (yieldsRoom) => set({ yieldsRoom }),
+      setIsCovered: (isCovered) => set({ isCovered }),
       setWidth: (width) => set({ width }),
       setLayoutPreferencesRead: (read) => set({ layoutPreferencesRead: read }),
       restorePreferences: ({ mode, activeTab }) => set({ mode, activeTab }),

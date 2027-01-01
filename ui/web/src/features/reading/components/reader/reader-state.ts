@@ -1,5 +1,5 @@
 import type { Area, Point, Size } from '@/features/reader/lib/geometry'
-import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH } from '@/features/reader/lib/thresholds'
+import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH, WIDE_READER } from '@/features/reader/lib/thresholds'
 import {
   FITTED,
   fittedSize,
@@ -20,7 +20,6 @@ import {
   PAGE_STEP,
   TAP_ZOOM,
   TURN_SHARE,
-  TWO_PAGES_FROM,
 } from './reader-thresholds'
 import type { Box } from './word-selection'
 
@@ -106,7 +105,7 @@ function fromLeft({ rightToLeft }: ReaderState, share: number): number {
 }
 
 export function showsTwoPages({ layout, stage }: ReaderState): boolean {
-  return layout === 'two' || (layout === 'fitting' && stage.width >= TWO_PAGES_FROM)
+  return layout === 'two' || (layout === 'fitting' && stage.width >= WIDE_READER)
 }
 
 function spreadsOf(state: ReaderState): number[][] {

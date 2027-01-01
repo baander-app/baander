@@ -1,7 +1,7 @@
 import { useParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { ReaderNotice } from '@/features/reader/components/ReaderNotice'
-import { ReaderRoom } from '@/features/reader/components/ReaderRoom'
+import { ReaderRoom, type RoomOfReader } from '@/features/reader/components/ReaderRoom'
 import { useOpenedAddress } from '@/features/reader/hooks/use-opened-address'
 import { isGone } from '@/shared/api-client/answers'
 import { Button } from '@/shared/components/ui/button'
@@ -40,13 +40,7 @@ function askedPlace(params: URLSearchParams): AskedPlace | null {
   return Number.isSafeInteger(page) && page > 0 ? { page, markId: params.get('mark') } : null
 }
 
-interface OpenedIssueProps {
-  issueId: string
-  full: boolean
-  onSwitchFull: (full: boolean) => void
-}
-
-function OpenedIssue({ issueId, full, onSwitchFull }: OpenedIssueProps) {
+function OpenedIssue({ issueId, full, onSwitchFull }: RoomOfReader & { issueId: string }) {
   const { data: issue, error, isFetching, refetch } = useOpenedIssue(issueId)
   const { asked, forgetPlace, searched, search, openInPlace, ...address } = useOpenedAddress(['page', 'mark'], askedPlace)
 

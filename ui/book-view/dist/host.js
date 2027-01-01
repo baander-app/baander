@@ -440,7 +440,7 @@
   };
 
   // src/look.ts
-  var TWO_PAGES_FROM = 900;
+  var TWO_PAGES_FROM = 880;
   var LONGEST_LINE = 38;
   var MARGINS = {
     narrow: { aside: [0.04, 12, 28], above: [0.03, 16, 32] },

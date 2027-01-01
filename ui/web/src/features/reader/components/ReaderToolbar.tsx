@@ -47,7 +47,8 @@ interface ReaderToolbarProps {
   /** Null without the permission. */
   download: MenuEntry | null
   full: boolean
-  onSwitchFull: () => void
+  /** Null where full screen would change nothing. */
+  onSwitchFull: (() => void) | null
   onBack: () => void
   /** Whether the download and full screen have to stand in the menu. */
   short: boolean
@@ -70,7 +71,7 @@ export function ReaderToolbar({
   short,
   renderMenu,
 }: ReaderToolbarProps) {
-  const fullScreen = { label: full ? 'Leave full screen' : 'Full screen', run: onSwitchFull }
+  const fullScreen = onSwitchFull && { label: full ? 'Leave full screen' : 'Full screen', run: onSwitchFull }
 
   return (
     <>
@@ -98,13 +99,13 @@ export function ReaderToolbar({
       >
         <PanelRight />
       </IconControl>
-      {renderMenu(short ? [...(download ? [download] : []), fullScreen] : [])}
+      {renderMenu(short ? [download, fullScreen].filter(entry => entry !== null) : [])}
       {!short && download && (
         <IconControl label={download.label} disabled={download.disabled} onClick={download.run}>
           <Download />
         </IconControl>
       )}
-      {!short && (
+      {!short && fullScreen && (
         <IconControl label={fullScreen.label} onClick={fullScreen.run}>
           {full ? <Minimize /> : <Maximize2 />}
         </IconControl>

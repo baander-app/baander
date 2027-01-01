@@ -347,15 +347,15 @@ TEST_CASE("a page that an app opens again counts as turned to, without a way bac
     CHECK(pages.returnPage() == 0);
 }
 
-TEST_CASE("the pages side by side are two from 900 points on where they have to fit")
+TEST_CASE("the pages side by side are two from 880 points on where they have to fit")
 {
-    CHECK_FALSE(opened({.width = 899, .height = 800}, 7, 4).showsTwoPages());
-    CHECK(opened({.width = 900, .height = 800}, 7, 4).showsTwoPages());
+    CHECK_FALSE(opened({.width = 879, .height = 800}, 7, 4).showsTwoPages());
+    CHECK(opened({.width = 880, .height = 800}, 7, 4).showsTwoPages());
 }
 
 TEST_CASE("the pages side by side are as many as the member chose, whatever the width")
 {
-    for (const double width : {899.0, 900.0}) {
+    for (const double width : {879.0, 880.0}) {
         ReaderPages pages = opened({.width = width, .height = 800}, 7, 4);
         pages.setLayout(PageLayout::Two);
         CHECK(pages.showsTwoPages());

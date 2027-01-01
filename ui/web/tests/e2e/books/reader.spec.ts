@@ -10,6 +10,7 @@ import {
   share,
   slider,
   wake,
+  withNavigation,
   wordsInSight,
   wordsOutOfSight,
 } from './book-page'
@@ -231,6 +232,27 @@ for (const { name, viewport, hasTouch } of [
 
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
+
+  test('covers the application, and has the contents above all that belongs to the pages', async ({ page }) => {
+    await withNavigation(page)
+    await openBook(page, { place: { section: 2, character: 0 } })
+    expect(await reader(page).boundingBox()).toEqual({ x: 0, y: 0, ...PHONE })
+    const { x, y, width, height } = (await slider(page).locator('xpath=..').boundingBox())!
+
+    await page.keyboard.press('o')
+    const panel = page.getByRole('complementary', { name: 'Contents, bookmarks and search' })
+    await expect(panel).toBeVisible()
+    // The covered pages take no press, which would hide from a hit test what is drawn on top.
+    const isOnTop = await panel.evaluate((element, [left, top]) => {
+      const covered = document.querySelector<HTMLElement>('section [inert]')!
+      covered.inert = false
+      const there = document.elementFromPoint(left, top)
+      covered.inert = true
+
+      return element.contains(there)
+    }, [x + width / 2, y + height / 2])
+    expect(isOnTop).toBe(true)
+  })
 
   test('turns at the edges of the page, and shows the bars in its middle', async ({ page }) => {
     await openBook(page, { place: { section: 2, character: 0 } })

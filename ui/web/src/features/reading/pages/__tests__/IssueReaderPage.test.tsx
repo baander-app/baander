@@ -8,9 +8,9 @@ import { usePlayerStore } from '@/features/player/stores/player-store'
 import { render } from '../../../../../tests/test-utils'
 import {
   announced,
-  isCovered,
   ISSUE,
   ISSUE_PATH,
+  NARROW,
   PAGE_PATH,
   press,
   TEXT_PATH,
@@ -43,8 +43,8 @@ describe('reading an issue', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' })).toBeChecked()
   })
 
-  it('shows one page below 900 px', async () => {
-    reader.stage = { width: 899, height: 800 }
+  it('shows one page below 880 px', async () => {
+    reader.stage = { width: 879, height: 800 }
     await openIssue()
     press('ArrowRight')
     expect(announced()).toHaveTextContent('Page 2 of 12')
@@ -168,13 +168,13 @@ describe('the search in the open issue', () => {
   })
 
   it('gives way to the chosen page where it covers the pages', async () => {
-    vi.stubGlobal('matchMedia', isCovered)
+    reader.stage = NARROW
     await openIssue()
     await search('harbour')
     await userEvent.click(await panel().findByRole('button', { name: /^Page 4/ }))
 
     expect(screen.queryByRole('complementary')).toBeNull()
-    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+    expect(announced()).toHaveTextContent('Page 4 of 12')
   })
 
   it('asks the server each time, also for words that it has searched before', async () => {

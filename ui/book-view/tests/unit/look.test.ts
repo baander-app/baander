@@ -14,9 +14,9 @@ const look: Look = {
 }
 
 describe('the pages of a window', () => {
-  it('shows two from 900 px on, unless somebody chooses', () => {
-    expect(pagesShown(look, { width: 899, height: 700 })).toBe(1)
-    expect(pagesShown(look, { width: 900, height: 700 })).toBe(2)
+  it('shows two from 880 px on, unless somebody chooses', () => {
+    expect(pagesShown(look, { width: 879, height: 700 })).toBe(1)
+    expect(pagesShown(look, { width: 880, height: 700 })).toBe(2)
     expect(pagesShown({ ...look, pages: 'one' }, { width: 1400, height: 700 })).toBe(1)
     expect(pagesShown({ ...look, pages: 'two' }, { width: 500, height: 700 })).toBe(2)
     expect(pagesShown({ ...look, flow: 'scroll' }, { width: 1400, height: 700 })).toBe(1)
@@ -40,7 +40,7 @@ describe('the pages of a window', () => {
   })
 
   it('keeps the text clear of a button at the edge, on a page that can spare the room', () => {
-    for (const width of [440, 700, 899, 900, 1000, 1400]) {
+    for (const width of [440, 700, 879, 880, 1000, 1400]) {
       expect(pageRoom(look, { width, height: 900 }, 'text').margin.x, `${width} px`).toBeGreaterThanOrEqual(46)
     }
     expect(pageRoom(look, { width: 390, height: 844 }, 'text').margin.x).toBeLessThan(46)

@@ -247,9 +247,9 @@ test('keeps the upper bar in one row on a phone, where the panel covers the page
 
   await button(page, 'Pages and bookmarks').click()
   await expect.poll(async () => (await box(panel(page))).width).toBe(PHONE.width)
-  await page.setViewportSize({ width: 767, height: 900 })
-  await expect.poll(async () => (await box(panel(page))).width).toBe(767)
-  await page.setViewportSize({ width: 768, height: 900 })
+  await page.setViewportSize({ width: 879, height: 900 })
+  await expect.poll(async () => (await box(panel(page))).width).toBe(879)
+  await page.setViewportSize({ width: 880, height: 900 })
   await expect.poll(async () => (await box(panel(page))).width).toBe(320)
   await page.setViewportSize(PHONE)
   await panel(page).getByRole('button', { name: 'Page 6', exact: true }).click()

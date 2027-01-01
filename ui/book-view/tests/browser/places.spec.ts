@@ -126,7 +126,7 @@ test('a window of another size keeps the words, also after several changes', asy
     await reader.rest()
     const place = await reader.next('place')
 
-    expect(place.pages).toHaveLength(width >= 900 ? 2 : 1)
+    expect(place.pages).toHaveLength(width >= 880 ? 2 : 1)
     expect(place.start.character).toBeLessThanOrEqual(1800)
     expect(place.end.character).toBeGreaterThan(1800)
   }

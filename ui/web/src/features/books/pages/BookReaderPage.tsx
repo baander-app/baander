@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import styled from 'styled-components'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
 import { ReaderNotice } from '@/features/reader/components/ReaderNotice'
-import { ReaderRoom } from '@/features/reader/components/ReaderRoom'
+import { ReaderRoom, type RoomOfReader } from '@/features/reader/components/ReaderRoom'
 import { useOpenedAddress } from '@/features/reader/hooks/use-opened-address'
 import { isGone } from '@/shared/api-client/answers'
 import { Button } from '@/shared/components/ui/button'
@@ -80,13 +80,7 @@ function UnreadableBook({ book, state, onLeave }: UnreadableBookProps) {
   )
 }
 
-interface OpenedBookProps {
-  bookId: string
-  full: boolean
-  onSwitchFull: (full: boolean) => void
-}
-
-function OpenedBook({ bookId, ...room }: OpenedBookProps) {
+function OpenedBook({ bookId, ...room }: RoomOfReader & { bookId: string }) {
   const client = useQueryClient()
   const opened = useOpenedBook(bookId)
   const { data: book } = opened
@@ -138,6 +132,7 @@ function OpenedBook({ bookId, ...room }: OpenedBookProps) {
         <Cover source={book?.coverUrl ?? null} />
         {book && <ContentText text={book.title} language={book.language} textRole="title" element="h1" />}
         <Progress role="status"><Spinner size={16} />Opening the book…</Progress>
+        <Button variant="ghost" onClick={leave}>Back</Button>
       </Opening>
     )
   }

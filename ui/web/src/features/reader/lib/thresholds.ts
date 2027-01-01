@@ -1,5 +1,14 @@
-/** Below this width of the window the panel covers the pages. */
-export const COVERS_PAGES = '(max-width: 767px)'
+/** In such a window the reader covers the application: a phone, also held sideways. */
+export const COVERS_APP = '(max-width: 767px), (max-height: 479px)'
+
+/** In such a window a note comes in a sheet from below. */
+export const NARROW_WINDOW = '(max-width: 767px)'
+
+/**
+ * From this width of the reader on two pages stand side by side, and the panel stands beside the pages, which keep
+ * 560 px then, in px.
+ */
+export const WIDE_READER = 880
 
 /** Below this width of the pages the upper bar leaves the download and full screen to the menu, in px. */
 export const TOOLBAR_ROOM = 600

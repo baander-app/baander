@@ -21,9 +21,10 @@ export const Reader = styled.section`
   }
 `
 
-/** The pages with their controls, which make room for the panel beside them. */
+/** The pages with their controls, which make room for the panel beside them. None of them is drawn over one that covers them. */
 export const Pages = styled.div`
   position: relative;
+  isolation: isolate;
   flex: 1;
   min-width: 0;
   overflow: hidden;

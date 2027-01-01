@@ -550,7 +550,7 @@ class SampleReading(private val core: FakeCore) {
         cursor = null
     }
 
-    private val hasPairs get() = view["layout"] == "two" || view["layout"] == "automatic" && width >= 900
+    private val hasPairs get() = view["layout"] == "two" || view["layout"] == "automatic" && width >= 880
     private fun inSight() = spreads().first { page in it }
 
     private fun spreads(): List<List<Int>> = when {

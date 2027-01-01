@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { announced, box, openIssue, PHONE, picture, reachFixture, reader, restingBox } from './reader-page'
+import { announced, box, openIssue, PHONE, picture, reachFixture, reader, restingBox, withNavigation } from './reader-page'
 import { ISSUE_PATH, serveSampleIssue, type PositionReport } from './sample-issue'
 
 test.beforeEach(reachFixture)
@@ -133,6 +133,53 @@ test('searches beside the pages in a wide window and over them in a narrow one',
   await panel.getByRole('button', { name: /^Page 4/ }).click()
   await expect(panel).toHaveCount(0)
   await expect(announced(page)).toHaveText('Page 4 of 12')
+})
+
+for (const [name, viewport] of Object.entries({
+  'on a phone': PHONE,
+  'on a phone held sideways': { width: PHONE.height, height: PHONE.width },
+})) {
+  test(`covers the application ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await withNavigation(page)
+    await openIssue(page)
+    expect(await box(reader(page))).toEqual({ x: 0, y: 0, ...viewport })
+
+    // Nothing behind the reader takes the focus.
+    const home = page.getByRole('button', { name: 'Home', includeHidden: true })
+    await home.focus()
+    await expect(home).not.toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(reader(page)).toHaveCount(0)
+  })
+}
+
+test('keeps the navigation on a tablet, and covers the pages with the panel there', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await withNavigation(page)
+  await openIssue(page)
+  const shown = await box(reader(page))
+  expect(shown).toMatchObject({ x: 224, width: 596 })
+
+  await page.keyboard.press('o')
+  const panel = page.getByRole('complementary', { name: 'Pages, bookmarks and search' })
+  expect(await box(panel)).toEqual(shown)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect((await box(page.getByRole('heading', { name: 'Sample Weekly' }))).width).toBeGreaterThan(200)
+})
+
+test('shows two pages in a window of 1,440 px, also beside the open panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await withNavigation(page)
+  await openIssue(page)
+  await page.keyboard.press('ArrowRight')
+  await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
+  await page.keyboard.press('o')
+  const panel = page.getByRole('complementary', { name: 'Pages, bookmarks and search' })
+  const right = await restingBox(picture(page, 3).first())
+  expect(right.x + right.width).toBeLessThanOrEqual((await box(panel)).x)
+  await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
 })
 
 test('leaves full screen before it leaves the issue', async ({ page }) => {

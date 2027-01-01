@@ -9,6 +9,7 @@ import { TurnButtons } from '@/features/reader/components/TurnButtons'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
+import { useSize } from '@/features/reader/hooks/use-size'
 import { useSpoken } from '@/features/reader/hooks/use-spoken'
 import { copyText } from '@/features/reader/lib/copy-text'
 import {
@@ -19,8 +20,7 @@ import {
   noteLabel,
 } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
-import { COVERS_PAGES, TOOLBAR_ROOM } from '@/features/reader/lib/thresholds'
-import { useMediaQuery } from '@/shared/hooks/use-media-query'
+import { TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import type { Highlight, IssueDetail, PageMark } from '../../api/types'
 import { usePageMarks } from '../../hooks/use-page-marks'
 import { issueFullName } from '../../lib/issue-label'
@@ -113,7 +113,8 @@ interface IssueReaderProps {
   searched: string
   onSearch: (words: string) => void
   full: boolean
-  onSwitchFull: (full: boolean) => void
+  /** Null where full screen would change nothing. */
+  onSwitchFull: ((full: boolean) => void) | null
   /** The member turned to another page than the one the issue opened at. */
   onTurn: () => void
   onLeave: () => void
@@ -151,7 +152,7 @@ export function IssueReader({
   const { hidden, wake, hide, onControlFocus } = useRestingControls()
   const [noted, setNoted] = useState<Noted | null>(null)
   const { spoken, speak } = useSpoken()
-  const coversPages = useMediaQuery(COVERS_PAGES)
+  const coversPages = useSize(reader).width < WIDE_READER
   const focusPages = () => reader.current?.focus({ preventScroll: true })
   const panel = usePanel<ReaderView['list']>({
     element: panelElement,
@@ -277,10 +278,10 @@ export function IssueReader({
 
   useReaderKeys({
     change,
-    onFullScreen: () => onSwitchFull(!full),
+    onFullScreen: () => onSwitchFull?.(!full),
     onEscape: () => {
       if (panel.tab) panel.close()
-      else if (full) onSwitchFull(false)
+      else if (full) onSwitchFull?.(false)
       else onLeave()
     },
     onBookmark: () => marks.toggleBookmark(state.page),
@@ -315,6 +316,7 @@ export function IssueReader({
       aria-label={issueFullName(issue)}
       data-rested={hidden || undefined}
       data-paper={view.paper}
+      data-panel-covers={coversPages || undefined}
       onPointerMove={event => { if (event.pointerType === 'mouse') wake() }}
     >
       <Pages inert={panel.tab !== null && coversPages}>
@@ -345,7 +347,7 @@ export function IssueReader({
               shifted={state.shifted}
               full={full}
               panel={panel.tab}
-              short={coversPages || state.stage.width < TOOLBAR_ROOM}
+              short={state.stage.width < TOOLBAR_ROOM}
               onBack={onLeave}
               onBookmark={() => marks.toggleBookmark(state.page)}
               onSwitchSearch={panel.switchSearch}
@@ -353,7 +355,7 @@ export function IssueReader({
               onChooseView={choose}
               onChooseDirection={turnRound}
               onShiftPairs={() => change(shiftPairs())}
-              onSwitchFull={() => onSwitchFull(!full)}
+              onSwitchFull={onSwitchFull && (() => onSwitchFull(!full))}
               onFocusPages={focusPages}
             />
           </TopBar>

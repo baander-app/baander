@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { aBookmark, known } from '../../__tests__/fixtures'
-import { announced, isCovered, ISSUE, press, readerHarness } from '../../__tests__/reader-harness'
+import { announced, ISSUE, NARROW, press, readerHarness } from '../../__tests__/reader-harness'
 import { useReaderViewStore } from '../../stores/reader-view-store'
 
 const reader = readerHarness()
@@ -295,13 +295,13 @@ describe('the panel', () => {
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 
-  it('covers the pages below 768 px and closes after a choice', async () => {
-    vi.stubGlobal('matchMedia', isCovered)
+  it('covers the pages of a narrow reader and closes after a choice', async () => {
+    reader.stage = NARROW
     await openIssue()
     await userEvent.click(button('Pages and bookmarks'))
     await userEvent.click(panel().getByRole('button', { name: 'Page 4' }))
     expect(screen.queryByRole('complementary')).toBeNull()
-    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+    expect(announced()).toHaveTextContent('Page 4 of 12')
   })
 
   it('closes with Escape and with O before the issue does', async () => {

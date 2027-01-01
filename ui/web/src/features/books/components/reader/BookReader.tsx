@@ -34,9 +34,8 @@ import {
   noteLabel,
 } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
-import { COVERS_PAGES, TOOLBAR_ROOM } from '@/features/reader/lib/thresholds'
+import { TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
-import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole } from '@/shared/theme'
 import type { BookEvent, BookEventOf, Target } from '../../../../../../book-view/src/index.ts'
 import { useBookMarks } from '../../api/marks'
@@ -147,7 +146,8 @@ interface BookReaderProps {
   searched: string
   onSearch: (words: string) => void
   full: boolean
-  onSwitchFull: (full: boolean) => void
+  /** Null where full screen would change nothing. */
+  onSwitchFull: ((full: boolean) => void) | null
   /** The member read on from where the book opened. */
   onTurn: () => void
   onLeave: () => void
@@ -168,6 +168,7 @@ export function BookReader({
   onLeave,
 }: BookReaderProps) {
   const { publicId: bookId, title, language, rightToLeft } = book
+  const reader = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const panelElement = useRef<HTMLElement>(null)
   const barButtons = useRef<HTMLDivElement>(null)
@@ -182,7 +183,7 @@ export function BookReader({
   const [outside, setOutside] = useState<OutsideAddress | null>(null)
   const [noted, setNoted] = useState<Noted | null>(null)
   const { spoken, speak } = useSpoken()
-  const coversPages = useMediaQuery(COVERS_PAGES)
+  const coversPages = useSize(reader).width < WIDE_READER
   const marks = useBookMarks(bookId)
   const actions = useBookMarkActions(bookId, { revision: book.revision, onChanged })
   const found = useBookFinds(bookId, searched)
@@ -385,10 +386,10 @@ export function BookReader({
         focusPages()
       } else if (marked) closeBar()
       else if (panel.tab) panel.close()
-      else if (full) onSwitchFull(false)
+      else if (full) onSwitchFull?.(false)
       else onLeave()
     },
-    onFullScreen: () => onSwitchFull(!full),
+    onFullScreen: () => onSwitchFull?.(!full),
     onBookmark: toggleBookmark,
     onSwitchLists: () => panel.switchLists(true),
     onGoBack: goBack,
@@ -417,10 +418,12 @@ export function BookReader({
 
   return (
     <BookFrame
+      ref={reader}
       aria-label={title}
       data-rested={hidden || undefined}
       data-paper={look.paper}
       data-narrow={isNarrow || undefined}
+      data-panel-covers={coversPages || undefined}
       onPointerDown={leaveNote}
       onPointerMove={event => { if (event.pointerType === 'mouse') wake() }}
     >
@@ -458,13 +461,13 @@ export function BookReader({
               isFixed={isFixed}
               full={full}
               panel={panel.tab}
-              short={coversPages || stageSize.width < TOOLBAR_ROOM}
+              short={stageSize.width < TOOLBAR_ROOM}
               onBack={onLeave}
               onBookmark={toggleBookmark}
               onSwitchSearch={panel.switchSearch}
               onSwitchLists={panel.switchLists}
               onChooseLook={chooseLook}
-              onSwitchFull={() => onSwitchFull(!full)}
+              onSwitchFull={onSwitchFull && (() => onSwitchFull(!full))}
               onFocusPages={focusPages}
             />
           </TopBar>

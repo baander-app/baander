@@ -146,7 +146,7 @@ Another look. The first word that was in sight stays in sight.
 | Field | Values |
 |---|---|
 | `flow` | `pages`, `scroll` |
-| `pages` | `fitting` for two pages from 900 px on, `one`, `two` |
+| `pages` | `fitting` for two pages from 880 px on, `one`, `two` |
 | `size` | the size of ordinary text in CSS pixels; 18 is 100 % |
 | `margins` | `narrow`, `normal`, `wide` |
 | `lines` | `printed`, `wide`, `wider` |

@@ -27,7 +27,7 @@ interface IssueToolbarProps {
   onChooseView: (choice: Partial<ReaderView>) => void
   onChooseDirection: (rightToLeft: boolean) => void
   onShiftPairs: () => void
-  onSwitchFull: () => void
+  onSwitchFull: (() => void) | null
   onFocusPages: () => void
 }
 

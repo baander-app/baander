@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
 import styled from 'styled-components'
+import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { useFullWindow } from '../hooks/use-full-window'
 import { useRoomOfShell } from '../hooks/use-room-of-shell'
+import { COVERS_APP } from '../lib/thresholds'
 
 const Room = styled.div`
   height: 100%;
 
-  &[data-full] {
+  &[data-covers] {
     position: fixed;
     inset: 0;
     z-index: 40;
@@ -15,14 +17,25 @@ const Room = styled.div`
   }
 `
 
-interface ReaderRoomProps {
-  children: (window: { full: boolean; onSwitchFull: (full: boolean) => void }) => ReactNode
+export interface RoomOfReader {
+  full: boolean
+  /** Null where full screen would change nothing. */
+  onSwitchFull: ((full: boolean) => void) | null
 }
 
-/** The room of the reader. It covers the application in full screen, also while something else opens in it. */
-export function ReaderRoom({ children }: ReaderRoomProps) {
-  const { full, setFullWindow } = useFullWindow()
-  useRoomOfShell()
+/**
+ * The room of the reader. It covers the application in full screen, also while something else opens in it, and in
+ * a window that has no room for both.
+ */
+export function ReaderRoom({ children }: { children: (room: RoomOfReader) => ReactNode }) {
+  const isSmallWindow = useMediaQuery(COVERS_APP)
+  const { full, hasFullScreen, setFullWindow } = useFullWindow()
+  const covers = full || isSmallWindow
+  useRoomOfShell(covers)
 
-  return <Room data-full={full || undefined}>{children({ full, onSwitchFull: setFullWindow })}</Room>
+  return (
+    <Room data-covers={covers || undefined}>
+      {children({ full, onSwitchFull: isSmallWindow && !hasFullScreen ? null : setFullWindow })}
+    </Room>
+  )
 }

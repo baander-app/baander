@@ -18,7 +18,7 @@ enum class ReaderKey { Right, Left, Down, Up, PageDown, PageUp, Home, End, ZoomI
 std::optional<ReaderKey> readerKeyOf(std::string_view name);
 
 /** Two pages stand side by side from this width of the stage, unless the member has chosen otherwise. */
-inline constexpr double kTwoPagesFrom = 900;
+inline constexpr double kTwoPagesFrom = 880;
 /** The gap between two sheets while a page turns. */
 inline constexpr double kSheetGap = 16;
 

@@ -386,7 +386,7 @@ A comic has no words. The core then selects nothing, asks for no words, does not
 `escape`. It asks for the picture of a page in 2400 pixels only when the page itself is wider than 1600.
 
 The view belongs to the account on this device and holds for all issues. `layout` is `automatic`, which shows two pages from
-900 points of width on, `one` or `two`. `fit` is `page` or `width`. `paper` is `printed`, `warm`, `dimmed` or `inverted`, and
+880 points of width on, `one` or `two`. `fit` is `page` or `width`. `paper` is `printed`, `warm`, `dimmed` or `inverted`, and
 the app colours the pages. `panel` is the tab that the panel of an app showed last, `pages` or `bookmarks`.
 
 `reading.overview` has `loading`, `current`, the page that the reader stands at, `rightToLeft`, as the reader has it, and

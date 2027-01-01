@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { READER_PATH, serveSampleBooks, type SampleOptions } from './sample-library'
 
-export { box, PHONE, reachFixture } from '../reading/reader-page'
+export { box, PHONE, reachFixture, withNavigation } from '../reading/reader-page'
 
 export const reader = (page: Page) => page.locator('section[data-paper]')
 /** The element of the engine, which has the pages and their keys. */

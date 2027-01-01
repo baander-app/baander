@@ -4,7 +4,7 @@ import styled from 'styled-components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 import { IconControl } from './IconControl'
 
-/** Covers the pages below the width of the window that `COVERS_PAGES` names. */
+/** Covers the pages in a reader that is narrower than `WIDE_READER`. */
 const Panel = styled.aside`
   display: flex;
   flex: none;
@@ -14,7 +14,7 @@ const Panel = styled.aside`
   background-color: var(--color-card);
   color: var(--color-card-foreground);
 
-  @media (max-width: 767px) {
+  [data-panel-covers] > & {
     position: absolute;
     inset: 0;
     width: auto;

@@ -21,7 +21,7 @@ interface BookToolbarProps {
   onSwitchSearch: () => void
   onSwitchLists: (byKey: boolean) => void
   onChooseLook: (choice: Partial<BookLook>) => void
-  onSwitchFull: () => void
+  onSwitchFull: (() => void) | null
   onFocusPages: () => void
 }
 

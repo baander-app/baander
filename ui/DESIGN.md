@@ -832,7 +832,10 @@ is a plain sheet without rounding or shadow. While an issue is open, the player 
 screen takes the navigation away too. What plays meanwhile is paused with a button in the reader's upper
 bar, on Android with the system's media controls. Every client uses the values below.
 
-- One page stands alone below 900px of the reader's own width, and two stand side by side from there on,
+- In a window narrower than 768px or lower than 480px, as on a phone in either position, the reader covers the
+  navigation, and Back leads out of it. What it covers takes no focus. Full screen stands in the menu there only
+  where the browser has it.
+- One page stands alone below 880px of the reader's own width, and two stand side by side from there on,
   with the cover alone. A member can also choose one page or two pages for every width. "Shift pairs" moves
   the pairs by one page. A page that is wider than high always stands alone.
 - The page fits the window, or its width does. Zoom reaches 400 % of that size and keeps what lies under
@@ -858,9 +861,8 @@ bar, on Android with the system's media controls. Every client uses the values b
 
 One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and Search.
 
-- It is 320px wide beside the pages, which make room for it. Where they would keep too little, in a browser
-  window below 768px and in a desktop reader below that width, it covers them, and the chosen page takes its
-  place.
+- It is 320px wide beside the pages, which make room for it. In a reader narrower than 880px they would keep less
+  than 560px, so there it covers them, and the chosen page takes its place.
 - The panel button and `O` open it at Pages or Bookmarks, whichever was shown last on the device. Search opens
   it at Search with the focus in the field. A button is on while one of its tabs is shown. A press on the
   button that is on closes the panel, and a press on the other changes the tab.
@@ -1015,7 +1017,7 @@ as well, except where this section says something else.
 
 - **Page:** a plain sheet in the color of the publisher, white where the book sets none. A line of text is at most 38
   times as wide as its type is high, and the sheet stands in the middle of a wider window. Two sheets stand side by
-  side from 900px on. A section begins on a new sheet, at the left one of two; the other stays empty where the last
+  side from 880px on. A section begins on a new sheet, at the left one of two; the other stays empty where the last
   one ends. A section that is one picture, such as the cover, has the whole sheet for it. Pages without words are
   passed over. "The cover alone" and "Shift pairs" are not there.
 - **Where one is:** the lower bar shows the chapter, the share of the book that is read, and the minutes that are left

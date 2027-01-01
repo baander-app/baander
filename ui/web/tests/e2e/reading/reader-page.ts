@@ -31,6 +31,9 @@ export async function openIssue(page: Page, issue: SampleIssue = {}) {
   return server
 }
 
+/** Puts the navigation of the application beside the reader, 224 px wide as in a wide window. */
+export const withNavigation = (page: Page) => page.addInitScript(() => { window.hasNavigation = true })
+
 export async function box(locator: Locator) {
   const found = await locator.boundingBox()
   if (!found) throw new Error('The element has no box.')

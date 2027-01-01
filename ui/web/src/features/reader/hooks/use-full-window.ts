@@ -6,12 +6,12 @@ import { useCallback, useEffect, useState } from 'react'
  */
 export function useFullWindow() {
   const [full, setFull] = useState(false)
+  const hasFullScreen = typeof document.documentElement.requestFullscreen === 'function'
 
   const setFullWindow = useCallback((wanted: boolean) => {
     setFull(wanted)
-    const root = document.documentElement
-    if (wanted && typeof root.requestFullscreen === 'function') root.requestFullscreen().catch(() => undefined)
-  }, [])
+    if (wanted && hasFullScreen) document.documentElement.requestFullscreen().catch(() => undefined)
+  }, [hasFullScreen])
 
   useEffect(() => {
     if (!full) return
@@ -24,5 +24,5 @@ export function useFullWindow() {
     }
   }, [full])
 
-  return { full, setFullWindow }
+  return { full, hasFullScreen, setFullWindow }
 }

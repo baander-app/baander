@@ -75,11 +75,8 @@ export const SAMPLE_WORDS: PageWord[] = [
 
 export const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key })
 export const announced = () => screen.getByText(/^Pages? \d+(?: and \d+)? of \d+/)
-export const isCovered = (query: string) => ({
-  matches: query === '(max-width: 767px)',
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-})
+/** The size of a reader whose panel covers the pages. */
+export const NARROW = { width: 390, height: 800 }
 
 /** A server with one issue, its pages and the member's bookmarks, and the page that reads it. Call it once in a test file. */
 export function readerHarness() {
