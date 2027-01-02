@@ -241,6 +241,33 @@ TEST_CASE("a request the server had no time for is sent again, and then reported
     CHECK(refusals.size() == 2);
 }
 
+TEST_CASE("a later request reports the one that waits for its repetition")
+{
+    for (const bool wasRepeated : {false, true}) {
+        CAPTURE(wasRepeated);
+        PartyFixture f;
+        REQUIRE(f.join());
+        Strings refusals;
+        const Connection listener = f.client->refused.connect([&](const std::string &reason, const std::string &) { refusals.push_back(reason); });
+        REQUIRE(f.client->stepOut());
+        f.clock.settle();
+        const auto tooBusy = [&f, step = f.party.last("party.step")] {
+            f.server.broadcast(Json::object({{"type", "error"}, {"reason", "rate_limited"}, {"requestId", step["requestId"]}}));
+            f.clock.settle();
+        };
+        tooBusy();
+        if (wasRepeated) f.clock.advance(1s);
+        REQUIRE(f.client->returnToParty());
+        f.clock.settle();
+        CHECK(refusals.size() == (wasRepeated ? 0 : 1));
+        if (wasRepeated) tooBusy();
+        f.clock.advance(5s);
+        CHECK(refusals == Strings{"rate_limited"});
+        CHECK(f.party.heard("party.step").size() == (wasRepeated ? 2 : 1));
+        CHECK(f.party.heard("party.return").size() == 1);
+    }
+}
+
 TEST_CASE("a request that waits for its repetition ends with the connection")
 {
     PartyFixture f;

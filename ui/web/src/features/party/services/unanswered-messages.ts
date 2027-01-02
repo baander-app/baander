@@ -8,6 +8,7 @@ export type PartyMessage = Record<string, unknown>
 interface Unanswered {
   message: PartyMessage
   repeats: number
+  /** Runs until the message is sent again. */
   timer?: ReturnType<typeof setTimeout>
 }
 
@@ -19,9 +20,12 @@ export class UnansweredMessages {
   private readonly earlier = new Set<unknown>()
 
   private readonly send: (message: PartyMessage) => boolean
+  private readonly commandGivenUp: () => void
 
-  constructor(send: (message: PartyMessage) => boolean) {
+  /** `commandGivenUp` hears of a dropped command that is not sent again because of a later one. */
+  constructor(send: (message: PartyMessage) => boolean, commandGivenUp: () => void) {
     this.send = send
+    this.commandGivenUp = commandGivenUp
   }
 
   sendJoin(message: PartyMessage): boolean {
@@ -47,13 +51,16 @@ export class UnansweredMessages {
       delete join.deviceId
       this.join.message = join
     }
-    if (this.command !== null) {
-      clearTimeout(this.command.timer)
-      this.earlier.add(this.command.message.requestId)
-    }
+    const previous = this.command
     this.command = {
       message,
       repeats: 0,
+    }
+    if (previous?.timer !== undefined) {
+      clearTimeout(previous.timer)
+      this.commandGivenUp()
+    } else if (previous !== null) {
+      this.earlier.add(previous.message.requestId)
     }
     return true
   }
@@ -84,7 +91,10 @@ export class UnansweredMessages {
       return true
     }
     command.repeats += 1
-    command.timer = setTimeout(() => this.send(command.message), REPEAT_AFTER_MS)
+    command.timer = setTimeout(() => {
+      command.timer = undefined
+      this.send(command.message)
+    }, REPEAT_AFTER_MS)
     return false
   }
 

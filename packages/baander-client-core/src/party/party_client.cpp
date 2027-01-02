@@ -289,11 +289,14 @@ bool PartyClient::request(std::string_view type, Json message)
     message.set("type", type);
     message.set("sessionId", sessionId_);
     if (!send(type, message)) return false;
-    repeatTimer_.stop();
     // A repeated join still opens the room, but it must not make this device play again after a step out.
     join_.message = Json::object();
-    if (unanswered_) superseded_.push_back(unanswered_->message["requestId"].string());
+    const bool dropsPrevious = repeatTimer_.isActive();
+    repeatTimer_.stop();
+    if (unanswered_ && !dropsPrevious) superseded_.push_back(unanswered_->message["requestId"].string());
     unanswered_ = {.message = std::move(message)};
+    // The server had no time for the previous request, and nothing else tells that it is not sent again.
+    if (dropsPrevious) refused(kOverloaded, kOverloadedSentence);
     return true;
 }
 

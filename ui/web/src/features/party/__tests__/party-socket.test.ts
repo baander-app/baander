@@ -522,6 +522,58 @@ describe('party socket', () => {
     party.stop()
   })
 
+  it('says that a dropped command was not made when a later one takes its place', async () => {
+    const party = harness()
+    await party.open()
+    const dropped = (requestId: string | null) => party.receive({
+      type: 'error',
+      message: 'Too many messages are waiting',
+      reason: 'rate_limited',
+      requestId,
+    })
+
+    const seek = party.socket.command({
+      action: 'seek',
+      position: 90,
+    })
+    await dropped(seek)
+    expect(store().refusal).toBeNull()
+    party.socket.command({ action: 'pause' })
+    expect(store().refusal).toMatchObject({
+      reason: 'rate_limited',
+      sequence: 1,
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(party.sent('party.command').map(message => message.action)).toEqual(['seek', 'pause'])
+    expect(store().refusal).toMatchObject({ sequence: 1 })
+    party.stop()
+  })
+
+  it('reports a repeated command once when the server drops it again behind a later one', async () => {
+    const party = harness()
+    await party.open()
+    const dropped = (requestId: string | null) => party.receive({
+      type: 'error',
+      message: 'Too many messages are waiting',
+      reason: 'rate_limited',
+      requestId,
+    })
+
+    const seek = party.socket.command({
+      action: 'seek',
+      position: 90,
+    })
+    await dropped(seek)
+    await vi.advanceTimersByTimeAsync(1_000)
+    party.socket.command({ action: 'pause' })
+    expect(store().refusal).toBeNull()
+    await dropped(seek)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(party.sent('party.command').map(message => message.action)).toEqual(['seek', 'seek', 'pause'])
+    expect(store().refusal).toMatchObject({ sequence: 1 })
+    party.stop()
+  })
+
   it('does not repeat a command on the next connection', async () => {
     const party = harness()
     await party.open()

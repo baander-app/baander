@@ -88,7 +88,10 @@ export class PartySocket {
   private readonly ownership = captureOwnership()
   private readonly cleanup: (() => void)[] = []
   private readonly samples = new Map<number, PendingSample>()
-  private readonly unanswered = new UnansweredMessages(message => this.send(message))
+  private readonly unanswered = new UnansweredMessages(
+    message => this.send(message),
+    () => usePartyStore.getState().receiveRefusal('rate_limited', 'A later command took the place of one the server dropped.'),
+  )
   private sampleSequence = 0
   private disposed = false
   private sampling = false
