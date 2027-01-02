@@ -415,7 +415,12 @@ mkdir -p "$stage_dir"
 ditto "$app" "$stage_dir/Bånder.app"
 ln -s /Applications "$stage_dir/Applications"
 rm -f "$dmg"
-hdiutil create -volname "Bånder" -srcfolder "$stage_dir" -ov -format UDZO "$dmg"
+# macOS looks through new files for malware, and until it has, hdiutil may find its own image busy.
+for attempt in 1 2 3 4 5; do
+    hdiutil create -volname "Bånder" -srcfolder "$stage_dir" -ov -format UDZO "$dmg" && break
+    [ "$attempt" -lt 5 ] || fail "hdiutil made no image in five attempts"
+    sleep $((attempt * 10))
+done
 if [ -n "$sign_identity" ]; then
     codesign --force --timestamp --sign "$sign_identity" "$dmg"
 fi
