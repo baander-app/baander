@@ -70,7 +70,7 @@ public:
     /** True when there was a context. */
     bool free()
     {
-        if (!std::exchange(exists_, false)) return false;
+        if (!exists_.exchange(false)) return false;
         if (engine_ != nullptr) engine_->destroyRenderContext();
         return true;
     }
@@ -83,10 +83,11 @@ public:
     }
 
     playback::VideoPlaybackEngine *engine() const { return engine_; }
+    bool exists() const { return exists_; }
 
 private:
     QPointer<playback::VideoPlaybackEngine> engine_;
-    bool exists_ = false;
+    std::atomic<bool> exists_ = false;
     std::atomic<bool> leaving_ = false;
 };
 
@@ -244,7 +245,11 @@ void MpvVideoSurface::synchronizeContext()
     }
     if (!context_->create(engine_) || std::exchange(ready_, true)) return;
     QMetaObject::invokeMethod(this, [this] {
-        if (ready_ && engine_ != nullptr) engine_->setRenderContextReady(true);
+        if (!ready_ || engine_ == nullptr) return;
+        // A window that is hidden or not shown yet takes its scene graph along, and mpv would end a film whose output cannot open.
+        if (context_->exists()) return engine_->setRenderContextReady(true);
+        ready_ = false;
+        update();
     }, Qt::QueuedConnection);
 }
 

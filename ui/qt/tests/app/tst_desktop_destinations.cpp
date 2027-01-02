@@ -22,6 +22,8 @@ private slots:
         QTRY_VERIFY(server_->clientIsActive());
         QCOMPARE(server_->queue, (QJsonArray{u"song-1"_s, u"song-2"_s}));
 
+        // The session moves here first, and refuses another move until it has.
+        QTRY_VERIFY(!desktop.session().isBusy());
         desktop.session().transferTo(desktop.incarnationOf(u"Kitchen"_s));
         QTRY_VERIFY(desktop.session().isRemote());
         QTRY_COMPARE(desktop.music().state(), u"idle"_s);
@@ -62,6 +64,7 @@ private slots:
         QTRY_VERIFY(server_->clientIsActive());
         QCOMPARE(server_->media.toObject().value(u"viewing"_s).toObject().value(u"titleId"_s).toString(), u"movie-arrival"_s);
 
+        QTRY_VERIFY(!desktop.session().isBusy());
         desktop.session().transferTo(desktop.incarnationOf(u"TV"_s));
         QTRY_VERIFY(desktop.session().isRemote());
         QTRY_COMPARE(desktop.controller->videoEngine().state(), u"idle"_s);
