@@ -90,6 +90,8 @@ const SkeletonSection = styled.div`
 const SkeletonRow = styled.div`
   display: flex;
   gap: 0.75rem;
+  /* The entries that come scroll in their row; these would widen the page. */
+  overflow: hidden;
 `
 
 const SkeletonCard = styled.div`

@@ -11,6 +11,11 @@ import { ContinueReadingCard } from './IssueCard'
 
 const UNFINISHED = { page: 1, limit: 50 }
 
+/** As narrow as the page, so that the row in it scrolls and not the page. */
+const Loading = styled.div`
+  min-width: 0;
+`
+
 const RowItem = styled.div`
   display: grid;
   flex: 0 0 9.5rem;
@@ -33,11 +38,11 @@ export function ContinueReading() {
 
   if (issues.isPending || (hasBooks && books.isPending)) {
     return (
-      <div role="status" aria-label="Loading what you are reading">
+      <Loading role="status" aria-label="Loading what you are reading">
         <HorizontalScrollRow>
           {[0, 1, 2, 3, 4, 5].map(index => <RowItem key={index}><LoadingCard /></RowItem>)}
         </HorizontalScrollRow>
-      </div>
+      </Loading>
     )
   }
   if (issues.isLoadingError || books.isLoadingError) {
