@@ -54,10 +54,10 @@ final class PublicationLanguageStoreTest extends TestCase
 
     public function testAnIssueBringsItsWordsAlongToAnotherTitle(): void
     {
-        $this->write($this->issue($this->weekly, 'Sample.Weekly.Week.51.2026.pdf'), ['et']);
-        $other = $this->publication($this->library, 'Sample Monthly');
-        $moved = $this->issue($other, 'Sample.Monthly.Week.50.2026.pdf');
-        $this->write($moved, ['to']);
+        // The file that moves is older than all that the other title has, so the file alone would say nothing new.
+        $moved = $this->issue($this->publication($this->library, 'Sample Monthly'), 'Sample.Monthly.Week.50.2026.pdf');
+        $this->write($moved, ['et']);
+        $this->write($this->issue($this->weekly, 'Sample.Weekly.Week.51.2026.pdf'), ['to']);
         // Both titles are looked at, and none waits any more.
         $this->keepNext(null);
         $this->keepNext(null);
