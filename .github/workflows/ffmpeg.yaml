@@ -10,7 +10,7 @@ on:
             - 'packages/baander-audio-core/include/**'
             - 'packages/baander-audio-core/src/**'
             - 'docker/ffmpeg/**'
-            # The macOS and Windows prefixes come from this script, in qt-media-cross.yaml.
+            # The macOS and Windows prefixes come from this script, in qt-packages.yaml.
             - '!docker/ffmpeg/build-qt-media-native.py'
             - 'scripts/ffmpeg-capability-gate.sh'
             - '.github/workflows/ffmpeg.yaml'

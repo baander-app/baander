@@ -8,8 +8,8 @@ description: >-
     and, for the build, 52 to 82 minutes on a hosted runner.
 
 inputs:
-    save:
-        description: Whether a run on master saves what it built; a release of an older tag should not.
+    cache:
+        description: Whether GitHub's cache may serve the prefix and, on master, keep it. A release takes nothing from there.
         default: 'true'
 
 runs:
@@ -17,7 +17,7 @@ runs:
     steps:
         -   name: Restore the Qt media prefix on GitHub
             id: cache
-            if: github.server_url == 'https://github.com'
+            if: github.server_url == 'https://github.com' && inputs.cache == 'true'
             uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
             with:
                 path: ui/qt/build/qt-media
@@ -62,7 +62,7 @@ runs:
                 df -h /tmp
 
         -   name: Save the Qt media prefix (master only) on GitHub
-            if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+            if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
             uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
             with:
                 path: ui/qt/build/qt-media

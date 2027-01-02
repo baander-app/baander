@@ -1416,7 +1416,7 @@ SH;
     public function testTheQtClientGetsItsMediaPrefixFromAJobThatBuildsAMissingOne(): void
     {
         $jobs = $this->workflow('ci.yaml')['jobs'];
-        $release = $this->workflow('qt-release.yaml')['jobs'];
+        $release = $this->workflow('qt-packages.yaml')['jobs'];
         foreach ([[$jobs, 'qt-media-prefix', 'qt-client-quality', 'the Qt client'], [$release, 'media-prefix', 'build-linux-rpm', 'the Linux RPM']] as [$all, $producerName, $consumerName, $reader]) {
             $producer = $all[$producerName];
             $consumer = $all[$consumerName];
@@ -1456,8 +1456,7 @@ SH;
             self::assertSame("--prefix\n" . $workspace . '/client/' . self::MEDIA_PREFIX . "\n", file_get_contents($workspace . '/client/checked'));
         }
         self::assertArrayNotHasKey('packages', $jobs['qt-client-quality']['permissions']);
-        self::assertSame('false', $this->step($release['media-prefix'], 'Restore or build the media prefix')['with']['save'], 'The prefix of an older tag must not become the newest entry.');
-        self::assertStringStartsNotWith('qt-', $this->step($release['media-prefix'], 'Hand the media prefix to the Linux RPM')['with']['name'], 'publish-release attaches every artifact called qt-*.');
+        self::assertSame('false', $this->step($release['media-prefix'], 'Restore or build the media prefix')['with']['cache'], 'A release takes no cache, and the prefix of an older tag must not become the newest entry.');
     }
 
     public function testTheMediaPrefixActionBuildsWhatTheStoresLack(): void
@@ -1472,11 +1471,11 @@ SH;
         self::assertSame(['path' => self::MEDIA_PREFIX, 'key' => '${{ steps.cache.outputs.cache-primary-key }}'], $save['with']);
         self::assertArrayNotHasKey('if', $build);
 
-        $inputs = static fn(string $save): array => ['inputs' => ['save' => $save]];
+        $inputs = static fn(string $cache): array => ['inputs' => ['cache' => $cache]];
         foreach ([
             'GitHub master, missing' => [self::cacheHit('cache', '') + $inputs('true') + self::context(self::GITHUB), true, true, true],
             'GitHub master, there' => [self::cacheHit('cache', 'true') + $inputs('true') + self::context(self::GITHUB), true, false, false],
-            'GitHub master, a release' => [self::cacheHit('cache', '') + $inputs('false') + self::context(self::GITHUB), true, true, false],
+            'GitHub master, a release' => [self::cacheHit('cache', '') + $inputs('false') + self::context(self::GITHUB), false, true, false],
             'GitHub pull request, missing' => [self::cacheHit('cache', '') + $inputs('true') + self::context(self::GITHUB, 'pull_request'), true, true, false],
             'GitHub fork, missing' => [self::cacheHit('cache', '') + $inputs('true') + self::context(self::GITHUB, 'pull_request', self::FORK), true, true, false],
             'Forgejo master' => [$inputs('true') + self::context(self::FORGEJO), false, false, false],
@@ -1591,7 +1590,7 @@ SH;
                         self::context(self::GITHUB, matrix: $job['strategy']['matrix']['include'][0] ?? []),
                         self::HEAD_OF_MASTER,
                         self::cacheHit($restore['id'], $hit),
-                        ['inputs' => ['save' => 'true']],
+                        ['inputs' => ['cache' => 'true']],
                     );
                     foreach (['false' => true, 'true' => false] as $hit => $expected) {
                         $restored = $context($hit);
@@ -1794,6 +1793,83 @@ SH;
             self::assertStringContainsString(self::FORGE, $job['if'], $name);
             self::assertSame('docker-cli', self::interpolate($job['runs-on'], self::context(self::FORGEJO, matrix: ['os' => 'macos-latest'])), $name);
             self::assertSame(self::FORK_LABEL, self::interpolate($job['runs-on'], self::context(self::FORGEJO, 'pull_request', self::FORK, ['os' => 'macos-latest'])), $name);
+            self::assertFalse(self::condition($job['if'], self::context(self::FORGEJO)), $name);
+        }
+    }
+
+    public function testTheQtPackagesAreBuiltOnEachSystemAndOnlyATagReachesTheSigningSecrets(): void
+    {
+        $workflow = $this->workflow('qt-packages.yaml');
+        ['desktop' => $desktop, 'media-prefix' => $prefix, 'build-linux-rpm' => $rpm, 'publish-release' => $publish] = $workflow['jobs'];
+        $targets = array_column($desktop['strategy']['matrix']['include'], null, 'target');
+        self::assertSame(['windows-x86_64', 'macos-arm64', 'macos-x86_64'], array_keys($targets));
+        self::assertFalse($desktop['strategy']['fail-fast'], 'A target that fails hides the others.');
+        self::assertSame(['build-linux-rpm', 'desktop'], $publish['needs']);
+        // A target can go with its entry alone: outside the matrix nothing names one.
+        unset($desktop['strategy']);
+        foreach (array_keys($targets) as $target) {
+            self::assertStringNotContainsString($target, Yaml::dump($desktop, 8));
+        }
+
+        $tag = self::context(self::GITHUB);
+        $tag['github']['ref'] = 'refs/tags/v1.2.3';
+        $byHand = self::context(self::GITHUB, 'workflow_dispatch');
+        $byHand['github']['ref'] = 'refs/heads/some-branch';
+        $runs = [
+            'tag' => [$tag, 'true'],
+            'master' => [self::context(self::GITHUB), 'false'],
+            'pull request' => [self::context(self::GITHUB, 'pull_request'), 'false'],
+            'by hand' => [$byHand, 'false'],
+            'a tag by hand' => [['inputs' => ['tag' => 'v1.2.3']] + $byHand, 'true'],
+        ];
+        $secretSteps = array_filter($desktop['steps'], static fn(array $step): bool => str_contains(Yaml::dump($step, 8), 'secrets.'));
+        $cacheSteps = array_filter($desktop['steps'], static fn(array $step): bool => str_starts_with($step['uses'] ?? '', 'actions/cache/'));
+        $uploads = array_filter($desktop['steps'], static fn(array $step): bool => str_starts_with($step['uses'] ?? '', 'actions/upload-artifact@'));
+        self::assertSame(['Import signing identity (optional)'], array_column($secretSteps, 'name'));
+        self::assertSame(
+            substr_count(Yaml::dump($workflow, 8), 'secrets.QT_MACOS_'),
+            substr_count(Yaml::dump(array_values($secretSteps), 8), 'secrets.QT_MACOS_'),
+            'The signing secrets are read outside the step that signs.',
+        );
+        self::assertCount(4, $cacheSteps);
+        self::assertCount(3, $uploads);
+        // A file that was uploaded as it is, such as the ZIP, must not be unpacked on its way into the release.
+        foreach ($uploads as $step) {
+            self::assertFalse($step['with']['archive'], $step['name']);
+        }
+        self::assertTrue($this->step($publish, 'Download the packages for Windows and macOS')['with']['skip-decompress']);
+        // Nobody gets a package that did not start.
+        $starts = array_filter($desktop['steps'], static fn(array $step): bool => str_starts_with($step['name'], 'Start the packaged app on '));
+        self::assertCount(2, $starts);
+        self::assertGreaterThan(max(array_keys($starts)), min(array_keys($uploads)));
+        foreach ([...$starts, ...$uploads] as $step) {
+            self::assertArrayNotHasKey('continue-on-error', $step, $step['name']);
+            self::assertDoesNotMatchRegularExpression('/\\b(?:always|failure|cancelled)\\(/', $step['if'], $step['name']);
+        }
+        foreach ($runs as $label => [$context, $release]) {
+            self::assertSame($release, self::interpolate($desktop['env']['RELEASE'], $context), $label);
+            $context['env']['RELEASE'] = $release;
+            $released = $release === 'true';
+            self::assertSame($label === 'tag' ? 'qt-release' : '', self::interpolate($desktop['environment'], $context), $label);
+            self::assertSame($released, self::condition($prefix['if'], $context), $label);
+            self::assertSame($released, self::condition($rpm['if'], $context), $label);
+            self::assertSame($released, self::condition($publish['if'], $context), $label);
+            foreach ($targets as $target) {
+                $context['matrix'] = $target;
+                $context['runner']['os'] = str_starts_with($target['target'], 'macos') ? 'macOS' : 'Windows';
+                $context['steps'] = ['media' => ['outputs' => ['cache-hit' => '']], 'build' => ['outcome' => 'success']];
+                foreach ($secretSteps as $step) {
+                    self::assertSame($released && $context['runner']['os'] === 'macOS', self::runs($step, $context, $desktop), $label);
+                }
+                foreach ($cacheSteps as $step) {
+                    $saves = str_contains($step['uses'], '/save@');
+                    self::assertSame(!$released && !($saves && $label === 'pull request'), self::runs($step, $context, $desktop), $label . ' ' . $step['name']);
+                }
+                $offered = array_filter($uploads, static fn(array $step): bool => self::runs($step, $context, $desktop));
+                self::assertCount($label === 'pull request' ? 0 : ($context['runner']['os'] === 'macOS' ? 1 : 2), $offered, $label);
+            }
+        }
+        foreach ($workflow['jobs'] as $name => $job) {
             self::assertFalse(self::condition($job['if'], self::context(self::FORGEJO)), $name);
         }
     }
