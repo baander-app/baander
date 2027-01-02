@@ -11,15 +11,14 @@
 #include <cmath>
 #include <limits>
 #include <mutex>
+#include <string>
 #include <utility>
 #include <vector>
 
 #if BAANDER_QT_HAVE_FFMPEG
-#ifdef Q_OS_UNIX
 #include <locale.h>
 #ifdef Q_OS_MACOS
 #include <xlocale.h>
-#endif
 #endif
 extern "C" {
 #include <libavfilter/avfilter.h>
@@ -117,7 +116,18 @@ class CLocale
 public:
     CLocale() = default;
     Q_DISABLE_COPY_MOVE(CLocale)
-#ifdef Q_OS_UNIX
+#ifdef Q_OS_WIN
+    ~CLocale()
+    {
+        setlocale(LC_ALL, previous_.c_str());
+        _configthreadlocale(ownLocales_);
+    }
+
+private:
+    int ownLocales_ = _configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
+    std::string previous_ = setlocale(LC_ALL, nullptr);
+    const char *locale_ = setlocale(LC_ALL, "C");
+#else
     ~CLocale()
     {
         uselocale(previous_);

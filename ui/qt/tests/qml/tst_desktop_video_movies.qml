@@ -596,6 +596,7 @@ TestCase {
         }, properties || {}));
         settle(api);
         waitForRendering(page);
+        waitForPolish(testCase.Window.window, 50);
         return page;
     }
 
