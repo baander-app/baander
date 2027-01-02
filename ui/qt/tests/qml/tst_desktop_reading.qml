@@ -981,9 +981,12 @@ TestCase {
         mouseMove(page.stage, 612, 300);
         verify(page.resting);
         wait(1100);
+        const t = Date.now();
         mouseMove(page.stage, 640, 300);
+        console.log("mouse 640 after", Date.now() - t, page.resting);
         verify(page.resting, "the movements of a second count");
         mouseMove(page.stage, 660, 300);
+        console.log("mouse 660 after", Date.now() - t, page.resting);
         tryCompare(page, "resting", false);
         tryCompare(page, "resting", true, 5000);
         // Near the place of a bar any movement brings it.
@@ -3300,8 +3303,11 @@ TestCase {
 
     /** In a frame of its own, as a finger moves. The window takes the movements of one frame for a single one. */
     function moveFinger(touch, item, x, y) {
+        const before = Date.now();
         touch.move(0, item, x, y).commit();
-        waitForRendering(item, 50);
+        const sent = Date.now();
+        const drawn = waitForRendering(item, 50);
+        console.log("finger", y, "sent in", sent - before, "drawn", drawn, "after", Date.now() - sent, "y", item.flickable?.contentY, "dragging", item.flickable?.dragging, "moving", item.flickable?.moving);
     }
 
     function test_a_finger_turns_the_text_at_its_edges_and_scrolls_it_elsewhere() {
