@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Insets
 import android.os.Looper
+import android.text.Spanned
+import android.text.style.LocaleSpan
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -11,7 +13,9 @@ import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -53,6 +57,15 @@ fun ComposeTestRule.awaitPictures(covers: Covers) {
     // The last one is drawn with the next frame of its window, which comes through the same queue.
     runOnIdle { for (window in WindowInspector.getGlobalWindowViews()) window.invalidate() }
     shadowOf(Looper.getMainLooper()).idle()
+}
+
+/** In which language Android gives these [words] of a node to a screen reader, or nothing where it does not say. */
+fun SemanticsNode.languageOf(words: String): String {
+    val view = (root as ViewRootForTest).view
+    val text = checkNotNull(view.accessibilityNodeProvider.createAccessibilityNodeInfo(id)) { "Android does not know this node" }.text
+    val from = text.indexOf(words)
+    check(from >= 0) { "\"$words\" is not in \"$text\"" }
+    return (text as? Spanned)?.getSpans(from, from + 1, LocaleSpan::class.java).orEmpty().joinToString { "${it.locale?.toLanguageTag()}" }
 }
 
 /** With a screen reader the controls over a page that fills the window stay, however long a slow computer takes to look at them. */

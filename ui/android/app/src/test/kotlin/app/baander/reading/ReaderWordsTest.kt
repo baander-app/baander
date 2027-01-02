@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -23,7 +22,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -261,7 +259,7 @@ class ReaderWordsTest {
         assertFalse(isThere("Next page"))
         pages().performMouseInput { moveTo(center) }
         compose.waitForIdle()
-        assertTrue(core.last("reader.pointer")!!.startsWith("""{"x":206.0,"y":446.0,"width":412.0,"height":892.0,"time":"""))
+        assertTrue(core.last("reader.pointer")!!.startsWith("""{"x":206.0,"y":446.0,"width":412.0,"height":892.0,"corners":[],"time":"""))
         assertFalse("It only rests there.", isThere("Next page"))
         pages().performMouseInput { moveTo(topCenter + Offset(0f, 30f)) }
         compose.waitForIdle()
@@ -290,8 +288,7 @@ class ReaderWordsTest {
         open()
         compose.press("Pages and bookmarks")
         compose.press("Bookmarks")
-        compose.onNode(hasText(SampleReading.textOf(30, 0..2))).assertTextContains("Ask Ove")
-        compose.press("Blue highlight, page 30, ${SampleReading.textOf(30, 0..2)}")
+        compose.press("Blue highlight, page 30, ${SampleReading.textOf(30, 0..2)}, Ask Ove")
         awaitPages("Page 30 of 64")
     }
 }

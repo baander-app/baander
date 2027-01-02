@@ -16,10 +16,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -53,6 +56,7 @@ import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
 import app.baander.barWith
+import app.baander.languageOf
 import app.baander.openSearch
 import app.baander.playing.SamplePlaying.showSong
 import app.baander.press
@@ -229,6 +233,63 @@ class BookReaderFlowTest {
         assertEquals("""{"covered":false}""", core.last("books.cover"))
         compose.press("Back to $HERE")
         awaitPages(HERE)
+    }
+
+    @Test
+    fun theContentsSayWhatTheSharesBehindTheChaptersMean() {
+        open()
+        compose.press("Contents and bookmarks")
+        val head = compose.onNodeWithText("Begins at").getUnclippedBoundsInRoot()
+        val row = chapter("The Road North").getUnclippedBoundsInRoot()
+        val share = compose.onNodeWithText("20\u00a0%", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(share.right, head.right)
+        assertTrue("$head above $row", head.bottom <= row.top)
+    }
+
+    @Test
+    fun aBookOfPicturesAloneHasNoSearch() {
+        books.hasWords = false
+        open()
+        compose.runOnIdle { compose.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F, 0, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)) }
+        compose.waitForIdle()
+        assertFalse(hasPanel())
+        compose.press("Contents and bookmarks")
+        tab("Contents").assertIsSelected()
+        tab("Search").assertDoesNotExist()
+        compose.press("Close")
+        compose.press("View")
+        compose.onNodeWithText("Help").performScrollTo()
+        compose.press("Help")
+        assertEquals("""{"kind":"pictureBook","twoPages":false}""", core.last("reader.gestures"))
+    }
+
+    @Test
+    fun theWordsAtABookmarkStandInThePanelUntilItHasANote() {
+        books.pages["keeper"] = 9
+        open("The Road North, 22\u00a0%, bookmarked")
+        compose.press("Contents and bookmarks")
+        tab("Bookmarks").performClick()
+        val words = "There were nine letters on the table."
+        compose.await(words)
+        // The page below the panel has them, too.
+        val row = compose.onNode(hasText(words, substring = true) and hasClickAction())
+        assertEquals("en", row.fetchSemanticsNode().languageOf(words))
+        row.assertHeightIsAtLeast(60.dp)
+        books.marks.first { it.page == 9 }.note = "For Bodil"
+        core.changed()
+        compose.await("Bookmark, The Road North, 22\u00a0%, For Bodil")
+        row.assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1100dp-h800dp-land-mdpi")
+    fun aMouseNearTheCornerOfAPageOfABookIsToldByItsPlaceInThePair() {
+        open("The Road North, 30\u00a0%")
+        compose.onNodeWithContentDescription("The Road North, 30\u00a0%").performMouseInput { moveTo(Offset(20f, 60f)) }
+        compose.waitForIdle()
+        val told = core.last("reader.pointer")!!
+        assertEquals(told, listOf("0", "1"), Regex(""""page":(\d+)""").findAll(told).map { it.groupValues[1] }.toList())
+        assertEquals(0, model().mouse.corner)
     }
 
     @Test

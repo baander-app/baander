@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.swipeUp
 import app.baander.await
 import app.baander.barWith
 import app.baander.design.ReaderMarks
+import app.baander.languageOf
 import app.baander.openSearch
 import app.baander.pictureOfTop
 import app.baander.press
@@ -102,6 +104,30 @@ class PagesAsTextTest {
         openText()
         compose.onNode(hasText("${SampleReading.headlineOf(12)}.") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
         compose.onAllNodes(hasText("${SampleReading.WORDS}.") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertCountEquals(0)
+    }
+
+    private fun languageOf(words: String) = compose.onAllNodesWithText(words, substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().languageOf(words)
+
+    @Test
+    fun theWordsOfADanishIssueAreReadInDanish() {
+        issue.reading.language = "da"
+        issue.open()
+        assertEquals("The page itself.", "da", languageOf(SampleReading.WORDS))
+        compose.openSearch()
+        compose.onNodeWithContentDescription("Words on the pages").performTextInput("harbour")
+        compose.press("Search the pages")
+        compose.await("8 pages")
+        assertEquals("A find.", "da", languageOf("who counts the masts"))
+        assertEquals("The app speaks its own language.", "", languageOf("Page 12"))
+        compose.press("Close")
+        compose.press("View")
+        compose.press("Read as text")
+        compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
+        assertEquals("da", languageOf(SampleReading.WORDS))
+        assertEquals("", languageOf("Page 12"))
+        issue.reading.language = ""
+        core.changed()
+        compose.waitUntil("no language", 10_000) { languageOf(SampleReading.WORDS).isEmpty() }
     }
 
     @Test

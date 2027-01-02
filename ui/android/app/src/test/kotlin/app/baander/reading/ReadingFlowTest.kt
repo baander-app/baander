@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
@@ -319,7 +318,7 @@ class ReadingFlowTest {
     }
 
     private fun bookmark(page: Int, issue: String, note: String = "") =
-        compose.onNodeWithContentDescription("Harbour Weekly, $issue, page $page${if (note.isEmpty()) "" else ", $note"}")
+        compose.onNodeWithText("Harbour Weekly, $issue, page $page${if (note.isEmpty()) "" else ", $note"}")
 
     @Test
     fun theBookmarksOfAllIssuesOpenTheirPages() {
@@ -342,8 +341,8 @@ class ReadingFlowTest {
         compose.pressTab("Bookmarks")
         val field = compose.onNodeWithContentDescription("Passages and notes")
         field.performTextInput("ove about")
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Page 48")).fetchSemanticsNodes().isEmpty() }
-        compose.await("Page 2")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("page 48", substring = true)).fetchSemanticsNodes().isEmpty() }
+        compose.await("page 2")
         field.performTextInput(" zebras")
         compose.await("No bookmark has these words.")
 
@@ -360,9 +359,9 @@ class ReadingFlowTest {
         bookmark(48, "31 December 2026", SampleReading.NOTE).performTouchInput { longClick() }
         compose.press("Remove the bookmark")
         assertEquals("""{"issueId":"harbour-53","page":48,"note":"${SampleReading.NOTE}"}""", core.last("reading.removeMark"))
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Page 48")).fetchSemanticsNodes().isEmpty() }
+        compose.awaitGone("Harbour Weekly, 31 December 2026, page 48, ${SampleReading.NOTE}")
         compose.press("Undo")
-        compose.await("Page 48")
+        compose.await("page 48, ${SampleReading.NOTE}")
 
         bookmark(9, "31 December 2026").performTouchInput { longClick() }
         compose.press("Add a note")

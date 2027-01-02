@@ -103,6 +103,9 @@ data class Reader(
 ) : OpenPages {
     val isReading get() = status == "reading"
 
+    /** In which the words of the issue are, or nothing where nobody knows. */
+    val language get() = issue?.text("language").orEmpty()
+
     /** The way to the page at one side, for [ReaderModel.turn]. */
     @Serializable
     data class Turn(val step: Int = 0, val label: String = "", val possible: Boolean = false)
@@ -501,7 +504,10 @@ class ReaderModel(
     override fun stepFind(step: Int) = act("stepFind", "step" to step)
     fun goToFind(page: Int) = act("goToFind", "page" to page)
     override suspend fun marksText() = core.textOrNull("reading.marksText")
-    override suspend fun gestures() = core.gesturesOn(reader.issue?.text("kind").orEmpty())
+    override suspend fun gestures(): Gestures? {
+        val isPair = reader.text == null && reader.sheets.any { it.side == 0 && it.pages.size == 2 }
+        return core.gesturesOn(reader.issue?.text("kind").orEmpty(), twoPages = isPair)
+    }
 
     /** Chooses how large the type of the words is, which books have as well. */
     fun setTextSize(size: Int) {

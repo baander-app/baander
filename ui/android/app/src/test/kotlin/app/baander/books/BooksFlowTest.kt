@@ -1,9 +1,11 @@
 package app.baander.books
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -18,11 +20,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
 import app.baander.hold
+import app.baander.languageOf
 import app.baander.press
 import app.baander.pressTab
 import app.baander.reading.SampleReading
@@ -254,7 +258,7 @@ class BooksFlowTest {
     fun theBookmarksOfBooksStandApartFromThoseOfIssues() {
         openReading(hasIssues = true)
         compose.pressTab("Bookmarks")
-        compose.await("Page 48")
+        compose.await("page 48")
         // The section above it is called so too.
         compose.onAllNodes(hasText("Books") and isSelectable()).onLast().performClick()
         compose.await("The timetable of 1911")
@@ -270,7 +274,21 @@ class BooksFlowTest {
         compose.onNodeWithContentDescription("Note").performTextReplacement("Ask Ove")
         compose.press("Save")
         compose.await("Ask Ove")
-        compose.awaitGone("The timetable of 1911")
+        compose.awaitGone("Bookmark, Before the Storm, 7\u00a0%, The timetable of 1911")
+    }
+
+    @Test
+    fun aBookmarkWithoutANoteShowsTheWordsAtItsPlace() {
+        openReading()
+        compose.pressTab("Bookmarks")
+        val words = "There were nine letters on the table."
+        compose.await(words)
+        val row = compose.onNodeWithText(words, substring = true)
+        row.assertTextContains("Bookmark, The Road North, 22\u00a0%, $words", substring = true).assertHeightIsAtLeast(80.dp)
+        assertEquals("en", row.fetchSemanticsNode().languageOf(words))
+        assertEquals("The rest is the app's.", "", row.fetchSemanticsNode().languageOf("Bookmark, The Road North"))
+        val noted = compose.onNodeWithText("The timetable of 1911", substring = true).fetchSemanticsNode()
+        assertEquals("Nobody knows in which language a note is.", "", noted.languageOf("The timetable of 1911"))
     }
 
     @Test
@@ -281,7 +299,7 @@ class BooksFlowTest {
         compose.hold("Bookmark, Before the Storm, 7\u00a0%, The timetable of 1911")
         compose.press("Remove the bookmark")
         assertEquals("""{"bookId":"ferries","key":"bookmark-3","markId":"id-bookmark-3"}""", core.last("books.removeMark"))
-        compose.awaitGone("The timetable of 1911")
+        compose.awaitGone("Bookmark, Before the Storm, 7\u00a0%, The timetable of 1911")
         compose.press("Undo")
         compose.press("Bookmark, Before the Storm, 7\u00a0%, The timetable of 1911")
         compose.waitUntil("its place", 10_000) { core.following.any { it.startsWith("books.reader ") && """"character":3000""" in it } }

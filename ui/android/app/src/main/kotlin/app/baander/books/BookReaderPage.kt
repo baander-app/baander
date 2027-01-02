@@ -149,7 +149,7 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
     val isWaiting = !book.isReading || book.pages.isEmpty() && book.failedText.isEmpty()
     val isOver = isPanelOver(width)
     val beside = if (openTab != null && !isWaiting && !isOver) PanelWidth + edgeAtEnd else 0.dp
-    val panel = PanelPlace(PanelTab.OfBook, openTab.takeUnless { isWaiting }, { openTab = it }, book.view.panel, isOver, beside)
+    val panel = PanelPlace(PanelTab.of(book), openTab.takeUnless { isWaiting }, { openTab = it }, book.view.panel, isOver, beside)
     val bookmarks = rememberLazyListState()
     val finds = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -185,7 +185,7 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
                 BackHandler(book.note != null, model::closeNote)
                 BackHandler(book.enlarged != null, model::shrink)
                 book.enlarged?.let { BackToPage(it.label, model::shrink) }
-                book.note?.let { NoteOver(it, book.book?.text("language").orEmpty(), width < NoteBesideFrom, inset, free, model, onDone) }
+                book.note?.let { NoteOver(it, book.language, width < NoteBesideFrom, inset, free, model, onDone) }
             },
             isAlone = book.enlarged != null,
         ) { tab, onChosen, first, end ->
@@ -194,7 +194,7 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
                 onChosen()
             }
             when (tab) {
-                PanelTab.Bookmarks -> MarksOfBook(model, personal.news, model.bookmarks, personal.books.marks, bookmarks, choose, first, end)
+                PanelTab.Bookmarks -> MarksOfBook(model, personal.news, personal.books.marks, bookmarks, choose, first, end)
                 PanelTab.Search -> FindsInBook(
                     model,
                     finds,

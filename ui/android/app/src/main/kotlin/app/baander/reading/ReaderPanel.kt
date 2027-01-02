@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.baander.R
+import app.baander.books.OpenBook
 import app.baander.design.BaanderTheme
 import app.baander.design.BesidePage
 import app.baander.design.IconButton
@@ -36,8 +37,8 @@ import app.baander.design.Lucide
 import app.baander.design.Tabs
 
 /**
- * The parts of a panel. An issue has [Pages] and a book has [Contents], and a comic has no [Search]. The client core keeps
- * by its [key] which of the others was open last.
+ * The parts of a panel. An issue has [Pages] and a book has [Contents]. What has no words, as a comic, has no [Search]. The client
+ * core keeps by its [key] which of the others was open last.
  */
 internal enum class PanelTab(@param:StringRes val title: Int, val key: String?) {
     Pages(R.string.reader_pages, "pages"),
@@ -47,7 +48,7 @@ internal enum class PanelTab(@param:StringRes val title: Int, val key: String?) 
     ;
 
     companion object {
-        val OfBook = listOf(Contents, Bookmarks, Search)
+        fun of(book: OpenBook) = listOfNotNull(Contents, Bookmarks, Search.takeIf { book.offersSearch })
         fun of(reader: Reader) = listOfNotNull(Pages, Bookmarks, Search.takeIf { reader.offersSearch })
     }
 }

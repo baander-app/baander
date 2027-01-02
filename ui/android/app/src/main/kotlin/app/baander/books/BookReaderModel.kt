@@ -207,7 +207,7 @@ class BookReaderModel(
     override fun endNoteOffer() = act("endNoteOffer")
     override suspend fun selectedText() = core.textOrNull("books.selectedText")
     override suspend fun marksText() = core.textOrNull("books.marksText")
-    override suspend fun gestures() = core.gesturesOn("book")
+    override suspend fun gestures() = core.gesturesOn(if (book.offersSearch) "book" else "pictureBook", twoPages = book.pages.size == 2)
 
     /** Back from an enlarged picture or table to its page. */
     fun shrink() = act("shrink")

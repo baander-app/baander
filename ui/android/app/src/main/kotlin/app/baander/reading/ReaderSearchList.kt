@@ -60,7 +60,7 @@ internal fun ReaderSearchList(
         }
         if (search.searchable && search.words.isEmpty()) lastSearches(model.searches, onFind)
         items(search.pages) { page ->
-            PassageRow(page.text("pageText"), page.pieces, { onChoose(page.pageNumber) }, isSelected = page.isTrue("shown"))
+            PassageRow(page.text("pageText"), page.pieces, { onChoose(page.pageNumber) }, isSelected = page.isTrue("shown"), language = model.reader.language)
         }
     }
 }

@@ -148,7 +148,7 @@ class ReaderPanelTest {
             compose.awaitGone("Save")
         }
         assertEquals(null, core.last("reading.setBookmark"))
-        assertTrue("The panel is still open.", isThere("Bookmark, page 48, ${SampleReading.NOTE}"))
+        compose.onNodeWithText("Bookmark, page 48, ${SampleReading.NOTE}").assertIsDisplayed()
     }
 
     @Test
@@ -157,7 +157,7 @@ class ReaderPanelTest {
         compose.press("Pages and bookmarks")
         tab("Bookmarks").performClick()
         compose.waitUntil(10_000) { core.last("reading.marksSight") == """{"first":0,"last":1}""" }
-        val rows = listOf("Bookmark, page 9", "Bookmark, page 48, ${SampleReading.NOTE}").map { compose.onNodeWithContentDescription(it).getUnclippedBoundsInRoot() }
+        val rows = listOf("Bookmark, page 9", "Bookmark, page 48, ${SampleReading.NOTE}").map { compose.onNodeWithText(it).getUnclippedBoundsInRoot() }
         // 32 dp wide and as high as the page, with the edges of the row.
         assertTrue("$rows", rows[0].bottom - rows[0].top > 56.dp && rows[0].bottom - rows[0].top < 60.dp)
         compose.press("Close")
@@ -195,7 +195,7 @@ class ReaderPanelTest {
         assertEquals(listOf("""{"panel":"bookmarks"}"""), views())
         compose.press("Pages and bookmarks")
         tab("Bookmarks").assertIsSelected()
-        compose.onNodeWithContentDescription("Bookmark, page 48, ${SampleReading.NOTE}").assertIsSelected()
+        compose.onNodeWithText("Bookmark, page 48, ${SampleReading.NOTE}").assertIsSelected()
     }
 
     @Test
@@ -204,13 +204,13 @@ class ReaderPanelTest {
         compose.press("Pages and bookmarks")
         tab("Bookmarks").performClick()
         // A screen reader offers the menu as an action of the row.
-        val hold = compose.onNodeWithContentDescription("Bookmark, page 48, ${SampleReading.NOTE}")
+        val hold = compose.onNodeWithText("Bookmark, page 48, ${SampleReading.NOTE}")
         assertEquals("Open menu", hold.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
         hold.performSemanticsAction(SemanticsActions.OnLongClick)
         compose.press("Remove the bookmark")
-        compose.waitUntil(10_000) { !isThere("Bookmark, page 48, ${SampleReading.NOTE}") }
+        compose.awaitGone("Bookmark, page 48, ${SampleReading.NOTE}")
         compose.press("Undo")
-        compose.waitUntil(10_000) { isThere("Bookmark, page 48, ${SampleReading.NOTE}") }
+        compose.await("Bookmark, page 48, ${SampleReading.NOTE}")
     }
 
     @Test
@@ -333,7 +333,7 @@ class ReaderPanelTest {
         assertEquals(0, count(hasText("Search") and isSelectable()))
         tab("Bookmarks").performClick()
         tab("Bookmarks").assertIsSelected()
-        compose.await("Page 13")
+        compose.await("page 13")
     }
 
     @Test

@@ -42,6 +42,8 @@ data class OpenBook(
     val view: View = View(),
     val viewChoices: ViewChoices = ViewChoices(),
     val viewHeadings: ViewHeadings = ViewHeadings(),
+    /** The book has words, as far as anybody knows yet. */
+    val offersSearch: Boolean = true,
     val sizeSteps: List<Reader.SizeStep> = emptyList(),
     /** The publisher laid out every page, so nothing about its text can be chosen. */
     val fixed: Boolean = false,
@@ -69,6 +71,9 @@ data class OpenBook(
     /** The engine has something to show, or soon will. */
     val isOpening get() = status == "opening" || status == "preparing"
     val isReading get() = status == "reading"
+
+    /** In which the book is written, or nothing where its file does not tell. */
+    val language get() = book?.text("language").orEmpty()
 
     /** A page in sight, with its [text] for a screen reader. */
     @Serializable
@@ -169,9 +174,11 @@ data class OpenBook(
     data class Link(val title: String = "", val address: String = "", val confirm: String = "")
 }
 
-/** The state `books.contents`: the chapters of the open book, of which the one at [current] is in sight. */
+/** The state `books.contents`: the chapters of the open book, of which the one at [current] is in sight, and what their [shares][sharesText] mean. */
 @Serializable
-data class Contents(val loading: Boolean = true, val message: String = "", val current: Int? = null, val rows: List<Item> = emptyList())
+data class Contents(
+    val loading: Boolean = true, val message: String = "", val current: Int? = null, val sharesText: String = "", val rows: List<Item> = emptyList(),
+)
 
 /** The state `books.readerSearch`: what the open book has of the [words] that were looked for. */
 @Serializable

@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -71,7 +72,8 @@ enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize)
  * makes room for the [subtitleEnd], which is never cut. Below them have a marked [passage], with the [swatch] of its color
  * beside the subtitle, and the [note] that somebody has written two lines each. A title whose end matters [wraps]. One that is not [enabled]
  * leads nowhere. Holding the row, or the Menu key, opens [menu]. Controls of the row itself stand at its [start]
- * and its [end].
+ * and its [end]. The passage is in this [language], if that is known. What a screen reader says of the row is [spoken], or
+ * otherwise all that stands in it.
  */
 @Composable
 fun ListRow(
@@ -91,6 +93,8 @@ fun ListRow(
     shape: ArtworkShape = ArtworkShape.Square,
     wraps: Boolean = false,
     enabled: Boolean = true,
+    language: String = "",
+    spoken: AnnotatedString? = null,
     start: @Composable RowScope.() -> Unit = {},
     end: @Composable RowScope.() -> Unit = {},
     artwork: (@Composable BoxScope.() -> Unit)? = null,
@@ -112,7 +116,8 @@ fun ListRow(
                 if (isSelected) selected = true
             }
             .states(interactions, Look.of(colors, isSelected = isSelected))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .speaking(spoken),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -133,7 +138,7 @@ fun ListRow(
                 if (!subtitleEnd.isNullOrEmpty()) Text(subtitleEnd, TextRole.BodySm, color = quiet, cut = true)
                 if (swatch != null) Swatch(swatch, 10.dp, Modifier.padding(start = 8.dp))
             }
-            if (!passage.isNullOrEmpty()) PassageText(listOf(PassagePiece(passage, isMatch = false)), quiet, lines = 2)
+            if (!passage.isNullOrEmpty()) PassageText(listOf(PassagePiece(passage, isMatch = false)), quiet, lines = 2, language = language)
             val noteColor = if (passage.isNullOrEmpty()) quiet else colors.foreground
             if (!note.isNullOrEmpty()) PassageText(listOf(PassagePiece(note, isMatch = false)), noteColor, lines = 2)
             itemMenu?.Show()

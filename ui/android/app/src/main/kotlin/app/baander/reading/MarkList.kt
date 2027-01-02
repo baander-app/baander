@@ -28,8 +28,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.baander.Page
 import app.baander.R
@@ -46,6 +44,7 @@ import app.baander.design.PassagePiece
 import app.baander.design.PassageRow
 import app.baander.design.SmallPage
 import app.baander.design.Space
+import app.baander.design.inLanguage
 import app.baander.library.Cover
 import app.baander.library.LongRows
 import app.baander.library.Nothing
@@ -87,8 +86,11 @@ private val Item.shownId get() = text("markId").takeIf { isHighlight && it.isNot
 
 internal val Item.swatch get() = if (isHighlight) swatchOf(text("color")) else null
 
-/** What a mark is called for a screen reader. */
-internal fun Modifier.named(mark: Item) = mark.text("label").let { label -> if (label.isEmpty()) this else semantics { contentDescription = label } }
+/** What a mark shows of its page: the highlighted passage, or the first words at a bookmark of a book that has no note. */
+internal val Item.passage get() = text(if (isHighlight) "text" else "words")
+
+/** What a mark is called for a screen reader, with the words of its page in the voice of their [language]. */
+internal fun Item.spoken(language: String) = inLanguage(text("label"), language, passage)
 
 /** Above the marks of what is open: all of them as one text, for the clipboard or for another app. */
 @Composable
@@ -120,6 +122,7 @@ internal fun IssueBookmarks(
     model: ReaderModel, news: News, marks: Marks, list: LazyListState, onChoose: (page: Int, mark: String?) -> Unit, first: FocusRequester, end: PaddingValues,
 ) {
     val bookmarks = model.bookmarks
+    val language = model.reader.language
     Following(bookmarks)
     LaunchedEffect(model, list) {
         try {
@@ -141,12 +144,13 @@ internal fun IssueBookmarks(
                     mark.title,
                     if (text.isEmpty()) emptyList() else listOf(PassagePiece(text, isMatch = false)),
                     { onChoose(mark.pageToOpen, mark.shownId) },
-                    Modifier.named(mark),
                     isSelected = mark.isTrue("shown"),
                     lines = 2,
                     swatch = mark.swatch,
                     note = if (mark.isHighlight) mark.text("note") else "",
                     beside = if (mark.isTrue("showsPage")) ({ PageOfMark(model, mark) }) else null,
+                    language = if (mark.isHighlight) language else "",
+                    spoken = mark.spoken(language),
                     menu = { markMenu(marks, mark) },
                 )
             }
@@ -193,17 +197,19 @@ private fun AllMarks(bookmarks: Browsed, choice: @Composable () -> Unit, row: @C
 @Composable
 private fun MarkInIssue(mark: Item, ways: Ways) {
     val issue = mark.text("issueName")
+    val language = mark.text("language")
     ListRow(
         issue,
         { ways.open(Page.Reader(mark.text("issueId"), mark.pageToOpen, mark = mark.shownId.orEmpty())) },
-        Modifier.named(mark),
         subtitle = mark.title,
         swatch = mark.swatch,
-        passage = if (mark.isHighlight) mark.text("text") else "",
+        passage = mark.passage,
         note = mark.text("note"),
         menu = { markMenu(ways.personal.reading.marks, mark) + listOfNotNull(ways.entry(R.string.menu_details, Page.Issue(mark.text("issueId")))) },
         shape = ArtworkShape.FrontPage,
         // The date of the issue stands at the end of its name.
         wraps = true,
+        language = language,
+        spoken = mark.spoken(language),
     ) { Cover(mark.text("pictureUrl"), issue, whole = true) }
 }

@@ -446,8 +446,13 @@ are in `app/src/main/kotlin/app/baander/reading`.
   `reading.marksSight` tells the core which rows need one.
 - **Ribbon of each page.** While the bars are there, `RibbonButtons` gives each corner that the core calls a button a place
   of 48 dp, ahead of the tap that turns there. One with writing opens the note of its bookmark, where that can be removed
-  too. One that does what the button in the upper bar does is for a finger alone. `NoteOfferButton` hangs beside a new
-  bookmark until the core ends the offer, and stays when the bars go.
+  too. One that does what the button in the upper bar does is for a finger alone. The outline of a bookmark that is not set
+  shows only for the focus and for a mouse near the corner. `RibbonCorner.placeIn` tells the core where the corners are, and
+  `reader.pointer` answers which of them the mouse is near. `NoteOfferButton` hangs beside a new bookmark until the core ends
+  the offer, and stays when the bars go.
+- **Language of the words.** `inLanguage` gives a text the locale in which a screen reader says it: the words of a page, a
+  paragraph, a find, and the passage of a mark. The core has the code of the book or of the magazine, or an empty text, and
+  then there is no locale. A row of marks says its `label` as a text and not as a description, which cannot have a locale.
 - **Marks for other apps.** `MarksAsText` copies or shares all of them as the text that the core makes.
 - **Words.** The core reads the words of the shown pages, decides whether a finger selects, moves or turns, and gives boxes
   in shares of the page. `drawMarks` in `ReaderWords.kt` draws them over the picture: highlights, found words, the selection

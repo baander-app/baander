@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -45,6 +47,15 @@ private fun family(resource: Int) = FontFamily(
 
 private val Geist = family(R.font.geist)
 private val GeistMono = family(R.font.geist_mono)
+
+private fun voiceOf(language: String) = SpanStyle(localeList = if (language.isEmpty()) null else LocaleList(language))
+
+/** A screen reader reads these [words], or the [part] of them, in the voice of their [language], if that is known. */
+fun inLanguage(words: String, language: String, part: String = words): AnnotatedString = buildAnnotatedString {
+    append(words)
+    val from = if (language.isEmpty() || part.isEmpty()) -1 else words.indexOf(part)
+    if (from >= 0) addStyle(voiceOf(language), from, from + part.length)
+}
 
 /** Centers a line in its height, as a browser does. */
 private val CenteredLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
@@ -75,30 +86,39 @@ fun Text(
 
 /**
  * A paragraph to read at length, in type of the [size] that somebody has chosen for that, and not in a role. A [headline] in it is
- * larger and bolder. [onLayout] hears where the words stand.
+ * larger and bolder. The words are in this [language], if that is known. [onLayout] hears where they stand.
  */
 @Composable
 fun ReadingText(
-    text: String, size: Dp, color: Color, modifier: Modifier = Modifier, heading: Boolean = false, headline: Boolean = false, onLayout: (TextLayoutResult) -> Unit = {},
+    text: String,
+    size: Dp,
+    color: Color,
+    modifier: Modifier = Modifier,
+    heading: Boolean = false,
+    headline: Boolean = false,
+    language: String = "",
+    onLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val rules = remember(text) { scriptRules(text) }
     val high = with(LocalDensity.current) { (if (headline) size * 1.3f else size).toSp() }
     val line = maxOf(if (headline) 1.25f else 1.6f, rules.lineHeight)
     BasicText(
-        text,
+        remember(text, language) { inLanguage(text, language) },
         if (heading || headline) modifier.semantics { heading() } else modifier,
         TextRole.Body.style(rules).run { copy(color = color, fontSize = high, lineHeight = high * line, fontWeight = if (headline) FontWeight(600) else fontWeight) },
         onTextLayout = onLayout,
     )
 }
 
-/** A text in pieces, of which those that match are bold and stand out of the quiet [color]. */
+/** A text in pieces, of which those that match are bold and stand out of the quiet [color]. All are in this [language], if that is known. */
 @Composable
-internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) {
+internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, language: String = "") {
     val role = TextRole.BodySm
     val match = SpanStyle(BaanderTheme.colors.foreground, fontWeight = FontWeight.Bold)
-    val text = remember(pieces, match) {
-        buildAnnotatedString { for (piece in pieces) if (piece.isMatch) withStyle(match) { append(piece.text) } else append(piece.text) }
+    val text = remember(pieces, match, language) {
+        buildAnnotatedString {
+            withStyle(voiceOf(language)) { for (piece in pieces) if (piece.isMatch) withStyle(match) { append(piece.text) } else append(piece.text) }
+        }
     }
     val rules = remember(text) { scriptRules(text.text) }
     BasicText(text, modifier, role.style(rules).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines)

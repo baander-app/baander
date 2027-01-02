@@ -107,7 +107,7 @@ internal fun PagesAsText(model: ReaderModel, text: Reader.PagesText, above: Dp, 
             // A line has as many letters as in a book.
             var whole by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Column(Modifier.widthIn(max = (text.size * 38).dp).fillMaxWidth().onPlaced { whole = it }, Arrangement.spacedBy(text.size.dp)) {
-                for (page in text.pages) PageWords(page, size, ink, paper.marks) { place, at -> find = whole?.localPositionOf(place, at)?.y }
+                for (page in text.pages) PageWords(page, reader.language, size, ink, paper.marks) { place, at -> find = whole?.localPositionOf(place, at)?.y }
                 if (text.message.isNotEmpty()) ReadingText(text.message, size, ink, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 Turns(model)
             }
@@ -136,18 +136,22 @@ private suspend fun AwaitPointerEventScope.followFingersOnText(model: ReaderMode
     }
 }
 
-/** [onFind] hears where the first find of the page stands that somebody has stepped to. */
+/** The words of a page in their [language]. [onFind] hears where the first find of the page stands that somebody has stepped to. */
 @Composable
-private fun PageWords(page: Reader.PageText, size: Dp, ink: Color, marks: ReaderMarks, onFind: (paragraph: LayoutCoordinates, at: Offset) -> Unit) {
+private fun PageWords(
+    page: Reader.PageText, language: String, size: Dp, ink: Color, marks: ReaderMarks, onFind: (paragraph: LayoutCoordinates, at: Offset) -> Unit,
+) {
     ReadingText(page.title, size * 0.85f, ink.copy(alpha = 0.7f), heading = true)
     val chosen = if (page.findsChosen) page.paragraphs.firstOrNull { paragraph -> paragraph.pieces.any { it.match } } else null
-    for (paragraph in page.paragraphs) Words(paragraph, size, ink, marks, page.findsChosen, onFind.takeIf { paragraph === chosen })
+    for (paragraph in page.paragraphs) Words(paragraph, language, size, ink, marks, page.findsChosen, onFind.takeIf { paragraph === chosen })
     if (page.message.isNotEmpty()) ReadingText(page.message, size, ink, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 /** A paragraph, in which the finds have the outline that they have on the page. */
 @Composable
-private fun Words(paragraph: Reader.Paragraph, size: Dp, ink: Color, marks: ReaderMarks, isChosen: Boolean, onFind: ((LayoutCoordinates, Offset) -> Unit)?) {
+private fun Words(
+    paragraph: Reader.Paragraph, language: String, size: Dp, ink: Color, marks: ReaderMarks, isChosen: Boolean, onFind: ((LayoutCoordinates, Offset) -> Unit)?,
+) {
     val finds = remember(paragraph) {
         var end = 0
         paragraph.pieces.map { it.match to end..<(end + it.text.length).also { next -> end = next } }.filter { (isMatch) -> isMatch }.map { it.second }
@@ -161,6 +165,7 @@ private fun Words(paragraph: Reader.Paragraph, size: Dp, ink: Color, marks: Read
             .drawBehind { layout?.let { for (find in finds) for (line in it.linesOf(find)) drawFind(line, marks, isChosen) } }
             .onPlaced { place -> if (onFind != null) layout?.linesOf(finds.first())?.firstOrNull()?.let { onFind(place, it.center) } },
         headline = paragraph.headline,
+        language = language,
     ) { layout = it }
 }
 

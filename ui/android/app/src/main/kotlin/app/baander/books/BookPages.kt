@@ -138,7 +138,8 @@ fun BooksOfPage(books: LongList, name: String, isSeries: Boolean, ways: Ways, on
 fun BookPage(shown: Shown, ways: Ways, onBack: () -> Unit) = SpokenPage(shown, onBack) { book ->
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val chapters = book.items("chapters")
-    val current = chapters.indexOfFirst { it.isTrue("current") }
+    val shares = book.text("sharesText")
+    val current = chapters.indexOfFirst { it.isTrue("current") } + if (shares.isEmpty()) 0 else 1
     HeadedPage(onBack, { back ->
         SpokenHead(book.title, { BookCover(book) }, back, { isOpen = true }, { LoveAndRead(book, ways, it) }, DpSize(40.dp, 60.dp)) {
             Authors(book, ways)
@@ -151,6 +152,7 @@ fun BookPage(shown: Shown, ways: Ways, onBack: () -> Unit) = SpokenPage(shown, o
                 val message = if (book.isTrue("isReadable")) R.string.book_no_chapters else R.string.book_not_readable
                 item("nothing") { Box(Modifier.acrossPage()) { Nothing(stringResource(message)) } }
             } else {
+                if (shares.isNotEmpty()) item("shares") { SharesHead(shares) }
                 items(chapters, { it.text("index") }) { chapter ->
                     Box(Modifier.padding(bottom = 2.dp)) {
                         ChapterRow(chapter, chapter.isTrue("current"), { ways.open(readerAt(book.id, it)) })

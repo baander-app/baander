@@ -20,7 +20,6 @@ import app.baander.core.Following
 import app.baander.core.Item
 import app.baander.core.LongList
 import app.baander.core.News
-import app.baander.core.Shown
 import app.baander.design.ArtworkShape
 import app.baander.design.Button
 import app.baander.design.ButtonKind
@@ -38,9 +37,9 @@ import app.baander.library.Ways
 import app.baander.reading.FoundCard
 import app.baander.reading.FoundMessage
 import app.baander.reading.MarksAsText
-import app.baander.reading.PagesModel
 import app.baander.reading.isHighlight
-import app.baander.reading.named
+import app.baander.reading.passage
+import app.baander.reading.spoken
 import app.baander.reading.swatch
 import app.baander.start.outdented
 
@@ -49,11 +48,13 @@ private fun markMenu(marks: BookMarks, mark: Item) = listOf(
     MenuItem(mark.text("removeText"), isDestructive = true) { marks.remove(mark) },
 )
 
-/** The [bookmarks] and highlights of the open book, in its order. Those in sight are marked. */
+/** The bookmarks and highlights of the open book, in its order. Those in sight are marked. */
 @Composable
 internal fun MarksOfBook(
-    model: PagesModel, news: News, bookmarks: Shown, marks: BookMarks, list: LazyListState, onChoose: (place: Item?) -> Unit, first: FocusRequester, end: PaddingValues,
+    model: BookReaderModel, news: News, marks: BookMarks, list: LazyListState, onChoose: (place: Item?) -> Unit, first: FocusRequester, end: PaddingValues,
 ) {
+    val bookmarks = model.bookmarks
+    val language = model.book.language
     Following(bookmarks)
     Readable(bookmarks) {
         val message = bookmarks.value?.text("message").orEmpty()
@@ -64,14 +65,15 @@ internal fun MarksOfBook(
                 val note = mark.text("note")
                 PassageRow(
                     mark.title,
-                    listOf(if (mark.isHighlight) mark.text("text") else note).filter { it.isNotEmpty() }.map { PassagePiece(it, isMatch = false) },
+                    listOf(mark.passage.ifEmpty { note }).filter { it.isNotEmpty() }.map { PassagePiece(it, isMatch = false) },
                     { onChoose(mark.item("place")) },
-                    Modifier.named(mark),
                     isSelected = mark.isTrue("shown"),
                     lines = 2,
                     swatch = mark.swatch,
                     note = if (mark.isHighlight) note else "",
                     role = TextRole.BodySm,
+                    language = if (mark.passage.isEmpty()) "" else language,
+                    spoken = mark.spoken(language),
                     menu = { markMenu(marks, mark) },
                 )
             }
@@ -84,16 +86,18 @@ internal fun MarksOfBook(
 internal fun MarkInBook(mark: Item, ways: Ways) {
     val book = mark.text("bookName")
     val id = mark.text("bookId")
+    val language = mark.text("language")
     ListRow(
         book,
         { ways.open(readerAt(id, mark.item("place"))) },
-        Modifier.named(mark),
         subtitle = mark.title,
         swatch = mark.swatch,
-        passage = if (mark.isHighlight) mark.text("text") else "",
+        passage = mark.passage,
         note = mark.text("note"),
         menu = { markMenu(ways.personal.books.marks, mark) + listOfNotNull(ways.entry(R.string.menu_details, Page.Book(id))) },
         shape = ArtworkShape.FrontPage,
+        language = language,
+        spoken = mark.spoken(language),
     ) { Cover(mark.text("coverUrl"), book, whole = true) }
 }
 
@@ -108,7 +112,7 @@ internal fun FoundBooks(found: LongList, words: String, ways: Ways) {
         Box(Modifier.padding(start = Space.Sm, end = Space.Sm, bottom = 14.dp)) {
             FoundCard {
                 BookRow(book, ways)
-                for (find in finds) FindRow(find, { ways.open(readerAt(book.id, find.item("place"), words)) })
+                for (find in finds) FindRow(find, book.text("language"), { ways.open(readerAt(book.id, find.item("place"), words)) })
                 val all = row.text("allText")
                 if (all.isNotEmpty()) {
                     Button(all, { ways.open(readerAt(book.id, finds.firstOrNull()?.item("place"), words, listsFinds = true)) }, Modifier.outdented(12.dp), ButtonKind.Link)

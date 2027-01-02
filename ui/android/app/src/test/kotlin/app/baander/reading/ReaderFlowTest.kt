@@ -566,7 +566,7 @@ class ReaderFlowTest {
         compose.press("View")
         compose.onNodeWithText("Help").performScrollTo()
         compose.press("Help")
-        assertEquals("""{"kind":"magazine"}""", core.last("reader.gestures"))
+        assertEquals("""{"kind":"magazine","twoPages":false}""", core.last("reader.gestures"))
         compose.await("Reading by touch")
         compose.onNode(hasText("Double tap on a column") and hasText("Fit it to the window, and go back")).assertIsDisplayed()
         compose.onNodeWithText("Two where they fit").assertDoesNotExist()

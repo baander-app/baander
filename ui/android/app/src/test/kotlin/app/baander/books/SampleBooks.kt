@@ -57,6 +57,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     class Mark(val book: String, val key: String, val page: Int, var note: String, var color: String = "", val text: String = "") {
         val isHighlight get() = color.isNotEmpty()
 
+        /** The first words at a bookmark, as long as its note does not tell more. */
+        val words get() = if (isHighlight || note.isNotEmpty()) "" else PARAGRAPHS[page % PARAGRAPHS.size]
+
         /** What the server calls it. */
         val id get() = "id-$key"
     }
@@ -79,6 +82,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     var status = "reading"
     var message = ""
     var isFixed = false
+
+    /** A book of pictures alone has none. */
+    var hasWords = true
     var isMirrored = false
     var failedText = ""
     val view = mutableMapOf(
@@ -173,7 +179,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         serve("books.series") { list(series(it.words("q")), "No series have this name.") }
         serve("books.book") { asked ->
             val book = books.first { it.id == asked.words("bookId") }
-            val more = ""","description":"A keeper, a lamp and a ferry that is late.","chapters":[${chapters(pages[book.id]).joinToString()}]"""
+            val more = ""","description":"A keeper, a lamp and a ferry that is late.","sharesText":"Begins at","chapters":[${chapters(pages[book.id]).joinToString()}]"""
             SampleLibrary.value(row(book, more))
         }
         serve("search.books") { asked ->
@@ -272,7 +278,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             state()
         }
         serve("books.contents") {
-            """{"loading":false,"message":"","current":${chapterAt(page).takeIf { it >= 0 }},"rows":[${chapters(page).joinToString()}]}"""
+            """{"loading":false,"message":"","sharesText":"Begins at","current":${chapterAt(page).takeIf { it >= 0 }},"rows":[${chapters(page).joinToString()}]}"""
         }
         serve("books.readerSearch") {
             val finds = found
@@ -400,7 +406,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         serve("books.marks") { asked -> list(marks.filter { it.book == asked.words("bookId") }.sortedBy { it.page }.map { row(it) }, NO_MARKS) }
         serve("books.allMarks") { asked ->
             val found = marks.filter { "${it.note} ${it.text}".contains(asked.words("q"), ignoreCase = true) }
-            list(found.map { mark -> books.first { it.id == mark.book }.let { row(mark, ""","bookName":"${it.title}","coverUrl":"/books/${it.id}"""") } }, NO_MARKS)
+            list(found.map { mark -> books.first { it.id == mark.book }.let { row(mark, ""","bookName":"${it.title}","language":"en","coverUrl":"/books/${it.id}"""") } }, NO_MARKS)
         }
         fun change(name: String, change: (JsonObject) -> String) = answer("books.$name") { asked ->
             refusal?.let { throw ClientFailure(it, "server_error", 500) }
@@ -452,9 +458,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     private fun row(mark: Mark, more: String = ""): String {
         val kind = if (mark.isHighlight) "highlight" else "bookmark"
         val title = if (mark.isHighlight) "${mark.color.replaceFirstChar(Char::uppercase)} highlight" else "Bookmark"
-        val label = listOf(title, nameOf(mark.page), mark.text, mark.note).filter { it.isNotEmpty() }.joinToString()
+        val label = listOf(title, nameOf(mark.page), mark.text, mark.note, mark.words).filter { it.isNotEmpty() }.joinToString()
         return """{"key":"${mark.key}","markId":"${mark.id}","bookId":"${mark.book}","kind":"$kind","color":"${mark.color}","note":"${mark.note}",
-            "text":"${mark.text}","title":"${nameOf(mark.page)}","label":"$label","place":${placeAt(mark.page)},
+            "text":"${mark.text}","words":"${mark.words}","title":"${nameOf(mark.page)}","label":"$label","place":${placeAt(mark.page)},
             "shown":${mark.book == asked?.words("bookId") && mark.page in inSight()},"noteText":"${noteText(mark)}","removeText":"Remove the $kind"$more}"""
     }
 
@@ -484,7 +490,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             "share":${page / COUNT.toFloat()},"placeText":"${nameOf(page)}","shownText":"${nameOf(page)}${if (isMarked) ", bookmarked" else ""}","shownCount":$shownCount,
             "pages":[${if (width > 0) sheets else ""}],"rightToLeft":$isMirrored,"leftTurn":${turn(goesOn = isMirrored)},"rightTurn":${turn(goesOn = !isMirrored)},
             "bookmark":{"page":0,"set":$isMarked,"label":"${if (isMarked) "Remove the bookmark" else "Bookmark this page"}"},
-            ${returnName()},"controlsRest":$controlsRest,"turned":$turned,"fixed":$isFixed,"failedText":"$failedText",
+            ${returnName()},"controlsRest":$controlsRest,"turned":$turned,"fixed":$isFixed,"offersSearch":$hasWords,"failedText":"$failedText",
             "wordCursor":$hasCursor,"viewChoices":{$CHOICES},
             "view":{${view.entries.joinToString { (name, value) -> "\"$name\":\"$value\"" }}},
             "viewHeadings":{"pages":"Pages","size":"Text size, ${view["size"]} %","margins":"Margins","lines":"Lines","paper":"Paper","typeface":"Typeface"},

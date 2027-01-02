@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -78,6 +79,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -134,6 +136,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /** What the client core tells of every open reader, that of an issue as well as that of a book. */
 interface OpenPages {
@@ -247,19 +250,25 @@ class MouseOverPages(private val core: ClientCore, private val scope: CoroutineS
     var near by mutableStateOf("")
         private set
 
+    /** The page whose corner it is near to. */
+    var corner by mutableStateOf<Int?>(null)
+        private set
+
     /** Counts how often its way has asked for the controls. */
     var wakes by mutableIntStateOf(0)
         private set
 
-    /** It is at this place of pages that are so wide and high, all in dp. */
-    fun move(x: Float, y: Float, width: Float, height: Float, time: Long) = ask {
-        val answer = core.call<Item>("reader.pointer", "x" to x, "y" to y, "width" to width, "height" to height, "time" to time)
+    /** It is at this place of pages that are so wide and high, whose [corners] take a bookmark, all in dp. */
+    fun move(x: Float, y: Float, width: Float, height: Float, corners: List<JsonObject>, time: Long) = ask {
+        val answer = core.call<Item>("reader.pointer", "x" to x, "y" to y, "width" to width, "height" to height, "corners" to corners, "time" to time)
         near = answer.text("near")
+        corner = answer.text("corner").toIntOrNull()
         if (answer.isTrue("wakes")) wakes++
     }
 
     fun leave() = ask {
         near = ""
+        corner = null
         core.perform("reader.pointerLeft")
     }
 
@@ -310,8 +319,8 @@ data class Gestures(val title: String, val rows: List<Row>) {
     data class Row(val hand: String, val effect: String)
 }
 
-internal suspend fun ClientCore.gesturesOn(kind: String): Gestures? = try {
-    call<Gestures>("reader.gestures", "kind" to kind)
+internal suspend fun ClientCore.gesturesOn(kind: String, twoPages: Boolean): Gestures? = try {
+    call<Gestures>("reader.gestures", "kind" to kind, "twoPages" to twoPages)
 } catch (_: ClientFailure) {
     null
 }
@@ -323,8 +332,14 @@ internal suspend fun ClientCore.stepped(name: String, vararg parameters: Pair<St
     false
 }
 
-/** Tells the [mouse] of every movement with its button up. */
-private fun Modifier.followedBy(mouse: MouseOverPages) = pointerInput(mouse) {
+/** Tells the [mouse] of every movement with its button up, and where the [corners] are in pages of this width. */
+@Composable
+private fun Modifier.followedBy(mouse: MouseOverPages, corners: Density.(width: Int) -> List<JsonObject>): Modifier {
+    val current by rememberUpdatedState(corners)
+    return pointerInput(mouse) { follow(mouse) { current(size.width) } }
+}
+
+private suspend fun PointerInputScope.follow(mouse: MouseOverPages, corners: () -> List<JsonObject>) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -332,7 +347,8 @@ private fun Modifier.followedBy(mouse: MouseOverPages) = pointerInput(mouse) {
             if (event.type == PointerEventType.Exit) {
                 mouse.leave()
             } else if (!change.pressed && !change.previousPressed) {
-                mouse.move(change.position.x.toDp().value, change.position.y.toDp().value, size.width.toDp().value, size.height.toDp().value, change.uptimeMillis)
+                val (x, y) = change.position
+                mouse.move(x.toDp().value, y.toDp().value, size.width.toDp().value, size.height.toDp().value, corners(), change.uptimeMillis)
             }
         }
     }
@@ -431,8 +447,8 @@ internal fun ReaderFrame(
     LaunchedEffect(model) { snapshotFlow { model.mouse.wakes }.drop(1).collect { controls.touch() } }
     var isUsingBar by remember { mutableStateOf(false) }
     var isOnPages by remember { mutableStateOf(false) }
-    // Somebody uses the Tab key, and has neither read on nor pressed anything since.
-    var isByTab by remember { mutableStateOf(false) }
+    // A key has brought the focus to the pages, and somebody has neither read on nor pressed anything since.
+    var isByKey by remember { mutableStateOf(false) }
     // The keys belong to the pages while neither a control nor the panel has them, and once the panel is closed.
     var isUsingOffer by remember { mutableStateOf(false) }
     // Pages and their text are different nodes, and the focus goes with the one that had it.
@@ -440,8 +456,11 @@ internal fun ReaderFrame(
     LaunchedEffect(tab == null) { if (tab == null) place.requestFocus() }
     // Somebody has opened the panel, and nothing in it has the focus yet.
     var takesFocus by remember { mutableStateOf(false) }
+    val input = LocalInputModeManager.current
     val open = { wanted: PanelTab? ->
         takesFocus = wanted != null
+        // The focus goes back to the pages.
+        if (wanted == null && input.inputMode == InputMode.Keyboard) isByKey = true
         panel.onTab(wanted)
     }
     val openPanel = { open(if (tab == null || tab == PanelTab.Search) panel.tabs.lastShown(panel.last) else null) }
@@ -462,7 +481,6 @@ internal fun ReaderFrame(
         }
     }
     val buttons = remember { FocusRequester() }
-    val input = LocalInputModeManager.current
     // Nobody types what they have selected.
     val searchSelected = {
         model.findSelected()
@@ -482,6 +500,8 @@ internal fun ReaderFrame(
         buttons.requestFocus()
         isBarAsked = false
     }
+    var above by remember { mutableStateOf(0.dp) }
+    var below by remember { mutableStateOf(0.dp) }
     Box(
         Modifier.fillMaxSize().onKeyEvent { event ->
             val strip = shown.findStrip
@@ -503,10 +523,10 @@ internal fun ReaderFrame(
             Modifier
                 .fillMaxSize()
                 .padding(end = panel.beside)
-                .followedBy(model.mouse)
+                .followedBy(model.mouse) { width -> corners.corners.mapNotNull { it.placeIn(this, width, above) } }
                 .below(isCovered)
                 .onPreviewKeyEvent { event ->
-                    if (event.key == Key.Tab) isByTab = true
+                    if (event.key == Key.Tab) isByKey = true
                     val bringsControls = event.key == Key.Tab && !showsControls && !isAlone
                     if (bringsControls && event.type == KeyEventType.KeyDown) controls.touch()
                     bringsControls
@@ -515,13 +535,13 @@ internal fun ReaderFrame(
                     val name = nameOf(event.plainKey) ?: return@onKeyEvent false
                     // From a highlight they lead back to the pages, which can be others then.
                     if (isOnPages) place.requestFocus()
-                    if (name != "enter") isByTab = false
-                    if (event.type == KeyEventType.KeyDown) model.press(name, extends = event.isShiftPressed && (selection != null || shown.wordCursor))
+                    // The key that closed the panel comes up here.
+                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent true
+                    if (name != "enter") isByKey = false
+                    model.press(name, extends = event.isShiftPressed && (selection != null || shown.wordCursor))
                     true
                 },
         ) {
-            var above by remember { mutableStateOf(0.dp) }
-            var below by remember { mutableStateOf(0.dp) }
             val covered by animateDpAsState(if (showsControls) above else 0.dp, tween(120, easing = EaseOut))
             // The bars count as if they were always there, so that nothing moves when they come and go.
             val sides = edges.only(WindowInsetsSides.Horizontal)
@@ -539,7 +559,7 @@ internal fun ReaderFrame(
                     free,
                     onTouch = {
                         isBarAsked = false
-                        isByTab = false
+                        isByKey = false
                         place.requestFocus()
                     },
                     onAskBar = { isBarAsked = true },
@@ -574,7 +594,7 @@ internal fun ReaderFrame(
                             TurnButton(shown.leftTurn, model::turn, controls, isLeft = true, isAsked = isHeard || model.mouse.near == "left")
                             TurnButton(shown.rightTurn, model::turn, controls, isLeft = false, isAsked = isHeard || model.mouse.near == "right")
                         }
-                        RibbonButtons(corners.corners, { covered }, model::pressRibbon, controls, Modifier.readAsPart(Part.Ribbons))
+                        RibbonButtons(corners.corners, model.mouse.corner, { covered }, model::pressRibbon, controls, Modifier.readAsPart(Part.Ribbons))
                     }
                     Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
                         OnPaper { waysOn(controls, Modifier.readAsPart(Part.WaysOn)) }
@@ -597,7 +617,7 @@ internal fun ReaderFrame(
                 }
             }
             // Nothing else tells that the keys belong to the pages.
-            if (isByTab && isOnPages) PagesRing()
+            if (isByKey && isOnPages) PagesRing()
             over(free, place::requestFocus)
             if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (showsControls) below else 0.dp).readAsPart(Part.Notice))
         }

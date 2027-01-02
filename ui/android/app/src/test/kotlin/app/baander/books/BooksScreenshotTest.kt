@@ -124,7 +124,7 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
             onNodeWithContentDescription("The Road North, 30\u00a0%").performKeyInput { pressKey(Key.Enter) }
         }),
         Search("2 books", { find("the lamp") }, hasIssues = true),
-        Bookmarks("The timetable of 1911", { pressTab("Bookmarks"); await("Page 48"); chooseBooks() }, hasIssues = true),
+        Bookmarks("The timetable of 1911", { pressTab("Bookmarks"); await("page 48"); chooseBooks() }, hasIssues = true),
         LibrarySearch("Search inside the books", { press("Search"); onNodeWithContentDescription("Search your library").performTextInput("Ghita") }),
     }
 

@@ -62,6 +62,7 @@ import app.baander.design.Sheet
 import app.baander.design.Skeleton
 import app.baander.design.Text
 import app.baander.design.TextRole
+import app.baander.design.inLanguage
 import app.baander.design.over
 import app.baander.design.rememberShareChoice
 import app.baander.library.Nothing
@@ -206,6 +207,7 @@ internal fun ContentsOfBook(contents: Contents, onChoose: (place: Item) -> Unit,
         val room = state.layoutInfo.run { viewportEndOffset - viewportStartOffset }
         state.scrollToItem(current, -(room - row.size) / 2)
     }
+    SharesHead(contents.sharesText, Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp))
     LazyColumn(Modifier.fillMaxSize().focusGroup(), state, end, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(contents.rows, { it.text("key") }) { chapter ->
             val isCurrent = chapter.isTrue("current")
@@ -242,7 +244,7 @@ internal fun FindsInBook(
             item("again") { Button(stringResource(R.string.try_again), { onFind(search.words) }, Modifier.padding(horizontal = 8.dp)) }
         }
         if (search.words.isEmpty()) lastSearches(model.searches, onFind)
-        items(search.finds, { it.text("key") }) { find -> FindRow(find, { onChoose(find.number("index").toInt()) }) }
+        items(search.finds, { it.text("key") }) { find -> FindRow(find, model.book.language, { onChoose(find.number("index").toInt()) }) }
     }
 }
 

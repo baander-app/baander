@@ -119,7 +119,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             pages["harbour-53"] = 12
             bookmarks.getValue("harbour-53")[13] = ""
         }),
-        ReaderBookmarks("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }),
+        ReaderBookmarks("page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }),
         ReaderBookmarksNone("No bookmarks yet", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { bookmarks.clear() }),
         ReaderNotice("Undo", { press("Harbour Weekly"); press("Remove the bookmark of page 12") }, { bookmarks.getValue("harbour-53")[12] = "" }),
         ReaderNoteOffered("Add a note", { press("Harbour Weekly"); press("Bookmark page 12") }),
@@ -187,7 +187,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             view["layout"] = "scroll"
             bookmarks.getValue("harbour-53")[12] = ""
         }),
-        ReaderHighlightRows("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { highlightSome() }),
+        ReaderHighlightRows("page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { highlightSome() }),
         ReaderView("Two where they fit", { press("Harbour Weekly"); press("View") }, { view["paper"] = "warm" }),
         ReaderViewOfAnEnlargedPage("Size, 250\u00a0%", { press("Harbour Weekly"); press("View") }, { zoomTo(2.5) }),
         ReaderWarm("of 64", { press("Harbour Weekly") }, { view["paper"] = "warm" }),
@@ -206,8 +206,8 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         ReaderSearchBefore("Last searches", { press("Harbour Weekly"); openSearch() }),
         ReaderSearch("8 pages", { press("Harbour Weekly"); openSearch(); find("harbour") }),
         ReaderSearchWithoutText("No words of this issue can be searched so far.", { press("Harbour Weekly"); openSearch() }, { hasText = false }),
-        Highlights("Page 48", { pressTab("Bookmarks") }, { highlightSome() }),
-        Bookmarks("Page 48", { pressTab("Bookmarks") }),
+        Highlights("page 48", { pressTab("Bookmarks") }, { highlightSome() }),
+        Bookmarks("page 48", { pressTab("Bookmarks") }),
         BookmarksNone("No bookmarks yet", { pressTab("Bookmarks") }, { bookmarks.clear() }),
         BookmarkMenu("Remove the bookmark", { pressTab("Bookmarks"); hold("Harbour Weekly, 24 December 2026, page 7") }),
         PageSearch("4 pages in 2 issues", { find("harbour") }),

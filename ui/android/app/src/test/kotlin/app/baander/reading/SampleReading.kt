@@ -149,6 +149,9 @@ class SampleReading(private val core: FakeCore) {
         private set
     var hasText = true
 
+    /** What the words of the issues are in. Nobody has to know it. */
+    var language = "en"
+
     /** Without a search every issue is as poor in words as a comic. */
     var offersSearch = true
     var isSearchBroken = false
@@ -285,7 +288,10 @@ class SampleReading(private val core: FakeCore) {
             val pages = spreads()[it.text("step").toInt() - 1]
             """{"page":${pages.first()},"pageText":"${pages.joinToString("–")}","shownText":"${if (pages.size == 1) "Page ${pages[0]}" else "Pages ${pages[0]} and ${pages[1]}"} of $COUNT"}"""
         }
-        answer("reader.gestures") { """{"title":"Reading by touch","rows":[{"hand":"Swipe","effect":"Turn the page"},{"hand":"Double tap on a column","effect":"Fit it to the window, and go back"}]}""" }
+        answer("reader.gestures") { asked ->
+            val corner = if (asked.getValue("twoPages").jsonPrimitive.boolean) """,{"hand":"Tap the upper corner of a page","effect":"Bookmark it"}""" else ""
+            """{"title":"Reading by touch","rows":[{"hand":"Swipe","effect":"Turn the page"},{"hand":"Double tap on a column","effect":"Fit it to the window, and go back"}$corner]}"""
+        }
         act("marksSight") {}
         act("goTo") {
             val wanted = (it["step"]?.jsonPrimitive?.int?.let { step -> spreads()[step - 1].first() } ?: it.text("page").toInt()).coerceIn(1, COUNT)
@@ -565,10 +571,10 @@ class SampleReading(private val core: FakeCore) {
                 val (page, note) = bookmark
                 val name = nameOf(issue)
                 val picture = if (note.isEmpty()) "/api/reading/issues/${issue.id}/pages/$page" else "/fronts/${issue.id}"
-                mark(issue.id, page, note, "$name, page $page", ""","issueName":"$name","coverUrl":"/fronts/${issue.id}","pictureUrl":"$picture"""")
+                mark(issue.id, page, note, "$name, page $page", ""","issueName":"$name","language":"$language","coverUrl":"/fronts/${issue.id}","pictureUrl":"$picture"""")
             } + highlights.filter { words in textOf(it.page, it.words) + it.note }.map {
                 val name = nameOf(issues.first { issue -> issue.id == it.issue })
-                highlight(it, "$name, ${labelOf(it)}", ""","issueName":"$name","coverUrl":"/fronts/${it.issue}","pictureUrl":"/fronts/${it.issue}"""")
+                highlight(it, "$name, ${labelOf(it)}", ""","issueName":"$name","language":"$language","coverUrl":"/fronts/${it.issue}","pictureUrl":"/fronts/${it.issue}"""")
             }
             marks(rows, if (words.isEmpty()) NO_MARKS else "No bookmark has these words.")
         }
@@ -613,7 +619,7 @@ class SampleReading(private val core: FakeCore) {
 
     private fun highlight(mark: Highlight, label: String, more: String = "") =
         """{"key":"${mark.id}","markId":"${mark.id}","issueId":"${mark.issue}","page":${mark.page},"openPage":${mark.page},"kind":"highlight","color":"${mark.color}",
-            "title":"Page ${mark.page}","note":"${mark.note}","text":"${textOf(mark.page, mark.words)}","label":"$label",
+            "title":"Page ${mark.page}","note":"${mark.note}","text":"${textOf(mark.page, mark.words)}","label":"$label${if (mark.note.isEmpty()) "" else ", ${mark.note}"}",
             "shown":${mark.issue == open?.text("issueId") && mark.page in inSight()}$more}"""
 
     /** One without a note has the small picture of its page. */
@@ -870,7 +876,7 @@ class SampleReading(private val core: FakeCore) {
         val story = issue.story?.let { "\"$it\"" }
         return """{"publicId":"${issue.id}","kind":"${kindOf(issue)}","designation":{"name":$story},"publication":{"publicId":"${publicationOf(issue)}","title":"${issue.title}"},"coverUrl":"/fronts/${issue.id}",
             "name":"${issue.name}","caption":"${issue.caption}","issueLine":"${lineOf(issue)}",
-            "designationLine":"$designation","storyLine":"${if (issue.isComic) designation else lineOf(issue)}","fullName":"${nameOf(issue)}",
+            "designationLine":"$designation","storyLine":"${if (issue.isComic) designation else lineOf(issue)}","fullName":"${nameOf(issue)}","language":"${if (issue.isComic) "" else language}",
             "progressText":"$progress","problemText":"${problems[issue.id].orEmpty()}","isRead":$isRead,"openText":"${if (page != null) "Continue" else if (isRead) "Read again" else "Read"}",
             "factsLine":"${listOf(issue.caption, "$COUNT pages", progress).filter { it.isNotEmpty() }.joinToString(" · ")}","readMarks":[${marks.joinToString()}],
             "reading":{"page":$page,"updatedAt":"$updatedAt"}}"""

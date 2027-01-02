@@ -2,6 +2,7 @@ package app.baander.design
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -80,13 +82,15 @@ private fun DrawScope.drawPlaceOfRibbon(topLeft: Offset, line: Color, edge: Colo
 
 /**
  * Takes the press at the corner of a page where the ribbon of its bookmark hangs, which the page draws below this while the
- * bookmark [isSet]. Without one an outline says where it would be. One that [isRepeated] does what a button elsewhere does, which
- * is enough for the keys and for a screen reader.
+ * bookmark [isSet]. Without one an outline says where it would be, to a mouse that [is near][isNear] and for the focus. At all
+ * other times it would only lie over the number of the page. One that [isRepeated] does what a button elsewhere does, which is
+ * enough for the keys and for a screen reader.
  */
 @Composable
-fun RibbonButton(label: String, isSet: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, isRepeated: Boolean = false) {
+fun RibbonButton(label: String, isSet: Boolean, isNear: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, isRepeated: Boolean = false) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
+    val hasFocus by interactions.collectIsFocusedAsState()
     Box(
         modifier
             .size(TouchSize)
@@ -97,7 +101,7 @@ fun RibbonButton(label: String, isSet: Boolean, onClick: () -> Unit, modifier: M
             .semantics { contentDescription = label }
             // The page shows through in every state.
             .states(interactions, Look.of(colors).copy(hover = Color.Transparent, pressed = Color.Transparent), ringOffset = -Ring.Width)
-            .drawBehind { if (!isSet) drawPlaceOfRibbon(Offset((size.width - Ribbon.Size.width.toPx()) / 2, 0f), colors.foreground, colors.background) },
+            .drawBehind { if (!isSet && (isNear || hasFocus)) drawPlaceOfRibbon(Offset((size.width - Ribbon.Size.width.toPx()) / 2, 0f), colors.foreground, colors.background) },
     )
 }
 

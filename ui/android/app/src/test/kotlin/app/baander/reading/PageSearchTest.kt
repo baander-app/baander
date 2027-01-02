@@ -19,6 +19,7 @@ import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
 import app.baander.hold
+import app.baander.languageOf
 import app.baander.press
 import app.baander.search.answerSearches
 import org.junit.Assert.assertEquals
@@ -76,12 +77,15 @@ class PageSearchTest {
 
     @Test
     fun aFoundPageOpensThereAndBackLeadsToTheOthers() {
+        reading.language = "da"
         open("Reading")
         field.performTextInput("harbour")
         compose.press("Search the pages")
         compose.await("31 December 2026 · No. 53")
         // What looks like markup in the text of a page is text.
-        compose.onAllNodesWithText("…says the new harbourmaster, who counts the masts <b>every</b> morning before the ferry leaves…").onFirst().assertIsDisplayed()
+        val line = "…says the new harbourmaster, who counts the masts <b>every</b> morning before the ferry leaves…"
+        compose.onAllNodesWithText(line).onFirst().assertIsDisplayed()
+        assertEquals("da", compose.onAllNodesWithText(line, useUnmergedTree = true).onFirst().fetchSemanticsNode().languageOf(line))
         compose.press("Page 13")
         compose.waitUntil(10_000) { core.following.any { it.startsWith("""reading.reader {"issueId":"harbour-53","page":13,""") } }
         back()

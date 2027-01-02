@@ -65,14 +65,15 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.baander.R
-import app.baander.design.Palette
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
+import app.baander.design.Palette
 import app.baander.design.Ribbon
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.below
 import app.baander.design.drawRibbon
+import app.baander.design.inLanguage
 import kotlin.math.roundToInt
 
 /**
@@ -381,7 +382,7 @@ internal fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean
         },
         Alignment.Center,
     ) {
-        if (page.text.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { text = AnnotatedString(page.text) })
+        if (page.text.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { text = inLanguage(page.text, model.reader.language) })
         if (isShown && page.highlights.isNotEmpty()) OpenableHighlights(page.highlights, onOpen)
         if (page.waitingText.isNotEmpty()) {
             val aloud = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }

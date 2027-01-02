@@ -113,7 +113,7 @@ class ReadingRestorationTest {
         compose.press("Pages and bookmarks")
         compose.press("Bookmarks")
         returnInANewProcess()
-        compose.await("Page 48")
+        compose.await("page 48")
         compose.onNode(hasText("Bookmarks") and isSelectable()).assertIsSelected()
     }
 

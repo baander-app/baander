@@ -165,6 +165,7 @@ private fun FoundIssue(found: Item, words: String, ways: Ways) {
                 page.pieces,
                 { ways.open(Page.Reader(issue.id, page.pageNumber, words)) },
                 isWide = BaanderTheme.form == Form.Tablet,
+                language = issue.text("language"),
             )
         }
     }

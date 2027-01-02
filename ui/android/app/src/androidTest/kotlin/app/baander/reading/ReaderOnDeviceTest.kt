@@ -3,7 +3,10 @@ package app.baander.reading
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.text.Spanned
+import android.text.style.LocaleSpan
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.TouchInjectionScope
@@ -45,6 +48,7 @@ import mockwebserver3.RecordedRequest
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
@@ -202,7 +206,7 @@ class ReaderOnDeviceTest {
 
         press("Pages and bookmarks", "$here, bookmarked")
         compose.onNode(hasText("Bookmarks") and isSelectable()).performClick()
-        compose.await("Page 5")
+        compose.await("Bookmark, page 5")
         compose.onNodeWithContentDescription("Close").performClick()
         press("Remove the bookmark of page 5", "$here, bookmarked")
         awaitPages(here)
@@ -235,12 +239,45 @@ class ReaderOnDeviceTest {
         press("View", here)
         compose.onNode(hasText("Read as text") and hasClickAction()).performClick()
         // The sheet has a window of its own, which gets the key.
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.waitUntil("the words", 20_000) { compose.onAllNodes(hasText("harbour")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Page 5").assertExists()
         back(scenario)
         compose.waitUntil("the page", 10_000) { compose.onAllNodes(hasText("harbour")).fetchSemanticsNodes().isEmpty() }
         pages(here).assertExists()
+    }
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    private fun AccessibilityNodeInfo.below(): Sequence<AccessibilityNodeInfo> = sequenceOf(this) + (0..<childCount).asSequence().mapNotNull(::getChild).flatMap { it.below() }
+
+    @Test
+    fun aScreenReaderGetsTheWordsOfAPageWithTheirLanguage() = open {
+        fun words() = instrumentation.uiAutomation.rootInActiveWindow?.below()?.map { it.text }?.firstOrNull { it != null && "harbour library" in it }
+        compose.waitUntil("the words", 20_000) { words() != null }
+        val languages = (words() as Spanned).run { getSpans(0, length, LocaleSpan::class.java) }.map { it.locale?.toLanguageTag() }
+        assertEquals(listOf("da"), languages)
+    }
+
+    @Test
+    fun escapeClosesThePanelAndARingSaysThatTheKeysBelongToThePages() = open {
+        fun press(key: Int) = instrumentation.sendKeyDownUpSync(key).also { compose.waitForIdle() }
+        fun hasPanel() = compose.onAllNodes(hasText("Bookmarks") and isSelectable()).fetchSemanticsNodes().isNotEmpty()
+        // The ring is 2 dp wide, within an edge of 2 dp.
+        fun atTheEdge(): Int {
+            Thread.sleep(500)
+            val at = 3 * app.resources.displayMetrics.density
+            return instrumentation.uiAutomation.takeScreenshot().run { copy(Bitmap.Config.ARGB_8888, false).getPixel(at.toInt(), height / 2) }
+        }
+        val page = atTheEdge()
+        press(KeyEvent.KEYCODE_O)
+        compose.waitUntil("the panel", 10_000) { hasPanel() }
+        press(KeyEvent.KEYCODE_ESCAPE)
+        compose.waitUntil("no panel", 10_000) { !hasPanel() }
+        assertNotEquals(page, atTheEdge())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitPages("Page 6 of $PAGES")
+        assertEquals(page, atTheEdge())
     }
 
     @Test
@@ -369,7 +406,7 @@ class ReaderOnDeviceTest {
     }
 
     private companion object {
-        val ISSUE = """{"publicId":"issue-1","publication":{"publicId":"harbour","title":"Harbour Weekly"},
+        val ISSUE = """{"publicId":"issue-1","publication":{"publicId":"harbour","title":"Harbour Weekly","language":"da"},
             "designation":{"date":"2026-12-31","week":null,"number":53,"year":2026},"pageCount":$PAGES,"coverUrl":null,"state":"readable",
             "reading":{"page":5,"readAt":null,"updatedAt":"2026-12-29T10:00:00+00:00"},"libraryPublicId":"library-1",
             "previous":null,"next":null,"pageSizes":[${(1..PAGES).joinToString { "[595,842]" }}],"hasText":true,"canDownload":false}"""

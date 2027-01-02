@@ -584,6 +584,38 @@ class KeyboardTest {
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("Page 13 of 64", focused)
         assertFalse(hasRingAroundThePages())
+
+        // The key that closes the panel brings the focus back to them, too.
+        press(KeyEvent.KEYCODE_O)
+        keys.back()
+        assertEquals("Page 13 of 64", focused)
+        assertTrue(hasRingAroundThePages())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFalse(hasRingAroundThePages())
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theFocusShowsWhereANewBookmarkWouldHang() {
+        reading.into(app)
+        open()
+        compose.press("Reading")
+        compose.press("Harbour Weekly")
+        awaitPages("Pages 12 and 13 of 64")
+        // The other buttons of this page are the next ones, so nothing but the outline can change below the edge of this one.
+        fun corner(): List<Int> {
+            compose.waitForIdle()
+            val place = compose.onNodeWithContentDescription("Bookmark page 13").fetchSemanticsNode().boundsInRoot
+            val picture = compose.pictureOfTop()
+            return (place.left.toInt() + 12..place.right.toInt() - 12).map { picture.getPixel(it, place.top.toInt() + 16) }
+        }
+        val free = corner()
+        giveFocusTo("Bookmark page 13")
+        assertEquals("Bookmark page 13", focused)
+        val outlined = corner()
+        assertTrue(free != outlined)
+        giveFocusTo("View")
+        assertEquals(free, corner())
     }
 
     @Test

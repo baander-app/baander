@@ -1,21 +1,25 @@
 package app.baander.books
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.baander.Page
 import app.baander.R
 import app.baander.core.Item
 import app.baander.design.ArtworkShape
+import app.baander.design.BaanderTheme
 import app.baander.design.Card
 import app.baander.design.CardLine
 import app.baander.design.ListRow
 import app.baander.design.MenuItem
 import app.baander.design.PassagePiece
 import app.baander.design.PassageRow
+import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.library.Cover
 import app.baander.library.Ways
@@ -100,6 +104,12 @@ internal fun bookMenu(ways: Ways, book: Item): List<MenuItem> {
 /** How far a chapter stands in from the edge for each heading that it is below. */
 private val LevelIndent = 16.dp
 
+/** What the shares of the chapters mean, above them and in line with them. */
+@Composable
+internal fun SharesHead(text: String, modifier: Modifier = Modifier) {
+    if (text.isNotEmpty()) Text(text, TextRole.Caption, modifier.fillMaxWidth().padding(horizontal = 8.dp), BaanderTheme.colors.mutedForeground, align = TextAlign.End)
+}
+
 /** A chapter in the contents of a book, with the share of the book before it. A heading that leads nowhere takes no press. */
 @Composable
 internal fun ChapterRow(chapter: Item, isCurrent: Boolean, onOpen: (place: Item) -> Unit, modifier: Modifier = Modifier) {
@@ -115,13 +125,14 @@ internal fun ChapterRow(chapter: Item, isCurrent: Boolean, onOpen: (place: Item)
     )
 }
 
-/** What the client core says of a passage that was found: its chapter and share, and its line with the words in bold. */
+/** What the client core says of a passage that was found: its chapter and share, and its line in the [language] of the book with the words in bold. */
 @Composable
-internal fun FindRow(find: Item, onOpen: () -> Unit, modifier: Modifier = Modifier) = PassageRow(
+internal fun FindRow(find: Item, language: String, onOpen: () -> Unit, modifier: Modifier = Modifier) = PassageRow(
     find.title,
     find.items("line").map { PassagePiece(it.text("text"), it.isTrue("match")) },
     onOpen,
     modifier,
     isSelected = find.isTrue("shown"),
     role = TextRole.BodySm,
+    language = language,
 )

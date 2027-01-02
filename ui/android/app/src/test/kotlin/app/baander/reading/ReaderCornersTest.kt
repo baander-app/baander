@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -28,10 +30,12 @@ import app.baander.await
 import app.baander.awaitGone
 import app.baander.barWith
 import app.baander.hold
+import app.baander.pictureOfTop
 import app.baander.press
 import app.baander.pressKey
 import app.baander.pressTab
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -146,7 +150,7 @@ class ReaderCornersTest {
         issue.open("Pages 12 and 13 of 64", controlsRest = 3_000)
         ribbon("Bookmark page 13").performMouseInput { moveTo(center) }
         // Compose tells of a resting mouse again after a new layout, which would be a movement at the upper edge for the core.
-        core.answer("reader.pointer") { """{"wakes":false,"near":""}""" }
+        core.answer("reader.pointer") { """{"wakes":false,"near":"","corner":null}""" }
         repeat(3) {
             compose.mainClock.advanceTimeBy(3_500)
             compose.waitForIdle()
@@ -155,6 +159,54 @@ class ReaderCornersTest {
         issue.pages("Pages 12 and 13 of 64").performMouseInput { moveTo(center) }
         compose.mainClock.advanceTimeBy(3_500)
         compose.waitUntil("the bars are away", 10_000) { !issue.isThere("Pages and bookmarks") }
+    }
+
+    /** What is drawn where the ribbon of this page hangs, without the edge of its button, which shows the focus. */
+    private fun cornerOf(label: String): List<Int> {
+        compose.waitForIdle()
+        val place = ribbon(label).fetchSemanticsNode().boundsInRoot
+        val picture = compose.pictureOfTop()
+        return (place.top.toInt() + 6..place.top.toInt() + 32).flatMap { y -> (place.left.toInt() + 12..place.right.toInt() - 12).map { picture.getPixel(it, y) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theOutlineOfANewBookmarkIsForAMouseNearTheCornerOfThePage() {
+        issue.open("Pages 12 and 13 of 64")
+        val free = cornerOf("Bookmark page 13")
+        val pages = issue.pages("Pages 12 and 13 of 64")
+        val button = ribbon("Bookmark page 13").fetchSemanticsNode().boundsInRoot
+        // 12 dp beside the ribbon is the edge of the page, and below the bar is its top.
+        val corner = Offset(button.center.x + 22, button.top)
+        fun nearBy(way: Offset): List<Int> {
+            pages.performMouseInput { moveTo(corner + way) }
+            return cornerOf("Bookmark page 13")
+        }
+        assertEquals("It is too far away.", free, nearBy(Offset(-88f, 66f)))
+        val told = """"corners":[{"page":12,"x":${1280 - corner.x},"y":${corner.y}},{"page":13,"x":${corner.x},"y":${corner.y}}]"""
+        assertTrue(core.last("reader.pointer")!!, told in core.last("reader.pointer")!!)
+        val outlined = nearBy(Offset(-72f, 54f))
+        assertNotEquals(free, outlined)
+        assertEquals(free, nearBy(Offset(-88f, 66f)))
+        assertEquals("It is on the button.", outlined, nearBy(Offset(-22f, 24f)))
+
+        ribbon("Bookmark page 13").performClick()
+        issue.awaitPages("Pages 12 and 13 of 64, page 13 bookmarked")
+        val set = cornerOf("Remove the bookmark of page 13")
+        issue.pages("Pages 12 and 13 of 64, page 13 bookmarked").performMouseInput { moveTo(center) }
+        assertEquals("A ribbon that is set is always there.", set, cornerOf("Remove the bookmark of page 13"))
+        assertNotEquals(free, set)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theHelpOfAPairNamesTheCorners() {
+        issue.open("Pages 12 and 13 of 64")
+        compose.press("View")
+        compose.onNodeWithText("Help").performScrollTo()
+        compose.press("Help")
+        assertEquals("""{"kind":"magazine","twoPages":true}""", core.last("reader.gestures"))
+        compose.onNodeWithText("Tap the upper corner of a page").performScrollTo().assertIsDisplayed()
     }
 
     @Test

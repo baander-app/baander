@@ -32,9 +32,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,6 +42,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import app.baander.BaanderApplication
 import app.baander.design.BaanderTheme
 import app.baander.design.drawRibbon
+import app.baander.design.inLanguage
 import app.baander.reading.PagesPlace
 import app.baander.reading.asNews
 import app.baander.reading.readAsPart
@@ -101,7 +99,7 @@ internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPl
             LocalBookDrawing.current.Pages(model, Modifier.fillMaxSize().padding(inset.left, inset.top, inset.right, inset.bottom))
         }
         book.selection?.let { if (!it.isHighlight) RoomForHandles(it.box, inset) }
-        val language = book.book?.text("language").orEmpty()
+        val language = book.language
         for ((index, page) in book.pages.withIndex()) {
             if (page.text.isNotEmpty()) key(index) { WordsOfPage(page, language, inset, Modifier.readAsPart(index)) }
         }
@@ -117,9 +115,6 @@ private fun RoomForHandles(box: OpenBook.Box, inset: StageInset) {
     val top = inset.top + box.top.dp
     for (from in listOf(top - 8.dp, top + box.height.dp - 40.dp)) Box(Modifier.offset(y = from).fillMaxWidth().height(88.dp).systemGestureExclusion())
 }
-
-/** A screen reader reads these [words] in the voice of their [language], if that is known. */
-internal fun inLanguage(words: String, language: String) = AnnotatedString(words, SpanStyle(localeList = if (language.isEmpty()) null else LocaleList(language)))
 
 /** What a page says, in its own [language]. Nobody sees or presses it. */
 @Composable

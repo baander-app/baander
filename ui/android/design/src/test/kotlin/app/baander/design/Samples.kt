@@ -327,10 +327,10 @@ private fun ReadingSample() = Stack {
         Row(Modifier.background(paper).padding(8.dp), Arrangement.spacedBy(16.dp)) {
             QuietButton(Lucide.ChevronLeft, "Previous page", {}, isAsked = true)
             NotFocused { QuietButton(Lucide.ChevronRight, "Next page", {}, isAsked = true, enabled = false) }
-            RibbonButton("Bookmark page 13", isSet = false, {})
+            RibbonButton("Bookmark page 13", isSet = false, isNear = true, {})
             val colors = BaanderTheme.colors
             val ribbon = Modifier.drawBehind { drawRibbon(Offset(14.dp.toPx(), 0f), colors.primary, colors.background, colors.primaryForeground) }
-            RibbonButton("Edit the note of page 14", isSet = true, {}, ribbon)
+            RibbonButton("Edit the note of page 14", isSet = true, isNear = false, {}, ribbon)
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import app.baander.core.parametersOf
 import app.baander.design.Button
 import app.baander.design.Ribbon
 import app.baander.design.RibbonButton
@@ -29,6 +30,7 @@ import app.baander.viewing.Controls
 import app.baander.viewing.keepsThere
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
 
 /**
  * The corner of a page in sight, for its ribbon: [number] is that of the page, and its place is the [sheet] in the window. Where it
@@ -40,12 +42,25 @@ internal class RibbonCorner(
 
 private fun Density.ribbonOf(corner: RibbonCorner, width: Int, covered: Dp): Offset? = ribbonOf(corner.sheet(this), width.toFloat(), corner.isAtLeft, covered)
 
-/** Takes the press at the corner of each page that has a button there, in front of the tap that turns. They belong to the [controls]. */
+/**
+ * Where the corner is in pages that are so [wide][width], in dp, for the client core. It is the one below the [upper bar][upperBar]
+ * also while that is away, because the outline of a new bookmark comes with the bar.
+ */
+internal fun RibbonCorner.placeIn(density: Density, width: Int, upperBar: Dp): JsonObject? = with(density) {
+    val ribbon = ribbonOf(this@placeIn, width, upperBar) ?: return null
+    val edge = if (isAtLeft) ribbon.x - Ribbon.Inset.toPx() else ribbon.x + (Ribbon.Size.width + Ribbon.Inset).toPx()
+    parametersOf("page" to number, "x" to edge.toDp().value, "y" to ribbon.y.toDp().value)
+}
+
+/**
+ * Takes the press at the corner of each page that has a button there, in front of the tap that turns. They belong to the
+ * [controls]. A mouse is [near] the corner of the page with this number.
+ */
 @Composable
-internal fun RibbonButtons(corners: List<RibbonCorner>, covered: () -> Dp, onPress: (Int) -> Unit, controls: Controls, modifier: Modifier) = Layout(
+internal fun RibbonButtons(corners: List<RibbonCorner>, near: Int?, covered: () -> Dp, onPress: (Int) -> Unit, controls: Controls, modifier: Modifier) = Layout(
     content = {
         for (corner in corners) key(corner.number) {
-            RibbonButton(corner.label, corner.isSet, { onPress(corner.number) }, Modifier.keepsThere(controls), isRepeated = corner.isRepeated)
+            RibbonButton(corner.label, corner.isSet, corner.number == near, { onPress(corner.number) }, Modifier.keepsThere(controls), isRepeated = corner.isRepeated)
         }
     },
     modifier.fillMaxSize(),

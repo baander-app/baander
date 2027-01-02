@@ -6,6 +6,7 @@ import app.baander.core.ClientCore
 import app.baander.core.Watched
 import app.baander.core.json
 import java.nio.ByteBuffer
+import kotlin.math.hypot
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -23,6 +24,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** A client core that shows what a test puts into its states, and answers what the test wants. */
@@ -106,12 +109,17 @@ class FakeCore : ClientCore {
         answers[name] = { json.parseToJsonElement(answer(it)) }
     }
 
-    /** What the core makes of a mouse: it wakes the controls near the bars, and is near to a turn in the outer eighth of a side. */
+    /**
+     * What the core makes of a mouse: it wakes the controls near the bars, and is near to a turn in the outer eighth of a side and
+     * to the corner of a page within 96 dp.
+     */
     fun answerMouse() = answer("reader.pointer") {
         fun number(name: String) = it.getValue(name).jsonPrimitive.float
         val (x, y) = number("x") to number("y")
         val near = if (x < number("width") / 8) "left" else if (x > number("width") * 7 / 8) "right" else ""
-        """{"wakes":${y < 96 || y > number("height") - 96},"near":"$near"}"""
+        val corner = it.getValue("corners").jsonArray.map { corner -> corner.jsonObject }
+            .firstOrNull { corner -> hypot(corner.getValue("x").jsonPrimitive.float - x, corner.getValue("y").jsonPrimitive.float - y) <= 96 }
+        """{"wakes":${y < 96 || y > number("height") - 96},"near":"$near","corner":${corner?.get("page")}}"""
     }
 
     fun refuse(name: String, message: String, code: String = "", status: Int? = null) {

@@ -93,6 +93,9 @@ private val HighlightLine = 2.dp
 private val OutlineWidth = 2.dp
 private val OutlineEdge = 1.dp
 
+/** The edge of a find and of the cursor lies on the letters around the word, which show through it. */
+private val ReaderMarks.thinEdge get() = edge.copy(alpha = 0.6f)
+
 /** The finds that somebody has stepped to have a thicker outline, and so much of its color within. */
 private val ChosenWidth = 3.dp
 private const val CHOSEN = 0.28f
@@ -111,13 +114,13 @@ internal fun DrawScope.drawMarks(page: Reader.Page, colors: ReaderMarks) {
     }
     for (find in page.finds) for (box in find.boxes) drawFind(box.on(whole), colors, page.findsChosen)
     if (page.selected.isNotEmpty()) drawPath(page.selected.shapeOn(whole), colors.selection)
-    page.cursor?.let { drawOutline(it.on(whole), colors.cursor, colors.edge) }
+    page.cursor?.let { drawOutline(it.on(whole), colors.cursor, colors.thinEdge) }
 }
 
 /** A line around a [place], with an [edge] that shows it on every photo. */
 internal fun DrawScope.drawFind(place: Rect, colors: ReaderMarks, isChosen: Boolean) {
     if (isChosen) drawRect(colors.find, place.topLeft, place.size, alpha = CHOSEN)
-    drawOutline(place, colors.find, colors.edge, if (isChosen) ChosenWidth else OutlineWidth)
+    drawOutline(place, colors.find, colors.thinEdge, if (isChosen) ChosenWidth else OutlineWidth)
 }
 
 private fun DrawScope.drawOutline(place: Rect, color: Color, edge: Color, width: Dp = OutlineWidth) {

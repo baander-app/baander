@@ -61,7 +61,7 @@ class BooksRestorationTest {
     private fun openFoundPlace() {
         openReading()
         compose.pressTab("Bookmarks")
-        compose.press("Bookmark, The Road North, 22\u00a0%")
+        compose.press("Bookmark, The Road North, 22\u00a0%, There were nine letters on the table. Eight of them were about the lamp, and the ninth was older than the lighthouse.")
         awaitPages("The Road North, 22\u00a0%, bookmarked")
     }
 
