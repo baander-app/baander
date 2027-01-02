@@ -79,6 +79,8 @@ After an update of Bånder that reads books in another way, the next scan reads 
 
 ## Reading, marks and search
 
+A book opens in the design of its publisher, at the place where the member stopped. The menu **View** of the reader has the size of the text, the margins, the distance of the lines, the paper, and pages side by side or scrolling. Under **Typeface** a member can also read the text in a sans-serif or serif face, or in one whose letters are easier to tell apart. These choices count for all books, and each device keeps its own. A press on a picture or a wide table enlarges it.
+
 - **Places:** each member has one place in a book, and the newest report wins, whichever device sends it. A book counts as read when the end of its text has been on the screen; notes and an index behind the text do not have to be opened. A member can also mark a book as read or unread by hand.
 - **Marks:** a member sets bookmarks and marks passages in four colors, each with a note. Nobody else sees them, administrators included.
 - **Search:** the words of all books that a member can open are searched at once, and those of one book by themselves. Upper and lower case and accents make no difference, and `oe` finds `ø`. In scripts without spaces between words, such as Japanese or Thai, a word is found anywhere. Words in quotation marks are found as they stand next to each other. Words that stand on more than about 100,000 pages of all books are refused as too common; a rarer word beside them helps.

@@ -79,31 +79,34 @@ An issue keeps its place, its corrections and the members' pages when you rename
 
 ## The reader
 
-An issue opens at the page where the member stopped. Arrow keys, the space bar, the buttons at the sides and a swipe turn pages. The player bar is away while an issue is open; a button in the reader's upper bar pauses what plays, and on Android the system's media controls do.
+An issue opens at the page where the member stopped. Arrow keys, the space bar, the mouse wheel, the buttons at the sides, a swipe and a tap at the left or right edge turn pages. The bars above and below go away after three seconds, and come back with a movement of the mouse or a tap in the middle. On a phone and in a low window the reader takes the whole window. The player bar is away while an issue is open; a button in the reader's upper bar pauses what plays, and on Android the system's media controls do.
 
 A panel beside the pages leads to any of them. On a narrow window and on a phone it covers the pages until one is chosen. It has three tabs:
 
 - **Pages** shows a small picture of every page, with a sign on those that are bookmarked.
-- **Bookmarks** lists the member's bookmarks and highlights in the issue.
-- **Search** looks for words in the issue. The pages outline what it found.
+- **Bookmarks** lists the member's bookmarks and highlights in the issue. **Copy all** puts them into the clipboard as one text.
+- **Search** looks for words in the issue. The pages outline what it found, and two arrows in the lower bar lead from find to find.
 
 After a jump to another page, **Back to page 12** leads to where the member was reading, and again to the place before that. Such a look at another page does not move the reading position until the member turns a page there. On the last page the reader offers the next issue of the title, and on the first page the issue before it.
+
+A double click or a double tap on a column of text makes the column as wide as the window, and the next one shows the whole page again. Zoom reaches four times the size that fits.
 
 The menu **View** has these choices. They count for all issues, and each device keeps its own:
 
 | Choice | Values |
 |--------|--------|
-| Pages | Two where they fit, one page, two pages |
+| Pages | Two where they fit, one page, two pages, or scrolling from one page to the next |
+| Read as text | The words of the page without its layout, in a size of their own |
 | Size | The whole page, or its width |
 | Paper | As printed, warm, dimmed or inverted. Warm and dimmed tint the page. Inverted makes light paper dark, photos included |
 
-With two pages the cover stands alone. **Shift pairs** moves the pairs by one page for an issue whose double pages do not fall together. Zoom reaches four times the size that fits. The menu also has the reading direction for a comic, and for any title that is read from [right to left](#right-to-left).
+With two pages the cover stands alone. **Move pairs by one page** is there for an issue whose double pages do not fall together. The menu also has the reading direction for a comic, and for any title that is read from [right to left](#right-to-left).
 
-In the web app and the desktop app `B` sets or removes a bookmark, `O` opens and closes the panel, Backspace leads back after a jump, and `F` switches full screen.
+In the web app and the desktop app `B` sets or removes a bookmark, `O` opens and closes the panel, Ctrl+F searches the issue, F3 leads to the next find, Backspace leads back after a jump, and `F` switches full screen. `?` shows all keys.
 
 ## Bookmarks
 
-**Bookmark** in the upper bar marks the open page, and removes the mark again. Of two pages it marks the first one, or the one that a jump led to; each page has a bookmark at its own corner as well. A bookmark can carry a note. Bookmarks belong to the member who set them: nobody else sees them, administrators included. A device that has the issue open shows a bookmark from another one at once.
+**Bookmark** in the upper bar marks the open page, and removes the mark again. Of two pages it marks the first one, or the one that a jump led to; each page has a bookmark at its own corner as well. A bookmark can carry a note, which a new one offers for a few seconds; the bookmark then shows lines of writing, and a press on it opens the note. Bookmarks belong to the member who set them: nobody else sees them, administrators included. A device that has the issue open shows a bookmark from another one at once.
 
 The page **Bookmarks** under **Reading** lists the bookmarks of all issues, the last changed first, and finds them by the words of their notes. A note can be edited and a bookmark removed there too. Bookmarks of an issue that the member cannot open at the moment are kept and come back with it.
 
