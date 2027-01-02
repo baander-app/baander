@@ -1,12 +1,15 @@
 #include "playback/audio_analysis.h"
 
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -57,6 +60,18 @@ private slots:
     }
 
 #if BAANDER_QT_HAVE_FFMPEG
+    void theLanguageOfTheComputerChangesNothing()
+    {
+        const std::string before = std::setlocale(LC_ALL, nullptr);
+        const auto restore = qScopeGuard([&before] { std::setlocale(LC_ALL, before.c_str()); });
+        // With a decimal comma and, on macOS, an order of letters in which `c` lies between `A` and `Z`.
+        if (std::setlocale(LC_ALL, "da_DK.UTF-8") == nullptr) QSKIP("This computer has no Danish.");
+        AudioAnalysis analysis;
+        QObject viewer;
+        analysis.watch(&viewer);
+        QVERIFY(analysis.tap()(48000, kStereo));
+    }
+
     void aToneOf1KhzPeaksInThe1KhzBand()
     {
         AudioAnalysis analysis;

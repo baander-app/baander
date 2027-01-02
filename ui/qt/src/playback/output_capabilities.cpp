@@ -52,12 +52,27 @@ bool hasVulkanIcd(const QStringList &directories)
 
 bool defaultVulkanLoaderAvailable()
 {
+#ifdef Q_OS_WIN
+    QLibrary library(QStringLiteral("vulkan-1"));
+#else
     // The name without the version belongs to the development files.
     QLibrary library(QStringLiteral("vulkan"), 1);
+#endif
     if (!library.load()) return false;
     const bool loaded = library.resolve("vkGetInstanceProcAddr") != nullptr;
     library.unload();
     return loaded;
+}
+
+/** What a window of mpv's own draws with on a computer that has no Vulkan driver, as mpv's `gpu-api`. */
+QString graphicsApiWithoutVulkan()
+{
+#ifdef Q_OS_MACOS
+    // A window of mpv's own has nothing but Vulkan there, and mpv refuses the name of anything else.
+    return QStringLiteral("auto");
+#else
+    return QStringLiteral("opengl");
+#endif
 }
 
 } // namespace
@@ -148,7 +163,7 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const Q
     QMap<QString, QString> options;
     options.insert(QStringLiteral("config"), QStringLiteral("no"));
     options.insert(QStringLiteral("vo"), QStringLiteral("gpu-next"));
-    options.insert(QStringLiteral("gpu-api"), capabilities.vulkan ? QStringLiteral("vulkan") : QStringLiteral("opengl"));
+    options.insert(QStringLiteral("gpu-api"), capabilities.vulkan ? QStringLiteral("vulkan") : graphicsApiWithoutVulkan());
     options.insert(QStringLiteral("target-colorspace-hint"),
                    capabilities.hdrAvailable() ? QStringLiteral("yes") : QStringLiteral("no"));
     options.insert(QStringLiteral("hwdec"), QStringLiteral("auto"));
