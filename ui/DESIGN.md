@@ -944,20 +944,23 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 - The sign on a page is a ribbon of 20 by 32px at the upper outer corner, 12px from the edge. It stays inside
   the part of the page that can be seen, and below the upper bar while that is shown. It has the color
   `primary` with an edge of `background`, is drawn after the paper and stays when the controls rest. The same ribbon at 60 % stands on the small pictures. The announced name of the page ends with
-  "bookmarked".
+  "bookmarked". A bookmark with a note has three lines of writing on its ribbon, in `primary-foreground`.
 - A press shows at once. When the server refuses it, the bookmark goes back to what it was and a notice says
   why.
 - Of two pages side by side each has its own ribbon while the bars are shown, a faint one where no bookmark is. A press
   there, over 44px, sets or removes the bookmark of that page. The button in the upper bar and the key concern the
   first page of a pair, and after a jump the one that it led to. At rest the corner belongs to the tap that turns.
+- A press on a ribbon with writing removes nothing. It opens the note, also on a page that stands alone, and the dialog has
+  "Remove the bookmark" at the other end of its buttons.
 - A new bookmark offers "Add a note" beside its ribbon, towards the middle of the page, for eight seconds or until the
   page is turned. The offer stays when the bars go away, and follows the bookmark's button in the order of the Tab key.
   No notice tells of a new bookmark. That of a removed one offers Undo. While an issue is open, notices stand above the
   lower bar and the buttons over it.
 - A note is written in a dialog, on a phone in a sheet from below, with the page's number as its title. That of a
   highlight shows its passage above the field, in four lines at most. Nothing darkens the pages behind it. A refused
-  note stays in the field with the reason. One that was typed and not saved is there again the next time, as long as the
-  issue or book is open. Ctrl+Enter saves it.
+  note stays in the field with the reason. Ctrl+Enter saves.
+- Words that were typed and not saved stay as long as the reader is open. The note opens with them, says "These words are
+  not saved yet." and offers "Discard them". The page Bookmarks keeps them as well.
 - "Copy all" above the list puts all marks into the clipboard as one text: the title, and each mark with its place, its
   passage and its note.
 

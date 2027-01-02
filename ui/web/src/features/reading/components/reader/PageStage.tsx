@@ -75,6 +75,8 @@ export interface PageStageProps {
   pictures: PagePictures
   hasText: boolean
   isBookmarked: (page: number) => boolean
+  /** Whether the bookmark of a page has a note. */
+  hasNote: (page: number) => boolean
   hands: WordHands
   /** What lies on the words of a page. Only a shown one has finds and a selection. */
   marksOn: (page: number) => ComponentProps<typeof WordMarks>
@@ -94,6 +96,7 @@ export function PageStage({
   pictures,
   hasText,
   isBookmarked,
+  hasNote,
   hands,
   marksOn,
   onTap,
@@ -160,7 +163,7 @@ export function PageStage({
 
               return sign && (
                 <Sign key={page} data-sign={page} style={signPlace(sign)}>
-                  <BookmarkSign />
+                  <BookmarkSign hasNote={hasNote(page)} />
                 </Sign>
               )
             })}

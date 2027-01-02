@@ -10,6 +10,7 @@ import {
   reachFixture,
   reader,
   restingBox,
+  wake,
 } from './reader-page'
 import { ISSUE_PATH, NEXT_ISSUE_ID, serveSampleIssue, SMALL, type SampleServer } from './sample-issue'
 
@@ -243,6 +244,40 @@ test('writes the note that is offered beside the ribbon of a new bookmark', asyn
   expect(server.marks).toEqual([{ page: 1, note: 'book of the harbour' }])
   await page.keyboard.press('ArrowRight')
   await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
+})
+
+test('opens the note of a bookmark at its ribbon, which has lines of writing, and keeps words that were not saved', async ({ page }) => {
+  const server = await openIssue(page, { readPage: 4, marks: [{ page: 4, note: 'For Ghita Nørby' }, { page: 5, note: null }] })
+  await expect(sign(page, 4).locator('path')).toHaveCount(2)
+  await expect(sign(page, 5).locator('path')).toHaveCount(1)
+  await page.mouse.move(700, 300)
+  const ribbon = button(page, 'Edit the note of page 4')
+  const [hung, pressed] = [await restingBox(sign(page, 4)), await box(ribbon)]
+  expect(Math.abs(hung.x + hung.width / 2 - pressed.x - pressed.width / 2)).toBeLessThan(1)
+  await ribbon.click()
+  const note = page.getByRole('dialog', { name: 'Page 4' })
+  const field = note.getByRole('textbox', { name: 'Note' })
+  await expect(field).toHaveValue('For Ghita Nørby')
+  await page.keyboard.type(', who has the old card')
+  await page.keyboard.press('Escape')
+  await expect(note).toHaveCount(0)
+  await expect(reader(page)).toBeFocused()
+  expect(server.marks[0].note).toBe('For Ghita Nørby')
+
+  await wake(page)
+  await ribbon.click()
+  await expect(field).toHaveValue('For Ghita Nørby, who has the old card')
+  await expect(note.getByText('These words are not saved yet.')).toBeVisible()
+  await page.keyboard.press('Control+Enter')
+  await expect(note).toHaveCount(0)
+  await expect.poll(() => server.marks[0].note).toBe('For Ghita Nørby, who has the old card')
+
+  await wake(page)
+  await ribbon.click()
+  await note.getByRole('button', { name: 'Remove the bookmark' }).click()
+  await expect(note).toHaveCount(0)
+  await expect(sign(page, 4)).toHaveCount(0)
+  await expect.poll(() => server.marks).toEqual([{ page: 5, note: null }])
 })
 
 test('puts the paper over the pages without a change of their place or another picture', async ({ page }) => {

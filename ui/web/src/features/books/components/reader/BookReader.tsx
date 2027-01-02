@@ -674,6 +674,7 @@ export function BookReader({
           note={noted.kind === 'mark' ? noted.mark.note ?? '' : ''}
           passage={noted.kind === 'mark' ? noted.mark.text : noted.passage.text}
           overPages
+          draftKey={noted.kind === 'mark' ? noted.mark.publicId : JSON.stringify(noted.passage)}
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={text => saveNote(noted, text)}
           onClose={() => setNoted(null)}

@@ -98,16 +98,17 @@ interface SmallPageProps {
   page: number
   size: Size
   bookmarked: boolean
+  hasNote: boolean
 }
 
-function SmallPage({ pictures, page, size, bookmarked }: SmallPageProps) {
+function SmallPage({ pictures, page, size, bookmarked, hasNote }: SmallPageProps) {
   const src = useSmallPicture(pictures, page)
 
   return (
     <Place style={size}>
       {src && <Picture src={src} alt="" draggable={false} />}
       {src && <PaperTint />}
-      {bookmarked && <Sign><BookmarkSign scale={0.6} /></Sign>}
+      {bookmarked && <Sign><BookmarkSign scale={0.6} hasNote={hasNote} /></Sign>}
     </Place>
   )
 }
@@ -121,6 +122,8 @@ interface PageOverviewProps {
   /** The pages that the reader shows. */
   shown: readonly number[]
   isBookmarked: (page: number) => boolean
+  /** Whether the bookmark of a page has a note. */
+  hasNote: (page: number) => boolean
   /** @param byPointer whether a pointer chose the page, which leaves the focus to the pages */
   onChoose: (page: number, byPointer: boolean) => void
 }
@@ -133,6 +136,7 @@ export function PageOverview({
   rightToLeft,
   shown,
   isBookmarked,
+  hasNote,
   onChoose,
 }: PageOverviewProps) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -257,6 +261,7 @@ export function PageOverview({
                   page={page}
                   size={pictureSize(page, grid, pageSizes)}
                   bookmarked={bookmarked}
+                  hasNote={hasNote(page)}
                 />
                 <Number>{page}</Number>
               </Entry>

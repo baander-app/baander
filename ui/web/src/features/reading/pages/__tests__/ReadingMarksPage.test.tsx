@@ -189,6 +189,20 @@ describe('the menu of a bookmark', () => {
     await waitFor(() => expect(row).toHaveFocus())
   })
 
+  it('keeps the typed words of a note that was not saved, and only for its own mark', async () => {
+    openPage()
+    await choose('Add a note', '2026-12-10')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Note' }), 'For Ove{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await choose('Edit the note', '2026-12-17')
+    expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('The harbour library')
+    await userEvent.keyboard('{Escape}')
+    await choose('Add a note', '2026-12-10')
+    expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('For Ove')
+    expect(screen.getByText('These words are not saved yet.')).toBeVisible()
+  })
+
   it('knows a highlight by its passage and its color, opens it, and changes it by its id', async () => {
     const highlight = aHighlight(40, { color: 'pink', note: 'For Ove' })
     stored = [{ ...highlight, issue: anIssueOf('2026-12-17') }]

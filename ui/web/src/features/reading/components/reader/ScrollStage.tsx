@@ -79,6 +79,7 @@ export function ScrollStage({
   pictures,
   hasText,
   isBookmarked,
+  hasNote,
   hands,
   marksOn,
   onTap,
@@ -160,7 +161,7 @@ export function ScrollStage({
                     <WordMarks {...marksOn(page)} />
                   </PagePicture>
                   <PageFailures pictures={pictures} pages={[page]} isShown={shown.includes(page)} shares={[1]} rightToLeft={false} />
-                  {isBookmarked(page) && <Hanging><Sign data-sign={page}><BookmarkSign /></Sign></Hanging>}
+                  {isBookmarked(page) && <Hanging><Sign data-sign={page}><BookmarkSign hasNote={hasNote(page)} /></Sign></Hanging>}
                 </Page>
               )
             })}

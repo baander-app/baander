@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import styled from 'styled-components'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { useFullWindow } from '../hooks/use-full-window'
 import { useRoomOfShell } from '../hooks/use-room-of-shell'
+import { NoteDrafts } from '../lib/note-drafts'
 import { COVERS_APP } from '../lib/thresholds'
 
 const Room = styled.div`
@@ -31,11 +32,14 @@ export function ReaderRoom({ children }: { children: (room: RoomOfReader) => Rea
   const isSmallWindow = useMediaQuery(COVERS_APP)
   const { full, hasFullScreen, setFullWindow } = useFullWindow()
   const covers = full || isSmallWindow
+  const [drafts] = useState(() => new Map<string, string>())
   useRoomOfShell(covers)
 
   return (
     <Room data-covers={covers || undefined}>
-      {children({ full, onSwitchFull: isSmallWindow && !hasFullScreen ? null : setFullWindow })}
+      <NoteDrafts value={drafts}>
+        {children({ full, onSwitchFull: isSmallWindow && !hasFullScreen ? null : setFullWindow })}
+      </NoteDrafts>
     </Room>
   )
 }

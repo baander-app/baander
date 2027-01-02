@@ -101,6 +101,8 @@ export function usePageMarks(issueId: string, onAdded: (page: number, mark: Page
     ...actions,
     marks,
     isBookmarked: (page: number) => bookmarkOf(marks, page) !== undefined,
+    /** Whether the bookmark of a page has one. */
+    hasNote: (page: number) => !!bookmarkOf(marks, page)?.note,
     /** Sets the bookmark of a page, or removes the one that is there. */
     toggleBookmark: (page: number) => {
       const mark = bookmarkOf(marks, page)

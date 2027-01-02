@@ -363,6 +363,7 @@ const READER_SHORTCUTS = [
   { id: 'reader.ends', keys: 'Home or End', description: 'First or last page' },
   { id: 'reader.leave', keys: 'Esc', description: 'Close what is open, then leave the issue or book' },
   { id: 'reader.bookmark', keys: 'B', description: 'Bookmark the page, or remove its bookmark' },
+  { id: 'reader.save-note', keys: 'Ctrl+Enter', description: 'Save the note that you write' },
   { id: 'reader.lists', keys: 'O', description: 'Pages or contents, and bookmarks' },
   { id: 'reader.full-screen', keys: 'F', description: 'Full screen' },
   { id: 'reader.words', keys: 'Enter', description: 'Select words on the page' },

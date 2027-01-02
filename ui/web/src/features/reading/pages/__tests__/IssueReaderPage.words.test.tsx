@@ -695,7 +695,7 @@ describe('a highlight', () => {
 
     await userEvent.click(bar().getByRole('button', { name: 'Note' }))
     const field = await screen.findByRole('textbox', { name: 'Note' })
-    await userEvent.type(field, 'For Ove')
+    expect(field).toHaveValue('For Ove')
     reader.refusal = { status: 500, message: 'Internal error' }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('The passage could not be highlighted. Try again.')

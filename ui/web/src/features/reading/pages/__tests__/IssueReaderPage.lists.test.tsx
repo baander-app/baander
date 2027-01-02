@@ -168,22 +168,74 @@ describe('the note of a bookmark', () => {
     expect(reader.marks).toMatchObject([{ page: 4, note: null }])
   })
 
-  it('stays as it was after Cancel and after Escape, and Escape closes nothing else', async () => {
+  it('stays as it was after Cancel and after Escape, which keep the typed words for the next time', async () => {
     await openIssue()
     const dialog = await writeNote('Edit the note')
+    expect(dialog.queryByText('These words are not saved yet.')).toBeNull()
     await userEvent.type(dialog.getByRole('textbox'), ' of Ghita Nørby')
     await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).toBeNull()
 
+    const openAgain = async () => {
+      await userEvent.click(panel().getByRole('button', { name: 'Actions for the bookmark of page 4' }))
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the note' }))
+
+      return within(await screen.findByRole('dialog', { name: 'Page 4' }))
+    }
+    const again = await openAgain()
+    expect(again.getByRole('textbox')).toHaveValue('The harbour library of Ghita Nørby')
+    expect(again.getByRole('textbox')).toHaveAccessibleDescription('These words are not saved yet.')
+    await userEvent.type(again.getByRole('textbox'), ', twice{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Escape closes nothing else.
+    expect(panel().getByText('The harbour library')).toBeVisible()
+    expect(reader.api.history.put).toEqual([])
+
+    const last = await openAgain()
+    expect(last.getByRole('textbox')).toHaveValue('The harbour library of Ghita Nørby, twice')
+    await userEvent.click(last.getByRole('button', { name: 'Discard them' }))
+    expect(last.getByRole('textbox')).toHaveValue('The harbour library')
+    expect(last.getByRole('textbox')).toHaveFocus()
+    expect(last.queryByText('These words are not saved yet.')).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    expect((await openAgain()).getByRole('textbox')).toHaveValue('The harbour library')
+  })
+
+  it('is saved with Ctrl+Enter, and leaves no words behind', async () => {
+    await openIssue()
+    const dialog = await writeNote('Edit the note')
+    await userEvent.type(dialog.getByRole('textbox'), '{Enter}of Ove Sprogøe')
+    expect(reader.api.history.put).toEqual([])
+    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => expect(reader.marks).toMatchObject([{ page: 4, note: 'The harbour library\nof Ove Sprogøe' }]))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
     await userEvent.click(panel().getByRole('button', { name: 'Actions for the bookmark of page 4' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the note' }))
     const again = within(await screen.findByRole('dialog', { name: 'Page 4' }))
-    expect(again.getByRole('textbox')).toHaveValue('The harbour library')
-    await userEvent.type(again.getByRole('textbox'), ' again{Escape}')
+    expect(again.queryByText('These words are not saved yet.')).toBeNull()
+  })
 
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(panel().getByText('The harbour library')).toBeVisible()
-    expect(reader.api.history.put).toEqual([])
+  it('shows as writing on the ribbon, which opens it, also of a page alone, and offers to remove both', async () => {
+    reader.stage = NARROW
+    await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
+    const ribbon = await screen.findByRole('button', { name: 'Edit the note of page 4' })
+    expect(sign(4)!.querySelectorAll('path')).toHaveLength(2)
+    ribbon.focus()
+    await userEvent.keyboard('{Enter}')
+    const dialog = within(await screen.findByRole('dialog', { name: 'Page 4' }))
+    expect(dialog.getByRole('textbox')).toHaveValue('The harbour library')
+    await userEvent.keyboard('{Escape}')
+    expect(ribbon).toHaveFocus()
+    expect(reader.api.history.delete).toEqual([])
+
+    await userEvent.click(ribbon)
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove the bookmark' }))
+    await waitFor(() => expect(reader.marks).toEqual([]))
+    expect(sign(4)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit the note of page 4' })).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(reader.marks).toMatchObject([{ page: 4, note: 'The harbour library' }]))
   })
 
   it('stays in the field when the server refuses it', async () => {

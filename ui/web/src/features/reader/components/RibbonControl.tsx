@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import type { Point } from '../lib/geometry'
@@ -31,7 +31,7 @@ const Ribbon = styled(Button)`
     stroke: var(--color-foreground);
   }
   &:hover svg { fill: color-mix(in srgb, var(--color-primary) 60%, transparent); }
-  &[aria-pressed='true'] svg { visibility: hidden; }
+  &[data-on] svg { visibility: hidden; }
 `
 
 interface RibbonControlProps {
@@ -39,23 +39,28 @@ interface RibbonControlProps {
   at: Point
   label: string
   on: boolean
+  /** Whether it opens the note of the bookmark, and removes nothing. */
+  opensNote?: boolean
   /** The upper bar has a button for the same page, which is enough for keys and a screen reader. */
   isRepeated: boolean
-  onPress: () => void
+  /** @param button given when a key pressed it, to get the focus back */
+  onPress: (button: HTMLElement | null) => void
 }
 
-/** Sets or removes the bookmark of one of two pages at its own corner. It goes away with the bars. */
-export function RibbonControl({ at, label, on, isRepeated, onPress }: RibbonControlProps) {
+/** Sets or removes the bookmark of a page at its own corner, or opens its note. It goes away with the bars. */
+export function RibbonControl({ at, label, on, opensNote = false, isRepeated, onPress }: RibbonControlProps) {
   return (
     <Ribbon
       variant="ghost"
       aria-label={label}
-      aria-pressed={on}
+      aria-pressed={opensNote ? undefined : on}
+      aria-haspopup={opensNote ? 'dialog' : undefined}
+      data-on={on || undefined}
       aria-hidden={isRepeated || undefined}
       tabIndex={isRepeated ? -1 : undefined}
       data-ribbon=""
       style={{ '--sign-x': `${at.x - (ROOM - SIGN_WIDTH) / 2}px`, '--sign-y': `${at.y}px` } as CSSProperties}
-      onClick={onPress}
+      onClick={({ detail, currentTarget }: MouseEvent<HTMLButtonElement>) => onPress(detail === 0 ? currentTarget : null)}
     >
       <BookmarkSign />
     </Ribbon>

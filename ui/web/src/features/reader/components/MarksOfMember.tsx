@@ -7,6 +7,7 @@ import { Pager } from '@/shared/components/pager'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useFocusAfterRemoval } from '../hooks/use-focus-after-removal'
 import type { MemberMark } from '../lib/marks'
+import { NoteDrafts } from '../lib/note-drafts'
 
 const Marks = styled.ul`
   display: grid;
@@ -32,6 +33,7 @@ const LoadingMark = styled(Skeleton)`
 
 export interface MarkNoteProps<Mark> {
   mark: Mark
+  draftKey: string
   onClose: () => void
   restoreFocus: () => void
 }
@@ -48,6 +50,7 @@ interface MarkRowsProps<Mark extends MemberMark> {
 function MarkRows<Mark extends MemberMark>({ marks, renderRow, Note, onEmpty }: MarkRowsProps<Mark>) {
   const list = useRef<HTMLUListElement>(null)
   const [noted, setNoted] = useState<Mark | null>(null)
+  const [drafts] = useState(() => new Map<string, string>())
   /** @param row the selector of a list item */
   const focusRow = (row: string) => {
     const link = list.current?.querySelector<HTMLElement>(`${row} a`)
@@ -64,12 +67,15 @@ function MarkRows<Mark extends MemberMark>({ marks, renderRow, Note, onEmpty }: 
         ))}
       </Marks>
       {noted && (
-        <Note
-          key={noted.publicId}
-          mark={noted}
-          onClose={() => setNoted(null)}
-          restoreFocus={() => focusRow(`[data-mark="${noted.publicId}"]`)}
-        />
+        <NoteDrafts value={drafts}>
+          <Note
+            key={noted.publicId}
+            mark={noted}
+            draftKey={noted.publicId}
+            onClose={() => setNoted(null)}
+            restoreFocus={() => focusRow(`[data-mark="${noted.publicId}"]`)}
+          />
+        </NoteDrafts>
       )}
     </>
   )

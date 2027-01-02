@@ -111,11 +111,27 @@ function pagesToSharpen(state: ReaderState, shown: readonly number[], kind: Issu
   return shown.filter(page => (state.pageSizes[page - 1]?.[0] ?? 0) > PAGE_WIDTHS.usual)
 }
 
+interface BookmarkNoted {
+  kind: 'bookmark'
+  page: number
+  /** What a key pressed to open the note. */
+  button?: HTMLElement | null
+}
+
 /** What the open note belongs to. For words that are not highlighted yet it makes the highlight. */
 type Noted =
-  | { kind: 'bookmark'; page: number }
+  | BookmarkNoted
   | { kind: 'highlight'; mark: Highlight }
   | { kind: 'words'; passage: Passage }
+
+/** Names what a note belongs to among all notes that this reader can show, also those of another issue that it opens. */
+function noteKey(issueId: string, target: Noted): string {
+  switch (target.kind) {
+    case 'bookmark': return `${issueId} ${target.page}`
+    case 'highlight': return target.mark.publicId
+    case 'words': return `${issueId} ${JSON.stringify(target.passage)}`
+  }
+}
 
 function pageOf(target: Noted): number {
   if (target.kind === 'bookmark') return target.page
@@ -311,11 +327,15 @@ export function IssueReader({
 
     return target.kind === 'highlight' ? target.mark : bookmarkOf(marks.marks, target.page) ?? null
   }
+  const notedBookmark = noted?.kind === 'bookmark' ? bookmarkOf(marks.marks, noted.page) : undefined
   const passageOf = (target: Noted) => target.kind === 'words' ? target.passage.text : markOf(target)?.text ?? null
 
-  const ribbons = isStrip || asText || shown.length < 2
+  // A page alone leaves its bookmark to the button in the upper bar, until there is a note to open.
+  const ribbons = isStrip || asText
     ? []
-    : shown.flatMap(page => ({ page, at: placeSign(state, shown, 0, page) }))
+    : shown
+      .filter(page => shown.length > 1 || marks.hasNote(page))
+      .map(page => ({ page, at: placeSign(state, shown, 0, page), hasNote: marks.hasNote(page) }))
   const isOfferOver = offered !== null && !shown.includes(offered.page)
   if (isOfferOver) setOffered(null)
   const offeredAt = offered && !isOfferOver && marks.isBookmarked(offered.page)
@@ -417,6 +437,7 @@ export function IssueReader({
             pictures={pictures}
             hasText={hasText}
             isBookmarked={marks.isBookmarked}
+            hasNote={marks.hasNote}
             hands={hands}
             marksOn={marksOn}
             onTap={toggle}
@@ -479,14 +500,18 @@ export function IssueReader({
               onFocusPages={focusPages}
             />
           </TopBar>
-          {ribbons.map(({ page, at }) => at && (
+          {ribbons.map(({ page, at, hasNote }) => at && (
             <RibbonControl
               key={page}
               at={at}
-              label={bookmarkLabel(page, marks.isBookmarked(page))}
+              label={hasNote ? `Edit the note of page ${page}` : bookmarkLabel(page, marks.isBookmarked(page))}
               on={marks.isBookmarked(page)}
-              isRepeated={page === state.page}
-              onPress={() => marks.toggleBookmark(page)}
+              opensNote={hasNote}
+              isRepeated={page === state.page && !hasNote}
+              onPress={pressed => {
+                if (hasNote) setNoted({ kind: 'bookmark', page, button: pressed })
+                else marks.toggleBookmark(page)
+              }}
             />
           ))}
           {!asText && (
@@ -601,10 +626,18 @@ export function IssueReader({
           note={markOf(noted)?.note ?? ''}
           passage={passageOf(noted)}
           overPages
+          draftKey={noteKey(issue.publicId, noted)}
+          remove={notedBookmark && {
+            label: 'Remove the bookmark',
+            run: () => marks.remove(notedBookmark),
+          }}
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={note => saveNote(noted, note)}
           onClose={() => setNoted(null)}
-          restoreFocus={() => panel.focusBehindNote(markOf(noted)?.publicId, barButtons.current?.querySelector(NOTE_BUTTON))}
+          restoreFocus={() => panel.focusBehindNote(
+            markOf(noted)?.publicId,
+            noted.kind === 'bookmark' ? noted.button : barButtons.current?.querySelector(NOTE_BUTTON),
+          )}
         />
       )}
     </Reader>

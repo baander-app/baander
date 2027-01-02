@@ -68,6 +68,7 @@ export function IssuePanel({
       rightToLeft={rightToLeft}
       shown={shown}
       isBookmarked={marks.isBookmarked}
+      hasNote={marks.hasNote}
       onChoose={onChoose}
     />
   )
