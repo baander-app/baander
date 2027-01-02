@@ -92,6 +92,14 @@ test('tells the pages by a ring once the Tab key led to them, and a control on t
   await page.keyboard.press('Shift+Tab')
   await expect(reader(page)).toBeFocused()
   await expect.poll(ring).toContain('inset')
+  // The bars go without it, and the first key that reads ends it.
+  await expect(reader(page)).toHaveAttribute('data-rested', 'true', { timeout: 6000 })
+  expect(await ring()).toContain('inset')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(ring).toBe('none')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(ring).toContain('inset')
   await page.mouse.click(700, 400)
   await expect.poll(ring).toBe('none')
 

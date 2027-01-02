@@ -32,7 +32,7 @@ export const ringOnPaper = css`
 
 /**
  * The pages with their controls, which make room for the panel beside them. None of them is drawn over one that covers them.
- * The ring tells that the focus came to the pages by the Tab key. Without the bars there is nothing else to tell them from.
+ * The ring tells that the focus came to the pages by the Tab key.
  */
 export const Pages = styled.div`
   position: relative;
@@ -41,7 +41,7 @@ export const Pages = styled.div`
   min-width: 0;
   overflow: hidden;
 
-  [data-by-tab]:not([data-rested]) > &::after, :not([data-rested]) > &:has(> [data-by-tab])::after {
+  [data-by-tab] > &::after, &:has(> [data-by-tab])::after {
     content: '';
     position: absolute;
     inset: 0;

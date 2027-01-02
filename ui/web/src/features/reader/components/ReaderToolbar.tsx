@@ -3,6 +3,7 @@ import { ArrowLeft, Bookmark, Download, Maximize2, Minimize, PanelRight, Search 
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { OPENS_PANEL } from '../hooks/use-panel'
 import { BarHasWords } from '../lib/bar-has-words'
 import { IconControl } from './IconControl'
 import { PlaybackControl } from './PlaybackControl'
@@ -94,11 +95,20 @@ export function ReaderToolbar({
       </IconControl>
       {noteOffer}
       {search && (
-        <IconControl label={search.label} word="Search" shortcut="Ctrl+F" on={search.on} aria-expanded={search.on} onClick={search.press}>
+        <IconControl
+          {...OPENS_PANEL}
+          label={search.label}
+          word="Search"
+          shortcut="Ctrl+F"
+          on={search.on}
+          aria-expanded={search.on}
+          onClick={search.press}
+        >
           <Search />
         </IconControl>
       )}
       <IconControl
+        {...OPENS_PANEL}
         label={lists.label}
         word={lists.word}
         shortcut="O"

@@ -1,5 +1,11 @@
-import { useState, type RefObject } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+
+/** The attribute of a button that opens the panel. */
+export const OPENS_PANEL = { 'data-opens-panel': '' }
+
+/** The button that a key has pressed. A pointer leaves the focus to the pages before its press counts. */
+const pressedButton = () => document.activeElement?.closest<HTMLElement>('[data-opens-panel]') ?? null
 
 interface PanelOptions<List extends string> {
   element: RefObject<HTMLElement | null>
@@ -23,6 +29,8 @@ export function usePanel<List extends string>({
   focusPages,
 }: PanelOptions<List>) {
   const [tab, setTab] = useState<List | 'search' | null>(opensAt)
+  /** What gets the focus back from the panel, or null for the pages. */
+  const opener = useRef<HTMLElement | null>(null)
 
   const focus = () => {
     const target = element.current?.querySelector<HTMLElement>('[data-opens-here]')
@@ -34,12 +42,17 @@ export function usePanel<List extends string>({
     if (next !== 'search') keepList(next)
   }
   const open = (next: List | 'search', takesFocus: boolean) => {
+    opener.current = pressedButton()
     flushSync(() => show(next))
     if (takesFocus || coversPages) focus()
   }
   const close = () => {
-    setTab(null)
-    focusPages()
+    const button = pressedButton() ?? opener.current
+    opener.current = null
+    // The pages and the bars take no focus while the panel covers them.
+    flushSync(() => setTab(null))
+    if (button?.isConnected) button.focus()
+    else focusPages()
   }
 
   return {
@@ -49,6 +62,7 @@ export function usePanel<List extends string>({
     close,
     /** A choice in the panel leads to the pages, unless a key made it beside them. */
     leadToPages: (byPointer: boolean) => {
+      opener.current = null
       if (coversPages) close()
       else if (byPointer) focusPages()
     },
@@ -64,14 +78,17 @@ export function usePanel<List extends string>({
       else focusPages()
     },
     switchLists: (byKey: boolean) => {
-      if (tab === null || tab === 'search') open(lastList, byKey)
-      else close()
+      if (tab === null || tab === 'search') return open(lastList, byKey)
+      if (!byKey) opener.current = null
+      close()
     },
     /** Opens the search, or brings the focus to its field again. */
     openSearch: () => open('search', true),
     switchSearch: () => {
-      if (tab === 'search') close()
-      else open('search', true)
+      if (tab !== 'search') return open('search', true)
+      // A key that pressed the button has left the focus on it.
+      opener.current = null
+      close()
     },
   }
 }

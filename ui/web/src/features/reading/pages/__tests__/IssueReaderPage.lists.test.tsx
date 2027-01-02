@@ -342,6 +342,48 @@ describe('the panel', () => {
     expect(announced()).toHaveTextContent('Page 4 of 12')
   })
 
+  it('gives the focus back to the button that a key pressed, and to the pages after O or a choice', async () => {
+    await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
+    const pages = screen.getByRole('region', { name: /Sample Weekly/ })
+    const openWith = async (name: string) => {
+      button(name).focus()
+      await userEvent.keyboard('{Enter}')
+      expect(screen.getByRole('complementary')).toContainElement(document.activeElement as HTMLElement)
+    }
+    for (const name of ['Pages and bookmarks', 'Search this issue']) {
+      await openWith(name)
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('complementary')).toBeNull()
+      expect(button(name)).toHaveFocus()
+    }
+
+    pages.focus()
+    press('o')
+    await userEvent.keyboard('{Escape}')
+    expect(pages).toHaveFocus()
+
+    await openWith('Pages and bookmarks')
+    await userEvent.keyboard('{End}{Enter}')
+    expect(announced()).toHaveTextContent('Page 12 of 12')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(pages).toHaveFocus()
+
+    await userEvent.click(button('Pages and bookmarks'))
+    await userEvent.click(button('Pages and bookmarks'))
+    expect(pages).toHaveFocus()
+  })
+
+  it('gives the focus back from over the pages of a narrow reader, which take none as long as it is there', async () => {
+    reader.stage = NARROW
+    await openIssue()
+    button('Pages and bookmarks').focus()
+    await userEvent.keyboard('{Enter}')
+    expect(document.querySelector('[inert]')).toContainElement(screen.getByRole('button', { name: 'Pages and bookmarks', hidden: true }))
+    await userEvent.keyboard('{Escape}')
+    expect(button('Pages and bookmarks')).toHaveFocus()
+  })
+
   it('closes with Escape and with O before the issue does', async () => {
     await openIssue()
     press('o')
