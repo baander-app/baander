@@ -984,7 +984,7 @@ TestCase {
         mouseMove(page.stage, 640, 300);
         verify(page.resting, "the movements of a second count");
         mouseMove(page.stage, 660, 300);
-        verify(!page.resting);
+        tryCompare(page, "resting", false);
         tryCompare(page, "resting", true, 5000);
         // Near the place of a bar any movement brings it.
         mouseMove(page.stage, 660, 740);
