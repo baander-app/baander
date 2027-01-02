@@ -58,6 +58,15 @@ TEST_CASE("objects are equal whatever the order of their members")
     CHECK(Json::parse(R"({"a":null})") != Json::object());
 }
 
+TEST_CASE("objects stay whole while their array grows")
+{
+    Json list = Json::array();
+    for (int index = 0; index < 20; ++index) list.append(Json::object({{"index", index}, {"name", "entry"}}));
+    for (int index = 0; index < 20; ++index) {
+        CHECK(list.at(static_cast<std::size_t>(index)) == Json::object({{"index", index}, {"name", "entry"}}));
+    }
+}
+
 TEST_CASE("writing json")
 {
     CHECK(Json::object({{"b", 1}, {"a", Json::array({true, nullptr, "x"})}}).dump() == R"({"a":[true,null,"x"],"b":1})");
