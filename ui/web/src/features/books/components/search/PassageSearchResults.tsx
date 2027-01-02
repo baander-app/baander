@@ -19,6 +19,7 @@ import { usePageParam } from '@/shared/hooks/use-page-param'
 import { ContentText, ContentTextList } from '@/shared/typography'
 import { usePassageSearch } from '../../api/hooks'
 import type { BookFind, MatchingBook } from '../../api/types'
+import { placeOfFind, soughtParts } from '../../lib/book-finds'
 import { bookPlaceRoute, bookRoute } from '../../lib/book-routes'
 import { bookCountText, bookFullName } from '../../lib/book-text'
 import { areWordsTooCommon } from '../../lib/refusals'
@@ -28,7 +29,7 @@ const BOOKS_PER_PAGE = 20
 
 function FoundBook({ book, passageCount, finds, query }: MatchingBook & { query: string }) {
   const { publicId, title, language, authors } = book
-  const placeOf = ({ section, words: [[character]] }: BookFind) => ({ section, character })
+  const placeOf = (find: BookFind) => placeOfFind({ ...find, words: soughtParts(find.words, query) })
 
   return (
     <FoundItem aria-label={bookFullName(book)}>

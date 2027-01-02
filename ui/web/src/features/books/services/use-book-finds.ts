@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import type { BookFind } from '../api/types'
+import { soughtParts } from '../lib/book-finds'
 import { useBookSearch } from './opened-book'
 
 const NO_FINDS: BookFind[] = []
@@ -21,7 +22,9 @@ export function useBookFinds(bookId: string, query: string): BookFinds {
     if (hasNextPage && !isFetching && !isError) fetchNextPage().catch(() => undefined)
   }, [hasNextPage, isFetching, isError, fetchNextPage])
 
-  const finds = useMemo(() => data?.pages.flatMap(page => page.data) ?? NO_FINDS, [data])
+  const finds = useMemo(() => data?.pages.flatMap(page => (
+    page.data.map(find => ({ ...find, words: soughtParts(find.words, query) }))
+  )) ?? NO_FINDS, [data, query])
 
   return { finds, total: data?.pages[0].meta.total ?? 0, isPending: query !== '' && isPending, isLoadingError, refetch }
 }

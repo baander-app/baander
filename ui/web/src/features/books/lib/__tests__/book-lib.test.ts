@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aBook, aBookmark, aHighlight } from '../../__tests__/fixtures'
+import { soughtParts } from '../book-finds'
 import { bookFieldProblems, bookFields, changedBookFields } from '../book-form'
 import { bookMarkName, placeName, restoring, withBookMarkChange } from '../book-marks'
 import { percent } from '../book-state'
@@ -9,6 +10,30 @@ import { outsideAddress } from '../outside-address'
 describe('a share in percent', () => {
   it.each([[0, '0'], [0.29, '29'], [0.3899, '38'], [0.9999, '99'], [1, '100']])('writes %d as %s', (share, number) => {
     expect(percent(share)).toBe(`${number}\u00a0%`)
+  })
+})
+
+describe('the parts of a text that a find marks', () => {
+  /** The places of words in a text, as the server answers them. */
+  const placesOf = (text: string, words: readonly string[]) => (
+    [...text.matchAll(new RegExp(`\\b(?:${words.join('|')})\\b`, 'gi'))].map(({ 0: word, index }): [number, number] => [index, index + word.length])
+  )
+  const marked = (text: string, query: string, words: readonly string[]) => (
+    soughtParts(placesOf(text, words), query).map(([start, end]) => text.slice(start, end))
+  )
+
+  it('are the whole phrase, and not the same small words beside it', () => {
+    const text = 'the end of the road, and then the lamp of the harbour master by the door of the inn'
+
+    expect(marked(text, 'the lamp of the harbour', ['the', 'lamp', 'of', 'harbour'])).toEqual(['the lamp of the harbour'])
+    expect(marked('He said: the lamp, of the harbour', 'the lamp of the harbour', ['the', 'lamp', 'of', 'harbour'])).toEqual(['the lamp, of the harbour'])
+  })
+
+  it('are all words of a find that does not hold them as a phrase', () => {
+    expect(marked('the lamp stood dark over the old harbour', 'harbour lamp', ['harbour', 'lamp'])).toEqual(['lamp', 'harbour'])
+    expect(marked('the lamp, the lamp!', 'lamp', ['lamp'])).toEqual(['lamp', 'lamp'])
+    // The server has the words in quotation marks as one.
+    expect(soughtParts([[10, 30], [32, 52]], '“the lamp of the harbour”')).toEqual([[10, 30], [32, 52]])
   })
 })
 

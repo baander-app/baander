@@ -698,6 +698,17 @@ describe('the search', () => {
     expect(engine().sent('go').at(-1)?.to).toEqual({ section: 2, character: 2000 })
   })
 
+  it('outlines a phrase as a whole, and leads to it and not to the same small words before it', async () => {
+    // "the door, … the lamp of the harbour … of"
+    const words = [[10, 13], [60, 63], [64, 68], [69, 71], [72, 75], [76, 83], [95, 97]]
+    server.on('GET', `${PATH}/search`, { data: [{ ...find(60), words }], meta: { current_page: 1, last_page: 1, per_page: 100, total: 1 } })
+    await open({}, '?q=the+lamp+of+the+harbour')
+    const strip = within(await screen.findByRole('group', { name: 'Finds' }))
+    expect(engine().sent('finds').at(-1)?.finds).toEqual([{ section: 2, start: 60, end: 83 }])
+    fireEvent.click(strip.getByRole('button', { name: 'Next find' }))
+    expect(engine().sent('go').at(-1)?.to).toEqual({ section: 2, character: 60 })
+  })
+
   it('leads from find to find with the strip in the lower bar, and marks the chosen one', async () => {
     server.on('GET', `${PATH}/search`, { data: [find(40), find(95), find(2000)], meta: { current_page: 1, last_page: 1, per_page: 100, total: 3 } })
     await open({}, '?q=harbour')
