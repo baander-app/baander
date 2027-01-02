@@ -1202,7 +1202,7 @@ The panel has the tabs Contents, Bookmarks and Search.
   the `selected` fill, and the list opens with it in the middle. A heading that leads nowhere is muted and takes no
   press. The list is one stop of the Tab key; Up, Down, Home and End move in it.
 - **Bookmarks** shows chapter and share above each note or passage, and above the first words at a bookmark without a
-  note, without a heading that names its chapter already. **Search** shows them above the line of a find, and says how
+  note, without a heading that names its chapter already. The page Bookmarks shows the same. **Search** shows them above the line of a find, and says how
   many finds the book has. A book of pictures alone has neither this tab nor the button for it.
 
 Bookmarks stand at words and not at pages.
