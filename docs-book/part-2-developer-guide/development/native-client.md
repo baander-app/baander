@@ -129,26 +129,46 @@ builds `baander-books`, the browser view for books. It requires Qt WebEngine and
 `baander-tv` of the same version. On macOS and Windows the view is part of the package.
 
 `ui/qt/packaging/build-macos.sh` builds a DMG from an existing macOS build and media
-prefix, copies the media dylibs into the bundle, rewrites their install names and
-rpath entries to `@rpath`/`@loader_path`, adds the license texts and signs with a
+prefix. `macdeployqt` collects Qt and the other libraries in the bundle, and the script
+stops when a program or library of the bundle needs one that neither the bundle nor
+macOS has, or a later macOS than the app names. It adds the license texts and signs with a
 Developer ID identity when `--sign-identity` is supplied; `--notary-profile`
 submits and staples the DMG. Without an identity the bundle receives an ad-hoc
 signature. `ui/qt/packaging/build-windows.ps1` builds a portable ZIP with
-`windeployqt`, the media DLLs and licenses, and optionally compiles the per-user
-Inno Setup installer from `ui/qt/packaging/windows/installer.iss.in` when
-`-Installer` is given; neither needs administrator rights.
+`windeployqt`, the media DLLs, what these need from MSYS2 and the licenses, and
+optionally compiles the per-user Inno Setup installer from
+`ui/qt/packaging/windows/installer.iss.in` when `-Installer` is given; neither needs
+administrator rights. Both kinds of package can be started for a check:
+`check-start-macos.sh` and `check-start-windows.ps1` run `baander --check-start` from
+them, where none of the build's tools are in reach, and print which parts of the client
+work.
 
-`.github/workflows/qt-release.yaml` runs on `v*` tags or a manual dispatch with an
-existing tag input. It builds the Linux RPMs, macOS DMG and Windows package in four
-jobs, restores the same Qt media prefix caches as CI, runs the route and media
-checks, and attaches the packages with `SHA256SUMS.txt` to a GitHub release. A tag
-containing a hyphen is marked as a prerelease. macOS signing uses optional
-`QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`,
-`QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and
-`QT_MACOS_NOTARY_PASSWORD` secrets; without them the release job writes an ad-hoc
-signed, unnotarized DMG. The workflow has not run yet: no macOS or Windows package has
-been built, signed or started. CI builds the media prefix on both systems and links and
-runs two test programs against it.
+`.github/workflows/qt-packages.yaml` does all of this on GitHub's Windows machine and on
+its Macs with an Apple and an Intel chip: it builds the media prefix and the client, runs
+the tests, makes the packages and starts the client from them. On a `v*` tag, or when it is
+started by hand with an existing tag, it also builds the Linux RPMs and attaches
+everything with `SHA256SUMS.txt` to a GitHub release. A tag containing a hyphen is marked
+as a prerelease. The [client's README](../../../ui/qt/README.md#desktop-packaging-and-release)
+lists the targets and the secrets for signing on macOS. No release has been made yet.
+
+### Trial packages
+
+A run of `qt-packages.yaml` offers the packages of every target that passed on its page,
+under "Artifacts", for seven days: an installer and a ZIP for Windows 10 and 11, and a DMG
+each for Macs with an Apple chip (`arm64`) and with an Intel chip (`x86_64`), from macOS 15
+on. GitHub asks for a login before the download. They are not releases. Their name carries
+the number of the run and the commit, as in `0.1.0-trial.42.g1a2b3c4d5`; `baander --version`
+shows it too, so name it in a report.
+
+Nobody has signed them, and both systems say so at the first start:
+
+- **macOS.** Drag Bånder from the DMG into Applications and open it. macOS refuses. Open
+  System Settings, go to Privacy & Security, scroll to Security and choose "Open Anyway"
+  within an hour of the attempt. Later starts need nothing. After each new package macOS
+  may ask for the password of the login keychain before Bånder can read its key, because
+  without a signature it takes every build for another program.
+- **Windows.** "Windows protected your PC" appears. Choose "More info" and then "Run
+  anyway". A computer with Smart App Control switched on runs no unsigned program.
 
 ## The Android app
 
