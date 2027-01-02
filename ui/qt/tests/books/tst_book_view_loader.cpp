@@ -1,6 +1,7 @@
 #include "desktop/book_view_loader.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QRegularExpression>
 #include <QTest>
@@ -8,7 +9,32 @@
 using namespace Qt::StringLiterals;
 using baander::desktop::bookViewModule;
 
-/** Its folder has a view for books of another version beside it, where the app looks first. */
+namespace {
+
+/** Where the app looks first, with a view for books of another version. */
+QString viewPath()
+{
+#if defined(Q_OS_WIN)
+    return QCoreApplication::applicationDirPath() + u"/baander-book-view.dll"_s;
+#elif defined(Q_OS_MACOS)
+    return QDir::cleanPath(QCoreApplication::applicationDirPath() + u"/../../../baander-book-view.dylib"_s);
+#else
+    return QCoreApplication::applicationDirPath() + u"/baander-book-view.so"_s;
+#endif
+}
+
+/** The package that Linux has for the view. Elsewhere the view comes with the app. */
+QString remedy()
+{
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    return u"again to read books"_s;
+#else
+    return u"baander-books "_s + QStringLiteral(PACKAGED_VERSION);
+#endif
+}
+
+} // namespace
+
 class BookViewLoaderTest : public QObject
 {
     Q_OBJECT
@@ -20,17 +46,18 @@ private slots:
         const auto module = bookViewModule();
         QVERIFY(!module);
         QVERIFY2(module.error().contains(u"belongs to another version of Bånder"_s), qPrintable(module.error()));
-        QVERIFY2(module.error().contains(QStringLiteral(PACKAGED_VERSION)), qPrintable(module.error()));
+        QVERIFY2(module.error().contains(remedy()), qPrintable(module.error()));
     }
 
-    void withoutAViewTheSentenceNamesItsPackage()
+    void withoutAViewTheSentenceNamesTheRemedy()
     {
-        const QString file = QCoreApplication::applicationDirPath() + u"/baander-book-view.so"_s;
+        const QString file = viewPath();
         QVERIFY(QFile::rename(file, file + u".away"_s));
         const auto module = bookViewModule();
         QVERIFY(QFile::rename(file + u".away"_s, file));
         QVERIFY(!module);
-        QVERIFY2(module.error().contains(u"Install baander-books "_s + QStringLiteral(PACKAGED_VERSION)), qPrintable(module.error()));
+        QVERIFY2(module.error().contains(u"Install "_s), qPrintable(module.error()));
+        QVERIFY2(module.error().contains(remedy()), qPrintable(module.error()));
     }
 };
 
