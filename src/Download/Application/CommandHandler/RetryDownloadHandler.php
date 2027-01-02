@@ -66,9 +66,9 @@ final readonly class RetryDownloadHandler
     #[AsMessageHandler]
     public function __invoke(RetryDownloadCommand $command): RequestedDownload|DownloadRefusal|DownloadChoiceReason|null
     {
-        $this->admission->readmit();
+        $stored = $this->admission->readmit();
 
-        return $this->transaction->run(function () use ($command): RequestedDownload|DownloadRefusal|DownloadChoiceReason|null {
+        return $this->transaction->run(function () use ($command, $stored): RequestedDownload|DownloadRefusal|DownloadChoiceReason|null {
             $this->downloads->lockRequests($command->member);
             $failed = $this->downloads->findByPublicId($command->download);
             if ($failed === null || !$failed->getUserId()->equals($command->member)) {
@@ -87,12 +87,12 @@ final readonly class RetryDownloadHandler
             }
 
             return $source->pin->matches($failed->getState()->sourcePin)
-                ? $this->requeue($command)
-                : $this->replace($failed, $publicId);
+                ? $this->requeue($command, $stored)
+                : $this->replace($failed, $publicId, $stored);
         });
     }
 
-    private function requeue(RetryDownloadCommand $command): RequestedDownload
+    private function requeue(RetryDownloadCommand $command, ?int $stored): RequestedDownload
     {
         $this->downloads->lockAdmission();
         $download = $this->downloads->lockOwned($command->member, $command->download);
@@ -103,7 +103,7 @@ final readonly class RetryDownloadHandler
         $this->intake->assertBelowActiveLimit($command->member);
         $download->requeue();
         if (!$download->getSelection()->original) {
-            $this->admission->admit($download);
+            $this->admission->admit($download, $stored);
         }
         $this->downloads->save($download);
         $this->checksums->start($download);
@@ -111,7 +111,7 @@ final readonly class RetryDownloadHandler
         return new RequestedDownload($download, false);
     }
 
-    private function replace(OfflineDownload $failed, PublicId $video): RequestedDownload|DownloadRefusal|DownloadChoiceReason
+    private function replace(OfflineDownload $failed, PublicId $video, ?int $stored): RequestedDownload|DownloadRefusal|DownloadChoiceReason
     {
         $member = $failed->getUserId();
         $requestId = 'retry:' . $failed->getPublicId()->toString();
@@ -127,7 +127,7 @@ final readonly class RetryDownloadHandler
         }
 
         return $offered instanceof OfferedDownload
-            ? new RequestedDownload($this->intake->enqueue($member, $failed->getDevicePublicId(), $device, $offered, $requestId), true)
+            ? new RequestedDownload($this->intake->enqueue($member, $failed->getDevicePublicId(), $device, $offered, $requestId, $stored), true)
             : $offered;
     }
 

@@ -54,8 +54,12 @@ final readonly class DownloadIntake
         }
     }
 
-    /** @throws ConflictException when the member is at their limit of downloads at once */
-    public function enqueue(Uuid $member, PublicId $device, DownloadDevice $capabilities, OfferedDownload $offered, string $requestId): OfflineDownload
+    /**
+     * @param ?int $stored what StorageAdmission::readmit() answered before the transaction
+     *
+     * @throws ConflictException when the member is at their limit of downloads at once
+     */
+    public function enqueue(Uuid $member, PublicId $device, DownloadDevice $capabilities, OfferedDownload $offered, string $requestId, ?int $stored): OfflineDownload
     {
         $this->assertBelowActiveLimit($member);
         $source = $offered->source;
@@ -67,7 +71,7 @@ final readonly class DownloadIntake
             if ($bytes !== null && $bytes > 0) {
                 $download->reserve($bytes);
             }
-            $this->admission->admit($download);
+            $this->admission->admit($download, $stored);
         }
         $this->downloads->add($download);
         $this->checksums->start($download);

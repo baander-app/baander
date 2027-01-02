@@ -222,6 +222,16 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         ));
     }
 
+    public function waitingForStorage(int $limit): array
+    {
+        $ids = $this->entityManager->createQuery('SELECT d.publicId FROM ' . self::ENTITY . ' d WHERE d.state = :queued AND d.reason = :storage ORDER BY d.queuedAt, d.id')
+            ->setParameters(['queued' => DownloadState::Queued->value, 'storage' => QueueReason::Storage->value])
+            ->setMaxResults(max(1, $limit))
+            ->getSingleColumnResult();
+
+        return array_map(static fn (mixed $id): PublicId => PublicId::fromString((string) $id), array_values($ids));
+    }
+
     public function lockWaitingForStorage(int $limit): array
     {
         // SQL because DQL has no SKIP LOCKED. A download a cancellation or an account departure

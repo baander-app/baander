@@ -95,6 +95,9 @@ interface OfflineDownloadRepositoryInterface
     /** @return list<int> the reservations, each once, of the downloads that wait for storage and were queued before this one */
     public function reservationsWaitingAhead(OfflineDownload $download): array;
 
+    /** @return list<PublicId> up to the limit of the downloads that wait for storage, in queue order and without a lock */
+    public function waitingForStorage(int $limit): array;
+
     /**
      * Locks up to the limit of the downloads that wait for storage FOR UPDATE in queue order,
      * skipping the ones another transaction holds, and returns them as locked. Requires an open

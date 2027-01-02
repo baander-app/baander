@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Download;
 
 use App\Auth\Domain\Model\GuestAccountExpiry;
 use App\Auth\Domain\Model\User;
+use App\Download\Application\Port\DownloadFilesInterface;
 use App\Download\Application\Port\DownloadStorageSpaceInterface;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Shared\Domain\Model\PublicId;
@@ -328,6 +329,31 @@ final class DownloadRequestTest extends TestCase
         $behind = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 40_000_000]);
 
         self::assertSame(['storage', 'storage'], [$waiting['reason'], $behind['reason']], 'Without the 700 MB file the disk holds 880 MB.');
+    }
+
+    /** Every request for a download waits for the admission lock, and a slow disk takes long to read all directories. */
+    public function testTheStorageIsMeasuredBeforeTheTransactionWithTheAdmissionLock(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $device = $this->device($member);
+        $outside = $this->connection->getTransactionNestingLevel();
+        $measured = [];
+        $files = self::createStub(DownloadFilesInterface::class);
+        $files->method('storedBytes')->willReturnCallback(function () use (&$measured): int {
+            $measured[] = $this->connection->getTransactionNestingLevel();
+
+            return 700_000_000;
+        });
+        self::getContainer()->set(DownloadFilesInterface::class, $files);
+        $this->space->free = 300_000_000;
+
+        $waiting = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 400_000_000]);
+        $behind = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 40_000_000]);
+
+        self::assertSame(['storage', 'storage'], [$waiting['reason'], $behind['reason']]);
+        self::assertSame([$outside], $measured, 'Once, for the second request, which another one waits before.');
     }
 
     public function testTheListShowsQueuePositionsPausedFirstThenInOrderOfCreation(): void

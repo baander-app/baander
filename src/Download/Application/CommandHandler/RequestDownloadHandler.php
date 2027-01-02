@@ -70,16 +70,14 @@ final readonly class RequestDownloadHandler
         if (!$offered instanceof OfferedDownload) {
             return $offered;
         }
-        if (!$offered->selection->original) {
-            $this->admission->readmit();
-        }
+        $stored = $offered->selection->original ? null : $this->admission->readmit();
 
-        return $this->transaction->run(function () use ($command, $offered): RequestedDownload {
+        return $this->transaction->run(function () use ($command, $offered, $stored): RequestedDownload {
             $this->downloads->lockRequests($command->member);
             $existing = $this->downloads->findByRequestId($command->member, $command->requestId);
 
             return $existing === null
-                ? new RequestedDownload($this->intake->enqueue($command->member, $command->device, $command->capabilities, $offered, $command->requestId), true)
+                ? new RequestedDownload($this->intake->enqueue($command->member, $command->device, $command->capabilities, $offered, $command->requestId, $stored), true)
                 : new RequestedDownload($existing, false);
         });
     }
