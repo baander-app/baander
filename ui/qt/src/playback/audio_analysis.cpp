@@ -15,6 +15,12 @@
 #include <vector>
 
 #if BAANDER_QT_HAVE_FFMPEG
+#ifdef Q_OS_UNIX
+#include <locale.h>
+#ifdef Q_OS_MACOS
+#include <xlocale.h>
+#endif
+#endif
 extern "C" {
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersink.h>
@@ -102,6 +108,28 @@ struct AudioAnalysis::Arrivals
 };
 
 #if BAANDER_QT_HAVE_FFMPEG
+/**
+ * The C locale for this thread. FFmpeg reads the arguments of its filters with sscanf, which takes the decimal point
+ * from the locale, and on macOS the order of letters as well: there `[A-Z]` also matches the `c` of a channel's number.
+ */
+class CLocale
+{
+public:
+    CLocale() = default;
+    Q_DISABLE_COPY_MOVE(CLocale)
+#ifdef Q_OS_UNIX
+    ~CLocale()
+    {
+        uselocale(previous_);
+        freelocale(locale_);
+    }
+
+private:
+    locale_t locale_ = newlocale(LC_ALL_MASK, "C", nullptr);
+    locale_t previous_ = uselocale(locale_);
+#endif
+};
+
 class AudioAnalysis::Measurement
 {
 public:
@@ -119,6 +147,7 @@ public:
         graph_->nb_threads = 1;
         const QString text = QStringLiteral("abuffer@in=time_base=1/%1:sample_rate=%1:sample_fmt=flt:channel_layout=%2,%3,abuffersink@out")
                                  .arg(QString::number(sampleRate), QString::fromUtf8(name), filters());
+        [[maybe_unused]] const CLocale locale;
         AVFilterInOut *inputs = nullptr;
         AVFilterInOut *outputs = nullptr;
         const int parsed = avfilter_graph_parse2(graph_.get(), text.toUtf8().constData(), &inputs, &outputs);

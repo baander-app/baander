@@ -227,6 +227,7 @@ struct EngineFixture
         backend = fake.get();
         engine.setApiClient(&api);
         engine.setBackend(std::move(fake));
+        engine.setNativeWindowPossible(true);
         engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::NativeWindow);
         engine.setFillsScreen(true);
         engine.setMpvOptionOverrides({{QStringLiteral("vo"), QStringLiteral("null")},

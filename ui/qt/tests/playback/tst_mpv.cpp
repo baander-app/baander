@@ -214,7 +214,11 @@ private slots:
         QString error;
         QVERIFY2(player.initialize(options, &error), qPrintable(error));
         QCOMPARE(player.propertyString(u"target-colorspace-hint"_s), u"no"_s);
+#ifdef Q_OS_MACOS
+        QCOMPARE(player.propertyString(u"gpu-api"_s), u"auto"_s);
+#else
         QCOMPARE(player.propertyString(u"gpu-api"_s), u"opengl"_s);
+#endif
     }
 
     void coalescesPositionNotificationsForUiBindings()
