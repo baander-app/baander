@@ -92,7 +92,7 @@ public:
     Signal<const std::string &, const std::string &> noticeReceived;
     /** Somebody joined or left the followed party (user, `join` or `leave`, reason). */
     Signal<const std::string &, const std::string &, const std::string &> memberEvent;
-    /** A party rule turned a request on the socket down (reason, its sentence). */
+    /** A request on the socket was turned down by a party rule, or the server was too busy for it (reason, its sentence). */
     Signal<const std::string &, const std::string &> refused;
 
 private:
@@ -109,6 +109,7 @@ private:
     void setFollowed(std::string session);
     void applyState(const Json &state);
     void enterRoom();
+    bool join(Json message = Json::object());
     void receive(const Json &message);
     void receiveNotice(const std::string &session, const std::string &notice);
     void addNext(const std::string &kind, std::vector<std::string> ids, Done done);
@@ -116,6 +117,10 @@ private:
     /** With an id, by which the server knows a request that it gets twice. */
     bool request(std::string_view type, Json message = Json::object());
     bool step(std::string_view type);
+    /** The server had no time for the request with this id. */
+    void overloaded(const std::string &requestId);
+    void forgetRequest();
+    void forgetUnanswered();
 
     Loop &loop_;
     ApiClient *api_ = nullptr;
@@ -138,6 +143,18 @@ private:
         Json device;
     };
     std::optional<Step> stepOnceConnected_;
+    struct Request
+    {
+        Json message;
+        int repeats = 0;
+    };
+    Request join_;
+    Timer joinTimer_;
+    /** The latest request with an id that the server has not answered. */
+    std::optional<Request> unanswered_;
+    /** The ids of the unanswered ones before it. */
+    std::vector<std::string> superseded_;
+    Timer repeatTimer_;
     /** One reading of the party. */
     Scope reading_;
     /** The time of one account. */

@@ -15,6 +15,13 @@ namespace {
 constexpr seconds kFirstRetry{1};
 constexpr seconds kLongestRetry{30};
 
+/** A request the server had no time for is sent again, and so is a join that nothing answers. */
+constexpr seconds kRepeatAfter{1};
+constexpr seconds kJoinAnswer{10};
+constexpr int kRepeats = 3;
+constexpr const char *kOverloaded = "rate_limited";
+constexpr const char *kOverloadedSentence = "The server is busy, and your change to the party was not made. Try again in a moment.";
+
 /** The notices after which the account no longer takes part in the party they name. */
 constexpr auto kDepartures = std::to_array<std::string_view>({
     "left", "removed", "removed_by_administrator", "access_ended", "party_ended", "party_ended_by_administrator",
@@ -28,6 +35,12 @@ PartyClient::PartyClient(Loop &loop)
         if (socket_ != nullptr) socket_->send(Json::object({{"type", "party.time"}, {"clientTime", number}}));
     })
     , retryTimer_(loop, [this] { read(); })
+    , joinTimer_(loop, [this] {
+        if (join_.repeats++ < kRepeats && send("party.join", join_.message)) joinTimer_.start(kJoinAnswer);
+    })
+    , repeatTimer_(loop, [this] {
+        if (unanswered_ && connected_) socket_->send(unanswered_->message);
+    })
 {
 }
 
@@ -67,6 +80,7 @@ bool PartyClient::forget()
     room_.clear();
     leaveOnceConnected_.clear();
     stepOnceConnected_.reset();
+    forgetUnanswered();
     return true;
 }
 
@@ -79,6 +93,7 @@ void PartyClient::opened()
 {
     room_.clear();
     clock_.stop();
+    forgetUnanswered();
     connected_ = true;
     retryDelay_ = kFirstRetry;
     auto start = attachment_.callback([this] {
@@ -97,6 +112,7 @@ void PartyClient::closed()
     room_.clear();
     stopReading();
     clock_.stop();
+    forgetUnanswered();
     connected_ = false;
     changed();
 }
@@ -159,6 +175,7 @@ void PartyClient::setFollowed(std::string session)
     sessionId_ = std::move(session);
     state_ = {};
     stepOnceConnected_.reset();
+    forgetUnanswered();
     if (sessionId_.empty()) {
         stopReading();
         clock_.stop();
@@ -193,7 +210,16 @@ bool PartyClient::hasControl() const
 
 void PartyClient::enterRoom()
 {
-    if (room_ != sessionId_ && send("party.join")) room_ = sessionId_;
+    if (room_ != sessionId_) join();
+}
+
+bool PartyClient::join(Json message)
+{
+    if (!send("party.join", message)) return false;
+    room_ = sessionId_;
+    join_ = {.message = std::move(message)};
+    joinTimer_.start(kJoinAnswer);
+    return true;
 }
 
 void PartyClient::follow(const std::string &session)
@@ -208,9 +234,7 @@ void PartyClient::follow(const std::string &session)
 
 bool PartyClient::playHere(const std::string &device)
 {
-    if (!send("party.join", Json::object({{"deviceId", device}}))) return false;
-    room_ = sessionId_;
-    return true;
+    return join(Json::object({{"deviceId", device}}));
 }
 
 void PartyClient::leave(Done done)
@@ -262,7 +286,42 @@ bool PartyClient::report(Json report)
 bool PartyClient::request(std::string_view type, Json message)
 {
     message.set("requestId", loop_.uuid());
-    return send(type, std::move(message));
+    message.set("type", type);
+    message.set("sessionId", sessionId_);
+    if (!send(type, message)) return false;
+    repeatTimer_.stop();
+    // A repeated join still opens the room, but it must not make this device play again after a step out.
+    join_.message = Json::object();
+    if (unanswered_) superseded_.push_back(unanswered_->message["requestId"].string());
+    unanswered_ = {.message = std::move(message)};
+    return true;
+}
+
+void PartyClient::overloaded(const std::string &requestId)
+{
+    const bool isLatest = unanswered_ && unanswered_->message["requestId"].string() == requestId;
+    // Other clients share the socket.
+    if (!isLatest && std::erase(superseded_, requestId) == 0) return;
+    // Only the latest request is sent again: an earlier one would undo it.
+    if (isLatest && unanswered_->repeats < kRepeats) {
+        ++unanswered_->repeats;
+        return repeatTimer_.start(kRepeatAfter);
+    }
+    if (isLatest) forgetRequest();
+    refused(kOverloaded, kOverloadedSentence);
+}
+
+void PartyClient::forgetRequest()
+{
+    unanswered_.reset();
+    superseded_.clear();
+    repeatTimer_.stop();
+}
+
+void PartyClient::forgetUnanswered()
+{
+    forgetRequest();
+    joinTimer_.stop();
 }
 
 bool PartyClient::send(std::string_view type, Json message)
@@ -302,7 +361,12 @@ void PartyClient::receive(const Json &message)
 {
     const std::string type = message["type"].string();
     const std::string session = message["sessionId"].string();
-    if (type == "party.state") {
+    const std::string request = message["requestId"].string();
+    if (type == "error" && message["reason"].string() == kOverloaded) return overloaded(request);
+    if (!request.empty() && unanswered_ && unanswered_->message["requestId"].string() == request) forgetRequest();
+    if (type == "party.joined") {
+        if (session == sessionId_) joinTimer_.stop();
+    } else if (type == "party.state") {
         applyState(message["party"]);
     } else if (type == "party.time") {
         if (const auto time = parseIsoTime(message["serverTime"].string())) clock_.receive(message["clientTime"].integer(), *time);
@@ -313,7 +377,10 @@ void PartyClient::receive(const Json &message)
     } else if (type == "error") {
         // The socket's errors also carry codes that are none of the party's.
         const std::string reason = message["reason"].string();
-        if (const auto sentence = partyRefusal(reason)) refused(reason, std::string(*sentence));
+        if (const auto sentence = partyRefusal(reason)) {
+            joinTimer_.stop();
+            refused(reason, std::string(*sentence));
+        }
     }
 }
 

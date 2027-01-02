@@ -94,6 +94,7 @@ final class WebSocketPusher
         $server = $this->server ?? throw new \LogicException('No WebSocket server is attached to this worker.');
         $closed = 0;
         foreach ($this->registry->getUserConnectionFds($userId) as $fd) {
+            $this->registry->end($fd);
             if ($server->isEstablished($fd) && $server->disconnect($fd, $code, $reason)) {
                 ++$closed;
             }
@@ -139,6 +140,7 @@ final class WebSocketPusher
     public function close(int $fd, int $code, string $reason): bool
     {
         $server = $this->server ?? throw new \LogicException('No WebSocket server is attached to this worker.');
+        $this->registry->end($fd);
 
         return ($server->isEstablished($fd) && $server->disconnect($fd, $code, $reason)) || $server->close($fd);
     }

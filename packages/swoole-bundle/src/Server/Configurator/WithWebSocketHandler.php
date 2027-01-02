@@ -34,8 +34,11 @@ final class WithWebSocketHandler implements Configurator
 
     public function configure(Server $server): void
     {
-        $server->on('Handshake', function (SwooleRequest $request, SwooleResponse $response): void {
-            $this->handleHandshake($request, $response);
+        $server->on('Handshake', function (SwooleRequest $request, SwooleResponse $response) use ($server): void {
+            $this->coWrapper->go(fn () => $this->controller->onHandshake(
+                (int) $request->fd,
+                fn () => $this->handleHandshake($server, $request, $response),
+            ));
         });
         $server->on('Message', $this->handleMessage(...));
         $server->on('Close', $this->handleClose(...));
@@ -45,59 +48,72 @@ final class WithWebSocketHandler implements Configurator
      * Handles the WebSocket handshake. Validates Origin header, authenticates
      * the request, and upgrades the connection on success.
      */
-    private function handleHandshake(SwooleRequest $request, SwooleResponse $response): void
+    private function handleHandshake(Server $server, SwooleRequest $request, SwooleResponse $response): void
     {
-        $this->coWrapper->go(function () use ($request, $response): void {
-            try {
-                if (!$this->validateHandshake($request)) {
-                    $response->status(400);
-                    $response->end('Invalid WebSocket handshake');
+        try {
+            if (!$this->validateHandshake($request)) {
+                $response->status(400);
+                $response->end('Invalid WebSocket handshake');
 
-                    return;
-                }
-
-                if (!$this->validateOrigin($request)) {
-                    $response->status(403);
-                    $response->end('Forbidden: invalid origin');
-
-                    return;
-                }
-
-                $identity = $this->authenticate($request);
-                if ($identity === null) {
-                    $response->status(401);
-                    $response->end('Unauthorized');
-
-                    return;
-                }
-
-                // Complete the WebSocket handshake manually.
-                // Swoole\WebSocket\Server with coroutines does not support $response->upgrade(),
-                // so we send the 101 response with the required Sec-WebSocket-Accept header.
-                $secWebSocketKey = $request->header['sec-websocket-key'] ?? '';
-                $secWebSocketAccept = base64_encode(sha1($secWebSocketKey . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
-
-                $response->header('Upgrade', 'websocket');
-                $response->header('Connection', 'Upgrade');
-                $response->header('Sec-WebSocket-Accept', $secWebSocketAccept);
-                $response->status(101);
-                $response->end();
-
-                // When onHandshake is registered, Swoole does NOT call onOpen.
-                // Invoke the controller's onOpen directly after successful handshake.
-                $fd = (int) $request->fd;
-                $this->controller->onOpen($fd, $identity['user_id'], $identity['access_token_id'], $identity['scopes']);
-            } catch (AuthenticationUnavailableException) {
-                $response->header('Cache-Control', 'no-store');
-                $response->header('Retry-After', '1');
-                $response->status(503);
-                $response->end('Authentication unavailable');
-            } catch (\Throwable) {
-                error_log('[WS Handshake] Authentication or connection registration failed.');
-                $response->status(500);
-                $response->end('Internal server error');
+                return;
             }
-        });
+
+            if (!$this->validateOrigin($request)) {
+                $response->status(403);
+                $response->end('Forbidden: invalid origin');
+
+                return;
+            }
+
+            $identity = $this->authenticate($request);
+            if ($identity === null) {
+                $response->status(401);
+                $response->end('Unauthorized');
+
+                return;
+            }
+
+            // Complete the WebSocket handshake manually.
+            // Swoole\WebSocket\Server with coroutines does not support $response->upgrade(),
+            // so we send the 101 response with the required Sec-WebSocket-Accept header.
+            $secWebSocketKey = $request->header['sec-websocket-key'] ?? '';
+            $secWebSocketAccept = base64_encode(sha1($secWebSocketKey . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+
+            $response->header('Upgrade', 'websocket');
+            $response->header('Connection', 'Upgrade');
+            $response->header('Sec-WebSocket-Accept', $secWebSocketAccept);
+            $response->status(101);
+            $response->end();
+
+            // When onHandshake is registered, Swoole does NOT call onOpen.
+            $this->open($server, (int) $request->fd, $identity);
+        } catch (AuthenticationUnavailableException) {
+            $response->header('Cache-Control', 'no-store');
+            $response->header('Retry-After', '1');
+            $response->status(503);
+            $response->end('Authentication unavailable');
+        } catch (\Throwable) {
+            error_log('[WS Handshake] Authentication failed.');
+            $response->status(500);
+            $response->end('Internal server error');
+        }
+    }
+
+    /**
+     * The client has its 101 already, so only a close tells it that the connection serves nothing.
+     *
+     * @param array{user_id: string, access_token_id: string, scopes: list<string>|null} $identity
+     */
+    private function open(Server $server, int $fd, array $identity): void
+    {
+        try {
+            $this->controller->onOpen($fd, $identity['user_id'], $identity['access_token_id'], $identity['scopes']);
+        } catch (\Throwable) {
+            error_log('[WS Handshake] Connection registration failed.');
+            if (!$server instanceof WebSocketServer || !$server->disconnect($fd, SWOOLE_WEBSOCKET_CLOSE_SERVER_ERROR, 'The connection could not be opened')) {
+                $server->close($fd);
+            }
+        }
     }
 
     private function handleMessage(Server $server, Frame $frame): void

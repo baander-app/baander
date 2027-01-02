@@ -155,6 +155,7 @@ private:
     void registerDevice();
     void retryRegistration();
     void receive(const Json &message);
+    void overloaded(const std::string &requestId);
     void bind(const Json &endpoint);
     void letGoUnlessNamed();
     void dispatchCommands();
@@ -200,6 +201,7 @@ private:
     milliseconds observeInterval_{10'000};
     Timer observeTimer_;
     Timer signTimer_;
+    Timer overloadTimer_;
 
     /** The revision whose commands run. */
     std::int64_t commandRevision_ = -1;

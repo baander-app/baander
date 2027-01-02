@@ -189,6 +189,7 @@ private:
         if (message.value(QStringLiteral("sessionId")).toString() != id) return;
         const QString device = message.value(QStringLiteral("deviceId")).toString();
         if (type == QStringLiteral("party.join")) {
+            server.send(socket, {{QStringLiteral("type"), QStringLiteral("party.joined")}, {QStringLiteral("sessionId"), id}});
             if (!device.isEmpty()) {
                 setDevice(device);
                 memberState = QStringLiteral("following");

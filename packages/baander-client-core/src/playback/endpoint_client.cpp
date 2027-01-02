@@ -18,6 +18,7 @@ constexpr seconds kRegistrationAnswer{15};
 constexpr seconds kRegistrationRetry{1};
 /** The server tells the other devices after three seconds that this one does not answer. */
 constexpr seconds kSignOfLife{1};
+constexpr seconds kObserveAgain{1};
 
 /** Only the text tells it: every refusal has the reason `playback_refused`. */
 constexpr std::string_view kUnknownKind = "Unsupported playback destination kind.";
@@ -83,6 +84,7 @@ PlaybackEndpointClient::PlaybackEndpointClient(Loop &loop)
         // A command that takes longer, as one that loads a title over a slow connection.
         if (std::ranges::any_of(effects_, [](const auto &effect) { return !effect.second.outcome; })) sendObserve();
     })
+    , overloadTimer_(loop, [this] { sendObserve(); })
 {
 }
 
@@ -185,6 +187,7 @@ void PlaybackEndpointClient::handleSocketClosed()
     registrationPending_ = false;
     observeTimer_.stop();
     signTimer_.stop();
+    overloadTimer_.stop();
 }
 
 void PlaybackEndpointClient::bind(const Json &endpoint)
@@ -211,6 +214,7 @@ void PlaybackEndpointClient::receive(const Json &message)
 {
     const std::string type = message["type"].string();
     if (type == "session.snapshot") return acceptSnapshot(message["data"]);
+    if (type == "error" && message["reason"].string() == "rate_limited") return overloaded(message["requestId"].string());
     if (type != "session.error") return;
     // Of what this endpoint sends, only a control has an ID.
     if (const std::string request = message["requestId"].string(); !request.empty()) return controlRefused(request);
@@ -223,6 +227,14 @@ void PlaybackEndpointClient::receive(const Json &message)
     }
     retryRegistration();
     failed(text.empty() ? "Playback coordination was refused." : text);
+}
+
+/** The server dropped a message that one of the clients on this socket had sent. */
+void PlaybackEndpointClient::overloaded(const std::string &requestId)
+{
+    if (!requestId.empty()) return controlRefused(requestId);
+    // It may have been an acknowledgement. The answer to an observation names the open commands again.
+    if (registered_ && !effects_.empty() && !overloadTimer_.isActive()) overloadTimer_.start(kObserveAgain);
 }
 
 void PlaybackEndpointClient::acceptSnapshot(const Json &snapshot)

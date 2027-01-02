@@ -138,7 +138,7 @@ final class WithWebSocketHandlerHandshakeTest extends TestCase
             });
             $log = file_get_contents($path);
             self::assertIsString($log);
-            self::assertStringContainsString('Authentication or connection registration failed.', $log);
+            self::assertStringContainsString('Authentication failed.', $log);
             self::assertStringNotContainsString(self::TICKET, $log);
             self::assertStringNotContainsString('Private', $log);
             self::assertSame(500, $reply['status']);

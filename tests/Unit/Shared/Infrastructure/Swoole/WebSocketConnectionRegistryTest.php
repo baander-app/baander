@@ -42,6 +42,20 @@ final class WebSocketConnectionRegistryTest extends TestCase
 
     // --- Access token of a connection ---
 
+    public function testOnlyARegisteredConnectionCanBeEnded(): void
+    {
+        $registry = WebSocketConnectionRegistry::create();
+        $registry->addConnection(1, 'user-1', 0, 'token-1');
+
+        $registry->end(1);
+        $registry->end(2);
+
+        self::assertTrue($registry->isEnded(1));
+        self::assertSame('user-1', $registry->getConnection(1)['user_id'] ?? null);
+        self::assertFalse($registry->isEnded(2));
+        self::assertNull($registry->getConnection(2), 'A connection that is gone gets no row.');
+    }
+
     public function testAnAccessTokenIdOfTheFullLengthRoundTrips(): void
     {
         $tokenId = str_repeat('t', WebSocketConnectionRegistry::ACCESS_TOKEN_ID_BYTES);

@@ -196,6 +196,112 @@ TEST_CASE("requests carry an id and need a connection")
     CHECK_FALSE(f.party.last("party.command").contains("position"));
 }
 
+TEST_CASE("a request the server had no time for is sent again, and then reported")
+{
+    PartyFixture f;
+    REQUIRE(f.join());
+    Strings refusals;
+    const Connection listener = f.client->refused.connect([&](const std::string &reason, const std::string &) { refusals.push_back(reason); });
+    const auto tooBusyFor = [&f](const Json &request) {
+        f.server.broadcast(Json::object({{"type", "error"}, {"reason", "rate_limited"}, {"message", "Too many messages are waiting"},
+                                         {"requestId", request["requestId"]}}));
+        f.clock.settle();
+    };
+    const auto asked = [&f] { return f.party.heard("party.step").size() + f.party.heard("party.return").size(); };
+
+    REQUIRE(f.client->stepOut());
+    f.clock.settle();
+    const Json step = f.party.last("party.step");
+    for (std::size_t times = 1; times <= 3; ++times) {
+        tooBusyFor(step);
+        CHECK(asked() == times);
+        f.clock.advance(1s);
+        CHECK(asked() == times + 1);
+        CHECK(f.party.last("party.step") == step);
+        CHECK(refusals.empty());
+    }
+    tooBusyFor(step);
+    f.clock.advance(5s);
+    CHECK(asked() == 4);
+    CHECK(refusals == Strings{"rate_limited"});
+
+    // An answered request is over, and an earlier one is not repeated behind a later one.
+    REQUIRE(f.client->stepOut());
+    f.clock.settle();
+    const Json earlier = f.party.last("party.step");
+    REQUIRE(f.client->returnToParty());
+    f.clock.settle();
+    tooBusyFor(earlier);
+    f.clock.advance(5s);
+    CHECK(asked() == 6);
+    CHECK(refusals == Strings{"rate_limited", "rate_limited"});
+
+    // The refusal of another client on the same socket.
+    tooBusyFor(Json::object({{"requestId", f.clock.loop.uuid()}}));
+    CHECK(refusals.size() == 2);
+}
+
+TEST_CASE("a request that waits for its repetition ends with the connection")
+{
+    PartyFixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.client->stepOut());
+    f.clock.settle();
+    f.server.broadcast(Json::object({{"type", "error"}, {"reason", "rate_limited"}, {"requestId", f.party.last("party.step")["requestId"]}}));
+    f.clock.settle();
+    f.server.dropSockets();
+    f.clock.advance(5s);
+    CHECK(f.party.heard("party.step").size() == 1);
+}
+
+TEST_CASE("a join that nothing answers is sent again")
+{
+    PartyFixture f;
+    f.party.answersJoins = false;
+    REQUIRE(f.join());
+    REQUIRE(f.client->playHere("desktop-1"));
+    f.clock.settle();
+    const auto asked = [&f] { return f.party.heard("party.join").size(); };
+    REQUIRE(asked() == 2);
+
+    f.clock.advance(10s);
+    CHECK(asked() == 3);
+    CHECK(f.party.last("party.join")["deviceId"].string() == "desktop-1");
+    f.party.answersJoins = true;
+    f.clock.advance(10s);
+    CHECK(asked() == 4);
+    f.clock.advance(60s);
+    CHECK(asked() == 4);
+
+    // A refusal is an answer too.
+    f.party.answersJoins = false;
+    REQUIRE(f.client->playHere("desktop-1"));
+    f.server.broadcast(Json::object({{"type", "error"}, {"reason", "party_full"}}));
+    f.clock.advance(60s);
+    CHECK(asked() == 5);
+
+    REQUIRE(f.client->playHere("desktop-1"));
+    f.clock.advance(120s);
+    CHECK(asked() == 9);
+}
+
+TEST_CASE("a join that is sent again after a later request names no device, which would undo it")
+{
+    PartyFixture f;
+    REQUIRE(f.join());
+    f.party.answersJoins = false;
+    for (const bool stepsOut : {true, false}) {
+        REQUIRE(f.client->playHere("desktop-1"));
+        f.clock.advance(1s);
+        CHECK(f.party.last("party.join")["deviceId"].string() == "desktop-1");
+        const std::size_t before = f.party.heard("party.join").size();
+        REQUIRE((stepsOut ? f.client->stepOut() : f.client->command("pause")));
+        f.clock.advance(10s);
+        CHECK(f.party.heard("party.join").size() == before + 1);
+        CHECK_FALSE(f.party.last("party.join").contains("deviceId"));
+    }
+}
+
 TEST_CASE("leaving on the socket ends the party here at once")
 {
     PartyFixture f;

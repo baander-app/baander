@@ -671,7 +671,8 @@
         "party_invitee_removed_by_administrator": "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator.",
         "party_room_busy": "A party is already running in this room. End it before you start another.",
         "party_invitations_full": "The party holds as many invitations as it can. Withdraw one, then invite again.",
-        "party_invitee_joined": "They have just joined the party. To take them out, remove them under People."
+        "party_invitee_joined": "They have just joined the party. To take them out, remove them under People.",
+        "rate_limited": "The server is busy, and your change to the party was not made. Try again in a moment."
       },
       "notice": {
         "removed": "The host removed you from the party. Ask the host to invite you again.",

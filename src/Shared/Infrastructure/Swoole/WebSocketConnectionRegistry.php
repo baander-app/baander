@@ -64,6 +64,7 @@ final class WebSocketConnectionRegistry
         $connections->column('access_token_id', Table::TYPE_STRING, self::ACCESS_TOKEN_ID_BYTES);
         $connections->column('worker_id', Table::TYPE_INT);
         $connections->column('connected_at', Table::TYPE_INT);
+        $connections->column('ended', Table::TYPE_INT, 1);
         $connections->create();
 
         $roomMembers = new Table($maxRoomMembers, self::CONFLICT_PROPORTION);
@@ -104,10 +105,27 @@ final class WebSocketConnectionRegistry
             'access_token_id' => $accessTokenId,
             'worker_id' => $workerId,
             'connected_at' => time(),
+            'ended' => 0,
         ]);
         if (!$stored) {
             throw WebSocketRegistrationRefused::connectionTableFull($fd);
         }
+    }
+
+    /** Marks a connection that the server closes, so that the worker that serves it handles no further frame of it. */
+    public function end(int $fd): void
+    {
+        // A connection that the full table refused has no row, and set() warns that it finds no room for one.
+        @$this->connections->set((string) $fd, ['ended' => 1]);
+        // For a connection that is gone, set() has made a row that belongs to nobody.
+        if ($this->connections->get((string) $fd, 'user_id') === '') {
+            $this->connections->del((string) $fd);
+        }
+    }
+
+    public function isEnded(int $fd): bool
+    {
+        return $this->connections->get((string) $fd, 'ended') === 1;
     }
 
     public function removeConnection(int $fd): void

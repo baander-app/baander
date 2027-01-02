@@ -160,6 +160,9 @@ public:
         return all.empty() ? Json() : all.back();
     }
 
+    /** Whether a `party.join` gets its answer. */
+    bool answersJoins = true;
+
     /** The requests about parties, such as `GET /api/party/sessions/`. */
     std::vector<std::string> asked() const
     {
@@ -194,6 +197,8 @@ private:
         if (message["sessionId"].string() != id) return;
         const std::string device = message["deviceId"].string();
         if (type == "party.join") {
+            if (!answersJoins) return;
+            reply(Json::object({{"type", "party.joined"}, {"sessionId", id}, {"role", host == kUser ? "host" : "member"}}));
             if (device.empty()) return;
             follow(device);
             memberState = "following";

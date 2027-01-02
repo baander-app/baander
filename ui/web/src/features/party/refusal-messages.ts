@@ -4,9 +4,9 @@ import { apiErrorReason } from '@/features/auth/lib/parse-api-error'
 import type { PartyNoticeKind } from './stores/party-store'
 
 /**
- * Every reason a party refuses to start, admit, keep playing for a user or take another item. The
- * HTTP error body carries the code as `error.details.reason`, and the socket's `error` message as
- * `reason`.
+ * Every reason a party refuses to start, admit, keep playing for a user or take another item, and
+ * `rate_limited`, with which a busy server drops a command on the socket. The HTTP error body
+ * carries the code as `error.details.reason`, and the socket's `error` message as `reason`.
  */
 export const PARTY_REFUSAL_CODES = [
   'party_ended',
@@ -25,6 +25,7 @@ export const PARTY_REFUSAL_CODES = [
   'party_room_busy',
   'party_invitations_full',
   'party_invitee_joined',
+  'rate_limited',
 ] as const
 
 export type PartyRefusalCode = typeof PARTY_REFUSAL_CODES[number]

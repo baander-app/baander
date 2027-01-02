@@ -626,6 +626,36 @@ TEST_CASE("the close report")
     }
 }
 
+TEST_CASE("an acknowledgement the server had no time for is told again")
+{
+    Fixture f;
+    f.join();
+    f.receive(f.snapshot(2, Json::array({f.command("c", "pause", 2)})));
+    REQUIRE(f.acks() == Strings{"c paused"});
+    const std::size_t observed = f.said("session.observe").size();
+
+    const Json tooBusy = Json::object({{"type", "error"}, {"reason", "rate_limited"}, {"message", "Too many messages are waiting"}});
+    f.webSocket.last().receive(tooBusy);
+    f.webSocket.last().receive(tooBusy);
+    CHECK(f.said("session.observe").size() == observed);
+    f.clock.advance(1s);
+    CHECK(f.said("session.observe").size() == observed + 1);
+    f.receive(f.snapshot(2, Json::array({f.command("c", "pause", 2)})));
+    CHECK(f.acks() == Strings{"c paused", "c paused"});
+    CHECK(f.player.calls == Strings{"pause"});
+}
+
+TEST_CASE("a stop the server had no time for is reported")
+{
+    Fixture f;
+    f.join();
+    const std::string id = f.endpoint->sendControlStop();
+    std::vector<std::string> refused;
+    f.listeners.push_back(f.endpoint->controlRefused.connect([&refused](const std::string &request) { refused.push_back(request); }));
+    f.webSocket.last().receive(Json::object({{"type", "error"}, {"reason", "rate_limited"}, {"message", "Too many messages are waiting"}, {"requestId", id}}));
+    CHECK(refused == std::vector{id});
+}
+
 TEST_CASE("a stop asked over the socket")
 {
     Fixture f;

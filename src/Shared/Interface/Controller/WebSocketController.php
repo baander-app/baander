@@ -28,6 +28,7 @@ use App\Shared\Interface\WebSocket\WebSocketAuthority;
 use App\Shared\Interface\WebSocket\WebSocketErrorReason;
 use App\Shared\Interface\WebSocket\WebSocketRoomPolicy;
 use App\Transcode\Application\Command\UpdateTranscodePositionCommand;
+use Closure;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpKernel\AbstractWebSocketController;
@@ -97,14 +98,14 @@ final class WebSocketController extends AbstractWebSocketController
         $this->turns = new ConnectionTurns();
     }
 
-    /** @param list<string>|null $scopes the scopes a delegated token holds; null for a first-party token */
-    public function onOpen(int $fd, string $userId, string $accessTokenId, ?array $scopes): void
+    /** The first turn of a socket: a close that arrives during the upgrade would find nothing to clean up yet. */
+    public function onHandshake(int $fd, Closure $upgrade): void
     {
-        $this->turns->run($fd, fn () => $this->open($fd, $userId, $accessTokenId, $scopes));
+        $this->turns->run($fd, $upgrade);
     }
 
-    /** @param list<string>|null $scopes */
-    private function open(int $fd, string $userId, string $accessTokenId, ?array $scopes): void
+    /** @param list<string>|null $scopes the scopes a delegated token holds; null for a first-party token */
+    public function onOpen(int $fd, string $userId, string $accessTokenId, ?array $scopes): void
     {
         $companionId = str_starts_with($accessTokenId, 'companion:') ? substr($accessTokenId, 10) : null;
         if ($companionId !== null) {
@@ -206,14 +207,16 @@ final class WebSocketController extends AbstractWebSocketController
 
         if (!$this->turns->run($fd, fn () => $this->handle($fd, $data), self::MAX_WAITING_FRAMES)) {
             $this->logger?->warning('WebSocket frame refused behind waiting ones', ['fd' => $fd]);
-            $this->pushError($fd, WebSocketErrorReason::RateLimited, 'Too many messages are waiting');
+            // Names the request, so that the client can send it again.
+            $payload = json_decode($data, true);
+            $this->pushError($fd, WebSocketErrorReason::RateLimited, 'Too many messages are waiting', is_array($payload) ? $payload : null);
         }
     }
 
     private function handle(int $fd, string $data): void
     {
-        // An earlier frame may have closed the socket.
-        if (isset($this->closingFds[$fd])) {
+        // The server may have closed the socket since, for an earlier frame or because the session has ended.
+        if (isset($this->closingFds[$fd]) || $this->registry->isEnded($fd)) {
             return;
         }
 
@@ -824,8 +827,16 @@ final class WebSocketController extends AbstractWebSocketController
         return ($snapshot['activeIncarnationId'] ?? null) === $bound['incarnationId'];
     }
 
+    /**
+     * Nobody sends to the socket from here on. The frames that wait are still handled when the client closed it, and
+     * dropped when the server did; what they need stays until then.
+     */
     public function onClose(int $fd): void
     {
+        if ($this->registry->isEnded($fd)) {
+            $this->closingFds[$fd] = true;
+        }
+        $this->registry->removeConnection($fd);
         $this->turns->run($fd, fn () => $this->close($fd));
     }
 

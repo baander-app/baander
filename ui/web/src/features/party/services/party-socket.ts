@@ -18,6 +18,7 @@ import {
   type PartyNoticeKind,
 } from '../stores/party-store'
 import { PartyClock, type PartyClockOptions } from './party-clock'
+import { UnansweredMessages, type PartyMessage as Message } from './unanswered-messages'
 
 const logger = createLogger('PartySocket')
 
@@ -48,8 +49,6 @@ interface PendingSample {
   resolve: (serverInstant: number) => void
   reject: (error: Error) => void
 }
-
-type Message = Record<string, unknown>
 
 function isMessage(value: unknown): value is Message {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -89,6 +88,7 @@ export class PartySocket {
   private readonly ownership = captureOwnership()
   private readonly cleanup: (() => void)[] = []
   private readonly samples = new Map<number, PendingSample>()
+  private readonly unanswered = new UnansweredMessages(message => this.send(message))
   private sampleSequence = 0
   private disposed = false
   private sampling = false
@@ -129,7 +129,7 @@ export class PartySocket {
     if (!this.current()) {
       return
     }
-    usePartyStore.getState().follow(sessionId)
+    this.setFollowed(sessionId)
     if (this.transport.isConnected()) {
       this.load()
     }
@@ -153,7 +153,7 @@ export class PartySocket {
     if (sessionId === null) {
       return false
     }
-    const sent = this.send({
+    const sent = this.unanswered.sendJoin({
       type: 'party.join',
       sessionId,
       deviceId,
@@ -177,7 +177,7 @@ export class PartySocket {
   /**
    * Sends one `party.command` for the followed party. Answers with the command's request ID, or
    * null when nothing was sent. The resulting state arrives as `party.state`, and a refusal as
-   * the store's `refusal`.
+   * the store's `refusal`. One that a busy server drops is sent again a few times first.
    */
   command(command: PartyCommand): string | null {
     return this.sendWithRequestId('party.command', { ...command })
@@ -206,6 +206,7 @@ export class PartySocket {
       return
     }
     this.disposed = true
+    this.unanswered.clear()
     this.stopReading()
     this.stopSampling()
     this.cleanup.splice(0).forEach(stop => stop())
@@ -221,6 +222,7 @@ export class PartySocket {
       return
     }
     this.room = null
+    this.unanswered.clear()
     this.stopSampling()
     usePartyStore.getState().setConnected(true)
     this.load()
@@ -231,6 +233,7 @@ export class PartySocket {
       return
     }
     this.room = null
+    this.unanswered.clear()
     this.stopReading()
     this.stopSampling()
     usePartyStore.getState().setConnected(false)
@@ -267,7 +270,7 @@ export class PartySocket {
       return
     }
 
-    usePartyStore.getState().follow(party.publicId)
+    this.setFollowed(party.publicId)
     this.enterRoom(party.publicId)
     this.startSampling()
     const state = (await getPartySessionShow(party.publicId, { signal })).data
@@ -277,7 +280,15 @@ export class PartySocket {
     usePartyStore.getState().applyState(state)
   }
 
+  private setFollowed(sessionId: string): void {
+    if (usePartyStore.getState().sessionId !== sessionId) {
+      this.unanswered.clear()
+    }
+    usePartyStore.getState().follow(sessionId)
+  }
+
   private forget(): void {
+    this.unanswered.clear()
     this.stopSampling()
     this.room = null
     usePartyStore.getState().unfollow()
@@ -313,7 +324,7 @@ export class PartySocket {
     if (this.room === sessionId) {
       return
     }
-    if (this.send({ type: 'party.join', sessionId })) {
+    if (this.unanswered.sendJoin({ type: 'party.join', sessionId })) {
       this.room = sessionId
     }
   }
@@ -375,7 +386,13 @@ export class PartySocket {
       return
     }
     switch (message.type) {
+      case 'party.joined':
+        if (message.sessionId === usePartyStore.getState().sessionId) {
+          this.unanswered.joinAnswered()
+        }
+        return
       case 'party.state':
+        this.unanswered.commandAnswered(message.requestId)
         if (isPartyState(message.party)) {
           usePartyStore.getState().applyState(message.party)
         }
@@ -390,11 +407,25 @@ export class PartySocket {
         this.receiveMemberEvent(message)
         return
       case 'error':
-        // Only a party's refusal is stored: any other error would replace one still to be shown.
-        if (isPartyRefusal(message.reason) && typeof message.message === 'string') {
-          usePartyStore.getState().receiveRefusal(message.reason, message.message)
-        }
+        this.receiveError(message)
         return
+    }
+  }
+
+  private receiveError({ reason, message, requestId }: Message): void {
+    if (reason === 'rate_limited') {
+      if (!this.unanswered.commandDropped(requestId)) {
+        return
+      }
+    } else {
+      this.unanswered.commandAnswered(requestId)
+      if (isPartyRefusal(reason)) {
+        this.unanswered.joinAnswered()
+      }
+    }
+    // Only a party's refusal is stored: any other error would replace one still to be shown.
+    if (isPartyRefusal(reason) && typeof message === 'string') {
+      usePartyStore.getState().receiveRefusal(reason, message)
     }
   }
 
@@ -452,7 +483,7 @@ export class PartySocket {
       return null
     }
     const requestId = crypto.randomUUID()
-    const sent = this.send({
+    const sent = this.unanswered.sendCommand({
       type,
       sessionId,
       requestId,

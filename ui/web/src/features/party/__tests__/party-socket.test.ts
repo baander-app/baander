@@ -461,6 +461,138 @@ describe('party socket', () => {
     party.stop()
   })
 
+  it('sends a command again that the server had no time for, and then says that nothing changed', async () => {
+    const party = harness()
+    await party.open()
+    const dropped = (requestId: string | null) => party.receive({
+      type: 'error',
+      message: 'Too many messages are waiting',
+      reason: 'rate_limited',
+      requestId,
+    })
+
+    const requestId = party.socket.command({ action: 'pause' })
+    for (let times = 1; times <= 3; times += 1) {
+      await dropped(requestId)
+      expect(party.sent('party.command')).toHaveLength(times)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(party.sent('party.command')).toHaveLength(times + 1)
+    }
+    expect(new Set(party.sent('party.command').map(message => message.requestId))).toEqual(new Set([requestId]))
+    expect(store().refusal).toBeNull()
+
+    await dropped(requestId)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(party.sent('party.command')).toHaveLength(4)
+    expect(store().refusal).toMatchObject({
+      reason: 'rate_limited',
+      sequence: 1,
+    })
+    party.stop()
+  })
+
+  it('does not send an earlier command again behind a later one, nor what another feature sent', async () => {
+    const party = harness()
+    await party.open()
+    const dropped = (requestId: string | null) => party.receive({
+      type: 'error',
+      message: 'Too many messages are waiting',
+      reason: 'rate_limited',
+      requestId,
+    })
+
+    const earlier = party.socket.stepOut()
+    const later = party.socket.returnToParty()
+    await dropped(earlier)
+    await dropped(crypto.randomUUID())
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(party.sent('party.step')).toHaveLength(1)
+    expect(party.sent('party.return')).toHaveLength(1)
+    expect(store().refusal).toMatchObject({ sequence: 1 })
+
+    await party.receive({
+      type: 'party.state',
+      sessionId: PARTY_ID,
+      requestId: later,
+      party: partyState({ revision: 4 }),
+    })
+    await dropped(later)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(party.sent('party.return')).toHaveLength(1)
+    party.stop()
+  })
+
+  it('does not repeat a command on the next connection', async () => {
+    const party = harness()
+    await party.open()
+
+    const requestId = party.socket.stepOut()
+    await party.receive({
+      type: 'error',
+      message: 'Too many messages are waiting',
+      reason: 'rate_limited',
+      requestId,
+    })
+    party.close()
+    await party.open()
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(party.sent('party.step')).toHaveLength(1)
+    party.stop()
+  })
+
+  it('asks for the room again until the server answers', async () => {
+    const party = harness()
+    await party.open()
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(party.sent('party.join')).toHaveLength(2)
+    await party.receive({
+      type: 'party.joined',
+      sessionId: PARTY_ID,
+      role: 'member',
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(party.sent('party.join')).toHaveLength(2)
+
+    party.socket.playHere('tab-anna')
+    await party.receive({
+      type: 'error',
+      message: 'The party is full.',
+      reason: 'party_full',
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(party.sent('party.join')).toHaveLength(3)
+
+    party.socket.playHere('tab-anna')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(party.sent('party.join')).toHaveLength(7)
+    party.stop()
+  })
+
+  it('asks for the room without the device after a later command, which the device would undo', async () => {
+    const party = harness()
+    await party.open()
+
+    party.socket.playHere('tab-anna')
+    await vi.advanceTimersByTimeAsync(1_000)
+    party.socket.stepOut()
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(party.sent('party.join').slice(1)).toEqual([
+      {
+        type: 'party.join',
+        sessionId: PARTY_ID,
+        deviceId: 'tab-anna',
+      },
+      {
+        type: 'party.join',
+        sessionId: PARTY_ID,
+      },
+    ])
+    party.stop()
+  })
+
   it('names this device as the following one only when asked to play here', async () => {
     const party = harness()
     await party.open()
