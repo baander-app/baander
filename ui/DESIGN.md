@@ -899,10 +899,11 @@ bar, on Android with the system's media controls. Every client uses the values b
   without input and return for a tap, the focus, and a mouse that moves 40px within a second or at all within 96px
   of the upper or lower edge. A hand that only rests on the mouse does not bring them. They stay while one of them
   has the focus or the mouse on it.
-- After the Tab key a ring of 2px in `ring` with an edge of 2px in `background` stands around the pages and the bars, in
-  magazines and books alike, whether the bars are there or not. It is away when the reader opens, and goes with a press
-  and with the first key that turns or moves the pages. The ring of a
-  control that lies on a page has such an edge on both sides, since a page can have any color.
+- After a key that brings the focus to the pages, such as Tab, or Escape in the panel, a ring of 2px in `ring` with an
+  edge of 2px in `background` stands around the pages and the bars, in magazines and books alike, whether the bars are
+  there or not. It is away when the reader opens, and goes with a press and with the first key that turns or moves the
+  pages. The ring of a control that lies on a page has such an edge on both sides, since a page can have any color. That
+  of a ribbon's button lies within it, because the pages end there.
 - The focus goes back to where it came from: from a note to the button or the entry that opened it, and from the panel to
   the button that a key had pressed. After `O`, a pointer or a chosen place the pages have it.
 - After three reports of the reading position that failed, "Your place could not be saved yet." stands at the edge of

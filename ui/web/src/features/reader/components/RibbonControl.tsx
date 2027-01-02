@@ -4,7 +4,7 @@ import { Button } from '@/shared/components/ui/button'
 import type { Point } from '../lib/geometry'
 import { SIGN_WIDTH } from '../lib/thresholds'
 import { BookmarkOutline } from './BookmarkSign'
-import { ringOnPaper } from './reader-frame'
+import { ringWithinPaper } from './reader-frame'
 
 /** The side of the button, which a finger has to hit, in px. */
 const ROOM = 44
@@ -18,7 +18,7 @@ const Ribbon = styled(Button)`
   padding: 0;
   align-items: flex-start;
   transition: opacity 120ms ease-out;
-  ${ringOnPaper}
+  ${ringWithinPaper}
 
   &, &:hover, &:active { background-color: transparent; }
   &:active:not(:has([aria-haspopup])) { transform: none; }

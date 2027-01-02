@@ -36,9 +36,18 @@ export const ringOnPaper = css`
   }
 `
 
+/** The same inside of a control that reaches to the edge of the pages, which would cut off what lies around it. */
+export const ringWithinPaper = css`
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 6px var(--color-background);
+  }
+`
+
 /**
  * The pages with their controls, which make room for the panel beside them. None of them is drawn over one that covers them.
- * The ring tells that the focus came to the pages by the Tab key.
+ * The ring tells that a key brought the focus to the pages.
  */
 export const Pages = styled.div`
   position: relative;

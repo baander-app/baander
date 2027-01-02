@@ -1,6 +1,7 @@
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
+import { ringOnPaper } from './reader-frame'
 
 /** What stands above the lower bar. */
 export const WayRows = styled.div`
@@ -36,6 +37,7 @@ export const Offer = styled(Button)`
   background-color: var(--color-card);
   color: var(--color-card-foreground);
   pointer-events: auto;
+  ${ringOnPaper}
 
   &:hover { background-color: var(--color-hover); }
   &:active { background-color: var(--color-pressed); }

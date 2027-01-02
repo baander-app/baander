@@ -152,6 +152,48 @@ test('tells the pages by a ring once the Tab key led to them, and a control on t
   expect(await contrast(page, [colors.ring, colors.edge])).toBeGreaterThanOrEqual(3)
 })
 
+test('shows the ring after a key that closes a panel or the help, and none after a pointer', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  const ring = () => reader(page).evaluate(element => getComputedStyle(element.firstElementChild!, '::after').boxShadow)
+  await page.keyboard.press('o')
+  await page.keyboard.press('Escape')
+  await expect(reader(page)).toBeFocused()
+  await expect.poll(ring).toContain('inset')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(ring).toBe('none')
+
+  await page.keyboard.press('Shift+?')
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(reader(page)).toBeFocused()
+  await expect.poll(ring).toContain('inset')
+  await page.keyboard.press('Space')
+  await expect.poll(ring).toBe('none')
+
+  await wake(page)
+  await button(page, 'Pages and bookmarks').click()
+  await page.getByRole('button', { name: 'Close the panel' }).click()
+  await expect(reader(page)).toBeFocused()
+  expect(await ring()).toBe('none')
+})
+
+test('keeps the ring of a ribbon within the pages, which would cut it off', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  await wake(page)
+  const ribbon = button(page, 'Bookmark page 5')
+  await ribbon.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(ribbon).toBeFocused()
+  const { offset, width, style } = await ribbon.evaluate(element => {
+    const { outlineOffset, outlineWidth, outlineStyle } = getComputedStyle(element)
+
+    return { offset: parseFloat(outlineOffset), width: parseFloat(outlineWidth), style: outlineStyle }
+  })
+  expect(style).toBe('solid')
+  expect(offset + width).toBeLessThanOrEqual(0)
+})
+
 test('says that the place could not be saved after three turns, and no more once it was', async ({ page }) => {
   await openIssue(page, { pageCount: 40, readPage: 2 })
   const isRefused = { now: true }
@@ -174,6 +216,29 @@ test('says that the place could not be saved after three turns, and no more once
 
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
+
+  for (const width of [390, 820]) {
+    test(`lets the bars rest after a tap on them and in the panel, ${width} px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      const rested = page.locator('[data-rested]')
+      await openIssue(page, { readPage: 2 })
+      await page.goto(`${page.url()}?q=harbour`)
+      await button(page, 'Next find').tap()
+      await expect(announced(page)).toHaveText('Page 4 of 12')
+      await expect(reader(page)).toBeFocused()
+      await expect(rested).toBeVisible({ timeout: 6000 })
+
+      for (const opens of ['Pages and bookmarks', 'Search this issue']) {
+        await page.touchscreen.tap(width / 2, 200)
+        await expect(rested).toHaveCount(0)
+        await button(page, opens).tap()
+        await button(page, 'Close the panel').tap()
+        await expect(page.getByRole('complementary')).toHaveCount(0)
+        await expect(reader(page)).toBeFocused()
+        await expect(rested).toBeVisible({ timeout: 6000 })
+      }
+    })
+  }
 
   test('leaves the end of a page that is read as text free of the finds, and its buttons under its edges', async ({ page }) => {
     await openIssue(page, { readPage: 4 })

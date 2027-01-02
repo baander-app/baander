@@ -5,7 +5,7 @@ import { serveSampleTitles, TITLE_PATH } from './sample-titles'
 test.beforeEach(reachFixture)
 test.afterEach(leaveFixture)
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 
 /** How high the strip is that takes the presses of a control, through its middle. */
 function pressHeight(control: Locator): Promise<number> {
@@ -119,6 +119,22 @@ test.describe('by touch', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expectRoomForAFinger({ 'the page before': button(page, 'Previous page'), 'the next page': button(page, 'Next page') })
   })
+})
+
+test('has an edge around the ring of what lies on the page, which shows on any paper', async ({ page }) => {
+  // In narrow pages the way back stands on the page and not in the bar.
+  await page.setViewportSize(PHONE)
+  await openIssue(page, { readPage: 12 })
+  await page.keyboard.press('Home')
+  for (const name of [/^Previous issue/, /^Back to page/]) {
+    const control = button(page, name)
+    await wake(page)
+    await control.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(control).toBeFocused()
+    await expect(control).toHaveCSS('box-shadow', /0px 0px 0px 6px$/)
+  }
 })
 
 test.describe('by touch in a low window', () => {
