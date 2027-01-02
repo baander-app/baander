@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import type { MouseEvent, ReactNode, Ref } from 'react'
 import { X } from 'lucide-react'
 import styled from 'styled-components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
@@ -60,6 +60,11 @@ interface PanelFrameProps<Tab extends string> {
   onClose: () => void
 }
 
+/** A pointer that opens the search wants to write. A key that walks over the tabs keeps the focus on them. */
+function focusField({ detail, currentTarget }: MouseEvent) {
+  if (detail > 0) currentTarget.closest('aside')?.querySelector<HTMLElement>('input[data-opens-here]')?.focus()
+}
+
 /** The lists that lead to a place. Most keys of the reader rest while the focus is here. */
 export function PanelFrame<Tab extends string>({
   ref,
@@ -84,7 +89,7 @@ export function PanelFrame<Tab extends string>({
       <Lists value={tab} onValueChange={value => onSwitchTab(value as Tab)}>
         <Head>
           <TabsList variant="line" aria-label={tabsLabel}>
-            {lists.map(({ tab: value, name }) => <TabsTrigger key={value} value={value}>{name}</TabsTrigger>)}
+            {lists.map(({ tab: value, name }) => <TabsTrigger key={value} value={value} onClick={focusField}>{name}</TabsTrigger>)}
           </TabsList>
           <IconControl label="Close the panel" onClick={onClose}><X /></IconControl>
         </Head>

@@ -678,6 +678,7 @@ export function BookReader({
           query={searched}
           found={found}
           isShown={isShown}
+          chosenFind={steps.chosen}
           onSwitchTab={panel.show}
           onSearch={onSearch}
           onChoose={chooseInPanel}

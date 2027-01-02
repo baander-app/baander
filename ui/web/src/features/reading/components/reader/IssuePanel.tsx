@@ -21,6 +21,8 @@ interface IssuePanelProps {
   query: string
   /** The pages that the reader shows. */
   shown: readonly number[]
+  /** The page whose finds somebody has stepped to. */
+  chosenPage: number | null
   onSwitchTab: (tab: PanelTab) => void
   onSearch: (query: string) => void
   /** @param byPointer whether a pointer chose the page, which leaves the focus to the pages */
@@ -46,6 +48,7 @@ export function IssuePanel({
   marks,
   query,
   shown,
+  chosenPage,
   onSwitchTab,
   onSearch,
   onChoose,
@@ -87,6 +90,7 @@ export function IssuePanel({
       hasText={hasText}
       query={query}
       shown={shown}
+      chosen={chosenPage}
       onSearch={onSearch}
       onChoose={onChooseFind}
       onNext={onNextFind}

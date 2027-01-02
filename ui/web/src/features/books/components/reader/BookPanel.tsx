@@ -33,6 +33,8 @@ interface BookPanelProps {
   found: BookFinds
   /** Whether a place is on the pages in sight. */
   isShown: (place: BookPlace) => boolean
+  /** The index of the find that somebody has stepped to, in the list of the search. */
+  chosenFind: number | null
   onSwitchTab: (tab: BookTab) => void
   onSearch: (query: string) => void
   /** @param byPointer whether a pointer chose the place, which leaves the focus to the pages */
@@ -58,6 +60,7 @@ export function BookPanel({
   query,
   found,
   isShown,
+  chosenFind,
   onSwitchTab,
   onSearch,
   onChoose,
@@ -103,6 +106,7 @@ export function BookPanel({
       found={found}
       language={book.language}
       isShown={isShown}
+      chosen={chosenFind}
       onSearch={onSearch}
       onChoose={onChooseFind}
       onNext={onNextFind}

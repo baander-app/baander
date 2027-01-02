@@ -11,10 +11,12 @@ interface FoundPagesProps {
   query: string
   /** The pages that the reader shows. */
   shown: readonly number[]
+  /** The page whose finds somebody has stepped to. */
+  chosen: number | null
   onChoose: (page: number, byPointer: boolean) => void
 }
 
-function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
+function FoundPages({ issueId, query, shown, chosen, onChoose }: FoundPagesProps) {
   const { data, isPending, isLoadingError, refetch } = useIssueSearch(issueId, query)
 
   if (isPending) {
@@ -28,7 +30,7 @@ function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
       <PageMessage role="status">{foundPagesText(data.total, data.pages.length)}</PageMessage>
       <FoundPlaces>
         {data.pages.map(({ page, line }) => (
-          <li key={page}>
+          <li key={page} data-chosen={page === chosen || undefined}>
             <PlaceButton
               variant="ghost"
               aria-current={shown.includes(page) ? 'page' : undefined}
@@ -65,6 +67,7 @@ export function IssueSearch({ hasText, onSearch, onNext, ...found }: IssueSearch
       field="Words on the pages"
       query={found.query}
       isOffered={hasText}
+      chosen={found.chosen}
       onSearch={search}
       onNext={onNext}
     >

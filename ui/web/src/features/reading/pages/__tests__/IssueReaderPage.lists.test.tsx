@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
+import { useLastSearchesStore } from '@/features/reader/stores/last-searches-store'
 import { aBookmark, known } from '../../__tests__/fixtures'
 import { announced, COMIC, ISSUE, NARROW, press, readerHarness } from '../../__tests__/reader-harness'
 import { useReaderViewStore } from '../../stores/reader-view-store'
@@ -261,6 +262,41 @@ describe('the note of a bookmark', () => {
     await userEvent.clear(dialog.getByRole('textbox'))
     await userEvent.type(dialog.getByRole('textbox'), 'Short')
     expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+})
+
+describe('the search beside the pages', () => {
+  const found = [4, 9, 11].map(page => ({ page, line: [{ text: 'harbour', match: true }] }))
+
+  beforeEach(() => { useLastSearchesStore.setState(useLastSearchesStore.getInitialState()) })
+
+  it('has the focus in its field after a press on its tab, and on the tab after an arrow key', async () => {
+    await openIssue()
+    press('o')
+    await userEvent.click(panel().getByRole('tab', { name: 'Search' }))
+    expect(panel().getByRole('textbox', { name: 'Words on the pages' })).toHaveFocus()
+    expect(panel().getByText('Words in quotation marks are found only next to each other.')).toBeVisible()
+
+    await userEvent.click(panel().getByRole('tab', { name: 'Bookmarks' }))
+    await userEvent.keyboard('{ArrowRight}')
+    expect(panel().getByRole('tab', { name: 'Search' })).toHaveFocus()
+  })
+
+  it('tells the number of the finds once, and each step after it, round the last one to the first', async () => {
+    reader.api.onGet('/api/reading/issues/issue-1/search').reply(200, { data: { total: 3, pages: found } })
+    await openIssue()
+    await userEvent.click(button('Search this issue'))
+    await userEvent.keyboard('harbour{Enter}')
+    const told = () => screen.getAllByRole('status').map(({ textContent }) => textContent).filter(text => /pages?$/.test(text!) && !/^\d+ finds? on/.test(text!))
+    await waitFor(() => expect(told()).toHaveLength(1))
+    const strip = within(screen.getByRole('group', { name: 'Finds' }))
+    for (const step of ['1 of 3 pages', '2 of 3 pages', '3 of 3 pages', '1 of 3 pages']) {
+      await userEvent.click(strip.getByRole('button', { name: 'Next find' }))
+      expect(strip.getByRole('status')).toHaveTextContent(step)
+    }
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+    await userEvent.click(strip.getByRole('button', { name: 'Previous find' }))
+    expect(strip.getByRole('status')).toHaveTextContent('3 of 3 pages')
   })
 })
 

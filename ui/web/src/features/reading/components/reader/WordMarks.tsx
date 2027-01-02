@@ -39,11 +39,13 @@ const Line = styled(At)`
   [data-chosen] > & { outline: 2px solid var(--line); }
 `
 
+/** The edge lies on the letters around the word, so it is thin and lets them through. */
+const edge = (width: number) => `0 0 0 ${width}px color-mix(in srgb, var(--mark-edge) 60%, transparent)`
+
 const outlined = `
   outline: 2px solid var(--line);
-  outline-offset: 1px;
   border-radius: 2px;
-  box-shadow: 0 0 0 1px var(--mark-edge), 0 0 0 4px var(--mark-edge);
+  box-shadow: ${edge(3)};
 `
 
 const Outline = styled(At)`
@@ -53,7 +55,7 @@ const Outline = styled(At)`
 /** Differs from the other finds by more than its color. */
 const ChosenOutline = styled(Outline)`
   outline-width: 3px;
-  box-shadow: 0 0 0 1px var(--mark-edge), 0 0 0 5px var(--mark-edge);
+  box-shadow: ${edge(4)};
 `
 
 const CHOSEN_FIND_OPACITY = 0.28

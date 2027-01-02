@@ -13,7 +13,10 @@ interface FindStepsOptions {
   onGo: (index: number) => void
 }
 
-/** Leads from find to find: from the chosen one on, or from what is in sight once somebody has read on. */
+/**
+ * Leads from find to find: from the chosen one on, or from what is in sight once somebody has read on. Behind the last
+ * one the first follows, and before the first one the last.
+ */
 export function useFindSteps({ query, count, isStepping, nextInSight, onGo }: FindStepsOptions) {
   const [last, setLast] = useState({ query: '', index: 0 })
   const chosen = isStepping && last.query === query && last.index < count ? last.index : null
@@ -24,7 +27,6 @@ export function useFindSteps({ query, count, isStepping, nextInSight, onGo }: Fi
 
     return step > 0 ? next : next - 1
   }
-  const hasNext = (step: 1 | -1) => neighbour(step) >= 0 && neighbour(step) < count
   const choose = (index: number) => {
     setLast({ query, index })
     onGo(index)
@@ -32,10 +34,8 @@ export function useFindSteps({ query, count, isStepping, nextInSight, onGo }: Fi
 
   return {
     chosen,
-    hasPrevious: hasNext(-1),
-    hasNext: hasNext(1),
     choose,
-    step: (step: 1 | -1) => { if (hasNext(step)) choose(neighbour(step)) },
+    step: (step: 1 | -1) => { if (count > 0) choose((neighbour(step) + count) % count) },
   }
 }
 

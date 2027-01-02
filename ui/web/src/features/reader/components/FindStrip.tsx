@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import type { FindSteps } from '../hooks/use-find-steps'
+import { Announcement } from './Announcement'
 import { IconControl } from './IconControl'
 
 const Strip = styled.div`
@@ -19,21 +20,23 @@ const Count = styled.span`
   white-space: nowrap;
 `
 
-interface FindStripProps extends Pick<FindSteps, 'hasPrevious' | 'hasNext' | 'step'> {
+interface FindStripProps extends Pick<FindSteps, 'chosen' | 'step'> {
   /** Where the search stands, such as "3 of 48". */
   text: string
   onEnd: () => void
 }
 
 /** Leads through the finds of a search without its list. */
-export function FindStrip({ text, hasPrevious, hasNext, step, onEnd }: FindStripProps) {
+export function FindStrip({ text, chosen, step, onEnd }: FindStripProps) {
   return (
     <Strip role="group" aria-label="Finds">
-      <IconControl label="Previous find" shortcut="Shift+F3" disabled={!hasPrevious} onClick={() => step(-1)}>
+      <IconControl label="Previous find" shortcut="Shift+F3" onClick={() => step(-1)}>
         <ChevronUp />
       </IconControl>
-      <Count role="status">{text}</Count>
-      <IconControl label="Next find" shortcut="F3" disabled={!hasNext} onClick={() => step(1)}>
+      <Count>{text}</Count>
+      {/* The list has told the number of all finds. */}
+      <Announcement text={chosen === null ? '' : text} />
+      <IconControl label="Next find" shortcut="F3" onClick={() => step(1)}>
         <ChevronDown />
       </IconControl>
       <IconControl label="End the search" onClick={onEnd}><X /></IconControl>

@@ -1011,8 +1011,8 @@ that paper, `light` for all others.
 |---|---|
 | Highlight | `fill` over the words, with one opacity for all its lines together, and a 2px `line` below each, which shows on dark pages and photos. While its bar is open each line has an outline in `line` |
 | Selection | `selection`, also faded as one |
-| Find | a 2px outline in `find` with an edge in `edge`, and no fill |
-| Chosen find | a 3px outline in `find` with an edge in `edge`, and a fill in `find` at 28 % |
+| Find | a 2px outline in `find` with an edge of 1px in `edge` at 60 %, which lets the letters around it through, and no fill |
+| Chosen find | a 3px outline in `find` with the same edge, and a fill in `find` at 28 % |
 | Word cursor | the same in `cursor` |
 
 On printed, warm and dimmed paper the fill of a highlight is multiplied with the page, as ink is: a plain layer
@@ -1029,7 +1029,8 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
 - While a search has finds, a strip leads through them: to the previous one, the number, to the next one, and an end of
   the search. A book counts its finds, "3 of 48", and an issue its pages with finds, "3 of 12 pages". Before the first
   step and after other reading it says "48 finds" or "12 pages", and the next step begins at the pages in sight.
-- F3 and Shift+F3 step, and Enter does in the field of the search. After the last find nothing follows.
+- F3 and Shift+F3 step, and Enter does in the field of the search. After the last find the first
+  one follows, and before the first one the last. The entry of the chosen find stays in sight in the list of the panel.
 - The strip stands at the end of the lower bar, in the place of the minutes. In narrow pages of a book it has the lower
   row of the bar but for the share; in those of an issue it stands on the bar. "Whole page", the way back and the offers
   stand before it in one row, and above it where they do not fit. A page that is read as text ends above all of them.
@@ -1037,7 +1038,9 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
 - Where a whole page would show the line of a find lower than 9px, as on a phone, its column fills the window instead, with
   the line in the middle.
 - The button at the end of the strip takes the finds away. Escape does the same when no panel and no bar is open.
-- With an empty field the panel lists the last ten searches of this account on this device, and can forget them.
+- With an empty field the panel lists the last ten searches of this account on this device, and can forget them. Without
+  any it says that words in quotation marks are found only next to each other. A press on the tab Search puts the focus
+  into the field, and an arrow key leaves it on the tab.
 
 #### The way back and the next issue
 

@@ -614,6 +614,7 @@ export function IssueReader({
           marks={marks}
           query={searched}
           shown={shown}
+          chosenPage={chosenPage}
           onSwitchTab={panel.show}
           onSearch={onSearch}
           onChoose={chooseInPanel}

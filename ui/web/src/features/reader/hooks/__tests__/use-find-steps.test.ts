@@ -20,20 +20,37 @@ describe('the steps through the finds', () => {
     expect(onGo).toHaveBeenLastCalledWith(1)
   })
 
-  it('go on from the chosen find until somebody has read on, and end at both ends', () => {
+  it('go on from the chosen find until somebody has read on, and go round at both ends', () => {
     const { result, rerender } = start()
     act(() => result.current.step(1))
     rerender({ ...begin, isStepping: true })
-    expect(result.current).toMatchObject({ chosen: 2, hasPrevious: true, hasNext: true })
+    expect(result.current.chosen).toBe(2)
     act(() => result.current.step(1))
-    expect(result.current).toMatchObject({ chosen: 3, hasNext: false })
+    expect(result.current.chosen).toBe(3)
+    act(() => result.current.step(1))
+    expect(result.current.chosen).toBe(0)
+    act(() => result.current.step(-1))
+    expect(result.current.chosen).toBe(3)
+  })
+
+  it('lead to the first find where all of them lie before what is in sight, and to the last one where none does', () => {
+    const { result, rerender } = start({ ...begin, nextInSight: -1 })
+    act(() => result.current.step(1))
+    expect(onGo).toHaveBeenLastCalledWith(0)
+    rerender({ ...begin, nextInSight: 0 })
+    act(() => result.current.step(-1))
+    expect(onGo).toHaveBeenLastCalledWith(3)
+  })
+
+  it('stay at the only find, and lead nowhere without one', () => {
+    const { result, rerender } = start({ ...begin, count: 1, nextInSight: -1 })
+    act(() => result.current.step(1))
+    rerender({ ...begin, count: 1, isStepping: true })
+    act(() => result.current.step(1))
+    expect(onGo.mock.calls).toEqual([[0], [0]])
+    rerender({ ...begin, count: 0, nextInSight: -1 })
     act(() => result.current.step(1))
     expect(onGo).toHaveBeenCalledTimes(2)
-
-    rerender({ ...begin, nextInSight: 0 })
-    expect(result.current).toMatchObject({ chosen: null, hasPrevious: false, hasNext: true })
-    rerender({ ...begin, nextInSight: 4 })
-    expect(result.current).toMatchObject({ hasPrevious: true, hasNext: false })
   })
 
   it('know no chosen find of other words, nor one that is no longer there', () => {

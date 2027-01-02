@@ -20,6 +20,8 @@ interface BookSearchProps {
   /** That of the book, for the titles of its chapters. */
   language: string | null
   isShown: (place: BookPlace) => boolean
+  /** The index of the find that somebody has stepped to. */
+  chosen: number | null
   onSearch: (words: string) => void
   /** @param index that of the find */
   onChoose: (index: number, byPointer: boolean) => void
@@ -27,7 +29,7 @@ interface BookSearchProps {
   onNext: (() => void) | null
 }
 
-function Finds({ found, language, isShown, onChoose }: Omit<BookSearchProps, 'query' | 'onSearch' | 'onNext'>) {
+function Finds({ found, language, isShown, chosen, onChoose }: Omit<BookSearchProps, 'query' | 'onSearch' | 'onNext'>) {
   const { finds, total, isPending, isLoadingError, refetch } = found
 
   if (isPending) return <div role="status" aria-label="Searching the book"><LoadingPlace /></div>
@@ -42,7 +44,7 @@ function Finds({ found, language, isShown, onChoose }: Omit<BookSearchProps, 'qu
           const place = placeOfFind(find)
 
           return (
-            <li key={`${place.section}:${place.character}`}>
+            <li key={`${place.section}:${place.character}`} data-chosen={index === chosen || undefined}>
               <PlaceButton
                 variant="ghost"
                 aria-current={isShown(place) ? 'location' : undefined}
@@ -62,7 +64,14 @@ function Finds({ found, language, isShown, onChoose }: Omit<BookSearchProps, 'qu
 /** Finds words in the open book. */
 export function BookSearch({ query, onSearch, onNext, ...finds }: BookSearchProps) {
   return (
-    <SearchPanel label="Search this book" field="Words in the book" query={query} onSearch={onSearch} onNext={onNext}>
+    <SearchPanel
+      label="Search this book"
+      field="Words in the book"
+      query={query}
+      chosen={finds.chosen}
+      onSearch={onSearch}
+      onNext={onNext}
+    >
       {query !== '' && <Finds {...finds} />}
     </SearchPanel>
   )

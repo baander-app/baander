@@ -396,7 +396,7 @@ test('leads from find to find without the list, and back to where the search beg
   await field.fill('harbour')
   await page.keyboard.press('Enter')
   const strip = page.getByRole('group', { name: 'Finds' })
-  await expect(strip.getByRole('status')).toHaveText(/^\d+ finds$/)
+  await expect(strip).toHaveText(/^\d+ finds$/)
   await page.keyboard.press('Enter')
   await expect(strip.getByRole('status')).toHaveText(/^1 of \d+$/)
   await expect(page.locator('[data-chosen-find]').first()).toBeAttached()

@@ -757,7 +757,7 @@ describe('the search', () => {
     server.on('GET', `${PATH}/search`, { data: [find(40), find(95), find(2000)], meta: { current_page: 1, last_page: 1, per_page: 100, total: 3 } })
     await open({}, '?q=harbour')
     const strip = within(await screen.findByRole('group', { name: 'Finds' }))
-    expect(strip.getByRole('status')).toHaveTextContent('3 finds')
+    expect(screen.getByRole('group', { name: 'Finds' })).toHaveTextContent('3 finds')
     fireEvent.click(strip.getByRole('button', { name: 'Next find' }))
     expect(strip.getByRole('status')).toHaveTextContent('1 of 3')
     fireEvent.keyDown(document.body, { key: 'F3' })
