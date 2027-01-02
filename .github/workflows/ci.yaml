@@ -1221,6 +1221,17 @@ jobs:
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
                 run: docker run --rm --network none "$CI_IMAGE" composer check:imports
 
+            -   name: Migration order
+                if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
+                env:
+                    LANDS_ON: ${{ github.event.pull_request.base.sha || github.event.before }}
+                run: |
+                    if git cat-file -e "$LANDS_ON^{commit}" 2>/dev/null; then
+                        php scripts/check-migration-order.php "$LANDS_ON"
+                    else
+                        echo "::notice::This run has no commit to compare with; the order of migrations was not checked."
+                    fi
+
             -   name: Docker Compose availability
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
                 run: docker compose version

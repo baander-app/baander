@@ -52,6 +52,16 @@ final readonly class GitHistory
         return array_values(array_unique($paths));
     }
 
+    /**
+     * The files below $directory in $revision.
+     *
+     * @return list<string>
+     */
+    public function files(string $revision, string $directory): array
+    {
+        return self::paths($this->git(['ls-tree', '-r', '-z', '--name-only', $revision, '--', $directory], 'Cannot read ' . $directory . ' in ' . $revision));
+    }
+
     /** @return list<string> */
     private static function paths(string $output): array
     {

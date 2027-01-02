@@ -225,7 +225,7 @@ App\Playlist\Application\Port\ExcludedAlbumPortInterface:
 
 ## 8. Migration
 
-Create a Doctrine migration for the new table. Migrations live in `migrations/` and are named `VersionYYYYMMDDHHMMSS`. Name every index and constraint as [Database Naming](database-naming.md) describes, with the same names as the entity mapping.
+Create a Doctrine migration for the new table. Migrations live in `migrations/` and are named `VersionYYYYMMDDHHMMSS`. A new version is later than every one on `master`, because an installation that has applied a later migration refuses an earlier one; `composer check:migration-order` compares yours with the fetched `origin/master`. Name every index and constraint as [Database Naming](database-naming.md) describes, with the same names as the entity mapping.
 
 ```php
 // migrations/Version20270104120000.php

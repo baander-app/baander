@@ -128,6 +128,7 @@ say "left to CI: ${#left[@]} suites of the selected jobs, and ${#unsuited[@]} se
 for entry in "${left[@]}"; do printf '  %s\n' "$entry"; done
 (( ${#unsuited[@]} == 0 )) || printf '  jobs without a catalog suite: %s\n' "$(joined "${unsuited[@]}")"
 
+gate migration-order composer check:migration-order || exit 1
 if (( ${#php[@]} > 0 )); then
     gate php-lint bash -c 'for f; do php -l "$f" >/dev/null || exit 1; done' _ "${php[@]}" || exit 1
     if (( ${#analysed[@]} > 0 )); then
