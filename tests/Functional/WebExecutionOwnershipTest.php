@@ -72,6 +72,7 @@ final class WebExecutionOwnershipTest extends TestCase
             $hooks = $configuration->getSwooleSettings()['hook_flags'] ?? 0;
             self::assertSame(SWOOLE_HOOK_NATIVE_CURL, $hooks & SWOOLE_HOOK_NATIVE_CURL);
             self::assertSame(SWOOLE_HOOK_PROC, $hooks & SWOOLE_HOOK_PROC);
+            self::assertSame(0, $hooks & SWOOLE_HOOK_PDO_PGSQL, 'Queries yield only where the operator chose it.');
             /** @var array<string, mixed> $settings */
             $settings = $configuration->getSwooleSettings();
             self::assertTrue($settings['open_tcp_nodelay'] ?? false, 'Nagle must not hold small responses on reused connections.');
@@ -118,6 +119,13 @@ final class WebExecutionOwnershipTest extends TestCase
             foreach (WebExecutionOwnershipKernel::WORKER_EXECUTION_SERVICES as $service) {
                 self::assertFalse($container->initialized('web.ownership.' . $service));
             }
+
+            $kernel->shutdown();
+            $_SERVER['WEB_QUERIES_YIELD'] = 'true';
+            $kernel->boot();
+            $configuration = $kernel->getContainer()->get('web.ownership.configuration');
+            self::assertInstanceOf(HttpServerConfiguration::class, $configuration);
+            self::assertSame(SWOOLE_HOOK_PDO_PGSQL, ($configuration->getSwooleSettings()['hook_flags'] ?? 0) & SWOOLE_HOOK_PDO_PGSQL);
         } finally {
             $kernel->shutdown();
             (new Filesystem())->remove($directory);

@@ -20,9 +20,12 @@ final class HookFlags
      * certificate that the stream context does not ask them to, and the SMTP and Redis clients
      * leave that to PHP's defaults: with SWOOLE_HOOK_ALL, mail and its password go to a server
      * with any certificate.
+     *
+     * @param bool $queriesYield whether a query that waits lets the worker's other requests go on (WEB_QUERIES_YIELD).
+     *                           The process can query PostgreSQL in coroutines only from then on.
      */
-    public static function webServer(): int
+    public static function webServer(bool $queriesYield = false): int
     {
-        return SWOOLE_HOOK_NATIVE_CURL | SWOOLE_HOOK_PROC | SWOOLE_HOOK_SLEEP;
+        return SWOOLE_HOOK_NATIVE_CURL | SWOOLE_HOOK_PROC | SWOOLE_HOOK_SLEEP | ($queriesYield ? SWOOLE_HOOK_PDO_PGSQL : 0);
     }
 }

@@ -25,7 +25,7 @@ final class YieldingQueries
     public static function startIfDemanded(): void
     {
         if (getenv(self::VARIABLE) === '1') {
-            Runtime::setHookFlags(HookFlags::webServer() | SWOOLE_HOOK_PDO_PGSQL);
+            Runtime::setHookFlags(HookFlags::webServer(queriesYield: true));
         }
     }
 }

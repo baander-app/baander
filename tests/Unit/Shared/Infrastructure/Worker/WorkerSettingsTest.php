@@ -26,6 +26,7 @@ final class WorkerSettingsTest extends TestCase
         'PASSWORD_RESET_EXPIRE' => 'the web server issues the tokens',
         'TRUSTED_PROXIES' => 'the web server answers requests',
         'WEB_DRAIN_SECONDS' => 'the web server answers requests',
+        'WEB_QUERIES_YIELD' => 'the web server answers requests',
         'BAANDER_LOG_NODES' => 'the web server shows the logs',
         'HEALTH_MONITOR_INTERVAL_SECONDS' => 'the web server watches the components',
         'JOB_MONITOR_MAX_PAYLOAD_SIZE' => 'the worker keeps the value of its image',

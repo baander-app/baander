@@ -24,6 +24,8 @@ parameters:
     # drain window and Swoole's max_wait_time from it). Orchestrators must allow D + 5 seconds
     # before they kill the container.
     env(WEB_DRAIN_SECONDS): '30'
+    # Whether a query that waits lets the other requests of its web worker go on.
+    env(WEB_QUERIES_YIELD): 'false'
     app.websocket.allowed_origins: null
     # Origins of the Vite development server the SPA's Content-Security-Policy admits; dev only.
     app.csp.development_origins: []

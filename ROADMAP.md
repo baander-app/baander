@@ -733,11 +733,12 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 - **Queries that hold their web worker.** PostgreSQL I/O does not yield, so a request that
   waits for a row keeps every other request of its worker waiting, for up to 5 s, and a
-  server of 1 or 2 GB has one worker. In a trial with Swoole's PostgreSQL hook, 99 of 100
-  requests to `/live` took below 5 ms beside such a wait instead of 4.9 s. What requests
-  share, the pools and the sockets are ready for it. Open: Swoole 6.2.5 or later, which ends
-  a cancelled query; the database slots of the small presets and their memory on a real
-  host; then the hook, behind a setting.
+  server of 1 or 2 GB has one worker. `WEB_QUERIES_YIELD` changes that and is off. In a
+  trial with one worker, a row locked for 4 s and a machine under heavy load, the other
+  requests took at most 0.3 s with it, and 4.1 s without. Open: the decision to switch it on;
+  the memory of the 1 and 2 GB presets with it on a real host. In the trial seven members who
+  read lists kept three of PostgreSQL's server connections busy at 1 GB instead of one; each
+  held 21 to 65 MiB, most of them about 25.
 - **Queries on a disk that stops answering.** The web server's queries end after 5
   seconds of waiting for a lock and 20 seconds of running, but a PostgreSQL process in an
   uninterruptible wait for its disk does not act on its own limits, and the web worker

@@ -149,6 +149,9 @@ final readonly class Configuration
             && filter_var($environment[EnvironmentVariable::WEB_DRAIN_SECONDS], FILTER_VALIDATE_INT, ['options' => ['min_range' => self::MINIMUM_WEB_DRAIN_SECONDS]]) === false) {
             throw new \InvalidArgumentException('WEB_DRAIN_SECONDS must be a whole number of seconds, at least ' . self::MINIMUM_WEB_DRAIN_SECONDS . '.');
         }
+        if (!in_array($environment[EnvironmentVariable::WEB_QUERIES_YIELD] ?? 'false', ['true', 'false'], true)) {
+            throw new \InvalidArgumentException('WEB_QUERIES_YIELD must be true, or false, the default.');
+        }
         $resources = $data['resources'] ?? [];
         if (!is_array($resources)) {
             throw new \InvalidArgumentException('Resources must be an object.');

@@ -680,6 +680,10 @@ final class PresetDeploymentTest extends TestCase
                 static fn(string $deadline): array => [['environment' => $data['environment'] + ['WEB_DRAIN_SECONDS' => $deadline]], 'WEB_DRAIN_SECONDS must be a whole number of seconds, at least 8.'],
                 ['7', '0', '-1', '8.5', 'abc'],
             ),
+            ...array_map(
+                static fn(string $choice): array => [['environment' => $data['environment'] + ['WEB_QUERIES_YIELD' => $choice]], 'WEB_QUERIES_YIELD must be true, or false, the default.'],
+                ['', '1', 'on', 'TRUE'],
+            ),
             [
                 ['environment' => $data['environment'] + ['TRUSTED_PROXIES' => '192.0.2.10']],
                 'Deployment derives TRUSTED_PROXIES from the gateway; declare reverse proxies in front of the gateway in listen.frontProxies.',

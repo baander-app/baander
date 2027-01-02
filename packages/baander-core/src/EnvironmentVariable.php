@@ -19,6 +19,7 @@ final class EnvironmentVariable
     public const string BAANDER_DEVELOPMENT_INSTANCE = 'BAANDER_DEVELOPMENT_INSTANCE';
     public const string TRUSTED_PROXIES = 'TRUSTED_PROXIES';
     public const string WEB_DRAIN_SECONDS = 'WEB_DRAIN_SECONDS';
+    public const string WEB_QUERIES_YIELD = 'WEB_QUERIES_YIELD';
     public const string WEBHOOK_LAN_ALLOWLIST = 'WEBHOOK_LAN_ALLOWLIST';
 
     public const string DATABASE_URL = 'DATABASE_URL';
