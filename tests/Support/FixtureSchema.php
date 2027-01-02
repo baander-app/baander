@@ -79,6 +79,12 @@ final class FixtureSchema
         self::$built[$name] = getmypid();
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         $seeds = FinalSchemaBootstrap::bootstrap($connection);
+        // An index that a migration creates on rows leaves their number in the table's statistics. The TRUNCATE of
+        // restore() takes it away, and the schema would differ from its own build.
+        $connection->executeQuery(
+            "SELECT pg_clear_relation_stats(CAST(? AS text), CAST(relname AS text)) FROM pg_class WHERE relnamespace = CAST(? AS regnamespace) AND relkind = 'r' AND reltuples >= 0",
+            [$name, $schema],
+        )->free();
 
         return new self($name, $seeds, array_keys(array_filter(self::tables($connection, $name))), self::digest($connection, $name));
     }

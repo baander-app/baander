@@ -45,8 +45,9 @@ final readonly class DoctrineLiveRevisionStore implements LiveRevisionStore
     public function health(): LivePipelineHealth
     {
         $this->assertReadable();
-        $age = $this->connection->fetchOne('SELECT CASE WHEN min(created_at) IS NULL THEN NULL ELSE GREATEST(0, floor(extract(epoch FROM (clock_timestamp() - min(created_at))) * 1000))::bigint END FROM query_change_inbox');
-        return new LivePipelineHealth($age === null ? null : (int) $age);
+        // A row gets its time directly after its ID, so the lowest ID is the oldest one.
+        $age = $this->connection->fetchOne('SELECT GREATEST(0, floor(extract(epoch FROM (clock_timestamp() - created_at)) * 1000))::bigint FROM query_change_inbox ORDER BY id LIMIT 1');
+        return new LivePipelineHealth($age === false ? null : (int) $age);
     }
 
     private function assertReadable(): void

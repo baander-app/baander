@@ -28,7 +28,8 @@ use Closure;
  */
 final readonly class MissingFileReconciliation
 {
-    private const int PATHS_PER_TRANSACTION = 1000;
+    /** Each judgement reads the folders of its paths again. */
+    private const int PATHS_PER_JUDGEMENT = 1000;
 
     public function __construct(
         private DirectoryScannerPortInterface $directories,
@@ -86,7 +87,7 @@ final readonly class MissingFileReconciliation
         }
         $unexplained = array_filter(array_keys($known), static fn (string $path): bool => !$scan->wasEmptiedOnPurpose($path));
         $confirmed = false;
-        foreach (array_chunk($unexplained, self::PATHS_PER_TRANSACTION) as $paths) {
+        foreach (array_chunk($unexplained, self::PATHS_PER_JUDGEMENT) as $paths) {
             $missing = $this->directories->missing($library->getPath(), $paths);
             if (count($missing) < count($paths)) {
                 return;
@@ -103,7 +104,7 @@ final readonly class MissingFileReconciliation
 
     /**
      * Marks the unseen files unavailable whose absence is confirmed, or that now belong to a disc
-     * backup. Each batch is judged directly before its transaction, so a drive that is disconnected
+     * backup. Each batch is judged directly before its transactions, so a drive that is disconnected
      * while the scan hashes files leaves the rest of the library as it is.
      *
      * @param DirectoryScan<MediaFile|DiscCandidate> $scan
@@ -120,20 +121,19 @@ final readonly class MissingFileReconciliation
     {
         $this->cancellation->check();
         $folders = [];
-        foreach (array_chunk($unseen, self::PATHS_PER_TRANSACTION) as $paths) {
+        foreach (array_chunk($unseen, self::PATHS_PER_JUDGEMENT) as $paths) {
             $this->cancellation->check();
             [$gone, $inDoubt] = $this->judge($library, $scan, $paths);
             $folders += array_fill_keys($inDoubt, true);
             $lease?->renew();
-            if ($gone === []) {
-                continue;
+            foreach (array_chunk($gone, LibraryFileIndexRepositoryInterface::PATHS_PER_TRANSACTION) as $part) {
+                $this->transaction->run(function () use ($library, $part, $lease): void {
+                    $lease?->guardWrite();
+                    $this->fileIndex->markUnavailableByPaths($library->getId(), $part);
+                });
             }
-            $this->transaction->run(function () use ($library, $gone, $lease): void {
-                $lease?->guardWrite();
-                $this->fileIndex->markUnavailableByPaths($library->getId(), $gone);
-            });
         }
-        foreach (array_chunk($unread, self::PATHS_PER_TRANSACTION) as $paths) {
+        foreach (array_chunk($unread, self::PATHS_PER_JUDGEMENT) as $paths) {
             [, $inDoubt] = $this->judge($library, $scan, $paths);
             $folders += array_fill_keys($inDoubt, true);
             $lease?->renew();

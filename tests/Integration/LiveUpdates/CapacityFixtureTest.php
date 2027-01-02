@@ -21,11 +21,11 @@ use App\Notification\Infrastructure\Messaging\NotificationMessagePayloadCodec;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Filesystem\StoragePathBoundary;
-use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveChangeProjector;
 use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
 use App\Shared\Infrastructure\Messenger\JobIdStamp;
 use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
+use App\Tests\Fixtures\LiveUpdates\RepeatedProjection;
 use App\Tests\Support\FixtureSchema;
 use Baander\MediaMetadata\Reader\WavReader;
 use Doctrine\DBAL\ArrayParameterType;
@@ -133,8 +133,7 @@ final class CapacityFixtureTest extends TestCase
         self::assertSame($sourceHash, $this->observer->fetchOne('SELECT hash FROM songs WHERE id = ?', [$owned['song']['id']]));
         self::assertSame(32, (int) $this->observer->fetchOne('SELECT count(*) FROM user_library_access WHERE library_id = ? AND user_id <> ?', [$owned['library']['id'], $owned['observer']['id']]));
         self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM playlist_collaborators WHERE playlist_id = ? AND user_id = ?', [$owned['playlist']['id'], $owned['users'][3]['id']]));
-        $projector = new DoctrineLiveChangeProjector($this->observer);
-        $this->drain($projector);
+        $this->drain();
         $ordinary = $this->fixture->execute(['op' => 'ordinary', 'run' => 'owned']);
         self::assertSame(32, $ordinary['capturedRows']);
         self::assertSame(array_fill(0, 32, 1), array_column($ordinary['users'], 'count'));
@@ -164,7 +163,7 @@ final class CapacityFixtureTest extends TestCase
         $this->fixture->execute(['op' => 'authority', 'run' => 'owned', 'target' => 'library', 'userIndex' => 1, 'grant' => true]);
         $held = $this->fixture->execute(['op' => 'projector', 'run' => 'owned', 'hold' => true]);
         self::assertTrue($held['held']);
-        self::assertSame(0, $projector->project());
+        self::assertSame(0, RepeatedProjection::run($this->observer));
         self::assertSame('Remote title', $this->observer->fetchOne('SELECT title FROM albums WHERE id = ?', [$owned['album']['id']]));
         $this->fixture->execute(['op' => 'ordinary', 'run' => 'owned', 'sequence' => 3]);
         $this->fixture->execute(['op' => 'projector', 'run' => 'owned', 'hold' => false]);
@@ -176,7 +175,7 @@ final class CapacityFixtureTest extends TestCase
         self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM users WHERE id = ?', [$other['users'][0]['id']]));
         self::assertFileExists($other['song']['path']);
         self::assertDirectoryExists($owned['mediaDirectory']);
-        $this->drain($projector);
+        $this->drain();
         // An interrupted producer may have left ownership recorded before writing media.
         unlink($owned['song']['path']);
         $complete = $this->fixture->execute(['op' => 'cleanup', 'run' => 'owned', 'waitMs' => 0]);
@@ -187,14 +186,14 @@ final class CapacityFixtureTest extends TestCase
         self::assertFileExists($other['song']['path']);
         self::assertNotEmpty($this->observer->fetchAllAssociative('SELECT * FROM query_scope_revision'), 'Cleanup retains revision tombstones.');
         $this->fixture->execute(['op' => 'cleanup', 'run' => 'other', 'waitMs' => 0]);
-        $this->drain($projector);
+        $this->drain();
         self::assertTrue($this->fixture->execute(['op' => 'cleanup', 'run' => 'other', 'waitMs' => 0])['complete']);
         self::assertDirectoryExists($this->mediaRoot);
     }
 
-    private function drain(DoctrineLiveChangeProjector $projector): void
+    private function drain(): void
     {
-        for ($i = 0; $i < 100 && $projector->project() !== 0; ++$i) {
+        for ($i = 0; $i < 100 && RepeatedProjection::run($this->observer) !== 0; ++$i) {
         }
         self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM query_change_inbox'));
     }
@@ -333,7 +332,7 @@ final class CapacityFixtureTest extends TestCase
         self::assertSame(0, (int) $this->writer->fetchOne('SELECT count(*) FROM domain_event_outbox_receipt WHERE outbox_id = ?', [$eventId]));
         self::assertSame(0, (int) $this->writer->fetchOne('SELECT count(*) FROM domain_event_outbox_delivery WHERE id = ?', [$deliveryId]));
         self::assertSame(1, (int) $this->writer->fetchOne('SELECT count(*) FROM domain_event_outbox WHERE payload->>\'library_id\' = ?', [$other['library']['id']]));
-        $this->drain(new DoctrineLiveChangeProjector($this->observer));
+        $this->drain();
         self::assertTrue($this->fixture->execute(['op' => 'cleanup', 'run' => 'scan-owned', 'waitMs' => 0])['complete']);
         self::assertDirectoryDoesNotExist(dirname($prepared['path']));
         self::assertFileDoesNotExist($prepared['sidecars'][0]);

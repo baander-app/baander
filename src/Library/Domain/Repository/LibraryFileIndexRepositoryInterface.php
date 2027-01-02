@@ -9,6 +9,12 @@ use App\Shared\Domain\Model\Uuid;
 interface LibraryFileIndexRepositoryInterface
 {
     /**
+     * Files for one transaction that changes what members see: it also looks up everyone whom the change concerns, and
+     * holds its locks for about 100 ms with this many songs.
+     */
+    public const int PATHS_PER_TRANSACTION = 250;
+
+    /**
      * @param list<string> $paths
      * @return array<string, string> Available path-to-hash observations; missing rows are omitted.
      */
@@ -46,7 +52,8 @@ interface LibraryFileIndexRepositoryInterface
 
     /**
      * Retain the indexed paths and their metadata, marking their sources unavailable.
-     * Uses the caller's connection and participates in its transaction when one is open.
+     * Uses the caller's connection and participates in its transaction when one is open. Without one,
+     * PATHS_PER_TRANSACTION files commit at a time.
      *
      * @param list<string> $paths
      */
@@ -57,7 +64,8 @@ interface LibraryFileIndexRepositoryInterface
 
     /**
      * Records that these files need no further import. A path that holds other content by now is left
-     * alone, because a scan published that content since.
+     * alone, because a scan published that content since. Outside a transaction, PATHS_PER_TRANSACTION
+     * files commit at a time.
      *
      * @param array<string, string> $hashes the hash of each file by its path
      */
@@ -65,7 +73,8 @@ interface LibraryFileIndexRepositoryInterface
 
     /**
      * Records that the import of these files failed for good, except those that were imported all the
-     * same. The next scan publishes them again, until several imports of the same content failed.
+     * same. The next scan publishes them again, until several imports of the same content failed. All of
+     * them count or none does, so a delivery that is repeated after an error counts no file twice.
      *
      * @param array<string, string> $hashes the hash of each file by its path
      */

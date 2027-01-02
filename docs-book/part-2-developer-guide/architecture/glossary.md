@@ -22,7 +22,7 @@ Terms used throughout the developer documentation. For the project's complete do
 
 | Term | Definition |
 |------|-----------|
-| **Change Inbox** | The PostgreSQL table (`query_change_inbox`) that database triggers fill in the same transaction as a business write. Its rows are projected into scoped revisions, which drive WebSocket `live.changed` hints. |
+| **Change Inbox** | The PostgreSQL table (`query_change_inbox`) that database triggers fill in the same transaction as a business write, with one row for each scope that the transaction concerns. Its rows are projected into scoped revisions, which drive WebSocket `live.changed` hints. |
 | **CQRS** | Command Query Responsibility Segregation. Write operations (commands) are handled separately from read operations (queries) via Symfony Messenger. |
 | **Doctrine Entity** | An ORM mapping class in `Infrastructure/Doctrine/Entity/` that represents a database row. Separate from the domain model — repositories convert between the two. |
 | **Messenger** | Symfony's message bus system. Routes commands to handlers inline or through the Redis `async` and `scheduler` streams. |

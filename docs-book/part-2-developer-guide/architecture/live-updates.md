@@ -191,11 +191,11 @@ business write appends family and audience identifiers to `query_change_inbox`
 in the same transaction. A rollback therefore removes the hint as well as the
 write. Triggers compare the relevant fields, retain old and new audiences, and
 resolve deletion dependencies before their parent rows disappear. Bulk personal
-updates use statement transition tables to record each affected recipient once.
-The same holds for new and changed songs and podcast episodes, for artist credits, plays and
-playlist entries, for changed and deleted recommendations, and for deleted job records,
-album match states, files, publications, issues, books, audiobooks and podcasts, because
-one statement can change thousands of rows with the same audience. Four functions serve
+updates use statement transition tables to look up each affected recipient once.
+The same holds for new and changed songs and podcast episodes, for artist credits, plays,
+playlist entries and the files of the index, for changed and deleted recommendations, and for
+deleted job records, album match states, publications, issues, books, audiobooks and podcasts,
+because one statement can change thousands of rows with the same audience. Four functions serve
 these tables:
 
 - `query_live_capture_songs_statement()` collects the songs, albums and artists that the
@@ -206,14 +206,14 @@ these tables:
   administrators when the families include one of theirs, as for plays.
 - `query_live_capture_statement()` resolves each distinct value of the columns that the
   table's routes read, such as `playlist_id`, once per statement.
-- `query_live_capture_deleted_files()` resolves the libraries of deleted files and the songs
-  that their paths belong to. The deletion of a library in parts deletes them in numbers.
+- `query_live_capture_files_statement()` resolves the libraries of new, changed and deleted
+  files, and those who have the songs that their paths belong to.
 
 The other tables have row triggers. Most of their writers change one row per statement, for
 which a statement trigger saves nothing. The deletion of a song, an album or another parent
 in [Cascades](#cascades) needs a row trigger when its readers are found through other rows:
 it has to run before the foreign keys delete these, and a trigger sees all rows of its
-statement only after that. A statement that deletes several songs or albums therefore records
+statement only after that. A statement that deletes several songs or albums therefore looks up
 a shared reader once for each of them. A publication, a book or a podcast episode tells only
 the readers of its library, whose ID the deleted row holds, so a statement trigger finds them.
 
@@ -226,6 +226,16 @@ Two audiences are wider than the change needs. Deleting shared recommendations r
 everyone who can read a library, and changing a library reaches every member who has
 activity, a playlist or a personal recommendation. A hint only makes a client read
 again, while finding the exact members would mean reading every item that the rows name.
+
+The inbox holds each scope once for a transaction. Its column `transaction_id` defaults to
+`pg_current_xact_id()`, a unique index covers it together with the family and the scope, and
+every capture function inserts with `ON CONFLICT … DO NOTHING`. An import that writes each song
+with statements of its own therefore records a member once, however many of its songs the member
+has played. Rows of two transactions never conflict, so neither transaction waits for the other.
+Each has to record the scope for itself, because the projector may already have removed the row
+of the one that committed first. When a savepoint is rolled back, the next statement records its
+scopes again. A skipped row still takes an ID from the sequence, so the IDs have gaps. For a
+transaction with three scopes, such as a play, the index costs about 15 µs of processor time.
 
 The inbox stores identifiers rather than source rows or secrets. TOTP capture
 compares only whether the secret is absent, because that changes visible security
@@ -300,7 +310,14 @@ steps from one member to the next in the index on `(artist_id, user_id)`, and it
 with the listeners and not with the plays. In a database with 60,000 songs, 200,000 plays and
 40 members, merging an artist with 1,200 songs into another takes about 0.5 s, and an import
 of 50 changed songs of an artist with 20,000 plays about 0.3 s. Such an import writes each
-song with statements of its own, so it still records the shared readers once for each of them.
+song with statements of its own, so it still looks up the shared readers once for each of them,
+although the inbox keeps each only once.
+
+A statement that marks files unavailable looks up everyone who has their songs. In a database of
+the same size, on a busy machine, 250 songs take 0.08 to 0.15 s, 1,000 songs 0.2 to 0.4 s and
+1,000 files of episodes 0.1 to 0.15 s. A transaction therefore marks at most
+`LibraryFileIndexRepositoryInterface::PATHS_PER_TRANSACTION` files, unless its caller has to
+change more of them together.
 
 Be careful with `LIMIT` in these functions. Their plans are kept for all artists and expect
 each to have plays, so PostgreSQL may look for the first ones in the whole table or in another
@@ -312,6 +329,26 @@ and PostgreSQL plans such a statement each time. `query_live_changed_rows()` the
 compares each row as one value: `EXCEPT` over the 35 columns of a song takes 2 ms to plan,
 which every changed song would pay. `query_live_capture_users_statement()` compares fewer
 than 100 rows as `jsonb`, in a statement whose plan PostgreSQL keeps.
+`query_live_capture_files_statement()` names its columns in such a statement, because a scan
+writes files one by one. `StatementCaptureTest` fails when they differ from the trigger's arguments.
+
+PL/pgSQL plans a statement once in a session and keeps the plan. A statement that reads
+transition tables is planned for the number of rows that they have in its first call, and has to
+suit one row as well as thousands:
+
+- Do not join the old rows with the new ones. The plan for one row is a nested loop, which
+  compares each of 10,000 rows with all others: a trigger took 22 s instead of 0.08 s for 10,000
+  episodes. Read both as one set, grouped by the row's ID or by its values.
+- Do not join them with a large table. The plan for thousands of rows reads that table to the
+  end, and then does so for a single row too. Collect the keys into arrays, and look them up in a
+  function with `plan_cache_mode = force_generic_plan`. That fixes when the plan is made. Where
+  the conditions also allow another way through the tables, `join_collapse_limit = 1` fixes the
+  order as well: without statistics, as in the first import of a library, PostgreSQL otherwise
+  went from the library to all of its seasons, and 250 files took longer than 60 s instead of
+  0.03 s.
+
+`SeasonMarkingPlanTest` and `StatementCaptureTest` count what a statement reads after another
+with far fewer or far more rows, and without statistics.
 
 The capture of a changed item does not look up the shared recommendations that name it.
 Whoever reads such a recommendation can read the libraries of both its items, and the

@@ -113,6 +113,9 @@ volumes.
    error. Consult the [pg_restore reference](https://www.postgresql.org/docs/18/app-pgrestore.html)
    for target selection. Restore files at the paths the recovered catalog expects, and
    give each media folder the name it had, so that its library finds it at `/media/<name>`.
+   Before anything else connects, run `TRUNCATE query_change_inbox`: its rows carry
+   transaction IDs of the old database, which the restored one gives out again, and hints
+   for apps that were connected to the old one.
    Restore Redis only according to the captured deployment's verified procedure.
 3. **Resolve execution ownership.** Keep background execution stopped until old
    hosts and both old units are accounted for. Restored leases, runtime rows or

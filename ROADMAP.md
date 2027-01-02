@@ -675,7 +675,9 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   FOR UPDATE, so the first play of a song of that artist waits for 0.2 to 0.6 s. Ending the
   subscription of a podcast with 10,000 episodes deletes them in one transaction (0.8 s).
   The deletion of an account is one transaction too, 0.45 s for 44,000 rows, and could go in
-  parts once the account is disabled.
+  parts once the account is disabled. A scan indexes a folder of music in one transaction
+  (`LibraryFileScan`), which holds the library's row for about 4 s with 5,000 new songs; no
+  member waits for it, as far as the code shows.
 - **The deletion of a large library from the web.** It gives way to members and so takes
   282 s for 200,000 episodes. After 300 s the server closes the connection of the
   administrator (`heartbeat_idle_time`), who then does not learn the end, while the deletion
@@ -734,10 +736,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   share, the pools and the sockets are ready for it. Open: Swoole 6.2.5 or later, which ends
   a cancelled query; the database slots of the small presets and their memory on a real
   host; then the hook, behind a setting.
-- **Live updates: a scope once for a transaction.** An import of 50 songs writes 7,566 rows
-  into `query_change_inbox` for 226 scopes, because Doctrine changes one row per statement.
-  In a prototype the ID of the transaction, a unique index and `ON CONFLICT DO NOTHING` left
-  226. Marking 1,000 files unavailable in one statement takes 5.4 s in the trigger for rows.
 - **Queries on a disk that stops answering.** The web server's queries end after 5
   seconds of waiting for a lock and 20 seconds of running, but a PostgreSQL process in an
   uninterruptible wait for its disk does not act on its own limits, and the web worker

@@ -88,6 +88,7 @@ final class ReferentialIntegrityTest extends TestCase
         'playback_transfers.request_id' => 'caller-generated transfer replay identity scoped to its listening session',
         'push_subscriptions.chain_id' => 'the sign-in that a browser subscribed in; token chain identifier with no chain table',
         'query_change_inbox.scope_id' => 'polymorphic with scope_kind; includes global wildcard and deletion invalidations that outlive the referenced row',
+        'query_change_inbox.transaction_id' => 'the ID that PostgreSQL gave the recording transaction',
         'query_scope_revision.scope_id' => 'polymorphic with scope_kind; durable revision identity includes global wildcard and deleted scopes',
         'radio_stations.external_id' => 'external station directory identifier',
         'receiver_playback_grants.media_public_id' => 'copy of the public_id of the song or video that media_kind names; a grant expires, and delivery finds the item again',

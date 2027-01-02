@@ -9,6 +9,8 @@ use App\Shared\Application\LiveUpdates\LiveScope;
 use App\Shared\Application\LiveUpdates\LiveScopeKind;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveChangeProjector;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveRevisionStore;
+use App\Tests\Fixtures\LiveUpdates\RepeatedProjection;
+use App\Tests\Support\FixtureTables;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
@@ -36,8 +38,7 @@ final class RevisionProjectionTest extends TestCase
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
             $connection->executeStatement("SET TIME ZONE 'UTC'");
         }
-        $this->writer->executeStatement('CREATE TABLE query_change_inbox (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, family text NOT NULL, scope_kind text NOT NULL, scope_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp())');
-        $this->writer->executeStatement('CREATE TABLE query_scope_revision (family text NOT NULL, scope_kind text NOT NULL, scope_id text NOT NULL, revision bigint NOT NULL CHECK (revision > 0), PRIMARY KEY (family, scope_kind, scope_id))');
+        FixtureTables::copy($this->writer, ['query_change_inbox', 'query_scope_revision']);
     }
 
     protected function tearDown(): void
@@ -82,7 +83,7 @@ final class RevisionProjectionTest extends TestCase
 
     public function testBoundedBatchCoalescesAndKeepsTombstones(): void
     {
-        $this->writer->executeStatement("INSERT INTO query_change_inbox(family,scope_kind,scope_id) SELECT 'catalog','library','baander.app' FROM generate_series(1,1001)");
+        $this->writer->executeStatement("INSERT INTO query_change_inbox(transaction_id,family,scope_kind,scope_id) SELECT CAST(CAST(n AS text) AS xid8),'catalog','library','baander.app' FROM generate_series(1,1001) n");
         self::assertNotNull((new DoctrineLiveRevisionStore($this->projector))->health()->oldestPendingAgeMs);
         self::assertSame(1000, $this->fold());
         self::assertSame(1, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
@@ -99,7 +100,7 @@ final class RevisionProjectionTest extends TestCase
         $this->writer->executeStatement("INSERT INTO query_change_inbox(family,scope_kind,scope_id) SELECT 'recommendations','user',md5(n::text) FROM generate_series(1,12000) n");
         $this->writer->executeStatement("SELECT pg_restore_relation_stats('schemaname', ?::text, 'relname', 'query_change_inbox', 'relpages', 300, 'reltuples', 2::real)", [$this->schema]);
 
-        self::assertSame(1000, $this->foldWithinTheDeadline());
+        self::assertSame(1000, $this->fold());
         self::assertSame(11_000, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
         self::assertSame(1001, (int) $this->writer->fetchOne('SELECT min(id) FROM query_change_inbox'));
     }
@@ -113,7 +114,6 @@ final class RevisionProjectionTest extends TestCase
             $this->fold();
             self::fail('Simulated failure must abort projection.');
         } catch (DriverException) {
-            $this->restoreProjectorNamespace();
             self::assertSame([], $this->revisions());
             self::assertSame(1, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
         }
@@ -134,7 +134,7 @@ final class RevisionProjectionTest extends TestCase
         $oldBackend = $this->projector->fetchOne('SELECT pg_backend_pid()');
         $started = microtime(true);
         try {
-            $this->fold();
+            $this->foldOnce();
             self::fail('Locked revision must time out.');
         } catch (DriverException $error) {
             self::assertSame('57014', $error->getSQLState());
@@ -156,7 +156,7 @@ final class RevisionProjectionTest extends TestCase
         $this->writer->executeStatement('CREATE CONSTRAINT TRIGGER slow_commit AFTER DELETE ON query_change_inbox DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION delay_projection()');
         $oldBackend = $this->projector->fetchOne('SELECT pg_backend_pid()');
         try {
-            $this->fold();
+            $this->foldOnce();
             self::fail('The complete transaction must respect its deadline.');
         } catch (DriverException) {
             self::assertFalse($this->projector->isConnected());
@@ -202,7 +202,6 @@ final class RevisionProjectionTest extends TestCase
             self::fail('Counter overflow must preserve pending work.');
         } catch (DriverException $error) {
             self::assertSame('22003', $error->getSQLState());
-            $this->restoreProjectorNamespace();
         }
         self::assertSame(['catalog:library:baander.app' => '9223372036854775807'], $this->revisions());
         self::assertSame(1, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
@@ -223,7 +222,7 @@ final class RevisionProjectionTest extends TestCase
         $this->projector->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
         self::assertSame(['catalog:library:baander.app' => '1'], $this->revisions());
         $this->append();
-        self::assertSame(1, (new DoctrineLiveChangeProjector($this->writer))->project());
+        self::assertSame(1, RepeatedProjection::run($this->writer));
         self::assertSame(['catalog:library:baander.app' => '1'], $this->revisions());
         $this->projector->commit();
         self::assertSame(['catalog:library:baander.app' => '2'], $this->revisions());
@@ -273,22 +272,13 @@ final class RevisionProjectionTest extends TestCase
 
     private function fold(): int
     {
-        return (new DoctrineLiveChangeProjector($this->projector))->project();
+        return RepeatedProjection::run($this->projector);
     }
 
-    /** A busy machine passes the deadline with any plan; the projector then runs again, as it does on its timer. */
-    private function foldWithinTheDeadline(): int
+    /** The projector with its limits: it does not run again. */
+    private function foldOnce(): int
     {
-        for ($attempt = 1;; ++$attempt) {
-            try {
-                return $this->fold();
-            } catch (DriverException $error) {
-                if ($attempt === 10 || !in_array($error->getSQLState(), ['57014', '25P04'], true)) {
-                    throw $error;
-                }
-                $this->restoreProjectorNamespace();
-            }
-        }
+        return new DoctrineLiveChangeProjector($this->projector)->project();
     }
 
     /** @return array<string,string> */

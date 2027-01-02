@@ -133,7 +133,7 @@ final class FixtureSchemaTest extends TestCase
         }
         foreach ($connection->fetchFirstColumn("SELECT relname FROM pg_class WHERE relnamespace = CAST(? AS regnamespace) AND relkind = 'r' ORDER BY relname", [$schema]) as $table) {
             $contents[$table] = $connection->fetchFirstColumn(sprintf(
-                "SELECT CAST(to_jsonb(entry) - '{public_id,revision,created_at,updated_at,next_run_at,recovery_after}'::text[] AS text) AS content FROM %s.%s AS entry ORDER BY content",
+                "SELECT CAST(to_jsonb(entry) - '{public_id,revision,created_at,updated_at,next_run_at,recovery_after,transaction_id}'::text[] AS text) AS content FROM %s.%s AS entry ORDER BY content",
                 $schema,
                 $connection->quoteIdentifier($table),
             ));

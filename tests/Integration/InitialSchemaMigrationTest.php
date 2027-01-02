@@ -164,6 +164,7 @@ final class InitialSchemaMigrationTest extends TestCase
                 'DoctrineMigrations\\Version20270102040000',
                 'DoctrineMigrations\\Version20270102050000',
                 'DoctrineMigrations\\Version20270102060000',
+                'DoctrineMigrations\\Version20270102070000',
             ],
             $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'),
         );
@@ -340,9 +341,9 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame(count($expected), array_column($jobs, 'public_id') |> array_unique(...) |> count(...));
         self::assertSame(count($expected), array_column($jobs, 'revision') |> array_unique(...) |> count(...));
         self::assertSame(
-            5,
+            1,
             (int) $this->connection->fetchOne("SELECT count(*) FROM query_change_inbox WHERE family = 'admin-jobs'"),
-            'The initial migration seeds its jobs before it creates the triggers; the jobs of the five later migrations are captured.',
+            'The initial migration seeds its jobs before it creates the triggers; the jobs of five later migrations are captured, and a still later one keeps their scope once.',
         );
         self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\LiveUpdates;
 
+use App\Tests\Support\Doctrine\PgroongaLeftovers;
 use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -26,6 +27,7 @@ final class StatementCaptureTest extends TestCase
         'artist_album' => ['insert', 'update', 'delete'],
         'artist_song' => ['insert', 'update', 'delete'],
         'genre_song' => ['update'],
+        'library_file_index' => ['insert', 'update', 'delete'],
         'media_activities' => ['insert', 'update', 'delete'],
         'podcast_episodes' => ['insert', 'update', 'delete'],
         'podcast_shows' => ['delete'],
@@ -65,20 +67,39 @@ final class StatementCaptureTest extends TestCase
     public function testAStatementReachesEveryoneThatItsRowsReachOneByOne(): void
     {
         $this->fill();
-        $statements = array_map(fn (): string => $this->statement(), range(1, 240));
+        $statements = array_map(fn (): string => $this->statement(), range(1, 300));
         $together = $this->recorded($statements);
         $this->captureRowByRow();
         $apart = $this->recorded($statements);
 
         foreach ($statements as $place => $statement) {
             self::assertSame(array_keys($apart[$place]), array_keys($together[$place]), $statement);
-            // The rest deletes what has a row trigger, or fires the triggers of two tables.
-            if (preg_match('/^(INSERT|UPDATE|DELETE FROM (album_match_states|artist_album|artist_song|media_activities)) /', $statement) === 1) {
-                self::assertSame([], array_filter($together[$place], static fn (int $times): bool => $times !== 1), $statement);
+            foreach ([$apart[$place], $together[$place]] as $recorded) {
+                self::assertSame([], array_filter($recorded, static fn (int $times): bool => $times !== 1), $statement);
             }
         }
         $reaching = array_filter($together);
-        self::assertGreaterThan(150, count($reaching), 'Most statements have to reach someone, or the comparison shows little.');
+        self::assertGreaterThan(190, count($reaching), 'Most statements have to reach someone, or the comparison shows little.');
+    }
+
+    /** The function for files names the columns that it compares, besides the trigger's arguments. */
+    public function testAFileTellsItsReadersWhenSomethingChangesThatTheyCanSee(): void
+    {
+        $this->fill();
+        $changes = [
+            'id' => 'gen_random_uuid()', 'library_id' => self::id('library', 2), 'path' => "path || '.old'", 'hash' => "'other'", 'size' => 'size + 1', 'extension' => "'mp3'", 'modified_at' => 'modified_at + 1',
+            'discovered_at' => "discovered_at - interval '1 day'", 'available' => 'NOT available', 'import_due_at' => 'now()', 'failed_imports' => 'failed_imports + 1',
+        ];
+        self::assertSame(
+            $this->connection->fetchFirstColumn("SELECT attname FROM pg_attribute WHERE attrelid = CAST('library_file_index' AS regclass) AND attnum > 0 AND NOT attisdropped ORDER BY attnum"),
+            array_keys($changes),
+        );
+        $this->connection->executeStatement("INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at) VALUES ({$this->unusedId()}, " . self::id('library', 1) . ", '/alone.flac', 'hash', 1, 'flac', 0, now())");
+
+        $told = array_filter($changes, fn (string $change, string $column): bool => $this->recorded(["UPDATE library_file_index SET {$column} = {$change} WHERE path = '/alone.flac'"]) !== [[]], ARRAY_FILTER_USE_BOTH);
+
+        $trigger = (string) $this->connection->fetchOne("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid = CAST('library_file_index' AS regclass) AND tgname = 'query_capture_update'");
+        self::assertStringContainsString("'{" . implode(',', array_keys($told)) . "}'", $trigger);
     }
 
     public function testAStatementWithManyRowsRecordsEachReaderOnce(): void
@@ -156,13 +177,35 @@ final class StatementCaptureTest extends TestCase
         $this->connection->executeStatement('ANALYZE media_activities');
         // The plans that this session kept are for the few plays of before.
         $this->connection->executeStatement('DISCARD PLANS');
-        // Rows that sequential scans of the table and scans of its indexes returned in this transaction.
-        $read = fn (): int => (int) $this->connection->fetchOne("SELECT sum(pg_stat_get_xact_tuples_returned(relation)) FROM (SELECT indexrelid FROM pg_index WHERE indrelid = CAST('media_activities' AS regclass) UNION ALL SELECT CAST('media_activities' AS regclass)) relations (relation)");
 
-        $before = $read();
+        $before = $this->rowsReadOf('media_activities');
         $this->connection->executeStatement("INSERT INTO artist_song (id, artist_id, song_id, credited_name) VALUES (gen_random_uuid(), ?, {$this->pick('song')}, 'Ghita Nørby')", [$unheard]);
 
-        self::assertLessThan(1000, $read() - $before);
+        self::assertLessThan(1000, $this->rowsReadOf('media_activities') - $before);
+    }
+
+    /**
+     * A session keeps the plans of its first statement. One that suits thousands of files reads all songs, and the scans
+     * and imports after it change a few files each.
+     */
+    public function testTheReadersOfOneFileAreFoundWithoutReadingAllSongsAfterAStatementWithMany(): void
+    {
+        $this->fill();
+        $this->connection->executeStatement('SET LOCAL session_replication_role = replica');
+        $this->connection->executeStatement("INSERT INTO songs (id, public_id, album_id, title, path, size, mime_type, created_at, updated_at) SELECT gen_random_uuid(), 'filler' || n, " . self::id('album', 1) . ", 'Song', '/filler/' || n, 1, 'audio/flac', " . self::STAMPS . ' FROM generate_series(1, 10000) n');
+        $this->connection->executeStatement("INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at) SELECT gen_random_uuid(), " . self::id('library', 1) . ", '/gone/' || n, 'hash', 1, 'flac', 0, now() FROM generate_series(1, 3000) n");
+        $this->connection->executeStatement('SET LOCAL session_replication_role = origin');
+        PgroongaLeftovers::clear($this->connection);
+        $this->connection->executeStatement('ANALYZE songs');
+        $this->connection->executeStatement('DISCARD PLANS');
+
+        foreach (['UPDATE library_file_index SET available = false', 'DELETE FROM library_file_index'] as $change) {
+            $this->connection->executeStatement("{$change} WHERE path LIKE '/gone/%'");
+            $before = $this->rowsReadOf('songs');
+            $this->connection->executeStatement("{$change} WHERE path = '/1.flac'");
+
+            self::assertLessThan(1000, $this->rowsReadOf('songs') - $before, $change);
+        }
     }
 
     /** @return iterable<string, array{string}> */
@@ -196,6 +239,12 @@ final class StatementCaptureTest extends TestCase
         self::assertArrayNotHasKey($activity, $together);
         self::assertArrayHasKey('activity user ' . trim(self::id('user', 3), "'"), $together);
         self::assertSame(1, $apart[$activity] ?? 0);
+    }
+
+    /** The rows that sequential scans of the table and scans of its indexes returned in this transaction. */
+    private function rowsReadOf(string $table): int
+    {
+        return (int) $this->connection->fetchOne("SELECT sum(pg_stat_get_xact_tuples_returned(relation)) FROM (SELECT indexrelid FROM pg_index WHERE indrelid = CAST('{$table}' AS regclass) UNION ALL SELECT CAST('{$table}' AS regclass)) relations (relation)");
     }
 
     /** Puts a row trigger in the place of each statement trigger, with the same columns, families and routes. */
@@ -339,6 +388,23 @@ final class StatementCaptureTest extends TestCase
         );
     }
 
+    private function files(string $conflict): string
+    {
+        return $this->insert(
+            'library_file_index',
+            'id, library_id, path, hash, size, extension, modified_at, discovered_at',
+            fn (): string => "{$this->unusedId()}, {$this->pick('library')}, {$this->oneOf([$this->path(), "'/unknown.flac'"])}, 'found', 1, 'flac', 0, now()",
+            // PostgreSQL refuses a statement that would update one file twice.
+            str_contains($conflict, 'UPDATE') ? 1 : 4,
+        ) . $conflict;
+    }
+
+    /** The path of a song, in whatever library the file is. */
+    private function path(): string
+    {
+        return "'/{$this->random->getInt(1, self::ITEMS['song'])}.flac'";
+    }
+
     private function recommendations(): string
     {
         $item = fn (string $kind): string => "'{$kind}', {$this->pick($kind)}";
@@ -368,6 +434,7 @@ final class StatementCaptureTest extends TestCase
                 $this->connection->executeStatement("INSERT INTO {$table} (id, public_id, {$columns}, created_at, updated_at) VALUES (" . self::id($kind, $number) . ", '{$kind}{$number}', {$values($number)}, " . self::STAMPS . ')');
             }
         }
+        $this->connection->executeStatement("INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at) SELECT gen_random_uuid(), libraries.id, songs.path, 'hash', 1, 'flac', 0, now() FROM libraries, songs");
         foreach (range(1, 6) as $ignored) {
             $playlist = $this->unusedId();
             $this->connection->executeStatement($this->episodes());
@@ -392,7 +459,7 @@ final class StatementCaptureTest extends TestCase
     {
         $creditOf = fn (string $item, string $to): string => "UPDATE artist_{$item} credit SET artist_id = {$to} WHERE artist_id = {$this->pick('artist')} AND NOT EXISTS (SELECT 1 FROM artist_{$item} kept WHERE kept.artist_id = {$to} AND kept.{$item}_id = credit.{$item}_id)";
 
-        return match ($this->random->getInt(0, 34)) {
+        return match ($this->random->getInt(0, 40)) {
             0 => $this->songs(),
             1 => "INSERT INTO songs (id, public_id, album_id, title, path, size, mime_type, created_at, updated_at) VALUES ({$this->pick('song')}, 'kept', {$this->pick('album')}, 'Again', '/again.flac', 1, 'audio/flac', " . self::STAMPS . ') ON CONFLICT (id) DO UPDATE SET album_id = EXCLUDED.album_id',
             2, 3 => "UPDATE songs SET title = title || {$this->oneOf(["''", "'!'"])}, updated_at = clock_timestamp() WHERE id IN ({$this->picks('song')})",
@@ -425,6 +492,11 @@ final class StatementCaptureTest extends TestCase
                 "DELETE FROM libraries WHERE id = {$this->pick('library')}", "DELETE FROM albums WHERE id IN ({$this->picks('album')})", "DELETE FROM artists WHERE id = {$this->pick('artist')}",
                 "DELETE FROM users WHERE id = {$this->pick('user')}", "DELETE FROM images WHERE id = {$this->pick('image')}", "DELETE FROM podcast_shows WHERE id = {$this->pick('show')}",
             ]),
+            35, 36 => "UPDATE library_file_index SET available = {$this->oneOf(['true', 'false', 'NOT available'])} WHERE {$this->oneOf(['true', "library_id = {$this->pick('library')}", "path IN ({$this->path()}, {$this->path()})"])}",
+            37 => "UPDATE library_file_index SET {$this->oneOf(["hash = 'other'", 'size = size + 1', 'modified_at = modified_at + 1', 'import_due_at = NULL, failed_imports = 0', "path = path || '.old'", "path = {$this->path()}", "library_id = {$this->pick('library')}"])} WHERE library_id = {$this->pick('library')} AND path IN ({$this->path()}, {$this->path()})",
+            38 => $this->files(' ON CONFLICT DO NOTHING'),
+            39 => $this->files(' ON CONFLICT (library_id, path) DO UPDATE SET hash = EXCLUDED.hash, available = true'),
+            40 => "DELETE FROM library_file_index WHERE {$this->oneOf(['false', "library_id = {$this->pick('library')} AND path IN ({$this->path()}, {$this->path()})", "path = {$this->path()}"])}",
         };
     }
 }

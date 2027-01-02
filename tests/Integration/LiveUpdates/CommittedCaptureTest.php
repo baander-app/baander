@@ -131,6 +131,65 @@ final class CommittedCaptureTest extends TestCase
         self::assertSame([['family' => 'notifications', 'scope_kind' => 'user', 'scope_id' => $user]], $this->scopes());
     }
 
+    /** Doctrine changes one row per statement, so an import would tell the readers of an album again with each song. */
+    public function testATransactionRecordsAScopeOnceHoweverManyStatementsItHas(): void
+    {
+        $member = $this->user();
+        $album = $this->album($this->library());
+        $this->activity($member, 'album', $album);
+        $this->clearInbox();
+
+        $this->writer->beginTransaction();
+        $this->song($album);
+        $of = $this->writer->fetchAllAssociative('SELECT family, scope_kind, scope_id FROM query_change_inbox ORDER BY family, scope_kind, scope_id');
+        for ($song = 0; $song < 4; ++$song) {
+            $this->song($album);
+            $this->writer->executeStatement('UPDATE songs SET title = title || ? WHERE album_id = ?', ['!', $album]);
+        }
+        $this->writer->commit();
+
+        self::assertContains(['family' => 'activity', 'scope_kind' => 'user', 'scope_id' => $member], $of);
+        self::assertSame($of, $this->observer->fetchAllAssociative('SELECT family, scope_kind, scope_id FROM query_change_inbox ORDER BY family, scope_kind, scope_id'));
+
+        $this->song($album);
+        self::assertSame(2 * count($of), $this->pendingCount(), 'The next transaction records them for itself.');
+    }
+
+    /** The projector can empty the inbox between two transactions, so neither may count on the row of the other. */
+    public function testTransactionsThatOverlapRecordTheSameScopeWithoutWaiting(): void
+    {
+        $album = $this->album($library = $this->library());
+        [$first, $second] = [$this->song($album), $this->song($album)];
+        $this->clearInbox();
+        $this->observer->executeStatement("SET lock_timeout = '100ms'");
+        $of = static fn (string $library): string => "SELECT count(*) FROM query_change_inbox WHERE family = 'catalog' AND scope_id = '{$library}'";
+
+        $this->writer->beginTransaction();
+        $this->writer->executeStatement("UPDATE songs SET title = 'Solitudevej' WHERE id = ?", [$first]);
+        $this->observer->executeStatement("UPDATE songs SET title = 'Le, lykke, le' WHERE id = ?", [$second]);
+        self::assertSame(1, (int) $this->observer->fetchOne($of($library)));
+        $this->observer->executeStatement('DELETE FROM query_change_inbox');
+        $this->writer->commit();
+
+        self::assertSame(1, (int) $this->observer->fetchOne($of($library)));
+    }
+
+    public function testAScopeOfAWithdrawnSavepointIsRecordedAgain(): void
+    {
+        $user = $this->user();
+        $this->clearInbox();
+        $this->writer->beginTransaction();
+        $this->writer->createSavepoint('withdrawn');
+        $this->notification($user);
+        self::assertSame(1, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
+        $this->writer->rollbackSavepoint('withdrawn');
+        self::assertSame(0, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
+        $this->notification($user);
+        $this->writer->commit();
+
+        self::assertSame([['family' => 'notifications', 'scope_kind' => 'user', 'scope_id' => $user]], $this->scopes());
+    }
+
     public function testBulkReadChangesCaptureOnlyRecipientsAndNoopsDoNotAppend(): void
     {
         $first = $this->user();

@@ -44,10 +44,11 @@ if ($kind === 'unavailable' || $kind === 'remove') {
     // expose unordered mutations; production prelocks must impose their own order.
     $connection->executeStatement('SET enable_indexscan = off');
     $connection->executeStatement('SET enable_bitmapscan = off');
-    if ($kind === 'unavailable') {
-        $index->markUnavailableByPaths($libraryId, $payload['paths']);
+    $write = static fn () => $kind === 'unavailable' ? $index->markUnavailableByPaths($libraryId, $payload['paths']) : $index->removeByPaths($libraryId, $payload['paths']);
+    if ($payload['inTransaction'] ?? false) {
+        $connection->transactional($write);
     } else {
-        $index->removeByPaths($libraryId, $payload['paths']);
+        $write();
     }
     echo json_encode(['done' => true], JSON_THROW_ON_ERROR);
     exit(0);

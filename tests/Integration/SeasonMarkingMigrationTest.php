@@ -9,14 +9,15 @@ use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20270101170000;
+use DoctrineMigrations\Version20270102070000;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The triggers that mark seasons for the analysis of intros and outros mark the same ones as before the migration that
- * finds them by the keys of the changed rows. Each change runs with both, on the same rows, with seasons that have no
- * run yet and with seasons that have one.
+ * The triggers that mark seasons for the analysis of intros and outros mark the same ones as before the migrations that
+ * find them by the keys of the changed rows, once for a statement. Each change runs with the present triggers and with
+ * those before each migration, on the same rows, with seasons that have no run yet and with seasons that have one.
  */
 final class SeasonMarkingMigrationTest extends KernelTestCase
 {
@@ -90,6 +91,11 @@ final class SeasonMarkingMigrationTest extends KernelTestCase
         yield 'what the server read from a file' => $both("UPDATE videos SET probe = '{\"duration\": 1}' WHERE id = {k1e1 video}", 'k1');
         yield 'the length of a file' => $both('UPDATE videos SET duration = 9 WHERE id = {k1e1 video}');
         yield 'a file that is not there any more' => $both('UPDATE library_file_index SET available = FALSE WHERE id = {m1e2 index}', 'm1', 'm2');
+        yield 'files of three libraries that are not there any more' => ["UPDATE library_file_index SET available = FALSE WHERE path LIKE '%e1.mkv'", ['h1', 'k1', 'm1', 'm2'], ['h1', 'k1', 'm1', 'm2', 't1']];
+        yield 'another content at a path' => $both("UPDATE library_file_index SET hash = 'hash h1e1' WHERE id = {k1e1 index}", 'k1');
+        yield 'a file that the index finds at another path' => $both("UPDATE library_file_index SET path = '/media/home/other.mkv' WHERE id = {k1e1 index}", 'k1');
+        yield 'the file of another library' => $both('UPDATE library_file_index SET library_id = {attic} WHERE id = {k1e1 index}', 'k1');
+        yield 'deleted entries of the file index' => $both('DELETE FROM library_file_index WHERE id IN ({k1e1 index}, {h1e1 index})', 'h1', 'k1');
         yield 'the size of a file' => $both('UPDATE library_file_index SET size = 9 WHERE id = {m1e2 index}');
         yield 'another folder of a library' => $both("UPDATE libraries SET path = '/media/new' WHERE id = {home}", 'k1', 'm1', 'm2');
         yield 'the analysis of intros switched on' => ['UPDATE libraries SET intro_analysis_enabled = TRUE WHERE id = {off}', ['t1'], []];
@@ -108,15 +114,17 @@ final class SeasonMarkingMigrationTest extends KernelTestCase
         $expected = ['intro' => $intros, 'outro' => $outros];
 
         $marked = ['after' => $this->marked($change)];
-        require_once dirname(__DIR__, 2) . '/migrations/Version20270101170000.php';
-        $migration = new Version20270101170000($this->connection, new NullLogger());
-        $migration->down(new Schema());
-        foreach ($migration->getSql() as $query) {
-            $this->connection->executeStatement($query->getStatement());
+        foreach ([Version20270102070000::class, Version20270101170000::class] as $version) {
+            require_once dirname(__DIR__, 2) . '/migrations/' . substr($version, strlen('DoctrineMigrations\\')) . '.php';
+            $migration = new $version($this->connection, new NullLogger());
+            $migration->down(new Schema());
+            foreach ($migration->getSql() as $query) {
+                $this->connection->executeStatement($query->getStatement());
+            }
+            $marked["before {$version}"] = $this->marked($change);
         }
-        $marked['before'] = $this->marked($change);
 
-        self::assertSame(['after' => [$expected, $expected], 'before' => [$expected, $expected]], $marked);
+        self::assertSame(array_map(static fn (): array => [$expected, $expected], $marked), $marked);
     }
 
     /** @return list<array<string, list<string>>> the seasons by analysis, once without runs before the change and once with one for each season */

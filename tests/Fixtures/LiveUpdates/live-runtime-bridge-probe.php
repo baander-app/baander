@@ -232,7 +232,7 @@ $connect = static function () use ($params, $schema): Connection {
 $setup = DriverManager::getConnection($params);
 $setup->executeStatement('CREATE SCHEMA ' . $schema);
 $setup->executeStatement('SET search_path TO ' . $schema);
-$setup->executeStatement('CREATE TABLE query_change_inbox (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, family text NOT NULL, scope_kind text NOT NULL, scope_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp())');
+$setup->executeStatement('CREATE TABLE query_change_inbox (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, family text NOT NULL, scope_kind text NOT NULL, scope_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), transaction_id xid8 NOT NULL DEFAULT pg_current_xact_id(), UNIQUE (transaction_id, family, scope_kind, scope_id))');
 $setup->executeStatement('CREATE TABLE query_scope_revision (family text NOT NULL, scope_kind text NOT NULL, scope_id text NOT NULL, revision bigint NOT NULL CHECK (revision > 0), PRIMARY KEY (family, scope_kind, scope_id))');
 $setup->executeStatement("INSERT INTO query_change_inbox(family, scope_kind, scope_id) VALUES ('catalog', 'library', 'runtime.baander.app')");
 $setup->close();

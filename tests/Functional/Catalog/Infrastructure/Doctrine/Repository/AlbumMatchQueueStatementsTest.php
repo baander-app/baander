@@ -63,19 +63,19 @@ final class AlbumMatchQueueStatementsTest extends TestCase
         $this->states->request($reviewed, AlbumMatchSource::Ingest, self::at('-2 minutes'));
         $this->states->request($postponed, AlbumMatchSource::Ingest, self::at('-1 minute'));
 
-        $published = $this->lastLiveChange();
+        $this->forgetLiveChanges();
         $claims = [Uuid::v7(), Uuid::v7()];
         $this->states->claimOldestDueRequest(self::at('+0 minutes'), $claims[0], self::LEASE);
         $this->states->claimOldestDueRequest(self::at('+0 minutes'), $claims[1], self::LEASE);
         $this->states->request($postponed, AlbumMatchSource::Ingest, self::at('+5 minutes'));
-        self::assertSame([], $this->liveChangesAfter($published), 'A claim and a request that waits beside it change nothing an admin page shows.');
+        self::assertSame([], $this->liveChanges(), 'A claim and a request that waits beside it change nothing an admin page shows.');
 
         $this->states->markClaimedForReview($reviewed, $claims[0], AlbumMatchReviewReason::LowScore, 70, 13, self::at('+1 minute'));
-        self::assertSame($adminOnly, $this->liveChangesAfter($published), 'A review mark');
+        self::assertSame($adminOnly, $this->liveChanges(), 'A review mark');
 
-        $published = $this->lastLiveChange();
+        $this->forgetLiveChanges();
         $this->states->removeClaimedRequest($postponed, $claims[1]);
-        self::assertSame($adminOnly, $this->liveChangesAfter($published), 'A changed due time');
+        self::assertSame($adminOnly, $this->liveChanges(), 'A changed due time');
     }
 
     private static function at(string $offset): DateTimeImmutable
@@ -102,18 +102,20 @@ final class AlbumMatchQueueStatementsTest extends TestCase
         return $claims;
     }
 
-    private function lastLiveChange(): int
+    /** The test runs in one transaction, which records a scope again only when it is gone from the inbox. */
+    private function forgetLiveChanges(): void
     {
-        return (int) $this->connection()->fetchOne('SELECT coalesce(max(id), 0) FROM query_change_inbox');
+        $this->connection()->executeStatement('DELETE FROM query_change_inbox');
     }
 
-    /** @return list<array{string, string, string}> family, scope kind and scope of each change recorded after $id */
-    private function liveChangesAfter(int $id): array
+    /**
+     * @return list<array{string, string, string}> family, scope kind and scope of each recorded change
+     * @phpstan-impure
+     */
+    private function liveChanges(): array
     {
         return $this->connection()->fetchAllNumeric(
-            'SELECT family::text, scope_kind::text, scope_id::text FROM query_change_inbox WHERE id > ?'
-            . ' GROUP BY 1, 2, 3 ORDER BY family::text COLLATE "C", scope_kind::text COLLATE "C", scope_id::text COLLATE "C"',
-            [$id],
+            'SELECT family, scope_kind, scope_id FROM query_change_inbox ORDER BY family COLLATE "C", scope_kind COLLATE "C", scope_id COLLATE "C"',
         );
     }
 

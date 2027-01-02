@@ -188,7 +188,7 @@ test('32 real principals converge after ordinary commits and a 10,000-capture bu
     const producerDurationMs = Number(burst.receipt.commitEndEpochMs) - Number(burst.receipt.producerStartedEpochMs)
     evidence.burstPacing = { producerDurationMs, achievedRowsPerSecond: 10_000 / (producerDurationMs / 1000),
       formula: 'final commitEndEpochMs - producerStartedEpochMs; excludes postcommit count/sample queries',
-      maximumMs: 10_100, schedulingGranularityMs: 100 }
+      maximumMs: 10_100, schedulingGranularityMs: 32 }
     expect(burst.receipt.capturedRows).toBe(10_000)
     const firstCommit = burst.receipt.firstCommit as { commitStartEpochMs: number }
     const finalCommitEarliestHostMs = dispatch + Number(burst.receipt.commitStartEpochMs) - firstCommit.commitStartEpochMs

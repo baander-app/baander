@@ -136,7 +136,7 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
 
     public function recordFailedImports(Uuid $libraryId, array $hashes): void
     {
-        $this->mutateFilesWithContent(
+        $this->entityManager->getConnection()->transactional(fn () => $this->mutateFilesWithContent(
             $libraryId,
             $hashes,
             sprintf(
@@ -144,7 +144,7 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
                  WHERE library_id = :library_id AND path IN (:paths) AND import_due_at IS NOT NULL',
                 self::FAILED_IMPORT_LIMIT,
             ),
-        );
+        ));
     }
 
     public function upsert(Uuid $libraryId, string $path, string $hash, int $size, string $extension, int $modifiedAt, bool $isPublished = true): void
@@ -201,31 +201,70 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
     }
 
     /**
+     * Commits PATHS_PER_TRANSACTION files at a time. In the caller's transaction, all rows are locked before the first
+     * one changes: its triggers write rows of seasons, and a lock on a further file after these could close a deadlock.
+     *
      * @param list<string>                         $paths
      * @param (Closure(string, string): bool)|null $applies whether a locked row, given by its path and hash, is changed
      */
     private function mutateExistingPaths(Uuid $libraryId, array $paths, string $sql, ?Closure $applies = null): void
     {
+        $ordered = $this->orderedPaths($paths);
+        if (count($ordered) <= self::PATHS_PER_TRANSACTION || $this->entityManager->getConnection()->isTransactionActive()) {
+            $this->mutateTogether($libraryId, $ordered, $sql, $applies);
+
+            return;
+        }
+        // A scan that finds a file again between two parts has the last word.
+        $discovered = array_column($this->indexedFiles($libraryId, $ordered), 'discovered_at', 'path');
+        foreach (array_chunk(array_keys($discovered), self::PATHS_PER_TRANSACTION) as $part) {
+            $this->mutateTogether($libraryId, $part, $sql, $applies, $discovered);
+        }
+    }
+
+    /**
+     * @param list<string>                         $ordered
+     * @param (Closure(string, string): bool)|null $applies
+     * @param array<string, string>|null           $discovered when each file was discovered, if one discovered since is left alone
+     */
+    private function mutateTogether(Uuid $libraryId, array $ordered, string $sql, ?Closure $applies, ?array $discovered = null): void
+    {
         $connection = $this->entityManager->getConnection();
-        $connection->transactional(function () use ($connection, $libraryId, $paths, $sql, $applies): void {
-            $locked = [];
-            foreach (array_chunk($this->orderedPaths($paths), self::PATHS_PER_STATEMENT) as $chunk) {
-                $locked += $connection->executeQuery(
-                    'SELECT path, hash FROM library_file_index WHERE library_id = :library_id AND path IN (:paths) ORDER BY path COLLATE "C" FOR NO KEY UPDATE',
-                    ['library_id' => $libraryId->toString(), 'paths' => $chunk],
-                    ['paths' => ArrayParameterType::STRING],
-                )->fetchAllKeyValue();
-            }
-            $changed = array_keys($applies === null
-                ? $locked
-                : array_filter($locked, static fn (string $hash, string $path): bool => $applies($path, $hash), ARRAY_FILTER_USE_BOTH));
-            foreach (array_chunk($changed, self::PATHS_PER_STATEMENT) as $chunk) {
+        $connection->transactional(function () use ($connection, $libraryId, $ordered, $sql, $applies, $discovered): void {
+            $changed = array_filter(
+                $this->indexedFiles($libraryId, $ordered, 'FOR NO KEY UPDATE'),
+                static fn (array $file): bool => ($discovered === null || $discovered[$file['path']] === $file['discovered_at'])
+                    && ($applies === null || $applies($file['path'], $file['hash'])),
+            );
+            foreach (array_chunk(array_column($changed, 'path'), self::PATHS_PER_STATEMENT) as $chunk) {
                 $connection->executeStatement($sql,
                     ['library_id' => $libraryId->toString(), 'paths' => $chunk],
                     ['paths' => ArrayParameterType::STRING],
                 );
             }
         });
+    }
+
+    /**
+     * @param list<string>           $ordered
+     * @param ''|'FOR NO KEY UPDATE' $lock
+     *
+     * @return list<array{path: string, hash: string, discovered_at: string}> in the order of their paths
+     */
+    private function indexedFiles(Uuid $libraryId, array $ordered, string $lock = ''): array
+    {
+        $files = [];
+        foreach (array_chunk($ordered, self::PATHS_PER_STATEMENT) as $chunk) {
+            /** @var list<array{path: string, hash: string, discovered_at: string}> $rows */
+            $rows = $this->entityManager->getConnection()->fetchAllAssociative(
+                'SELECT path, hash, discovered_at FROM library_file_index WHERE library_id = :library_id AND path IN (:paths) ORDER BY path COLLATE "C" ' . $lock,
+                ['library_id' => $libraryId->toString(), 'paths' => $chunk],
+                ['paths' => ArrayParameterType::STRING],
+            );
+            array_push($files, ...$rows);
+        }
+
+        return $files;
     }
 
     /** @param list<string> $paths

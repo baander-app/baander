@@ -350,8 +350,10 @@ final class LiveCapacityFixture
         $captured = 0;
         $first = null;
         $last = null;
-        for ($offset = 0; $offset < $count; $offset += 100) {
-            $batchSize = min(100, $count - $offset);
+        // A transaction tells each recipient once, so a capture for each notification takes one of each recipient.
+        $most = count($recipients);
+        for ($offset = 0; $offset < $count; $offset += $most) {
+            $batchSize = min($most, $count - $offset);
             // A batch starts with its slot, so the time it takes is not lateness while it fits the slot.
             $sleep = $started + $offset / $count * $durationMs - microtime(true) * 1000;
             if ($sleep > 0) {
@@ -372,8 +374,8 @@ final class LiveCapacityFixture
                     ++$expected[$recipientIndex]['count'];
                     $expected[$recipientIndex]['title'] = $title;
                 }
-                // Concurrent projector may remove older rows, so count only this transaction's xmin.
-                $actual = (int) $this->connection->fetchOne('SELECT count(*) FROM query_change_inbox WHERE xmin::text = pg_current_xact_id()::text');
+                // A concurrent projector may remove older rows.
+                $actual = (int) $this->connection->fetchOne('SELECT count(*) FROM query_change_inbox WHERE transaction_id = pg_current_xact_id()');
                 if ($actual !== $batchSize) {
                     throw new RuntimeException("Expected $batchSize captures, observed $actual.");
                 }

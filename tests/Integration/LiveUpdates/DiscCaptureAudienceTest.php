@@ -17,9 +17,9 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
-use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveChangeProjector;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveRevisionStore;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveSnapshotReader;
+use App\Tests\Fixtures\LiveUpdates\RepeatedProjection;
 use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
@@ -230,7 +230,7 @@ final class DiscCaptureAudienceTest extends TestCase
 
     private function project(): void
     {
-        self::assertGreaterThan(0, (new DoctrineLiveChangeProjector($this->observer))->project());
+        self::assertGreaterThan(0, RepeatedProjection::run($this->observer));
         self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM query_change_inbox'));
     }
 

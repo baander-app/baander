@@ -21,7 +21,10 @@ use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Catalog\Infrastructure\Doctrine\DbalIntroAnalysisRuns;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Library\Application\Service\LibraryScanLease;
+use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Metadata\Application\DTO\Video\VideoKind;
 use App\Metadata\Application\Message\SyncArtistMessage;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -49,9 +52,11 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use Baander\HttpClient\PublicDownload;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -176,6 +181,7 @@ final class MembersBesideJobsTest extends TestCase
             );
         }, 1];
         yield 'the details of an artist' => [static fn (self $test) => $test->syncArtist(), 2];
+        yield 'a scan that misses many songs' => [static fn (self $test) => $test->scanWithoutMostSongs(), 3];
         yield 'the reading of a podcast' => [static fn (self $test) => $test->readFeed(), 3];
     }
 
@@ -280,6 +286,7 @@ final class MembersBesideJobsTest extends TestCase
             $this->succeeds('a love', $this->request($method, "/api/user/artists/loved/{$this->own['artist'][1]}"));
         }
         $this->succeeds('the first play of a song', $this->request('POST', '/api/activity/play', ['songId' => $this->song()]));
+        $this->succeeds('the album', $this->request('GET', "/api/albums/{$this->own['album'][1]}"));
         $this->subscribe();
     }
 
@@ -404,6 +411,44 @@ final class MembersBesideJobsTest extends TestCase
         );
     }
 
+    /** A folder with 700 songs is gone. Meanwhile another worker imports a song of the same library, and the member plays one that vanishes. */
+    private function scanWithoutMostSongs(): void
+    {
+        $library = Uuid::fromString($this->own['music'][0]);
+        $libraries = $this->worker->service(LibraryRepositoryInterface::class);
+        $scanned = $libraries->findByUuid($library);
+        self::assertNotNull($scanned);
+        $root = $scanned->getPath()->toString();
+        new Filesystem()->dumpFile("{$root}/kept.flac", 'kept');
+        $played = $this->song("{$root}/gone/1.flac");
+        $this->succeeds('a play', $this->request('POST', '/api/activity/play', ['songId' => $played]));
+        $this->observer()->executeStatement(
+            "INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at) SELECT gen_random_uuid(), ?, path, hash, 4, 'flac', 0, now() FROM (SELECT ? || n || '.flac', 'hash' || n FROM generate_series(1, 700) n UNION ALL VALUES (?, ?), (?, 'other')) files (path, hash)",
+            [$library->toString(), "{$root}/gone/", "{$root}/kept.flac", hash('xxh3', 'kept'), "{$root}/other.flac"],
+        );
+        new Filesystem()->dumpFile("{$root}/other.flac", 'other');
+        $claim = Uuid::v7();
+        self::assertTrue($libraries->claimScan($library, $claim, 900)->claimed);
+        $this->worker->beforeCommit(function () use ($library, $root, $played): void {
+            try {
+                $this->goOn();
+                $this->succeeds('another play', $this->request('POST', '/api/activity/play', ['songId' => $played]));
+                $this->subscribing->service(TransactionPortInterface::class)->run(function () use ($library, $root): void {
+                    $files = $this->subscribing->service(LibraryMediaFilesInterface::class);
+                    self::assertFalse($files->isHeldByDeleteForImport($library));
+                    self::assertSame(["{$root}/kept.flac"], array_keys($files->lockAvailableHashesByPathsForImport($library, ["{$root}/kept.flac"])));
+                    $this->song(connection: $this->subscribing->connection());
+                });
+            } catch (\Throwable $failure) {
+                throw $this->failure ??= $failure;
+            }
+        });
+
+        $this->worker->service(MusicScanner::class)->scan($scanned, lease: new LibraryScanLease($libraries, new NativeClock(), $scanned, $claim, 900, 60));
+
+        self::assertSame(700, $this->observer()->fetchOne('SELECT count(*) FROM library_file_index WHERE library_id = ? AND NOT available', [$library->toString()]));
+    }
+
     private function readFeed(): void
     {
         $this->publisher->answers[FollowedPodcast::FEED] = PodcastPublisher::feed('Havnesnak', FollowedPodcast::episodes(200));
@@ -414,15 +459,16 @@ final class MembersBesideJobsTest extends TestCase
     }
 
     /** @return string the public ID of a song that nobody has played */
-    private function song(): string
+    private function song(?string $path = null, ?Connection $connection = null): string
     {
+        $connection ??= $this->observer();
         $public = new PublicId()->toString();
         $song = Uuid::v7()->toString();
-        $this->observer()->executeStatement(
+        $connection->executeStatement(
             "INSERT INTO songs (id, public_id, album_id, title, path, size, mime_type, created_at, updated_at) VALUES (?, ?, ?, 'Glemmer du', ?, 1, 'audio/flac', now(), now())",
-            [$song, $public, $this->own['album'][0], "{$this->folder}/{$public}.flac"],
+            [$song, $public, $this->own['album'][0], $path ?? "{$this->folder}/{$public}.flac"],
         );
-        $this->observer()->executeStatement(
+        $connection->executeStatement(
             "INSERT INTO artist_song (id, artist_id, song_id, role, credited_name) VALUES (gen_random_uuid(), ?, ?, 'primary', 'Kai Normann Andersen')",
             [$this->own['artist'][0], $song],
         );
@@ -453,7 +499,7 @@ final class MembersBesideJobsTest extends TestCase
         $kernel = JobKernel::start(self::$raceDirectory . '/jobs', [
             ...SeriesOnDisk::SERVICES, VideoMatchRefreshStoreInterface::class, VideoRepositoryInterface::class, LibraryMediaFilesInterface::class,
             TransactionPortInterface::class, TvLibraryIngest::class, ArtistPortInterface::class, MatchComparisonBuilder::class, PersonArtistLinkPortInterface::class,
-            MessageBusInterface::class, DbalIntroAnalysisRuns::class, DiscBackupObservationPortInterface::class,
+            MessageBusInterface::class, DbalIntroAnalysisRuns::class, DiscBackupObservationPortInterface::class, LibraryRepositoryInterface::class, MusicScanner::class,
         ]);
         $kernel->getContainer()->set(PublicDownload::class, $this->publisher->download());
 

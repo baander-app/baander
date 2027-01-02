@@ -41,7 +41,7 @@ final class TriggerLocks
             'tv_seasons' => LockMode::KeyShare,
         ],
         // These insert into query_change_inbox, which has no parent.
-        'query_live_capture_deleted_files' => [],
+        'query_live_capture_files_statement' => [],
         'query_live_capture_row' => [],
         'query_live_capture_songs_statement' => [],
         'query_live_capture_statement' => [],
@@ -55,11 +55,11 @@ final class TriggerLocks
      * @var array<string, list<string>>
      */
     public const array CHANGES = [
-        'catalog_dirty_intro_seasons library_file_index' => ['hash', 'path', 'available', 'library_id'],
+        'catalog_dirty_intro_seasons_of_rows library_file_index' => ['hash', 'path', 'available', 'library_id'],
         'catalog_dirty_intro_seasons_of_rows tv_episodes' => ['series_id', 'season_id', 'retired'],
         'catalog_dirty_intro_seasons_of_rows tv_seasons' => ['series_id'],
         'catalog_dirty_intro_seasons_of_rows video_placements' => ['library_id', 'series_id', 'video_id', 'relative_path'],
-        'catalog_dirty_outro_seasons library_file_index' => ['hash', 'path', 'available', 'library_id'],
+        'catalog_dirty_outro_seasons_of_rows library_file_index' => ['hash', 'path', 'available', 'library_id'],
         'catalog_dirty_outro_seasons_of_rows tv_episodes' => ['series_id', 'season_id', 'episode_number', 'retired'],
         'catalog_dirty_outro_seasons_of_rows tv_seasons' => ['series_id', 'season_number'],
         'catalog_dirty_outro_seasons_of_rows video_placements' => ['library_id', 'series_id', 'video_id', 'relative_path'],

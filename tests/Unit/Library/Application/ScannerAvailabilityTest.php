@@ -222,16 +222,16 @@ final class ScannerAvailabilityTest extends TestCase
         $claim = new Uuid();
         self::assertTrue($libraries->claimScan($library->getId(), $claim, 900)->claimed);
         $lease = new LibraryScanLease($libraries, $clock, $library, $claim, 900, 60);
-        $paths = array_map(static fn (int $number): string => '/media/missing-' . $number . '.' . $extension, range(1, 2001));
+        $paths = array_map(static fn (int $number): string => '/media/missing-' . $number . '.' . $extension, range(1, 1251));
         $transaction = new PassThroughTransaction();
         $recorded = [];
         $index = $this->createMock(LibraryFileIndexRepositoryInterface::class);
         $index->method('findAvailableIndexPathMapByLibrary')->willReturn(array_fill_keys($paths, 'known'));
-        $index->expects(self::exactly(3))->method('markUnavailableByPaths')
+        $index->expects(self::exactly(6))->method('markUnavailableByPaths')
             ->willReturnCallback(static function (Uuid $libraryId, array $batch) use ($library, $transaction, &$recorded): void {
                 self::assertTrue($libraryId->equals($library->getId()));
                 self::assertTrue($transaction->active);
-                self::assertLessThanOrEqual(1000, count($batch));
+                self::assertLessThanOrEqual(250, count($batch));
                 array_push($recorded, ...$batch);
             });
         $directory = $this->directory();
@@ -239,7 +239,7 @@ final class ScannerAvailabilityTest extends TestCase
         ($this->scanner($scannerClass, $directory, $index, new CancelAtCheckpoint(), $transaction))->scan($library, $rescan, lease: $lease);
 
         self::assertSame($paths, $recorded);
-        self::assertSame(3, $transaction->runs);
+        self::assertSame(6, $transaction->runs);
         self::assertSame($claim->toString(), $libraries->claimOf($library));
     }
 

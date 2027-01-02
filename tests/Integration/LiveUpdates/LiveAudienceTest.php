@@ -52,7 +52,7 @@ final class LiveAudienceTest extends TestCase
             'CREATE TABLE playlists (id uuid PRIMARY KEY, user_id uuid NOT NULL, is_public boolean NOT NULL DEFAULT false, is_collaborative boolean NOT NULL DEFAULT false)',
             'CREATE TABLE playlist_collaborators (playlist_id uuid NOT NULL, user_id uuid NOT NULL, PRIMARY KEY(playlist_id, user_id))',
             'CREATE TABLE query_scope_revision (family text NOT NULL, scope_kind text NOT NULL, scope_id text NOT NULL, revision bigint NOT NULL, PRIMARY KEY(family, scope_kind, scope_id))',
-            'CREATE TABLE query_change_inbox (created_at timestamptz NOT NULL DEFAULT clock_timestamp())',
+            'CREATE TABLE query_change_inbox (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT clock_timestamp())',
         ] as $sql) {
             $this->writer->executeStatement($sql);
         }

@@ -223,15 +223,17 @@ final class LibraryDiscoveryObservationTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{string}> */
+    /** @return iterable<string, array{string, bool, int}> the writer, whether its caller has a transaction, and how many files it locks at first */
     public static function bulkWriters(): iterable
     {
-        yield 'unavailable' => ['unavailable'];
-        yield 'remove' => ['remove'];
+        foreach (['unavailable', 'remove'] as $kind) {
+            yield "{$kind} in a transaction" => [$kind, true, 1002];
+            yield "{$kind} on its own" => [$kind, false, 250];
+        }
     }
 
     #[DataProvider('bulkWriters')]
-    public function testBulkWriterLocksAllChunksAndDoesNotMutateAnInitiallyAbsentPath(string $kind): void
+    public function testBulkWriterLocksTheFilesOfItsTransactionAndDoesNotMutateAnInitiallyAbsentPath(string $kind, bool $inTransaction, int $locked): void
     {
         $library = $this->library(LibraryType::Movie);
         $paths = [];
@@ -259,25 +261,22 @@ $$
 SQL);
         $this->writer->executeStatement('CREATE TRIGGER observation_mutation_barrier BEFORE UPDATE OR DELETE ON library_file_index FOR EACH STATEMENT EXECUTE FUNCTION observation_mutation_barrier()');
         $this->observer->executeQuery('SELECT pg_advisory_lock(891234, 701)')->free();
-        $child = Race::start($this->schema, $kind, ['library' => $library->getId()->toString(), 'paths' => array_reverse([...$paths, $absent])]);
+        $child = Race::start($this->schema, $kind, ['library' => $library->getId()->toString(), 'paths' => array_reverse([...$paths, $absent]), 'inTransaction' => $inTransaction]);
         try {
             Race::awaitLockWait($this->writer, $child, (int) $this->observer->fetchOne('SELECT pg_backend_pid()'));
-            // A row in the second chunk is already locked before the first mutation.
-            $this->writer->beginTransaction();
-            $this->writer->createSavepoint('lock_probe');
-            try {
-                $this->writer->fetchOne('SELECT path FROM library_file_index WHERE path = ? FOR SHARE NOWAIT', [$paths[1001]]);
-                self::fail('The second chunk must be locked before mutation starts.');
-            } catch (DriverException $error) {
-                self::assertSame('55P03', $error->getSQLState());
-                $this->writer->rollbackSavepoint('lock_probe');
-            } finally {
-                $this->writer->rollBack();
-            }
+            // All of its files are locked before the first mutation, and no others.
+            self::assertSame(
+                array_slice($paths, $locked),
+                $this->writer->fetchFirstColumn('SELECT path FROM library_file_index WHERE path <> ? ORDER BY path FOR SHARE SKIP LOCKED', [$absent]),
+            );
             $this->observer->executeStatement(
                 'INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at, available) VALUES (?, ?, ?, ?, 1, ?, 1, now(), true)',
                 [(new Uuid())->toString(), $library->getId()->toString(), $absent, 'newly-observed', 'mp4'],
             );
+            if (!$inTransaction) {
+                // A scan finds a file of a later part again, which its row lock no longer prevents.
+                $this->observer->executeStatement('UPDATE library_file_index SET discovered_at = clock_timestamp(), available = true WHERE path = ?', [$paths[900]]);
+            }
         } finally {
             $this->observer->executeQuery('SELECT pg_advisory_unlock(891234, 701)')->free();
             $outcome = Race::finish($child, $this->observer);
@@ -289,8 +288,38 @@ SQL);
             ['family' => 'libraries', 'scope_kind' => 'library', 'scope_id' => $library->getId()->toString()],
         ], $this->observer->fetchAllAssociative('SELECT DISTINCT family, scope_kind, scope_id FROM query_change_inbox ORDER BY family, scope_kind, scope_id'));
         self::assertSame(['hash' => 'newly-observed', 'available' => true], $this->observer->fetchAssociative('SELECT hash, available FROM library_file_index WHERE path = ?', [$absent]));
-        self::assertSame($kind === 'remove' ? 1 : 1003, (int) $this->observer->fetchOne('SELECT count(*) FROM library_file_index'));
-        self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM library_file_index WHERE available'));
+        self::assertSame($inTransaction ? [$absent] : [$paths[900], $absent], $this->observer->fetchFirstColumn('SELECT path FROM library_file_index WHERE available ORDER BY path'));
+        self::assertSame($kind === 'remove' ? 0 : 1002 - (int) !$inTransaction, (int) $this->observer->fetchOne('SELECT count(*) FROM library_file_index WHERE NOT available'));
+    }
+
+    /** The message that failed for good comes again when its failure could not be recorded. */
+    public function testTheFailedImportsOfAMessageCountTogetherOrNotAtAll(): void
+    {
+        $library = $this->library(LibraryType::Movie);
+        $hashes = [];
+        for ($i = 1; $i <= 300; ++$i) {
+            $hashes[$this->root . '/Movie/' . sprintf('%04d.mp4', $i)] = 'observed';
+        }
+        $this->writer->transactional(function () use ($library, $hashes): void {
+            foreach ($hashes as $path => $hash) {
+                $this->index->upsert($library->getId(), $path, $hash, 1, 'mp4', 1);
+            }
+        });
+        $this->writer->executeStatement("CREATE FUNCTION refuse_file() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$");
+        $this->writer->executeStatement("CREATE TRIGGER refuse_file BEFORE UPDATE ON library_file_index FOR EACH ROW WHEN (NEW.path LIKE '%/0300.mp4') EXECUTE FUNCTION refuse_file()");
+        $counted = fn (): int => (int) $this->observer->fetchOne('SELECT sum(failed_imports) FROM library_file_index');
+
+        try {
+            $this->index->recordFailedImports($library->getId(), $hashes);
+            self::fail('The last file is refused.');
+        } catch (DriverException $error) {
+            self::assertSame('P0001', $error->getSQLState());
+        }
+        self::assertSame(0, $counted());
+
+        $this->writer->executeStatement('DROP TRIGGER refuse_file ON library_file_index');
+        $this->index->recordFailedImports($library->getId(), $hashes);
+        self::assertSame(300, $counted());
     }
 
     public function testIdenticalNewVideoFilesShareOnePersistedVideoAndRetryStaysStable(): void
