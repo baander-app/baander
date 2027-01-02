@@ -86,7 +86,7 @@ final class PythonBoundaryTest extends TestCase
     private const array MEDIA_PREFIX_CALLERS = [
         'docker/ffmpeg/qt-media-check.sh',
         '.github/workflows/qt-media-cross.yaml',
-        '.github/workflows/qt-release.yaml',
+        '.github/workflows/qt-packages.yaml',
     ];
 
     private const array UPSTREAM_PYTHON = [

@@ -136,6 +136,48 @@ foreach ($dll in (Get-ChildItem -LiteralPath $mediaBin -Filter "*.dll" -File)) {
 }
 $deployedMpv = Get-ChildItem -LiteralPath $stageDir -Filter "libmpv*.dll" -File -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $deployedMpv) { Fail "media DLLs were not copied beside baander.exe" }
+# Every program and library in the package is asked for what it loads at its start, until only Windows' own is left.
+$toolchainBin = Split-Path -Parent $windeployqtPath
+$objdump = Join-Path $toolchainBin "objdump.exe"
+if (-not (Test-Path -LiteralPath $objdump -PathType Leaf)) { Fail "no objdump.exe beside $windeployqtPath" }
+
+# A library in the system's folder is Windows' own when Microsoft made it. Visual C++'s runtime comes with other programs,
+# and the Vulkan loader with a graphics driver, so a computer may lack both.
+function Test-WindowsLibrary([string]$Name) {
+    if ($Name -match '^(api|ext)-ms-') { return $true }
+    if ($Name -match '^(vcruntime|msvcp|concrt|vulkan-)') { return $false }
+    $library = Join-Path ([Environment]::SystemDirectory) $Name
+    if (-not (Test-Path -LiteralPath $library -PathType Leaf)) { return $false }
+    return (Get-Item -LiteralPath $library).VersionInfo.CompanyName -eq "Microsoft Corporation"
+}
+
+$pending = New-Object System.Collections.Generic.Queue[string]
+Get-ChildItem -LiteralPath $stageDir -Recurse -File | Where-Object { $_.Extension -in @(".dll", ".exe") } |
+    ForEach-Object { $pending.Enqueue($_.FullName) }
+$missing = @()
+while ($pending.Count -gt 0) {
+    $binary = $pending.Dequeue()
+    $listing = & $objdump -p $binary
+    if ($LASTEXITCODE -ne 0) { Fail "objdump cannot read $binary" }
+    foreach ($line in ($listing | Select-String -Pattern '^\s*DLL Name: (\S+)')) {
+        $name = $line.Matches[0].Groups[1].Value
+        if (Test-Path -LiteralPath (Join-Path $stageDir $name) -PathType Leaf) { continue }
+        if (Test-WindowsLibrary $name) { continue }
+        $source = Join-Path $toolchainBin $name
+        if (Test-Path -LiteralPath $source -PathType Leaf) {
+            Copy-Item -LiteralPath $source -Destination (Join-Path $stageDir $name) -Force
+            $pending.Enqueue((Join-Path $stageDir $name))
+        } else {
+            $missing += "$([System.IO.Path]::GetFileName($binary)) needs $name, which neither the package nor Windows has"
+        }
+    }
+}
+if ($missing.Count -gt 0) { Fail ($missing -join "; ") }
+foreach ($software in @("opengl32.dll", "libgallium_wgl.dll")) {
+    if (Test-Path -LiteralPath (Join-Path $stageDir $software) -PathType Leaf) {
+        Fail "$software draws without the graphics card and does not belong in the package"
+    }
+}
 foreach ($requiredQt in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Quick.dll", "Qt6QuickControls2.dll", "Qt6WebEngineCore.dll", "QtWebEngineProcess.exe")) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageDir $requiredQt) -PathType Leaf)) {
         Fail "windeployqt did not copy $requiredQt"
@@ -143,7 +185,7 @@ foreach ($requiredQt in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Quick.dll", "Qt6Quick
 }
 
 $licenseDir = Join-Path $stageDir "licenses"
-New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $licenseDir "libraries") -Force | Out-Null
 $licenseFiles = @(
     @{ Source = (Join-Path $repoRoot "LICENSE.md"); Name = "LICENSE.md" },
     @{ Source = (Join-Path $repoRoot "THIRD_PARTY.md"); Name = "THIRD_PARTY.md" },
@@ -162,6 +204,24 @@ foreach ($item in $licenseFiles) {
 foreach ($requiredLicense in @("LICENSE.md", "Geist-OFL.txt", "Noto-OFL.txt", "Lucide-LICENSE.txt", "nlohmann-json-LICENSE.txt", "qrcodegen-NOTICE.md", "qt-media-provenance.txt")) {
     if (-not (Test-Path -LiteralPath (Join-Path $licenseDir $requiredLicense) -PathType Leaf)) {
         Fail "missing license file $requiredLicense"
+    }
+}
+
+# The licences of the libraries that MSYS2 made, by package.
+$pacman = Get-Command "pacman.exe" -ErrorAction SilentlyContinue
+if (-not $pacman) { Fail "pacman.exe not found, which names the licences of the MSYS2 libraries; run this from an MSYS2 shell" }
+$packages = @{}
+foreach ($library in (Get-ChildItem -LiteralPath $stageDir -Recurse -File -Filter "*.dll")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $toolchainBin $library.Name) -PathType Leaf)) { continue }
+    $owner = & $pacman.Source -Qo "/ucrt64/bin/$($library.Name)" 2>$null
+    if ($LASTEXITCODE -ne 0 -or $owner -notmatch ' is owned by (\S+) (\S+)$') { Fail "no MSYS2 package owns $($library.Name), so its licence is unknown" }
+    $packages[$Matches[1]] = $Matches[2]
+}
+foreach ($package in ($packages.Keys | Sort-Object)) {
+    Add-Content -LiteralPath (Join-Path $licenseDir "libraries.txt") -Value "$package $($packages[$package])" -Encoding UTF8
+    $texts = Join-Path (Split-Path -Parent $toolchainBin) ("share\licenses\" + ($package -replace '^mingw-w64-ucrt-x86_64-', ''))
+    if (Test-Path -LiteralPath $texts -PathType Container) {
+        Copy-Item -LiteralPath $texts -Destination (Join-Path $licenseDir "libraries\$package") -Recurse -Force
     }
 }
 
