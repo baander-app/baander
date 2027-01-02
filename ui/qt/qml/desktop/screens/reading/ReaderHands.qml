@@ -14,6 +14,7 @@ Item {
     signal acted(string name, var parameters)
 
     function touch(phase, id, x, y, isMouse) {
+        console.log("T", Date.now() % 100000, "hands", phase, id, x, y, isMouse);
         root.acted("touch", { phase: phase, id: id, x: x, y: y, time: Date.now(), mouse: isMouse });
     }
 

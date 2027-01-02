@@ -337,6 +337,7 @@ FocusScope {
         root.nearCorner = told.corner;
         const control = controls.childAt(at.x, at.y);
         root.pointAt(control === ribbonArea ? ribbonArea.childAt(at.x, at.y) : control);
+        console.log("T", Date.now() % 100000, "pass", at.x, at.y, "wakes", told.wakes);
         if (told.wakes) root.wake();
     }
 
@@ -347,6 +348,7 @@ FocusScope {
     }
 
     function loseMouse() {
+        console.log("T", Date.now() % 100000, "lose");
         actions.call("reader.pointerLeft", {});
         root.near = "";
         root.nearCorner = null;
@@ -583,6 +585,7 @@ FocusScope {
                 signal moved()
                 onPointChanged: {
                     const at = point.scenePosition;
+                    console.log("T", Date.now() % 100000, "point", at.x, at.y, point.device?.type, "seen", seen.x);
                     if (at.x === seen.x && at.y === seen.y) return;
                     if (point.device?.type === PointerDevice.TouchScreen) return root.passFinger(at);
                     seen = at;

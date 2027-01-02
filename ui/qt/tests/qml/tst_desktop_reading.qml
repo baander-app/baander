@@ -981,9 +981,13 @@ TestCase {
         mouseMove(page.stage, 612, 300);
         verify(page.resting);
         wait(1100);
+        console.log("T", Date.now() % 100000, "to 640");
         mouseMove(page.stage, 640, 300);
+        console.log("T", Date.now() % 100000, "resting", page.resting);
         verify(page.resting, "the movements of a second count");
+        console.log("T", Date.now() % 100000, "to 660");
         mouseMove(page.stage, 660, 300);
+        console.log("T", Date.now() % 100000, "resting", page.resting);
         tryCompare(page, "resting", false);
         tryCompare(page, "resting", true, 5000);
         // Near the place of a bar any movement brings it.
@@ -3300,8 +3304,10 @@ TestCase {
 
     /** In a frame of its own, as a finger moves. The window takes the movements of one frame for a single one. */
     function moveFinger(touch, item, x, y) {
+        console.log("T", Date.now() % 100000, "finger", y);
         touch.move(0, item, x, y).commit();
-        waitForRendering(item, 50);
+        const drawn = waitForRendering(item, 50);
+        console.log("T", Date.now() % 100000, "finger", y, "drawn", drawn, "contentY", item.flickable?.contentY, "dragging", item.flickable?.dragging);
     }
 
     function test_a_finger_turns_the_text_at_its_edges_and_scrolls_it_elsewhere() {
@@ -3445,6 +3451,7 @@ TestCase {
     function test_a_finger_scrolls_the_strip_and_its_tap_is_one_for_the_controls() {
         const page = openStrip().page, strip = page.strip, flick = strip.flickable;
         const touch = touchEvent(strip);
+        console.log("T drag distance", Qt.styleHints.startDragDistance, "hold", Qt.styleHints.mousePressAndHoldInterval, "interactive", flick.interactive, "height", flick.height, flick.contentHeight);
         touch.press(0, strip, 350, 600).commit();
         for (const y of [590, 560, 500, 400, 300]) moveFinger(touch, strip, 350, y);
         tryVerify(() => flick.contentY > 150);
