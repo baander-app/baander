@@ -101,6 +101,28 @@ describe('preference conflict resolution', () => {
   })
 })
 
+describe('a preference that settles without a question', () => {
+  it('closes an open question once the other page has come to the same value', async () => {
+    const { result } = renderHook(() => usePreferenceSync({
+      baseUrl: '/api/user/layout-preferences/',
+      settlesQuietly: true,
+      toPayload: (state: { volume: number }) => ({ volume: state.volume }),
+      fromPayload: payload => ({ volume: payload.volume as number }),
+      onRemoteUpdate: () => undefined,
+    }))
+    api.put.mockRejectedValueOnce(conflict(5))
+    api.get.mockResolvedValueOnce(response(5))
+    act(() => result.current.pushToServer({ volume: 80 }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(result.current.conflict).toEqual({ type: 'conflict', serverVersion: 5 })
+
+    api.get.mockResolvedValueOnce({ data: { data: { version: 6, payload: { volume: 80 } } } })
+    await act(async () => { expect(await result.current.fetchFromServer()).toBe(true) })
+    expect(result.current.conflict.type).toBe('none')
+    expect(result.current.versionRef.current).toBe(6)
+  })
+})
+
 describe('preference pending edit protection', () => {
   it('defers remote application while a save is pending, including reads started afterward', async () => {
     const pending = pendingResponse()

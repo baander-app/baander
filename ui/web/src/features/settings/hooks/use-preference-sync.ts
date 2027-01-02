@@ -148,6 +148,8 @@ export function usePreferenceSync<T>({
     acknowledgedRevision.current = localRevision.current
     isChosen.current = false
     conflicted.current = false
+    // A question that is open already has found its answer.
+    setConflict({ type: 'none', serverVersion: null })
     return true
   }, [settlesQuietly, toPayload, fromPayload, applyRemote, cancelRetry])
 

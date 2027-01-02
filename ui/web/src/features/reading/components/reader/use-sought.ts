@@ -24,7 +24,8 @@ interface SoughtOptions {
 
 /**
  * Brings what a result or a list led to into sight, on a page that is larger than the window: the first
- * find or the highlight. On a small page a find has its column enlarged. The words come after the page, so a member who has moved it by then is left alone.
+ * find or the highlight. A find whose lines are too low to be read has its column enlarged. The words come
+ * after the page, so a member who has moved it by then is left alone.
  *
  * @returns seeks another place, and is called before its page is opened
  */
