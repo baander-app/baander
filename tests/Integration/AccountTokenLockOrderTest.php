@@ -20,6 +20,7 @@ use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\Email;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
 use App\Tests\Fixtures\QuickPassword;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\TestCase;
 
@@ -345,46 +346,21 @@ final class AccountTokenLockOrderTest extends TestCase
     private function awaitWaitOnThisSessionsRow(array $child): string
     {
         $holder = (int) $this->connection->fetchOne('SELECT pg_backend_pid()');
-        $startupDeadline = microtime(true) + self::CHILD_STARTUP_SECONDS;
-        $lockDeadline = null;
-        while (true) {
-            $this->observer()->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            // A row lock's waiter holds the tuple lock on the row version it waits for. Each
-            // reference to pg_locks reads the lock table anew, so one materialized read shows the
-            // wait and its tuple lock together.
-            $wait = $this->observer()->fetchAssociative(
-                <<<'SQL'
-                    WITH locks AS MATERIALIZED (SELECT * FROM pg_locks)
-                    SELECT waiting.locktype, relation.relname AS row_table, format('(%s,%s)', tuple.page, tuple.tuple) AS row_version
-                    FROM pg_stat_activity activity
-                    JOIN locks waiting ON waiting.pid = activity.pid AND NOT waiting.granted
-                    LEFT JOIN locks tuple ON tuple.pid = activity.pid AND tuple.locktype = 'tuple' AND tuple.granted
-                    LEFT JOIN pg_class relation ON relation.oid = tuple.relation
-                    WHERE activity.application_name = ? AND ? = ANY (pg_blocking_pids(activity.pid))
-                    LIMIT 1
-                    SQL,
-                [$child['application'], $holder],
-            );
-            if ($wait !== false) {
-                return $wait['row_table'] === null ? (string) $wait['locktype'] : $wait['row_table'] . ' ' . $this->observer()->fetchOne(
-                    'SELECT ' . ($wait['row_table'] === 'users' ? 'id' : 'user_id') . ' FROM ' . $wait['row_table'] . ' WHERE ctid = CAST(? AS tid)',
-                    [$wait['row_version']],
-                );
-            }
-            // The child names its session after booting its production kernel; cold compilation is not lock-wait time.
-            $registered = $this->observer()->fetchOne('SELECT 1 FROM pg_stat_activity WHERE application_name = ?', [$child['application']]) !== false;
-            if ($registered && $lockDeadline === null) {
-                $lockDeadline = microtime(true) + self::LOCK_WAIT_SECONDS;
-            }
-            $running = proc_get_status($child['process'])['running'];
-            if (microtime(true) > ($lockDeadline ?? $startupDeadline) || !$running) {
-                rewind($child['output']);
-                $output = (string) stream_get_contents($child['output']);
-                $this->abandon($child);
-                self::fail('The child must wait on a lock this test holds: ' . $output);
-            }
-            usleep(5000);
+        $wait = BlockedLockWait::waitOrExit(
+            $this->observer(),
+            $child,
+            static fn (array $wait): bool => in_array($holder, array_column($wait['blockers'], 'pid'), true),
+            'this test',
+        );
+        if ($wait === null) {
+            rewind($child['output']);
+            self::fail('The child ended without waiting on a lock this test holds: ' . stream_get_contents($child['output']));
         }
+
+        return $wait['rowTable'] === null ? $wait['locktype'] : $wait['rowTable'] . ' ' . $this->observer()->fetchOne(
+            'SELECT ' . ($wait['rowTable'] === 'users' ? 'id' : 'user_id') . ' FROM ' . $wait['rowTable'] . ' WHERE ctid = CAST(? AS tid)',
+            [$wait['rowVersion']],
+        );
     }
 
     /**

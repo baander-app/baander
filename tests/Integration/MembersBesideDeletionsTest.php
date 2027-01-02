@@ -112,7 +112,7 @@ final class MembersBesideDeletionsTest extends TestCase
         $deletion = $this->start($command($this), $gate);
 
         $stops = 0;
-        while (BlockedLockWait::waitOrExit($this->observer(), $deletion, static fn (array $wait): bool => $wait['locktype'] === 'advisory', 'the gate', self::CHILD_STARTUP_SECONDS) !== null) {
+        while (BlockedLockWait::waitOrExit($this->observer(), $deletion, static fn (array $wait): bool => $wait['locktype'] === 'advisory', 'the gate') !== null) {
             ++$stops;
             $this->goOn();
             // The deletion waits in front, so it takes the lock first and keeps it until its commit.

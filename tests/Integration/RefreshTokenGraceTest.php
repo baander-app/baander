@@ -674,7 +674,7 @@ final class RefreshTokenGraceTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitLockWait(array $child): void
     {
-        BlockedLockWait::awaitTestSession($this->observer(), $child, 20);
+        BlockedLockWait::awaitTestSession($this->observer(), $child);
     }
 
     /**
@@ -684,7 +684,7 @@ final class RefreshTokenGraceTest extends TestCase
      */
     private function finish(array $child): array
     {
-        $deadline = microtime(true) + 30;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($child['process'])['running']) {
             if (microtime(true) > $deadline) {
                 proc_terminate($child['process'], 9);

@@ -447,7 +447,7 @@ final class LibraryDeletionRaceTest extends TestCase
 
         $second = $history($this->staying);
         // It waits for the first one or passes it.
-        BlockedLockWait::waitOrExit($this->observer(), $second, BlockedLockWait::heldByTest(...), 'the first history', self::CHILD_STARTUP_SECONDS);
+        BlockedLockWait::waitOrExit($this->observer(), $second, BlockedLockWait::heldByTest(...), 'the first history');
         $this->gate->rollBack();
 
         $this->assertAllComplete($first, $second);

@@ -96,7 +96,7 @@ final class LockWaitObserverTest extends TestCase
         $this->gate->beginTransaction();
         $this->gate->fetchOne(self::HOLD);
 
-        $child = $this->start(self::HOLD);
+        $child = $this->start("SET lock_timeout = '200ms'", self::HOLD);
         try {
             BlockedLockWait::await($this->observer, $child, $observerPid);
             self::fail('The child waits on the gate, not on the observer.');

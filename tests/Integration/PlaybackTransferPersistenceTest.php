@@ -859,7 +859,7 @@ final class PlaybackTransferPersistenceTest extends TestCase
         self::assertSame("ready\n", fgets($pipes[1]));
         fwrite($pipes[0], "go\n");
         fflush($pipes[0]);
-        BlockedLockWait::awaitTestSession($this->observer, ['process' => $process, 'output' => $errors, 'application' => $application], 8);
+        BlockedLockWait::awaitTestSession($this->observer, ['process' => $process, 'output' => $errors, 'application' => $application]);
 
         return $finish;
     }

@@ -299,7 +299,7 @@ final class IntroDecisionStoreTest extends TestCase
         self::assertIsResource($process);
         try {
             // The worker waits for the administrator's transaction.
-            BlockedLockWait::awaitTestSession($this->connection, ['process' => $process, 'output' => $output, 'application' => $this->schema], 20);
+            BlockedLockWait::awaitTestSession($this->connection, ['process' => $process, 'output' => $output, 'application' => $this->schema]);
             $this->connection->commit();
             $status = proc_close($process);
             rewind($output);

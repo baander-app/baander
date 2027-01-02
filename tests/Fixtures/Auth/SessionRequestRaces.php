@@ -32,8 +32,6 @@ trait SessionRequestRaces
 {
     private const string ORIGIN = 'https://baander.app';
     private const string PASSWORD = 'session-race-password';
-    private const int CHILD_STARTUP_SECONDS = 180;
-    private const int LOCK_WAIT_SECONDS = 20;
 
     private static string $raceDirectory;
     private PasswordChangeOAuthKernel $kernel;
@@ -171,64 +169,22 @@ trait SessionRequestRaces
     }
 
     /**
-     * Waits until the child's session waits on a lock (pg_locks shows it ungranted) that this
-     * test's open transaction holds. Checked while the child waits, never after a timeout.
+     * Waits until the child's session waits on a lock that this test's open transaction holds.
      *
      * @param array{process: resource, output: resource, application: string} $child
      */
     private function awaitWaitOnThisSession(array $child): void
     {
-        $holder = (int) $this->connection->fetchOne('SELECT pg_backend_pid()');
-        $startupDeadline = microtime(true) + self::CHILD_STARTUP_SECONDS;
-        $lockDeadline = null;
-        while (true) {
-            $this->observer()->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $state = $this->observer()->fetchOne(
-                "SELECT CASE WHEN EXISTS (
-                    SELECT 1 FROM pg_locks l
-                    WHERE l.pid = a.pid AND NOT l.granted AND ? = ANY (pg_blocking_pids(a.pid))
-                 ) THEN 'blocked' ELSE 'started' END
-                 FROM pg_stat_activity a WHERE a.application_name = ?",
-                [$holder, $child['application']],
-            );
-            if ($state === 'blocked') {
-                return;
-            }
-            // The child names its session after booting its production kernel; cold compilation is not lock-wait time.
-            if ($state !== false && $lockDeadline === null) {
-                $lockDeadline = microtime(true) + self::LOCK_WAIT_SECONDS;
-            }
-            $running = proc_get_status($child['process'])['running'];
-            if (microtime(true) > ($lockDeadline ?? $startupDeadline) || !$running) {
-                rewind($child['output']);
-                $output = stream_get_contents($child['output']);
-                if ($running) {
-                    proc_terminate($child['process'], 9);
-                }
-                proc_close($child['process']);
-                fclose($child['output']);
-                $phase = $lockDeadline === null ? 'before registering its database session' : 'after registering its database session';
-                self::fail('The child must wait on the lock this test holds (' . $phase . '): ' . $output);
-            }
-            usleep(5000);
-        }
+        BlockedLockWait::await($this->observer(), $child, (int) $this->connection->fetchOne('SELECT pg_backend_pid()'));
     }
 
     /**
-     * As BlockedLockWait::await(), which counts from the moment at which the child has booted its kernel.
-     *
      * @param array{process: resource, output: resource, application: string} $child
      *
      * @return string what it waits on: "advisory" for a key, "transactionid" or "tuple" for a row
      */
     private function awaitWaitOn(Connection $holder, array $child): string
     {
-        $deadline = microtime(true) + self::CHILD_STARTUP_SECONDS;
-        while ($this->observer()->fetchOne('SELECT 1 FROM pg_stat_activity WHERE application_name = ?', [$child['application']]) === false
-            && proc_get_status($child['process'])['running'] && microtime(true) < $deadline) {
-            usleep(5000);
-        }
-
         return BlockedLockWait::await($this->observer(), $child, (int) $holder->fetchOne('SELECT pg_backend_pid()'))['waitsOn'];
     }
 
@@ -239,7 +195,7 @@ trait SessionRequestRaces
      */
     private function finish(array $child): array
     {
-        $deadline = microtime(true) + 30;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($child['process'])['running']) {
             if (microtime(true) > $deadline) {
                 proc_terminate($child['process'], 9);

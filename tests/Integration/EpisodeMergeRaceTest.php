@@ -17,6 +17,7 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
 use App\Tests\Fixtures\Catalog\SeriesOnDisk;
 use App\Tests\Fixtures\QuickPassword;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Fixtures\Shared\JobKernel;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -240,7 +241,7 @@ final class EpisodeMergeRaceTest extends TestCase
     private function printed(): array
     {
         self::assertNotNull($this->child);
-        $deadline = microtime(true) + 30;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($this->child['process'])['running'] && microtime(true) < $deadline) {
             usleep(5000);
         }

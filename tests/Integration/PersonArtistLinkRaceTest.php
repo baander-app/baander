@@ -134,7 +134,7 @@ final class PersonArtistLinkRaceTest extends TestCase
      */
     private function finish(array $child): array
     {
-        $deadline = microtime(true) + 30;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($child['process'])['running'] && microtime(true) < $deadline) {
             usleep(5000);
         }

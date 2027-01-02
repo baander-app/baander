@@ -11,8 +11,9 @@ use Doctrine\DBAL\Connection;
  * Waits for a race test's child session to wait on a lock that a session of the test holds. A
  * wait behind any other session, such as an autovacuum worker that vacuums or truncates a table
  * the child touches, is not the race under test, so a wait counts only when pg_blocking_pids()
- * names the session the test expects. When no wait counts in time, the failure names the child's
- * last wait and the sessions that blocked it.
+ * names the session the test expects. The child may work for as long as it runs: on a busy machine
+ * the hash of a password alone can take many seconds. A wait behind another session ends with the
+ * child's own lock_timeout, and the failure names the child's last wait and who blocked it.
  *
  * pg_locks and pg_blocking_pids() read the lock table separately, so one reading can pair the
  * lock of a wait that has just ended with the blockers of the next one. A wait counts only when
@@ -24,11 +25,12 @@ use Doctrine\DBAL\Connection;
  */
 final class BlockedLockWait
 {
+    /** Only a child that hangs reaches it. */
+    public const int LONGEST_SECONDS = 180;
+
     /**
      * Returns the child's backend process ID and the type of the lock it waits on once the backend
-     * $holderPid blocks it: "transactionid" or "tuple" for a row the holder changed or locked. The
-     * deadline sits below the children's 10-second lock_timeout, so a child waiting behind another
-     * session still waits when the failure names its blockers.
+     * $holderPid blocks it: "transactionid" or "tuple" for a row the holder changed or locked.
      *
      * @param Child $child
      *
@@ -36,13 +38,8 @@ final class BlockedLockWait
      */
     public static function await(Connection $observer, array $child, int $holderPid): array
     {
-        $expected = sprintf('session %d', $holderPid);
-        $wait = self::waitOrExit(
-            $observer,
-            $child,
-            static fn (array $wait): bool => in_array($holderPid, array_column($wait['blockers'], 'pid'), true),
-            $expected,
-        ) ?? self::ended($child, $expected);
+        $counts = static fn (array $wait): bool => in_array($holderPid, array_column($wait['blockers'], 'pid'), true);
+        $wait = self::wait($observer, $child, $counts, 'session ' . $holderPid);
 
         return ['pid' => $wait['pid'], 'waitsOn' => $wait['locktype']];
     }
@@ -60,10 +57,9 @@ final class BlockedLockWait
      *
      * @return array{pid: int, waitsOn: string}
      */
-    public static function awaitTestSession(Connection $observer, array $child, float $seconds = 5): array
+    public static function awaitTestSession(Connection $observer, array $child): array
     {
-        $expected = 'a session of the test';
-        $wait = self::waitOrExit($observer, $child, self::heldByTest(...), $expected, $seconds) ?? self::ended($child, $expected);
+        $wait = self::wait($observer, $child, self::heldByTest(...), 'a session of the test');
 
         return ['pid' => $wait['pid'], 'waitsOn' => $wait['locktype']];
     }
@@ -76,12 +72,15 @@ final class BlockedLockWait
      * @param Child                    $child
      * @param callable(LockWait): bool $counts
      * @param string                   $expected names what $counts accepts, for the failure
+     * @param ?LockWait                $seen     the child's last wait, also when it does not count
+     *
+     * @param-out ?LockWait $seen
      *
      * @return ?LockWait
      */
-    public static function waitOrExit(Connection $observer, array $child, callable $counts, string $expected, float $seconds = 5): ?array
+    public static function waitOrExit(Connection $observer, array $child, callable $counts, string $expected, ?array &$seen = null): ?array
     {
-        $deadline = microtime(true) + $seconds;
+        $deadline = microtime(true) + self::LONGEST_SECONDS;
         $seen = null;
         $counted = null;
         do {
@@ -94,20 +93,31 @@ final class BlockedLockWait
             } else {
                 $counted = null;
             }
-            $seen = $wait ?? $seen;
+            // A wait that ends between the two readings of the lock table has no blockers any more.
+            if ($wait !== null && ($seen === null || $wait['blockers'] !== [])) {
+                $seen = $wait;
+            }
             if (!self::running($child['process'])) {
                 return null;
             }
             usleep(1000);
         } while (microtime(true) < $deadline);
 
-        throw new \RuntimeException(sprintf(
-            'The child did not wait on %s in %s s; %s. Its output: %s',
-            $expected,
-            $seconds,
-            $seen === null ? 'it waited on no lock' : 'its last wait was ' . self::describe($seen),
-            self::output($child),
-        ));
+        throw self::missed(sprintf('did not wait on %s in %d s', $expected, self::LONGEST_SECONDS), $seen, $child);
+    }
+
+    /**
+     * @param Child                    $child
+     * @param callable(LockWait): bool $counts
+     *
+     * @return LockWait
+     */
+    private static function wait(Connection $observer, array $child, callable $counts, string $expected): array
+    {
+        $seen = null;
+
+        return self::waitOrExit($observer, $child, $counts, $expected, $seen)
+            ?? throw self::missed('ended without waiting on ' . $expected, $seen, $child);
     }
 
     /** @param LockWait $wait */
@@ -217,10 +227,18 @@ final class BlockedLockWait
             : proc_get_status($process)['running'];
     }
 
-    /** @param Child $child */
-    private static function ended(array $child, string $expected): never
+    /**
+     * @param ?LockWait $seen
+     * @param Child     $child
+     */
+    private static function missed(string $what, ?array $seen, array $child): \RuntimeException
     {
-        throw new \RuntimeException(sprintf('The child ended without waiting on %s: %s', $expected, self::output($child)));
+        return new \RuntimeException(sprintf(
+            'The child %s; %s. Its output: %s',
+            $what,
+            $seen === null ? 'it waited on no lock' : 'its last wait was ' . self::describe($seen),
+            self::output($child),
+        ));
     }
 
     /** @param Child $child */

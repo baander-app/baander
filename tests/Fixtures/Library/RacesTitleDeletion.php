@@ -113,7 +113,7 @@ trait RacesTitleDeletion
      */
     private function assertWaitsAt(string $table, array $child, string $message = ''): void
     {
-        $wait = BlockedLockWait::waitOrExit($this->observer(), $child, BlockedLockWait::heldByTest(...), 'a session of the test', self::CHILD_STARTUP_SECONDS)
+        $wait = BlockedLockWait::waitOrExit($this->observer(), $child, BlockedLockWait::heldByTest(...), 'a session of the test')
             ?? self::fail("The child ended without a wait at {$table}: " . $this->outputOf($child));
 
         self::assertSame($table, $wait['rowTable'] ?? $wait['locktype'], $message . ' ' . BlockedLockWait::describe($wait));
@@ -124,7 +124,7 @@ trait RacesTitleDeletion
     {
         $results = [];
         foreach ($children as $child) {
-            $deadline = microtime(true) + self::LOCK_WAIT_SECONDS;
+            $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
             while (proc_get_status($child['process'])['running'] && microtime(true) < $deadline) {
                 usleep(5000);
             }

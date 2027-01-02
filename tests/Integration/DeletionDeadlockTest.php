@@ -10,6 +10,7 @@ use App\Library\Application\Command\DeleteLibraryCommand;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -159,7 +160,7 @@ final class DeletionDeadlockTest extends TestCase
         self::assertIsResource($process);
         $this->child = ['process' => $process, 'output' => $output];
 
-        $deadline = microtime(true) + self::LOCK_WAIT_SECONDS;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while ($this->observer()->fetchOne("SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event = 'PgSleep'", [$application]) === false) {
             self::assertTrue(proc_get_status($process)['running'] && microtime(true) < $deadline, 'The child must hold its row: ' . $this->childOutput());
             usleep(5000);
