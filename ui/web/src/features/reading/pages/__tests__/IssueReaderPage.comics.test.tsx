@@ -1,5 +1,4 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { startLiveClient } from '../../../../../tests/live-updates/live-client'
 import { known } from '../../__tests__/fixtures'
@@ -17,6 +16,7 @@ import {
 } from '../../__tests__/reader-harness'
 import type { IssueDetail } from '../../api/types'
 import { useReaderViewStore } from '../../stores/reader-view-store'
+import userEvent from './moving-hand'
 
 const reader = readerHarness()
 const { openIssue } = reader

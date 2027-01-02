@@ -1,5 +1,4 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { aBookmark, aHighlight } from '../../__tests__/fixtures'
 import {
@@ -14,6 +13,7 @@ import {
   WORDS_PATH,
 } from '../../__tests__/reader-harness'
 import { startLiveClient } from '../../../../../tests/live-updates/live-client'
+import userEvent, { reachBars } from './moving-hand'
 
 const reader = readerHarness()
 const { openIssue } = reader
@@ -150,6 +150,7 @@ describe('reading a page as text', () => {
       fireEvent.click(text(), { clientX: x, clientY: 400 })
     }
     const isRested = () => pages().hasAttribute('data-rested')
+    reachBars()
     expect(isRested()).toBe(false)
     tap(580)
     expect(announced()).toHaveTextContent('Page 5 of 12')
@@ -675,13 +676,14 @@ describe('a highlight', () => {
     reader.marks = [highlight]
     await openWords()
     await waitFor(() => expect(drawn()).toEqual(['yellow']))
+    reachBars()
     click(HARBOUR, 'touch')
+    expect(pages()).not.toHaveAttribute('data-rested')
     const opened = bar('Yellow highlight')
     expect(opened.getByRole('button', { name: 'Yellow highlight' })).toHaveAttribute('aria-pressed', 'true')
     expect(opened.getByRole('button', { name: 'Pink highlight' })).toHaveAttribute('aria-pressed', 'false')
     expect(opened.getByText('For Ghita')).toBeVisible()
     expect(opened.getByRole('button', { name: 'Edit the note' })).toBeEnabled()
-    expect(pages()).not.toHaveAttribute('data-rested')
 
     await userEvent.click(opened.getByRole('button', { name: 'Pink highlight' }))
     expect(screen.queryByRole('toolbar')).toBeNull()

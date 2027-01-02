@@ -1,5 +1,4 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +18,7 @@ import {
 } from '../../__tests__/reader-harness'
 import type { IssueDetail } from '../../api/types'
 import { IssueReaderPage } from '../IssueReaderPage'
+import userEvent from './moving-hand'
 
 const SEARCH_PATH = `${ISSUE_PATH}/search`
 
