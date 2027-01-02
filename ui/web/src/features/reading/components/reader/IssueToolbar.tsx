@@ -99,6 +99,7 @@ export function IssueToolbar({
       hasWords={hasWords}
       renderView={entries => (
         <IssueViewPanel
+          isComic={isComic}
           view={view}
           zoom={zoom}
           twoPages={twoPages}

@@ -1077,8 +1077,8 @@ A title has a direction. One that is read from right to left turns the reader ro
 #### View and paper
 
 - The panel View holds the pages, Shift pairs while two pages are shown, the direction where a title has the choice,
-  the size unless the pages scroll, and the paper. The choices of a group stand side by side, and the chosen one has the `selected` fill. A
-  paper has a disc of 16px before its name, in the color that white has on it. The panel is 22.5 rem wide and hangs at
+  the size unless the pages scroll, and the paper. The choices of a group stand in even columns, three in one row and four
+  in two, and the chosen one has the `selected` fill. A paper has a disc of 16px before its name, in the color that white has on it. The panel is 22.5 rem wide and hangs at
   the end of the upper bar; where the reader covers the navigation it is a sheet from below, at most 70 % of the window
   high. Neither darkens the page, and both stay open after a choice, so that the page shows it. On an Android tablet it
   stands at the lower right, where every sheet of the app does.
@@ -1095,6 +1095,8 @@ A title has a direction. One that is read from right to left turns the reader ro
 - While a page is enlarged the group is called "Size, 156 %" and none of its choices is on. Either of them leads back.
 - Where the upper bar has no room, the panel also has the download and full screen; on Android it has neither,
   because the reader has the whole window there and the app saves no originals. The upper bar keeps one row at 390px.
+- "Help" is the last entry of the panel. With a mouse it opens the help of the keys, those of reading first, and for a
+  finger "Reading by touch", which lists the gestures in one line each.
 - On Android the search has no button in pages narrower than 720 dp: it is a tab of the panel, and the title has the
   room. In a window lower than 480 dp both bars are 44 dp high there and the lower one has one row, also for a book;
   their controls take presses on the 4 dp of the page beside them.

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Settings2 } from 'lucide-react'
 import { RadioGroup } from 'radix-ui'
 import styled, { css } from 'styled-components'
@@ -7,9 +7,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/shared/components/ui/sheet'
 import { Switch } from '@/shared/components/ui/switch'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
+import type { Read } from '../lib/gestures'
 import { COVERS_APP } from '../lib/thresholds'
 import { IconControl } from './IconControl'
 import { PanelHeading } from './panel-heading'
+import { ReaderHelp } from './ReaderHelp'
 
 const groups = css`
   gap: var(--space-md);
@@ -19,6 +21,7 @@ const groups = css`
 const Panel = styled(PopoverContent)`
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 22.5rem;
   ${groups}
   overflow-y: auto;
@@ -42,30 +45,36 @@ const Group = styled.div`
   gap: var(--space-sm);
 `
 
-const row = css`
-  display: flex;
-  flex-wrap: wrap;
+/** Equal columns, of which one grows when its words need more. */
+const columns = css`
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 2), minmax(max-content, 1fr));
   gap: var(--space-sm);
 `
 
+/** Three choices stand in one row, and four in two. */
+const columnsFor = (count: number) => ({ '--columns': count % 3 === 0 ? 3 : 2 }) as CSSProperties
+
 const ButtonRow = styled.div`
-  ${row}
+  ${columns}
 `
 
 const OptionRow = styled(RadioGroup.Root)`
-  ${row}
+  ${columns}
 `
 
 const Choice = styled(Button)`
   height: 2rem;
   gap: var(--space-sm);
-  padding: 0 var(--space-md);
+  padding: 0 var(--space-sm);
 
   &[data-state='checked'],
   &[data-state='checked']:hover {
     background-color: var(--color-selected);
     color: var(--color-foreground);
   }
+
+  &:has(> span) { justify-content: flex-start; }
 
   @media (pointer: coarse) { height: 2.75rem; }
 `
@@ -103,7 +112,12 @@ export function Options<T extends string>({ label, value, choices, onChoose, sam
   return (
     <Group>
       <PanelHeading id={headingId}>{label}</PanelHeading>
-      <OptionRow aria-labelledby={headingId} value={value ?? ''} onValueChange={chosen => onChoose(chosen as T)}>
+      <OptionRow
+        aria-labelledby={headingId}
+        value={value ?? ''}
+        style={columnsFor(choices.length)}
+        onValueChange={chosen => onChoose(chosen as T)}
+      >
         {choices.map(choice => (
           <RadioGroup.Item key={choice.value} value={choice.value} asChild>
             <Choice variant="secondary">
@@ -130,7 +144,7 @@ export function Steps({ label, steps }: { label: string; steps: readonly Step[] 
   return (
     <Group role="group" aria-labelledby={headingId}>
       <PanelHeading id={headingId}>{label}</PanelHeading>
-      <ButtonRow>
+      <ButtonRow style={columnsFor(steps.length)}>
         {steps.map(({ name, disabled, press }) => (
           <Choice key={name} variant="secondary" disabled={disabled} onClick={press}>{name}</Choice>
         ))}
@@ -163,6 +177,8 @@ export interface PanelEntry {
 interface ViewPanelProps {
   /** What the upper bar has no room for. */
   entries: readonly PanelEntry[]
+  /** What is open, for the help. */
+  reads?: Read
   /** Gives the focus to the pages after a panel that a pointer opened. */
   onDone: () => void
   /** The choices of the open issue or book. */
@@ -170,10 +186,13 @@ interface ViewPanelProps {
 }
 
 /** How the pages look. It stays open after a choice, beside the page or below it. */
-export function ViewPanel({ entries, onDone, children }: ViewPanelProps) {
+export function ViewPanel({ entries, reads = 'book', onDone, children }: ViewPanelProps) {
   const isSheet = useMediaQuery(COVERS_APP)
   const [isOpen, setIsOpen] = useState(false)
   const byPointer = useRef(false)
+  const [isHelpOpen, setIsHelpOpen] = useState(false)
+  /** Whether the help opens once the panel has gone and given the focus back, which is where the help returns it. */
+  const asksForHelp = useRef(false)
   const Trigger = isSheet ? SheetTrigger : PopoverTrigger
   const button = (
     <IconControl
@@ -193,6 +212,8 @@ export function ViewPanel({ entries, onDone, children }: ViewPanelProps) {
     </IconControl>
   )
   const onCloseAutoFocus = (event: Event) => {
+    if (asksForHelp.current) setIsHelpOpen(true)
+    asksForHelp.current = false
     if (!byPointer.current) return
     event.preventDefault()
     onDone()
@@ -200,25 +221,33 @@ export function ViewPanel({ entries, onDone, children }: ViewPanelProps) {
   const content = (
     <>
       {children}
-      {entries.length > 0 && (
-        <Entries>
-          {entries.map(({ label, disabled, run }) => (
-            <Choice
-              key={label}
-              variant="secondary"
-              disabled={disabled}
-              onClick={() => {
-                setIsOpen(false)
-                run()
-              }}
-            >
-              {label}
-            </Choice>
-          ))}
-        </Entries>
-      )}
+      <Entries style={columnsFor(entries.length + 1)}>
+        {entries.map(({ label, disabled, run }) => (
+          <Choice
+            key={label}
+            variant="secondary"
+            disabled={disabled}
+            onClick={() => {
+              setIsOpen(false)
+              run()
+            }}
+          >
+            {label}
+          </Choice>
+        ))}
+        <Choice
+          variant="secondary"
+          onClick={() => {
+            asksForHelp.current = true
+            setIsOpen(false)
+          }}
+        >
+          Help
+        </Choice>
+      </Entries>
     </>
   )
+  const helpDialog = <ReaderHelp open={isHelpOpen} onOpenChange={setIsHelpOpen} reads={reads} />
 
   if (isSheet) {
     return (
@@ -228,6 +257,7 @@ export function ViewPanel({ entries, onDone, children }: ViewPanelProps) {
           <SheetHead><SheetTitle>View</SheetTitle></SheetHead>
           {content}
         </LowSheet>
+        {helpDialog}
       </Sheet>
     )
   }
@@ -237,6 +267,7 @@ export function ViewPanel({ entries, onDone, children }: ViewPanelProps) {
     <Popover modal open={isOpen} onOpenChange={setIsOpen}>
       {button}
       <Panel aria-label="View" align="end" onCloseAutoFocus={onCloseAutoFocus}>{content}</Panel>
+      {helpDialog}
     </Popover>
   )
 }

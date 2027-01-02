@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { aBookmark, known } from '../../__tests__/fixtures'
-import { announced, ISSUE, NARROW, press, readerHarness } from '../../__tests__/reader-harness'
+import { announced, COMIC, ISSUE, NARROW, press, readerHarness } from '../../__tests__/reader-harness'
 import { useReaderViewStore } from '../../stores/reader-view-store'
 
 const reader = readerHarness()
@@ -627,6 +627,38 @@ describe('the panel View', () => {
       .toEqual(['Search', 'Pages', 'View', 'Download', 'Full screen'])
     expect(button('Pages and bookmarks')).toHaveAttribute('aria-keyshortcuts', 'O')
     expect(button('Back')).toHaveAttribute('aria-keyshortcuts', 'Escape')
+  })
+
+  it('ends with the help of the keys, which gives the focus back to what opened the panel', async () => {
+    await openIssue()
+    button('View').focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: 'Help' }))
+    const help = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(within(help).getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Reading')
+    expect(screen.queryByRole('dialog', { name: 'View' })).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(button('View')).toHaveFocus()
+  })
+
+  it.each([
+    ['an issue', {}, ['Double tap on a column', 'Hold a word']],
+    ['a comic', COMIC, ['Double tap']],
+  ])('ends with the help of the gestures of %s for a finger', async (_, changes, own) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    await openIssue(changes)
+    await userEvent.click(button('View'))
+    await userEvent.click(screen.getByRole('button', { name: 'Help' }))
+    const help = within(await screen.findByRole('dialog', { name: 'Reading by touch' }))
+    const hands = help.getAllByRole('term').map(({ textContent }) => textContent)
+    expect(hands).toEqual(expect.arrayContaining(['Tap at the left or right edge', 'Tap in the middle', ...own]))
+    expect(hands.includes('Hold a word')).toBe(own.includes('Hold a word'))
   })
 
   it('leaves the keys to its entries while it is open', async () => {

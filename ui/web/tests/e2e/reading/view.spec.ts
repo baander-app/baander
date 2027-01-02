@@ -15,6 +15,11 @@ test('stays open beside the page, which shows each choice, and a press outside o
   await page.getByRole('radio', { name: 'Warm' }).click()
   await expect(panel(page)).toBeVisible()
   await expect(page.locator('section[data-paper]')).toHaveAttribute('data-paper', 'warm')
+  // The longest words find room beside the others.
+  expect(await panel(page).evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+  const edge = await box(panel(page))
+  const inverted = await box(page.getByRole('radio', { name: 'Inverted, photos too' }))
+  expect(inverted.x + inverted.width).toBeLessThan(edge.x + edge.width - 12)
   await page.getByRole('radio', { name: 'One page' }).click()
   await expect(page.getByRole('switch', { name: 'Shift pairs' })).toHaveCount(0)
 
@@ -220,6 +225,19 @@ test.describe('by touch', () => {
     await expect(announced(page)).toHaveText('Page 4 of 12')
   })
 
+  test('explains the gestures, and goes on after that', async ({ page }) => {
+    await openIssue(page, { readPage: 4 })
+    await button(page, 'View').tap()
+    await panel(page).getByRole('button', { name: 'Help' }).tap()
+    const help = page.getByRole('dialog', { name: 'Reading by touch' })
+    await expect(help.getByText('Double tap on a column')).toBeVisible()
+    await help.getByRole('button', { name: 'Close' }).tap()
+    await expect(help).toHaveCount(0)
+    await expect(reader(page)).toBeFocused()
+    await page.touchscreen.tap(375, 420)
+    await expect(announced(page)).toHaveText('Page 5 of 12')
+  })
+
   test('comes from below, with everything in sight and room for a finger', async ({ page }) => {
     await openIssue(page, { readPage: 4 })
     await button(page, 'View').click()
@@ -232,7 +250,13 @@ test.describe('by touch', () => {
     await expect.poll(bottom).toBe(PHONE.height)
     const sheet = await box(panel(page))
     expect(sheet.y).toBeGreaterThan(PHONE.height * 0.29)
-    for (const name of ['Download the file', 'Full screen']) await expect(panel(page).getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+    for (const name of ['Download the file', 'Full screen', 'Help']) await expect(panel(page).getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+    // The choices of a group stand in columns of one width, as far as their words allow.
+    const places = await Promise.all(['Two where they fit', 'One page', 'Two pages', 'Scroll'].map(name => (
+      box(panel(page).getByRole('radio', { name, exact: true }))
+    )))
+    expect(new Set(places.map(({ x }) => x)).size).toBe(2)
+    expect(new Set(places.map(({ width }) => Math.round(width))).size).toBe(1)
     // A switch is pressed anywhere in its line.
     for (const choice of await panel(page).locator('button:not([role="switch"]), label').all()) expect((await box(choice)).height).toBeGreaterThanOrEqual(44)
   })
