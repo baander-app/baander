@@ -12,27 +12,24 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class DoctrineDeploymentRetirement
 {
-    public function __construct(
-        private readonly Connection $connection,
-        private readonly int $statementTimeoutMs = 1000,
-        private readonly int $lockTimeoutMs = 250,
-    ) {
-        if ($lockTimeoutMs < 1 || $statementTimeoutMs < $lockTimeoutMs || $statementTimeoutMs > 60000) {
-            throw new \InvalidArgumentException('Deployment retirement requires positive lock/statement timeouts bounded to 60 seconds.');
-        }
+    private readonly DeploymentJournalTransaction $transaction;
+
+    public function __construct(private readonly Connection $connection, DeploymentJournalLimits $limits = new DeploymentJournalLimits())
+    {
+        $this->transaction = new DeploymentJournalTransaction($connection, $limits);
     }
 
     public function findUnit(string $namespace, string $bootId, DeploymentUnit $unit): ?DeploymentRetirement
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(fn (): ?DeploymentRetirement => $this->select($namespace, $bootId, $unit));
+        return $this->transaction->run(fn (): ?DeploymentRetirement => $this->select($namespace, $bootId, $unit));
     }
 
     /** Cancellation is safe only for units whose create claim never committed. */
     public function requestRetirement(string $namespace, string $bootId): bool
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(function () use ($namespace, $bootId): bool {
+        return $this->transaction->run(function () use ($namespace, $bootId): bool {
             DeploymentNamespaceLock::acquire($this->connection, $namespace);
             $params = ['namespace' => $namespace, 'boot' => $bootId];
             if ($this->connection->executeStatement(<<<'SQL'
@@ -56,7 +53,7 @@ final class DoctrineDeploymentRetirement
     public function withdrawCreation(string $namespace, string $bootId, DeploymentUnit $unit): bool
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(function () use ($namespace, $bootId, $unit): bool {
+        return $this->transaction->run(function () use ($namespace, $bootId, $unit): bool {
             DeploymentNamespaceLock::acquire($this->connection, $namespace);
             return $this->connection->executeStatement(<<<'SQL'
                 UPDATE worker_deployment_creations c SET claimed_at = NULL, cancelled_at = clock_timestamp()
@@ -75,7 +72,7 @@ final class DoctrineDeploymentRetirement
     /** Call after trusted isolation verification of the exact reserved immutable binding. */
     public function beginUnitRetirement(DeploymentContainer $binding): bool
     {
-        return $this->operation(function () use ($binding): bool {
+        return $this->transaction->run(function () use ($binding): bool {
             DeploymentNamespaceLock::acquire($this->connection, $binding->namespace);
             $this->connection->executeStatement(<<<'SQL'
                 INSERT INTO worker_deployment_retirements (namespace, boot_id, unit, daemon_id, container_id)
@@ -93,7 +90,7 @@ final class DoctrineDeploymentRetirement
     /** Trusted exact-ID absence proof for this unit only; never makes the namespace available. */
     public function completeUnitRetirement(DeploymentContainer $binding): bool
     {
-        return $this->operation(function () use ($binding): bool {
+        return $this->transaction->run(function () use ($binding): bool {
             DeploymentNamespaceLock::acquire($this->connection, $binding->namespace);
             return $this->connection->executeStatement(<<<'SQL'
                 UPDATE worker_deployment_retirements SET completed_at = COALESCE(completed_at, clock_timestamp())
@@ -106,7 +103,7 @@ final class DoctrineDeploymentRetirement
     public function completeBootRetirement(string $namespace, string $bootId): bool
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(function () use ($namespace, $bootId): bool {
+        return $this->transaction->run(function () use ($namespace, $bootId): bool {
             DeploymentNamespaceLock::acquire($this->connection, $namespace);
             $params = ['namespace' => $namespace, 'boot' => $bootId];
             $root = $this->connection->fetchAssociative('SELECT retirement_requested_at, retired_at FROM worker_deployment_boots WHERE namespace = :namespace AND boot_id = :boot', $params);
@@ -152,42 +149,5 @@ final class DoctrineDeploymentRetirement
     private function parameters(DeploymentContainer $binding): array
     {
         return ['namespace' => $binding->namespace, 'boot' => $binding->bootId, 'unit' => $binding->unit->value, 'daemon' => $binding->daemonId, 'container' => $binding->containerId];
-    }
-
-    /**
-     * No database transaction spans Docker; connection/commit I/O has no SQL timeout bound.
-     * @template T
-     * @param \Closure(): T $operation
-     * @return T
-     */
-    private function operation(\Closure $operation): mixed
-    {
-        if (!$this->connection->isAutoCommit() || $this->connection->getTransactionNestingLevel() !== 0) {
-            throw new \LogicException('Deployment retirement requires a dedicated idle autocommit connection.');
-        }
-        try {
-            $this->connection->beginTransaction();
-            $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-            $this->connection->executeQuery("SELECT set_config('statement_timeout', :statement, true), set_config('lock_timeout', :lock, true)", [
-                'statement' => $this->statementTimeoutMs . 'ms', 'lock' => $this->lockTimeoutMs . 'ms',
-            ])->free();
-            $result = $operation();
-            $this->connection->commit();
-            return $result;
-        } catch (\Throwable $error) {
-            try {
-                if ($this->connection->isTransactionActive()) {
-                    $this->connection->rollBack();
-                }
-            } catch (\Throwable) {
-                // Preserve the operation error when rollback is uncertain.
-            }
-            try {
-                $this->connection->close();
-            } catch (\Throwable) {
-                // Discard failed/unknown commit state without replacing its error.
-            }
-            throw $error;
-        }
     }
 }

@@ -143,11 +143,12 @@ final class DeploymentOperatorEntrypointTest extends TestCase
         $child = null;
         try {
             $child = WorkerChildProcess::start([PHP_BINARY, $project . '/bin/worker-deployment.php', ...$arguments], $project, $stdout, $stderr, $environment);
-            $deadline = hrtime(true) / 1e9 + 5;
+            // A refused connection is tried three times, two seconds apart.
+            $deadline = hrtime(true) / 1e9 + 30;
             while ($child->poll(hrtime(true) / 1e9)) {
                 if (hrtime(true) / 1e9 >= $deadline) {
                     $child->requestStop(hrtime(true) / 1e9, 0);
-                    self::fail('Operator configuration validation did not finish within five seconds.');
+                    self::fail('Operator configuration validation did not finish.');
                 }
                 usleep(1000);
             }

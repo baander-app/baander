@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
+use App\Shared\Infrastructure\Worker\DeploymentJournalLimits;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
@@ -43,7 +44,7 @@ try {
         throw new RuntimeException('Unsupported database.');
     }
     $connection = DedicatedConnectionFactory::fromParams($params);
-    $repository = new DoctrineDeploymentLease($connection);
+    $repository = new DoctrineDeploymentLease($connection, $request['action'] === 'acquire' ? DeploymentJournalLimits::acquisition() : new DeploymentJournalLimits());
     if ($request['action'] === 'observe') {
         $lease = $repository->observe($request['namespace'], $request['bootId'], $request['ttlSeconds']);
         $success = $lease !== null && ($request['epoch'] === null || $lease->epoch === $request['epoch']);

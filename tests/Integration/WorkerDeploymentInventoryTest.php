@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Shared\Application\DTO\DeploymentUnit;
+use App\Shared\Infrastructure\Doctrine\Platform\QueryTimeExceeded;
 use App\Shared\Infrastructure\Worker\DeploymentContainer;
+use App\Shared\Infrastructure\Worker\DeploymentJournalLimits;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
@@ -14,6 +16,7 @@ use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Exception as DriverFault;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -146,7 +149,8 @@ final class WorkerDeploymentInventoryTest extends TestCase
                 }
             }
         }
-        $writer = new DoctrineDeploymentInventory($this->second);
+        // An operation that a limit cancelled is tried again; one whose COMMIT was sent never is.
+        $writer = new DoctrineDeploymentInventory($this->second, new DeploymentJournalLimits(attempts: 3));
         $this->second->throwAfterCommit = true;
         try {
             match ($operation) {
@@ -156,8 +160,8 @@ final class WorkerDeploymentInventoryTest extends TestCase
                 'start' => $writer->claimStart($this->binding()),
             };
             self::fail('Lost commit acknowledgment must propagate.');
-        } catch (\RuntimeException $error) {
-            self::assertSame('Inventory commit acknowledgment is uncertain.', $error->getMessage());
+        } catch (QueryTimeExceeded $error) {
+            self::assertSame('57014', $error->getSQLState(), 'The error alone would allow another try.');
         }
         self::assertFalse($this->second->isConnected());
         $boot = $observer->findBoot(self::NAMESPACE, self::BOOT);
@@ -287,8 +291,7 @@ $binding = new \App\Shared\Infrastructure\Worker\DeploymentContainer('baander.ap
 $timeoutMs = 1000 * (int) $argv[7];
 $inventory = new \App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory(
     $connection,
-    statementTimeoutMs: $timeoutMs,
-    lockTimeoutMs: $timeoutMs,
+    new \App\Shared\Infrastructure\Worker\DeploymentJournalLimits(statementMs: $timeoutMs, lockMs: $timeoutMs),
 );
 $permission = match ($argv[5]) {
     'start' => $inventory->claimStart($binding),
@@ -445,7 +448,12 @@ final class InventoryCommitThenThrowConnection extends Connection
         parent::commit();
         if ($this->throwAfterCommit) {
             $this->throwAfterCommit = false;
-            throw new \RuntimeException('Inventory commit acknowledgment is uncertain.');
+            throw new QueryTimeExceeded(new class ('The reply to COMMIT was lost.') extends \Exception implements DriverFault {
+                public function getSQLState(): string
+                {
+                    return QueryTimeExceeded::SQLSTATE;
+                }
+            }, null);
         }
     }
 }

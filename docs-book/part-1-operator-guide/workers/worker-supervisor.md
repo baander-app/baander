@@ -124,7 +124,7 @@ Control owns the deployment lease; execution observes it. Both units require
 matching boot/epoch peer evidence before business admission.
 [Background work](background-work.md#stop-replace-or-recover-workers) defines
 peer failure and the 35-second drain deadline; the
-[worker pair](background-work.md#the-worker-deployment-pair) has a 30-second
+[worker pair](background-work.md#the-worker-deployment-pair) has a 90-second
 startup admission deadline. A `worker_supervisor_stopped` log entry is neither
 a readiness result nor a containment receipt.
 

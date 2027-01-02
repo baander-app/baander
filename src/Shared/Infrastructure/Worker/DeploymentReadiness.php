@@ -6,7 +6,6 @@ namespace App\Shared\Infrastructure\Worker;
 
 use Baander\Core\WorkerReadinessFile;
 use Closure;
-use Doctrine\DBAL\Connection;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
@@ -29,14 +28,18 @@ final readonly class DeploymentReadiness
      * @param Closure(list<string>):string $execute
      * @param (Closure(): float)|null $clock the host's monotonic clock
      */
-    public function __construct(private Connection $connection, private Closure $execute, private ?Closure $clock = null, private float $settleSeconds = self::SETTLE_SECONDS)
-    {
+    public function __construct(
+        private DoctrineDeploymentInventory $inventory,
+        private DoctrineDeploymentLease $leases,
+        private Closure $execute,
+        private ?Closure $clock = null,
+        private float $settleSeconds = self::SETTLE_SECONDS,
+    ) {
     }
 
     public function verify(DeploymentOperatorManifest $manifest, DeploymentRuntimeEnvironment $environment): void
     {
-        $inventory = new DoctrineDeploymentInventory($this->connection);
-        $boot = $inventory->findBoot($manifest->namespace, $manifest->bootId);
+        $boot = $this->inventory->findBoot($manifest->namespace, $manifest->bootId);
         if ($boot === null || $boot->manifestHash !== $manifest->fingerprint($environment)
             || $boot->retirementRequested || $boot->retired || $boot->daemonId !== $manifest->daemonId) {
             throw new RuntimeException('Worker readiness requires the exact active deployment manifest.');
@@ -67,7 +70,7 @@ final readonly class DeploymentReadiness
         if ($this->activeEpoch($manifest) !== $epoch) {
             throw new RuntimeException('Worker lease changed during readiness observation.');
         }
-        $current = $inventory->findBoot($manifest->namespace, $manifest->bootId);
+        $current = $this->inventory->findBoot($manifest->namespace, $manifest->bootId);
         if ($current === null || $current->retirementRequested || $current->retired) {
             throw new RuntimeException('Worker retirement began during readiness observation.');
         }
@@ -105,11 +108,7 @@ final readonly class DeploymentReadiness
 
     private function activeEpoch(DeploymentOperatorManifest $manifest): int
     {
-        $epoch = $this->connection->fetchOne("SELECT epoch FROM worker_deployment_leases WHERE namespace = :namespace AND owner_boot_id = :boot AND state = 'active' AND expires_at > clock_timestamp()",
-            ['namespace' => $manifest->namespace, 'boot' => $manifest->bootId]);
-        if ($epoch === false || (int) $epoch < 1) {
-            throw new RuntimeException('Worker lease is not active and unexpired.');
-        }
-        return (int) $epoch;
+        return $this->leases->findUnexpired($manifest->namespace, $manifest->bootId)->epoch
+            ?? throw new RuntimeException('Worker lease is not active and unexpired.');
     }
 }

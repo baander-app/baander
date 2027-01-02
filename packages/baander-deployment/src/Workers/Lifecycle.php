@@ -23,6 +23,11 @@ use Baander\Deployment\Profiles\ContainerMeasurement;
 class Lifecycle
 {
     private const int RECONCILE_ATTEMPTS = 3;
+    /**
+     * After this time the operator's container is killed and its outcome stays unknown. The command
+     * inside ends earlier, at App\Shared\Infrastructure\Worker\DeploymentTimeBudget.
+     */
+    public const float OPERATOR_SECONDS = 240.0;
     /** Room the readiness deadline leaves for the operator run that reports a pair that never settled. */
     public const float READINESS_RUN_SECONDS = 10.0;
 
@@ -339,7 +344,7 @@ CODE;
         if (strlen($payload) > 32768) {
             throw new \RuntimeException('Worker operator input exceeds its bounded transfer size.');
         }
-        $result = DisposableContainer::run($docker, $record['directory'] . '/operator-' . hash('xxh128', $action) . '-resources.json', $arguments, $this->environment, $record['cleanup_budget'] ?? 120.0, input: $payload, timeout: 240, check: false, onCompletion: $measurement['onCompletion']);
+        $result = DisposableContainer::run($docker, $record['directory'] . '/operator-' . hash('xxh128', $action) . '-resources.json', $arguments, $this->environment, $record['cleanup_budget'] ?? 120.0, input: $payload, timeout: self::OPERATOR_SECONDS, check: false, onCompletion: $measurement['onCompletion']);
         try {
             $response = ($result->stdout
                 |> (static fn(string $output): mixed => json_decode($output, true, flags: JSON_THROW_ON_ERROR)));

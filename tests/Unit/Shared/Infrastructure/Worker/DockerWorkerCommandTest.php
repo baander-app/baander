@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
+use App\Shared\Infrastructure\Worker\DeploymentTimeBudget;
 use App\Shared\Infrastructure\Worker\DockerWorkerCommand;
 use PHPUnit\Framework\TestCase;
 
@@ -50,6 +51,40 @@ final class DockerWorkerCommandTest extends TestCase
         } catch (\RuntimeException $error) {
             self::assertStringContainsString('timed out', $error->getMessage());
             self::assertLessThan(2, microtime(true) - $started);
+        }
+    }
+
+    public function testACommandGetsWhatItsOperatorHasLeftAndNoneStartsAfterThat(): void
+    {
+        $marker = $this->executable . '-started';
+        $this->script('file_put_contents(' . var_export($marker, true) . ', "started"); usleep(30000000);');
+        $now = 0.0;
+        $budget = new DeploymentTimeBudget(10.0, static function () use (&$now): float {
+            return $now;
+        });
+        $docker = new DockerWorkerCommand($this->executable, budget: $budget);
+        try {
+            $now = 9.95;
+            $started = microtime(true);
+            $this->assertRefused('timed out', static fn (): string => $docker->execute([]));
+            self::assertLessThan(10, microtime(true) - $started);
+            @unlink($marker);
+            $now = 10.0;
+            $this->assertRefused('has used its time', static fn (): string => $docker->execute([]));
+            self::assertFileDoesNotExist($marker);
+        } finally {
+            @unlink($marker);
+        }
+    }
+
+    /** @param \Closure(): string $command */
+    private function assertRefused(string $message, \Closure $command): void
+    {
+        try {
+            $command();
+            self::fail('The command was not refused.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString($message, $error->getMessage());
         }
     }
 

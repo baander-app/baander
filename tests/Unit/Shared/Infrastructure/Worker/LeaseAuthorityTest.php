@@ -176,6 +176,30 @@ final class LeaseAuthorityTest extends TestCase
         self::assertNull($authority->request(2));
     }
 
+    public function testUnconfirmedFirstObservationIsRepeatedBecauseItChangedNothing(): void
+    {
+        $authority = LeaseAuthority::observer(self::NAMESPACE, self::BOOT);
+        $authority->request(0);
+        self::assertTrue($authority->abandon(1, 2));
+        self::assertFalse($authority->hasAuthority(2));
+        self::assertNull($authority->request(2.4));
+        self::assertSame('observe', $authority->request(2.5)['action'] ?? null);
+        self::assertTrue($authority->accept(2, $this->grant(), 2.6));
+        self::assertTrue($authority->hasAuthority(2.6));
+    }
+
+    /** An acquisition can take until its helper's limit, and the boot still has time for its first renewals. */
+    public function testASlowAcquisitionLeavesTimeForSeveralRenewals(): void
+    {
+        $authority = LeaseAuthority::control(self::NAMESPACE, self::BOOT);
+        $authority->request(0);
+        $end = LeaseAgentProcess::ACQUISITION_TIMEOUT_SECONDS;
+        self::assertTrue($authority->accept(1, $this->grant(), $end));
+        self::assertSame('renew', $authority->request($end)['action'] ?? null);
+        $attempt = LeaseAgentProcess::TIMEOUT_SECONDS + LeaseAuthority::RETRY_GAP_SECONDS;
+        self::assertTrue($authority->hasAuthority($end + 5 * $attempt));
+    }
+
     public function testUnconfirmedOutcomeOfAnotherRequestChangesNothing(): void
     {
         $authority = $this->authority();

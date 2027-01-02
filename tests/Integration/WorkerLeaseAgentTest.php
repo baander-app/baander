@@ -163,7 +163,8 @@ PHP);
     {
         $environment = $this->environment;
         $environment['DATABASE_CONTROL_URL'] = 'postgresql://lease-user:do-not-leak-password@127.0.0.1:1/baander_test';
-        $result = $this->finish($this->start($this->request(), environment: $environment));
+        // An acquisition would ask again until its time is over.
+        $result = $this->finish($this->start($this->request('renew', 1, 1), environment: $environment));
         self::assertFalse($result['success']);
         self::assertSame('database_error', $result['category']);
         self::assertStringNotContainsString('do-not-leak-password', json_encode($result, JSON_THROW_ON_ERROR));
@@ -207,6 +208,29 @@ PHP);
         }
         $result = $this->finish($agent, hrtime(true) / 1e9 + 2.1);
         self::assertSame(['action' => 'acquire', 'sequence' => 1, 'success' => true, 'category' => 'acquired', 'lease' => ['namespace' => 'baander.app:workers', 'bootId' => str_repeat('a', 32), 'epoch' => 1]], $result);
+    }
+
+    /** @return iterable<string,array{string,?int,string}> */
+    public static function slowAnswers(): iterable
+    {
+        yield 'the acquisition, which happens once' => ['acquire', null, 'denied'];
+        yield 'a renewal, which another one follows' => ['renew', 1, 'timeout'];
+    }
+
+    #[DataProvider('slowAnswers')]
+    public function testOnlyAnAcquisitionWaitsForAnAnswerThatTakesLongerThanALeaseCheckMay(string $action, ?int $epoch, string $category): void
+    {
+        $directory = $this->fixture(<<<'PHP'
+usleep(2500000);
+$action = json_decode(base64_decode($argv[1]), true)['action'];
+echo json_encode(['action' => $action, 'sequence' => 1, 'success' => false, 'category' => 'denied', 'lease' => null]);
+PHP);
+        self::assertGreaterThan(LeaseAgentProcess::TIMEOUT_SECONDS, 2.5);
+        $agent = $this->agents[] = LeaseAgentProcess::start($this->request($action, 1, $epoch), $directory, hrtime(true) / 1e9, environment: $this->environment);
+        while ($agent->poll(hrtime(true) / 1e9)) {
+            usleep(1000);
+        }
+        self::assertSame($category, $agent->takeResult()['category'] ?? null);
     }
 
     public function testCancellationReapsTermIgnoringFreshExecChild(): void

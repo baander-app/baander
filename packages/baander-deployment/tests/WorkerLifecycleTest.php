@@ -8,6 +8,8 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Application\DTO\HardwareEncoder;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
+use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
+use App\Shared\Infrastructure\Worker\DeploymentTimeBudget;
 use App\Shared\Infrastructure\Worker\DeploymentOperatorManifest;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
@@ -93,6 +95,17 @@ final class WorkerLifecycleTest extends TestCase
             'resourceLabels' => ['app.baander.preset.owner' => 'preset-proof'],
             'profile' => $profile,
         ], $overrides));
+    }
+
+    /** A command that is killed from outside leaves an outcome that nobody knows. */
+    public function testTheOperatorEndsBeforeItsContainerIsKilled(): void
+    {
+        $pooler = (string) file_get_contents(dirname(__DIR__, 3) . '/docker/postgres/pooler/pgbouncer.ini');
+        self::assertSame(1, preg_match('/^query_wait_timeout = (\d+)$/m', $pooler, $queue));
+        self::assertEqualsWithDelta(BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS / 1000 + 2 * (int) $queue[1], DeploymentTimeBudget::CONNECT_SECONDS, 0.001);
+
+        $longest = DeploymentTimeBudget::OPERATOR_SECONDS + DeploymentTimeBudget::CLOSING_SECONDS + 2 * DeploymentTimeBudget::CONNECT_SECONDS;
+        self::assertLessThanOrEqual(Lifecycle::OPERATOR_SECONDS - 20, $longest, 'The container needs time to start.');
     }
 
     public function testProductionPreparationWritesAnUnlimitedManifestAndPersistsIntentBeforeCreatingVolumes(): void

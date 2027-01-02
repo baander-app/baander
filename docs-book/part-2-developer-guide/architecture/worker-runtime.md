@@ -253,8 +253,12 @@ cannot read. Otherwise the restart policy applies. A stop drains the media
 children; a step that throws drains them and the process exits 1. A clean exit of
 any other role that reserves descendants still drains the unit.
 
-A unit that has not attempted a child launch within 30 seconds of starting drains
-with cause `no_launch`. Once a drain begins, the supervisor waits up to 35 seconds for its
+A unit that has not attempted a child launch within 90 seconds of starting
+(`WorkerPeerHandshake::STARTUP_SECONDS`) drains, with cause `no_launch` unless the wait
+for its peer failed first. Control starts first and waits for execution, which the
+operator starts only after about 35 Docker calls that verify its container.
+
+Once a drain begins, the supervisor waits up to 35 seconds for its
 children and the native daemon to be reaped. It then exits 0 after a stop request,
 and 1 after a failure, unless one lease observe through the lease helper answers
 `retiring`: the failure was the deployment's retirement, and the supervisor exits
@@ -268,7 +272,11 @@ give the operator's view of these rules, including lease timing and retirement.
 
 Control acquires and renews the deployment lease (`LeaseAuthority::control()`);
 execution observes it (`LeaseAuthority::observer()`) and cannot take it over. The
-lease helper connects with `DATABASE_CONTROL_URL`. Business admission waits on the
+lease helper connects with `DATABASE_CONTROL_URL`.
+[DeploymentJournalLimits](../../../src/Shared/Infrastructure/Worker/DeploymentJournalLimits.php)
+holds the SQL limits: short ones for a renewal or an observation, which another one
+follows, and longer ones for the acquisition and for the operator's commands, which
+happen once. Business admission waits on the
 admission gate in `WorkerSupervisorRunner::run()`: the unit must hold current
 authority, and the peer's heartbeat on the IPC volume
 ([WorkerPeerHandshake](../../../src/Shared/Infrastructure/Worker/WorkerPeerHandshake.php))

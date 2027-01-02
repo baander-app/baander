@@ -135,11 +135,11 @@ final class LeaseAuthority
     }
 
     /**
-     * The helper could not confirm an outcome for the current request. Without a confirmed grant
-     * this revokes: an acquisition that committed unacknowledged denies every later one by this
-     * boot. With one, the request is dropped and another may follow after the retry gap; the
-     * confirmed deadline still bounds authority, and a renewal that committed unacknowledged
-     * only extends the database lease.
+     * The helper could not confirm an outcome for the current request. For an acquisition this
+     * revokes: one that committed unacknowledged denies every later one by this boot. Any other
+     * request is dropped and another may follow after the retry gap: the confirmed deadline still
+     * bounds authority, a renewal that committed unacknowledged only extends the database lease,
+     * and an observation changes nothing, so the first one of a boot repeats as well.
      */
     public function abandon(int $sequence, float $now): bool
     {
@@ -149,7 +149,7 @@ final class LeaseAuthority
         }
         $this->pendingSequence = null;
         $this->pendingDeadline = null;
-        if ($this->grant === null) {
+        if ($this->grant === null && !$this->observer) {
             $this->revoked = true;
             return false;
         }

@@ -42,7 +42,7 @@ final readonly class RemovedDeploymentRecovery
             return $boot !== null;
         }
         $this->assertRemoved($boot);
-        if ($this->leases->unexpired($namespace, $bootId)) {
+        if ($this->leases->findUnexpired($namespace, $bootId) !== null) {
             throw new \RuntimeException('The boot renewed its lease within the last lease term; a supervisor may still run.');
         }
         if (!$this->retirements->requestRetirement($namespace, $bootId)) {

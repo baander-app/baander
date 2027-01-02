@@ -192,9 +192,9 @@ PHP;
     public function testMissingPeerFailsAtStartupDeadline(): void
     {
         $control = $this->peer('control');
-        self::assertFalse($control->ready(null, 39.9));
+        self::assertFalse($control->ready(null, 10 + WorkerPeerHandshake::STARTUP_SECONDS - 0.1));
         $this->expectException(\RuntimeException::class);
-        $control->ready(null, 40);
+        $control->ready(null, 10 + WorkerPeerHandshake::STARTUP_SECONDS);
     }
 
     public function testMalformedHeartbeatFailsClosed(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Shared\Infrastructure\Worker\DeploymentJournalLimits;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
@@ -66,7 +67,7 @@ final class WorkerDeploymentLeaseTest extends TestCase
     {
         $session = fn (): array => $this->first->fetchAssociative("SELECT current_setting('statement_timeout') AS statement, current_setting('lock_timeout') AS lock");
         $before = $session();
-        $observer = new DoctrineDeploymentLease($this->first, 500, 50);
+        $observer = new DoctrineDeploymentLease($this->first, new DeploymentJournalLimits(500, 50));
         $lease = (new DoctrineDeploymentLease($this->second))->acquire('baander.app:workers', str_repeat('a', 32), 60);
         self::assertNotNull($lease);
         self::assertEquals($lease, $observer->observe($lease->namespace, $lease->bootId, 3));
@@ -116,7 +117,7 @@ final class WorkerDeploymentLeaseTest extends TestCase
 
     public function testRowContentionFailsWithinLockTimeoutAndLeavesLeaseUnchanged(): void
     {
-        $first = new DoctrineDeploymentLease($this->first, 500, 50);
+        $first = new DoctrineDeploymentLease($this->first, new DeploymentJournalLimits(500, 50));
         $second = new DoctrineDeploymentLease($this->second);
         $lease = $second->acquire('deployment', str_repeat('a', 32), 60);
         self::assertNotNull($lease);
@@ -144,7 +145,7 @@ final class WorkerDeploymentLeaseTest extends TestCase
     {
         // Slack beyond the locker's 1.2 s hold: on a loaded host its commit runs late, and only the
         // order of row lock and expiry check is under test, not the lock timeout.
-        $repository = new DoctrineDeploymentLease($this->first, 10000, 5000);
+        $repository = new DoctrineDeploymentLease($this->first, new DeploymentJournalLimits(10000, 5000));
         $lease = $repository->acquire('deployment', str_repeat('a', 32), 60);
         self::assertNotNull($lease);
         $this->first->executeStatement("UPDATE worker_deployment_leases SET expires_at = clock_timestamp() + interval '1 second'");

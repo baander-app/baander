@@ -7,9 +7,11 @@ namespace App\Tests\Integration;
 use App\Shared\Application\Exception\DatabaseTimeZoneException;
 use App\Shared\Infrastructure\Doctrine\DatabaseTimeZoneGuard;
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
+use App\Shared\Infrastructure\Doctrine\Platform\ConnectionRefusal;
 use App\Shared\Infrastructure\Swoole\DatabaseTimeZoneStartupCheck;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
 
@@ -20,6 +22,8 @@ final class DatabaseTimeZoneGuardTest extends TestCase
     private string $database;
     private string $url;
     private string $password;
+    /** @var list<?ConnectionRefusal> */
+    private array $failures = [];
 
     protected function setUp(): void
     {
@@ -43,6 +47,60 @@ final class DatabaseTimeZoneGuardTest extends TestCase
         if (isset($this->admin)) {
             $this->admin->close();
         }
+    }
+
+    public function testAUnitThatStartsBesideABusyDatabaseAsksAgain(): void
+    {
+        $this->allowConnections(false);
+        $repetitions = 0;
+        $ready = function () use (&$repetitions): bool {
+            if (++$repetitions === 2) {
+                $this->allowConnections(true);
+            }
+            return false;
+        };
+        self::assertTrue(DatabaseTimeZoneGuard::awaitUtcDefaultAt($this->url, hrtime(true) / 1e9 + 60, $ready, $this->record(...)));
+        self::assertSame(2, $repetitions);
+        self::assertSame([null], $this->failures, 'The wait is reported once.');
+    }
+
+    public function testADatabaseThatRefusesTheUnitIsNotAskedAgain(): void
+    {
+        $url = preg_replace('~/' . $this->database . '~', '/unknown_' . $this->database, $this->url);
+        self::assertIsString($url);
+        try {
+            DatabaseTimeZoneGuard::awaitUtcDefaultAt($url, hrtime(true) / 1e9 + 60, static fn (): bool => self::fail('A refusal was asked for again.'), $this->record(...));
+            self::fail('A database that does not exist answered.');
+        } catch (DriverException $error) {
+            self::assertSame('08006', $error->getSQLState(), 'The state alone does not tell a refusal from a server that is away.');
+        }
+        self::assertSame([ConnectionRefusal::Database], $this->failures);
+    }
+
+    public function testAUnitStopsAskingAtItsDeadlineAndWhenItIsStopped(): void
+    {
+        $this->allowConnections(false);
+        self::assertFalse(DatabaseTimeZoneGuard::awaitUtcDefaultAt($this->url, hrtime(true) / 1e9 + 60, static fn (): bool => true, $this->record(...)));
+        $this->expectException(DriverException::class);
+        DatabaseTimeZoneGuard::awaitUtcDefaultAt($this->url, hrtime(true) / 1e9, static fn (): bool => false, $this->record(...));
+    }
+
+    public function testAnAnswerThatNamesAnotherZoneIsNotAskedForAgain(): void
+    {
+        $this->setDatabaseZone('Europe/Copenhagen');
+        $this->assertRefused(fn () => DatabaseTimeZoneGuard::awaitUtcDefaultAt($this->url, hrtime(true) / 1e9 + 60,
+            static fn (): bool => self::fail('A wrong zone was asked for again.'), $this->record(...)), 'Europe/Copenhagen');
+        self::assertSame([], $this->failures);
+    }
+
+    private function record(?ConnectionRefusal $refusal): void
+    {
+        $this->failures[] = $refusal;
+    }
+
+    private function allowConnections(bool $allowed): void
+    {
+        $this->admin->executeStatement('ALTER DATABASE ' . $this->admin->quoteIdentifier($this->database) . ' ALLOW_CONNECTIONS ' . ($allowed ? 'true' : 'false'));
     }
 
     public function testStartupRefusesANonUtcDefaultEvenThoughTheConnectionSetsUtc(): void

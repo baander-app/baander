@@ -13,7 +13,8 @@ final readonly class DockerWorkerCommand
     public function __construct(
         private string $binary,
         private string $endpoint = 'unix:///var/run/docker.sock',
-        private float $timeoutSeconds = 10.0,
+        private float $timeoutSeconds = 30.0,
+        private ?DeploymentTimeBudget $budget = null,
     ) {
         if (!str_starts_with($binary, '/') || !is_file($binary) || !is_executable($binary)
             || !preg_match('~\Aunix:///[^\x00-\x20]+\z~D', $endpoint)
@@ -25,6 +26,7 @@ final readonly class DockerWorkerCommand
     /** @param list<string> $arguments Trusted adapter arguments, passed without a shell. */
     public function execute(array $arguments): string
     {
+        $timeoutSeconds = $this->budget?->grant($this->timeoutSeconds) ?? $this->timeoutSeconds;
         $stdout = tmpfile();
         $stderr = tmpfile();
         if (!is_resource($stdout) || !is_resource($stderr)) {
@@ -43,7 +45,7 @@ final readonly class DockerWorkerCommand
                     throw new \RuntimeException('Cannot secure Docker command output.');
                 }
             }
-            $deadline = hrtime(true) / 1e9 + $this->timeoutSeconds;
+            $deadline = hrtime(true) / 1e9 + $timeoutSeconds;
             // Explicit endpoint and complete environment avoid ambient Docker contexts
             // selecting a different daemon between inspect and removal.
             $child = WorkerChildProcess::start([$this->binary, '--host', $this->endpoint, ...$arguments], '/', $stdout, $stderr,

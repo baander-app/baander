@@ -16,14 +16,11 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class DoctrineDeploymentLease
 {
-    public function __construct(
-        private readonly Connection $connection,
-        private readonly int $statementTimeoutMs = 1000,
-        private readonly int $lockTimeoutMs = 250,
-    ) {
-        if ($lockTimeoutMs < 1 || $statementTimeoutMs < $lockTimeoutMs || $statementTimeoutMs > 60000) {
-            throw new \InvalidArgumentException('Deployment lease requires positive lock/statement timeouts bounded to 60 seconds.');
-        }
+    private readonly DeploymentJournalTransaction $transaction;
+
+    public function __construct(private readonly Connection $connection, DeploymentJournalLimits $limits = new DeploymentJournalLimits())
+    {
+        $this->transaction = new DeploymentJournalTransaction($connection, $limits);
     }
 
     /**
@@ -34,7 +31,7 @@ final class DoctrineDeploymentLease
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
         $this->validateTtl($ttlSeconds);
-        $row = $this->operation(function () use ($namespace, $bootId, $ttlSeconds): array|false {
+        $row = $this->transaction->run(function () use ($namespace, $bootId, $ttlSeconds): array|false {
             DeploymentNamespaceLock::acquire($this->connection, $namespace);
             if ($this->connection->fetchOne(<<<'SQL'
                 SELECT 1 FROM worker_deployment_boots b
@@ -62,7 +59,7 @@ final class DoctrineDeploymentLease
     public function findForContainment(string $namespace): ?DeploymentLease
     {
         DeploymentLease::validateIdentity($namespace, str_repeat('0', 32));
-        $row = $this->operation(fn (): array|false => $this->connection->fetchAssociative(
+        $row = $this->transaction->run(fn (): array|false => $this->connection->fetchAssociative(
             "SELECT owner_boot_id, epoch FROM worker_deployment_leases WHERE namespace = :namespace AND state = 'active'",
             ['namespace' => $namespace],
         ));
@@ -77,7 +74,7 @@ final class DoctrineDeploymentLease
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
         $this->validateTtl($ttlSeconds);
-        $epoch = $this->operation(fn (): mixed => $this->connection->fetchOne(<<<'SQL'
+        $epoch = $this->transaction->run(fn (): mixed => $this->connection->fetchOne(<<<'SQL'
             SELECT epoch FROM worker_deployment_leases l
             WHERE namespace = :namespace AND owner_boot_id = :boot AND state = 'active'
                 AND expires_at > clock_timestamp() + make_interval(secs => :ttl)
@@ -87,21 +84,23 @@ final class DoctrineDeploymentLease
         return $epoch === false ? null : new DeploymentLease($namespace, $bootId, (int) $epoch);
     }
 
-    /** Whether the boot renewed its lease within the lease's last term, retiring or not. */
-    public function unexpired(string $namespace, string $bootId): bool
+    /** The boot's lease when the boot renewed it within the lease's last term, retiring or not. */
+    public function findUnexpired(string $namespace, string $bootId): ?DeploymentLease
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(fn (): mixed => $this->connection->fetchOne(<<<'SQL'
-            SELECT 1 FROM worker_deployment_leases
+        $epoch = $this->transaction->run(fn (): mixed => $this->connection->fetchOne(<<<'SQL'
+            SELECT epoch FROM worker_deployment_leases
             WHERE namespace = :namespace AND owner_boot_id = :boot AND state = 'active' AND expires_at > clock_timestamp()
-            SQL, ['namespace' => $namespace, 'boot' => $bootId])) !== false;
+            SQL, ['namespace' => $namespace, 'boot' => $bootId]));
+
+        return $epoch === false ? null : new DeploymentLease($namespace, $bootId, (int) $epoch);
     }
 
     /** Whether the operator has asked to retire this boot; a denial for such a boot is no fault. */
     public function retirementRequested(string $namespace, string $bootId): bool
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(fn (): mixed => $this->connection->fetchOne(
+        return $this->transaction->run(fn (): mixed => $this->connection->fetchOne(
             'SELECT 1 FROM worker_deployment_boots WHERE namespace = :namespace AND boot_id = :boot AND retirement_requested_at IS NOT NULL',
             ['namespace' => $namespace, 'boot' => $bootId],
         )) !== false;
@@ -110,7 +109,7 @@ final class DoctrineDeploymentLease
     public function renew(DeploymentLease $lease, int $ttlSeconds): bool
     {
         $this->validateTtl($ttlSeconds);
-        return $this->operation(function () use ($lease, $ttlSeconds): int {
+        return $this->transaction->run(function () use ($lease, $ttlSeconds): int {
             DeploymentNamespaceLock::acquire($this->connection, $lease->namespace);
             if ($this->connection->fetchOne('SELECT 1 FROM worker_deployment_boots WHERE namespace = :namespace AND boot_id = :boot AND retirement_requested_at IS NULL', ['namespace' => $lease->namespace, 'boot' => $lease->bootId]) === false) {
                 return 0;
@@ -137,44 +136,6 @@ final class DoctrineDeploymentLease
     {
         if ($ttlSeconds < 1 || $ttlSeconds > 3600) {
             throw new \InvalidArgumentException('Deployment lease TTL must be between one second and one hour.');
-        }
-    }
-
-    /**
-     * @template T
-     * @param \Closure(): T $operation
-     * @return T
-     */
-    private function operation(\Closure $operation): mixed
-    {
-        if (!$this->connection->isAutoCommit() || $this->connection->getTransactionNestingLevel() !== 0) {
-            throw new \LogicException('Deployment lease requires a dedicated idle autocommit connection.');
-        }
-        try {
-            $this->connection->beginTransaction();
-            $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-            $this->connection->executeQuery("SELECT set_config('statement_timeout', :statement, true), set_config('lock_timeout', :lock, true)", [
-                'statement' => $this->statementTimeoutMs . 'ms', 'lock' => $this->lockTimeoutMs . 'ms',
-            ])->free();
-            $result = $operation();
-            $this->connection->commit();
-            return $result;
-        } catch (\Throwable $error) {
-            try {
-                if ($this->connection->isTransactionActive()) {
-                    $this->connection->rollBack();
-                }
-            } catch (\Throwable) {
-                // Cleanup must not replace the original operation error.
-            }
-            try {
-                // DBAL nesting is not evidence of driver state after a failed
-                // begin/commit. Discard even when the commit outcome is unknown.
-                $this->connection->close();
-            } catch (\Throwable) {
-                // Preserve the original exception if discarding also fails.
-            }
-            throw $error;
         }
     }
 }

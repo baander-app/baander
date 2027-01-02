@@ -5,6 +5,9 @@ declare(strict_types=1);
 
 use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
+use App\Shared\Infrastructure\Doctrine\Platform\ConnectionRefusal;
+use App\Shared\Infrastructure\Worker\DeploymentJournalLimits;
+use App\Shared\Infrastructure\Worker\DeploymentTimeBudget;
 use App\Shared\Infrastructure\Worker\DeploymentOperatorCredentials;
 use App\Shared\Infrastructure\Worker\DeploymentOperatorManifest;
 use App\Shared\Infrastructure\Worker\DeploymentReadiness;
@@ -49,6 +52,7 @@ try {
     }
     $action = $arguments[1];
     require dirname(__DIR__) . '/vendor/autoload.php';
+    $budget = new DeploymentTimeBudget(DeploymentTimeBudget::OPERATOR_SECONDS);
     $json = @file_get_contents($arguments[2], false, null, 0, 8193);
     if ($json === false) {
         throw new InvalidArgumentException('Cannot read manifest.');
@@ -67,9 +71,11 @@ try {
     ];
     $manifestHash = $manifest->fingerprint($credentials->runtimeEnvironment);
     $connection = DedicatedConnectionFactory::fromParams($credentials->connectionParameters());
-    $inventory = new DoctrineDeploymentInventory($connection);
-    $retirements = new DoctrineDeploymentRetirement($connection);
-    $docker = new DockerWorkerCommand($manifest->dockerBinary, $manifest->dockerEndpoint);
+    $limits = DeploymentJournalLimits::operator($budget);
+    $inventory = new DoctrineDeploymentInventory($connection, $limits);
+    $retirements = new DoctrineDeploymentRetirement($connection, $limits);
+    $leases = new DoctrineDeploymentLease($connection, $limits);
+    $docker = new DockerWorkerCommand($manifest->dockerBinary, $manifest->dockerEndpoint, budget: $budget);
     $creator = new DockerDeploymentCreate($inventory, $docker->execute(...));
     $configured = true;
     $success = true;
@@ -139,17 +145,17 @@ try {
             $result = ['state' => $success ? 'retired' : 'unconfirmed'];
             break;
         case 'recover-removed':
-            $success = (new RemovedDeploymentRecovery($inventory, $retirements, new DoctrineDeploymentLease($connection), $docker->execute(...)))
+            $success = (new RemovedDeploymentRecovery($inventory, $retirements, $leases, $docker->execute(...)))
                 ->recover($manifest->namespace, $manifest->bootId);
             $result = ['state' => $success ? 'retired' : 'unconfirmed'];
             break;
         case 'readiness':
-            (new DeploymentReadiness($connection, $docker->execute(...)))
+            (new DeploymentReadiness($inventory, $leases, $docker->execute(...)))
                 ->verify($manifest, $credentials->runtimeEnvironment);
             $result = ['state' => 'ready', 'readiness' => 'ready'];
             break;
         case 'status':
-            $lease = (new DoctrineDeploymentLease($connection))->findForContainment($manifest->namespace);
+            $lease = $leases->findForContainment($manifest->namespace);
             $result = ['manifestMatches' => $boot?->manifestHash === $manifestHash,
                 'retirement' => $boot === null ? 'unregistered' : ($boot->retired ? 'completed' : ($boot->retirementRequested ? 'pending' : 'none')),
                 'reservation' => $lease === null ? 'none' : ($lease->bootId === $manifest->bootId ? 'this_boot' : 'another_boot'),
@@ -186,9 +192,10 @@ try {
     ]];
     $exitCode = $success ? 0 : 3;
 } catch (Throwable $error) {
-    if ($operationOwnsBoot && isset($retirements, $manifest)) {
+    if ($operationOwnsBoot && isset($connection, $manifest)) {
         try {
-            $retirements->requestRetirement($manifest->namespace, $manifest->bootId);
+            $closing = DeploymentJournalLimits::operator(new DeploymentTimeBudget(DeploymentTimeBudget::CLOSING_SECONDS));
+            (new DoctrineDeploymentRetirement($connection, $closing))->requestRetirement($manifest->namespace, $manifest->bootId);
         } catch (Throwable) {
             // Unknown journal outcomes remain reserved; recovery must reconcile.
         }
@@ -203,8 +210,10 @@ try {
         for ($cause = $error; $cause !== null && count($causes) < 4; $cause = $cause->getPrevious()) {
             $causes[] = ['error' => $cause::class, 'source' => basename($cause->getFile()) . ':' . $cause->getLine()];
         }
+        $refusal = ConnectionRefusal::of($error);
         $diagnostic = json_encode(
-            ['event' => 'worker_operator_unconfirmed', 'action' => $action, 'causes' => $causes],
+            ['event' => 'worker_operator_unconfirmed', 'action' => $action, 'causes' => $causes]
+                + ($refusal === null ? [] : ['databaseRefusal' => $refusal->value]),
             JSON_INVALID_UTF8_SUBSTITUTE,
         );
         if ($diagnostic !== false) {

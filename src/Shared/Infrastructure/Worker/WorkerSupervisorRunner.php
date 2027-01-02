@@ -7,6 +7,7 @@ namespace App\Shared\Infrastructure\Worker;
 use App\Shared\Application\DTO\WorkerRuntimeConfiguration;
 use App\Shared\Application\Port\WorkerSupervisorRunnerInterface;
 use App\Shared\Infrastructure\Doctrine\DatabaseTimeZoneGuard;
+use App\Shared\Infrastructure\Doctrine\Platform\ConnectionRefusal;
 use App\Shared\Infrastructure\Messaging\WorkerTransportConfiguration;
 use App\Shared\Infrastructure\Worker\Autoscaling\AdmissionLedger;
 use App\Shared\Infrastructure\Worker\Autoscaling\CgroupResourceSampler;
@@ -50,11 +51,6 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             throw new \RuntimeException('Worker supervisor must run as deployment PID 1 with pcntl and posix support.');
         }
         $environment = $this->environment();
-        // Children connect through both URLs (the control URL logs in as its own role), so
-        // neither may default to another zone. Once per unit start, before any child exists.
-        foreach (array_unique([$this->databaseUrl, $this->controlDatabaseUrl]) as $databaseUrl) {
-            DatabaseTimeZoneGuard::assertUtcDefaultAt($databaseUrl);
-        }
         if (!is_dir($configuration->lockDirectory) && !mkdir($configuration->lockDirectory, 0700)) {
             throw new \RuntimeException('Cannot create private worker lock directory.');
         }
@@ -67,11 +63,26 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         pcntl_signal(SIGTERM, $stop);
         pcntl_signal(SIGINT, $stop);
         try {
+            $startedAt = hrtime(true) / 1e9;
+            // Children connect through both URLs (the control URL logs in as its own role), so
+            // neither may default to another zone. Once per unit start, before any child exists.
+            foreach (array_unique(['application' => $this->databaseUrl, 'control' => $this->controlDatabaseUrl]) as $connection => $databaseUrl) {
+                $answered = DatabaseTimeZoneGuard::awaitUtcDefaultAt(
+                    $databaseUrl,
+                    $startedAt + WorkerPeerHandshake::STARTUP_SECONDS,
+                    static function () use (&$stopRequested): bool { return $stopRequested; },
+                    fn (?ConnectionRefusal $refusal) => $this->log(['event' => 'worker_supervisor_database', 'connection' => $connection]
+                        + ($refusal === null ? ['state' => 'no_answer'] : ['state' => 'refused', 'refusal' => $refusal->value])),
+                );
+                if (!$answered) {
+                    $this->stoppedSummary(0, 0, ['reason' => 'stop_requested', 'trigger' => ['reason' => 'database_no_answer', 'connection' => $connection]]);
+                    return 0;
+                }
+            }
             $environment[EnvironmentVariable::DATABASE_URL] = $this->databaseUrl;
             $environment[EnvironmentVariable::DATABASE_CONTROL_URL] = $this->controlDatabaseUrl;
             $environment[EnvironmentVariable::BAANDER_WORKER_NAMESPACE] = $configuration->namespace;
             $environment[EnvironmentVariable::BAANDER_WORKER_BOOT_ID] = $configuration->bootId;
-            $startedAt = hrtime(true) / 1e9;
             $peer = new WorkerPeerHandshake($configuration->ipcDirectory, $configuration->namespace, $configuration->bootId, $configuration->unit, $startedAt, $configuration->deploymentProfile,
                 static fn (): float => hrtime(true) / 1e9);
             $environment[EnvironmentVariable::BAANDER_NATIVE_SOCKET] = $peer->socketPath();
@@ -105,13 +116,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     ++$launchAttempts;
                     return WorkerChildProcess::start($definition->argv, $definition->directory, STDOUT, STDERR, $childEnvironment);
                 },
-                fn (array $request, float $now): LeaseAgentProcess => LeaseAgentProcess::start(
-                    $request,
-                    $this->projectDirectory,
-                    $now,
-                    LeaseAgentProcess::TIMEOUT_SECONDS,
-                    $environment,
-                ),
+                fn (array $request, float $now): LeaseAgentProcess => LeaseAgentProcess::start($request, $this->projectDirectory, $now, environment: $environment),
                 admissionGate: function () use ($authority, $configuration, $environment, $peer, $resourceSampler, &$native, &$nativeReady, &$epoch, &$admittedAt, &$ledger, &$resourceChannel, &$nextResourceSample): bool {
                     $now = hrtime(true) / 1e9;
                     $lease = $authority->lease($now);
@@ -162,7 +167,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $retirementProbed = false;
             BootstrapMemory::release();
             while (true) {
-                if ($drainStarted === null && hrtime(true) / 1e9 >= $startedAt + 30.0 && $launchAttempts === 0) {
+                if ($drainStarted === null && hrtime(true) / 1e9 >= $startedAt + WorkerPeerHandshake::STARTUP_SECONDS && $launchAttempts === 0) {
                     $stopRequested = true;
                     $exitCode = 1;
                     $cause ??= ['reason' => 'no_launch'];
@@ -310,8 +315,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                 ['action' => 'observe', 'sequence' => 1, 'namespace' => $configuration->namespace, 'bootId' => $configuration->bootId, 'epoch' => null, 'ttlSeconds' => 1],
                 $this->projectDirectory,
                 hrtime(true) / 1e9,
-                LeaseAgentProcess::TIMEOUT_SECONDS,
-                $environment,
+                environment: $environment,
             );
         } catch (\Throwable) {
             // Without an answer the failure status stands.
@@ -379,10 +383,16 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
     /** @param array<string, mixed>|null $cause The first reason the unit drained, when it was not asked to stop. */
     private function stoppedSummary(int $launchAttempts, int $exitCode, ?array $cause): void
     {
+        $this->log(['event' => 'worker_supervisor_stopped', 'launchAttempts' => $launchAttempts, 'exitCode' => $exitCode, 'cause' => $cause]);
+    }
+
+    /** @param array<string, mixed> $record */
+    private function log(array $record): void
+    {
         $blocked = stream_get_meta_data(STDOUT)['blocked'];
         try {
             if (stream_set_blocking(STDOUT, false)) {
-                fwrite(STDOUT, json_encode(['event' => 'worker_supervisor_stopped', 'launchAttempts' => $launchAttempts, 'exitCode' => $exitCode, 'cause' => $cause], JSON_THROW_ON_ERROR) . "\n");
+                fwrite(STDOUT, json_encode($record, JSON_THROW_ON_ERROR) . "\n");
             }
         } catch (\Throwable) {
             // Diagnostic failure cannot reopen admission or delay the deployment exit.

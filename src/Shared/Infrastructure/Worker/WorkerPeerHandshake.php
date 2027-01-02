@@ -19,6 +19,12 @@ final class WorkerPeerHandshake
     public const float STALE_AFTER_SECONDS = LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS;
     /** One sixth of the staleness bound: six fresh chances per window at one write per second. */
     public const float HEARTBEAT_INTERVAL_SECONDS = self::STALE_AFTER_SECONDS / 6;
+    /**
+     * How long a unit waits for its peer to come up and for its own first child. Control starts
+     * first, and the operator makes about 35 Docker calls to verify and start execution, so on a
+     * loaded host the peer's container follows tens of seconds later.
+     */
+    public const float STARTUP_SECONDS = 90.0;
     /** Both units read the host's monotonic clock; this covers only the gap between two reads. */
     public const float FUTURE_TOLERANCE_SECONDS = 0.25;
 
@@ -128,7 +134,7 @@ final class WorkerPeerHandshake
 
     private function waiting(float $now): bool
     {
-        if ($this->established || $now >= $this->startedAt + 30.0) {
+        if ($this->established || $now >= $this->startedAt + self::STARTUP_SECONDS) {
             throw new \RuntimeException('Worker peer startup or continuity deadline exceeded.');
         }
         return false;

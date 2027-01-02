@@ -33,7 +33,7 @@ The lease gives one admitted boot authority to work in its namespace. Both units
 must exchange matching boot and lease-epoch evidence before admitting business
 work; execution also needs its native daemon ready. A running container alone
 does not establish that these conditions hold. Startup fails if the pair cannot
-reach admission within 30 seconds.
+reach admission within 90 seconds.
 
 The host controller creates and starts the pair from an admitted version 9
 manifest. The complete-stack preset starts this pair through its host controller;
@@ -257,6 +257,25 @@ helper that does not answer within 2 seconds, or that returns a database error, 
 started again half a second later, until the window of the last confirmed check
 ends. A denial ends authority at once, as does the end of that window. A peer
 heartbeat counts as lost after 6 seconds.
+
+A start gets more time than a renewal. Control acquires the lease once, and a helper that
+gives no answer to that is not started again. It may take 15 seconds, and for 13 of them
+it connects again while the connection pooler has no PostgreSQL connection for it.
+Execution's first observation is repeated like the later ones. A unit that has not
+launched a child within 90 seconds drains, for example because its peer did not come up.
+
+Before all this, a unit asks the database for its time zone over each of its two
+connections, `application` (`DATABASE_URL`) and `control` (`DATABASE_CONTROL_URL`). While
+it gets no answer it repeats the question, and its log says so once:
+
+```json
+{"event":"worker_supervisor_database","connection":"control","state":"no_answer"}
+```
+
+With `"state":"refused"` the unit ends at once, because the server would refuse it again.
+`refusal` then names what to correct in that connection's URL or on the server:
+`password`, `database`, `role`, or `address` for an address without an entry in
+`pg_hba.conf`. PostgreSQL also reports an unknown role as `password`.
 
 Retirement still drains both units within a few seconds. The retirement request
 fails the next lease check, which the lease helper answers with `retiring`, and it

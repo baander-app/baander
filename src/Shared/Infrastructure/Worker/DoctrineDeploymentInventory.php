@@ -12,14 +12,11 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class DoctrineDeploymentInventory
 {
-    public function __construct(
-        private readonly Connection $connection,
-        private readonly int $statementTimeoutMs = 1000,
-        private readonly int $lockTimeoutMs = 250,
-    ) {
-        if ($lockTimeoutMs < 1 || $statementTimeoutMs < $lockTimeoutMs || $statementTimeoutMs > 60000) {
-            throw new \InvalidArgumentException('Deployment inventory requires positive lock/statement timeouts bounded to 60 seconds.');
-        }
+    private readonly DeploymentJournalTransaction $transaction;
+
+    public function __construct(private readonly Connection $connection, DeploymentJournalLimits $limits = new DeploymentJournalLimits())
+    {
+        $this->transaction = new DeploymentJournalTransaction($connection, $limits);
     }
 
     /**
@@ -39,7 +36,7 @@ final class DoctrineDeploymentInventory
                 throw new \InvalidArgumentException('A deployment ' . $field . ' requires ' . $digits . ' lowercase hexadecimal digits.');
             }
         }
-        return $this->operation(function () use ($namespace, $bootId, $manifestHash, $deploymentProfileFingerprint, $daemonId, $controlRecipeHash, $executionRecipeHash): bool {
+        return $this->transaction->run(function () use ($namespace, $bootId, $manifestHash, $deploymentProfileFingerprint, $daemonId, $controlRecipeHash, $executionRecipeHash): bool {
             DeploymentNamespaceLock::acquire($this->connection, $namespace);
             $existing = $this->selectBoot($namespace, $bootId);
             if ($existing !== null) {
@@ -69,7 +66,7 @@ final class DoctrineDeploymentInventory
     public function claimCreate(string $namespace, string $bootId, DeploymentUnit $unit): bool
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(function () use ($namespace, $bootId, $unit): bool {
+        return $this->transaction->run(function () use ($namespace, $bootId, $unit): bool {
             DeploymentNamespaceLock::acquire($this->connection, $namespace);
             return $this->connection->executeStatement(<<<'SQL'
                 UPDATE worker_deployment_creations c SET claimed_at = clock_timestamp()
@@ -86,7 +83,7 @@ final class DoctrineDeploymentInventory
     public function matchesCreate(string $namespace, string $bootId, DeploymentUnit $unit, string $daemonId, string $recipeHash): bool
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(fn (): bool => $this->connection->fetchOne(<<<'SQL'
+        return $this->transaction->run(fn (): bool => $this->connection->fetchOne(<<<'SQL'
             SELECT 1 FROM worker_deployment_creations
             WHERE namespace = :namespace AND boot_id = :boot AND unit = :unit AND daemon_id = :daemon AND recipe_hash = :recipe AND claimed_at IS NOT NULL
             SQL, ['namespace' => $namespace, 'boot' => $bootId, 'unit' => $unit->value, 'daemon' => $daemonId, 'recipe' => $recipeHash]) !== false);
@@ -105,7 +102,7 @@ final class DoctrineDeploymentInventory
 
     private function registerBinding(DeploymentContainer $binding, bool $retirement): bool
     {
-        return $this->operation(function () use ($binding, $retirement): bool {
+        return $this->transaction->run(function () use ($binding, $retirement): bool {
             DeploymentNamespaceLock::acquire($this->connection, $binding->namespace);
             $params = $this->parameters($binding);
             $boot = $this->connection->fetchAssociative('SELECT retirement_requested_at, retired_at FROM worker_deployment_boots WHERE namespace = :namespace AND boot_id = :boot', ['namespace' => $binding->namespace, 'boot' => $binding->bootId]);
@@ -126,7 +123,7 @@ final class DoctrineDeploymentInventory
     /** A committed claim permits one start attempt; neither observation nor retries restore it. */
     public function claimStart(DeploymentContainer $binding): bool
     {
-        return $this->operation(function () use ($binding): bool {
+        return $this->transaction->run(function () use ($binding): bool {
             DeploymentNamespaceLock::acquire($this->connection, $binding->namespace);
             return $this->connection->executeStatement(<<<'SQL'
                 UPDATE worker_deployment_containers c SET start_claimed_at = clock_timestamp()
@@ -142,18 +139,18 @@ final class DoctrineDeploymentInventory
     public function findUnit(string $namespace, string $bootId, DeploymentUnit $unit): ?DeploymentContainer
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(fn (): ?DeploymentContainer => $this->selectUnit($namespace, $bootId, $unit));
+        return $this->transaction->run(fn (): ?DeploymentContainer => $this->selectUnit($namespace, $bootId, $unit));
     }
 
     public function findBoot(string $namespace, string $bootId): ?DeploymentBoot
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return $this->operation(fn (): ?DeploymentBoot => $this->selectBoot($namespace, $bootId));
+        return $this->transaction->run(fn (): ?DeploymentBoot => $this->selectBoot($namespace, $bootId));
     }
 
     public function hasStartClaim(DeploymentContainer $binding): bool
     {
-        return $this->operation(fn (): bool => $this->connection->fetchOne(<<<'SQL'
+        return $this->transaction->run(fn (): bool => $this->connection->fetchOne(<<<'SQL'
             SELECT 1 FROM worker_deployment_containers
             WHERE namespace = :namespace AND boot_id = :boot AND unit = :unit AND daemon_id = :daemon AND container_id = :container AND start_claimed_at IS NOT NULL
             SQL, $this->parameters($binding)) !== false);
@@ -198,40 +195,5 @@ final class DoctrineDeploymentInventory
     private function parameters(DeploymentContainer $binding): array
     {
         return ['namespace' => $binding->namespace, 'boot' => $binding->bootId, 'unit' => $binding->unit->value, 'daemon' => $binding->daemonId, 'container' => $binding->containerId];
-    }
-
-    /**
-     * Statement/lock timeouts do not bound connection setup, network I/O or commit.
-     * @template T
-     * @param \Closure(): T $operation
-     * @return T
-     */
-    private function operation(\Closure $operation): mixed
-    {
-        if (!$this->connection->isAutoCommit() || $this->connection->getTransactionNestingLevel() !== 0) {
-            throw new \LogicException('Deployment inventory requires a dedicated idle autocommit connection.');
-        }
-        try {
-            $this->connection->beginTransaction();
-            $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-            $this->connection->executeQuery("SELECT set_config('statement_timeout', :statement, true), set_config('lock_timeout', :lock, true)", ['statement' => $this->statementTimeoutMs . 'ms', 'lock' => $this->lockTimeoutMs . 'ms'])->free();
-            $result = $operation();
-            $this->connection->commit();
-            return $result;
-        } catch (\Throwable $error) {
-            try {
-                if ($this->connection->isTransactionActive()) {
-                    $this->connection->rollBack();
-                }
-            } catch (\Throwable) {
-                // Preserve the operation error if rollback is also uncertain.
-            }
-            try {
-                $this->connection->close();
-            } catch (\Throwable) {
-                // Failed begin/commit nesting is not authoritative driver state.
-            }
-            throw $error;
-        }
     }
 }

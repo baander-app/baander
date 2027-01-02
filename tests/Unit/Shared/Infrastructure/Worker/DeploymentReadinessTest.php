@@ -8,6 +8,8 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Infrastructure\Worker\DeploymentOperatorManifest;
 use App\Shared\Infrastructure\Worker\DeploymentReadiness;
+use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
+use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use App\Shared\Infrastructure\Worker\WorkerReadinessRecord;
@@ -256,7 +258,8 @@ final class DeploymentReadinessTest extends TestCase
             }
             return $read instanceof \Closure ? $read() : $read;
         };
-        $readiness = new DeploymentReadiness($this->createStub(Connection::class), $execute, fn (): float => $this->now, $settleSeconds);
+        $connection = $this->createStub(Connection::class);
+        $readiness = new DeploymentReadiness(new DoctrineDeploymentInventory($connection), new DoctrineDeploymentLease($connection), $execute, fn (): float => $this->now, $settleSeconds);
         (new \ReflectionMethod($readiness, 'confirmRecords'))->invoke($readiness, $manifest, self::EPOCH, self::CONTAINERS, $execute);
     }
 

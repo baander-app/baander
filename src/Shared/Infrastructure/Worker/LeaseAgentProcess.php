@@ -13,6 +13,11 @@ final class LeaseAgentProcess
 {
     /** Each helper is a fresh PHP process and database connection; a stalled host slows both. */
     public const float TIMEOUT_SECONDS = 2.0;
+    /**
+     * A boot acquires its lease once, and an acquisition without an answer is never repeated. It
+     * may take half of the lease's term, which leaves the other half for the first renewal.
+     */
+    public const float ACQUISITION_TIMEOUT_SECONDS = LeaseAuthority::CONTROL_TTL_SECONDS / 2;
     /** Outcomes the helper could not confirm, unlike a denial the database returned. */
     public const array UNCONFIRMED_CATEGORIES = ['timeout', 'process_failed', 'database_error'];
     /** A denial for a boot whose retirement the operator requested. */
@@ -39,11 +44,13 @@ final class LeaseAgentProcess
      * The directory and complete environment are trusted operator configuration.
      * Credentials belong only in DATABASE_CONTROL_URL, never the request or argv.
      * @param array<string, mixed> $request
+     * @param float|null $timeoutSeconds null for the action's own limit
      * @param array<string, string>|null $environment Null inherits the process environment; no .env loading
      */
-    public static function start(array $request, string $projectDirectory, float $now, float $timeoutSeconds = self::TIMEOUT_SECONDS, ?array $environment = null): self
+    public static function start(array $request, string $projectDirectory, float $now, ?float $timeoutSeconds = null, ?array $environment = null): self
     {
         $request = self::validateRequest($request);
+        $timeoutSeconds ??= $request['action'] === 'acquire' ? self::ACQUISITION_TIMEOUT_SECONDS : self::TIMEOUT_SECONDS;
         if (!is_finite($now) || $now < 0 || !is_finite($timeoutSeconds) || $timeoutSeconds <= 0 || $timeoutSeconds > 60) {
             throw new \InvalidArgumentException('Lease helper requires a monotonic start and a positive timeout of at most 60 seconds.');
         }

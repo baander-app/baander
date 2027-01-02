@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Infrastructure\Worker\DeploymentContainer;
+use App\Shared\Infrastructure\Worker\DeploymentJournalLimits;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
@@ -219,7 +220,7 @@ final class WorkerDeploymentRetirementTest extends TestCase
         $this->writer->beforeCommit = function () use ($operation): void {
             $this->startContender($operation);
         };
-        self::assertTrue((new DoctrineDeploymentRetirement($this->writer, 5000, 4000))->requestRetirement($this->contenderNamespace, self::BOOT));
+        self::assertTrue((new DoctrineDeploymentRetirement($this->writer, new DeploymentJournalLimits(5000, 4000)))->requestRetirement($this->contenderNamespace, self::BOOT));
         self::assertSame('denied', $this->finishContender());
     }
 
@@ -236,7 +237,7 @@ final class WorkerDeploymentRetirementTest extends TestCase
         $this->writer->beforeCommit = function (): void {
             $this->startContender('retire');
         };
-        $lease = (new DoctrineDeploymentLease($this->writer, 5000, 4000))->acquire(self::NAMESPACE, self::BOOT, 60);
+        $lease = (new DoctrineDeploymentLease($this->writer, new DeploymentJournalLimits(5000, 4000)))->acquire(self::NAMESPACE, self::BOOT, 60);
         self::assertNotNull($lease);
         self::assertSame('admitted', $this->finishContender());
         self::assertEquals($lease, (new DoctrineDeploymentLease($this->connection))->findForContainment(self::NAMESPACE));
@@ -249,7 +250,7 @@ final class WorkerDeploymentRetirementTest extends TestCase
         $this->writer->beforeCommit = function (): void {
             $this->startContender('retire');
         };
-        self::assertTrue((new DoctrineDeploymentInventory($this->writer, 5000, 4000))->claimCreate($this->contenderNamespace, self::BOOT, DeploymentUnit::Execution));
+        self::assertTrue((new DoctrineDeploymentInventory($this->writer, new DeploymentJournalLimits(5000, 4000)))->claimCreate($this->contenderNamespace, self::BOOT, DeploymentUnit::Execution));
         self::assertSame('admitted', $this->finishContender());
         $boot = (new DoctrineDeploymentInventory($this->connection))->findBoot($this->contenderNamespace, self::BOOT);
         self::assertNotNull($boot);
@@ -279,11 +280,12 @@ $c->executeStatement('SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL
 file_put_contents($argv[3], (string) $c->fetchOne('SELECT pg_backend_pid()'));
 $unit = $argv[4] === 'start' ? \App\Shared\Application\DTO\DeploymentUnit::Execution : \App\Shared\Application\DTO\DeploymentUnit::Control;
 $b = new \App\Shared\Infrastructure\Worker\DeploymentContainer($argv[5], str_repeat('a',32), 'baander.app:daemon',hash('sha256', $argv[5] . str_repeat('a',32) . $unit->value), $unit);
+$limits = new \App\Shared\Infrastructure\Worker\DeploymentJournalLimits(5000, 4000);
 $result = match ($argv[4]) {
-'acquire' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentLease($c,5000,4000))->acquire($b->namespace,$b->bootId,60) !== null,
-'start' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory($c,5000,4000))->claimStart($b),
-'retire' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement($c,5000,4000))->requestRetirement($b->namespace,$b->bootId),
-'create' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory($c,5000,4000))->claimCreate($b->namespace,$b->bootId,\App\Shared\Application\DTO\DeploymentUnit::Execution),
+'acquire' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentLease($c,$limits))->acquire($b->namespace,$b->bootId,60) !== null,
+'start' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory($c,$limits))->claimStart($b),
+'retire' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement($c,$limits))->requestRetirement($b->namespace,$b->bootId),
+'create' => (new \App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory($c,$limits))->claimCreate($b->namespace,$b->bootId,\App\Shared\Application\DTO\DeploymentUnit::Execution),
 };
 echo $result ? 'admitted' : 'denied';
 CHILD;

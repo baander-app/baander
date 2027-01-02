@@ -348,7 +348,7 @@ network, so that the controller URL is resolved as on the host:
 
 ```bash
 worker_deployment() {
-    timeout --kill-after=5s 60s docker run --rm --init --network host \
+    timeout --kill-after=5s 240s docker run --rm --init --network host \
         --user "$(id -u):$(id -g)" --group-add "$(stat -Lc %g /var/run/docker.sock)" \
         --security-opt no-new-privileges --security-opt label=disable \
         --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
@@ -359,6 +359,23 @@ worker_deployment() {
 
 The function applies an external deadline to every action. DBAL does not enforce a hard
 connection deadline through `connect_timeout`; that query option is rejected here.
+
+An action is made to end before that deadline, so that it can report its outcome. Its
+Docker calls and database transactions share 140 seconds, and none starts after that.
+Within them, a Docker call may take 30 seconds and a transaction 15, with at most 10 for
+one SQL statement and 5 for one wait for a lock. A transaction changes nothing when it
+fails before its first statement or when PostgreSQL cancels it at one of these limits. The
+action then tries it again two seconds later, up to three times in all, unless the server
+refused the connection, for example for a wrong password. When an action
+fails after it has reserved a boot, it has 15 more seconds to request that boot's
+retirement.
+
+These limits do not cover everything. A new connection can wait 10 seconds for a database
+host that does not answer and twice 10 seconds in the connection pooler's queue, and the
+commit of a transaction has no limit. An action that meets such waits at the end of both
+periods takes about 215 seconds. The external deadline is there for anything beyond that,
+and the action then ends without a reply, as it does on a busy host under a shorter
+deadline.
 
 ```bash
 worker_deployment --help
@@ -417,4 +434,5 @@ action that ran but did not succeed, such as a denied creation or start or a
 recovery that left retirement unconfirmed. The external `timeout` command may return its
 own exit code without JSON. Neither stream carries credentials or exception messages.
 An `operation_unconfirmed` action also writes one `worker_operator_unconfirmed` JSON
-line to stderr. It names the exception class and source line of each cause, up to four.
+line to stderr. It names the exception class and source line of each cause, up to four, and
+in `databaseRefusal` what the database refused: `password`, `database`, `role` or `address`.
