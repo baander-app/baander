@@ -13,9 +13,18 @@ describe('a book', () => {
     expect(isReadAt(book, at(3, 5600))).toBe(true)
   })
 
-  it('is read as soon as something of its back matter is in sight', () => {
-    expect(isReadAt(withLicence, at(3, 4000))).toBe(false)
-    expect(isReadAt(withLicence, at(3, 4001))).toBe(true)
+  it('is read on the last page of its text, in front of its back matter', () => {
+    expect(isReadAt(withLicence, at(3, 3999))).toBe(false)
+    expect(isReadAt(withLicence, at(3, 4000))).toBe(true)
+  })
+
+  it('is read at the end of the section before its back matter, whatever a link alone leads to between them', () => {
+    const notes = { ...book.sections[3], length: 300 }
+    const [cover, story, licence] = book.sections
+    const withNotes = { ...book, sections: [cover, story, notes, licence], backMatter: at(4, 0) }
+
+    expect(isReadAt(withNotes, at(2, 2799))).toBe(false)
+    expect(isReadAt(withNotes, at(2, 2800))).toBe(true)
   })
 
   it('is not read at notes that a link alone leads to, also when they are named as the end', () => {

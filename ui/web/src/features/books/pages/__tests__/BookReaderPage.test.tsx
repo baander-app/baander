@@ -652,12 +652,12 @@ describe('the end of a book', () => {
     meta: { current_page: 1, last_page: 1, per_page: 100, total: books.length },
   })
 
-  it('offers the next book of the series that can be read, once the text is over and its licence begins', async () => {
+  it('offers the next book of the series that can be read on the last page of the text, in front of its licence', async () => {
     const before = aBook('book-0', { ...SERIES, seriesNumber: '1' })
     const damaged = aBook('book-2', { ...SERIES, seriesNumber: '2.5', state: 'damaged' })
     const next = aBook('book-3', { ...SERIES, seriesNumber: '3', title: 'Lygten' })
     listed(before, aBook('book-1', SERIES), damaged, next)
-    await open({ ...SERIES, backMatter: { section: 3, character: 4900 } })
+    await open({ ...SERIES, backMatter: { section: 3, character: 5000 } })
     expect(server.requests('GET', '/api/books')).toEqual([])
     say(seen('turn', CHAPTER_END))
 
