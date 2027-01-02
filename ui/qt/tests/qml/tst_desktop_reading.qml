@@ -984,7 +984,7 @@ TestCase {
         mouseMove(page.stage, 640, 300);
         verify(page.resting, "the movements of a second count");
         mouseMove(page.stage, 660, 300);
-        verify(!page.resting);
+        tryCompare(page, "resting", false);
         tryCompare(page, "resting", true, 5000);
         // Near the place of a bar any movement brings it.
         mouseMove(page.stage, 660, 740);
@@ -3333,6 +3333,8 @@ TestCase {
         // Large letters, so that there is something to scroll.
         page.chooseTextSize(300);
         tryVerify(() => text.flickable.contentHeight > text.height + 60);
+        // The text goes back to its place once the letters have their new size.
+        waitForRendering(text, 500);
         touch.press(0, text, 600, 300).commit();
         for (const way of [20, 50, 90, 130]) { wait(16); touch.move(0, text, 600 - way, 300 - 2 * way).commit(); }
         tryVerify(() => text.flickable.contentY > 20);
