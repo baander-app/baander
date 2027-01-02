@@ -883,7 +883,8 @@ bar, on Android with the system's media controls. Every client uses the values b
   that side, a tap there brings or hides the controls as in the middle.
 - The wheel turns one page for each notch, and for each swipe on a touchpad. A page that is larger than the window
   moves with it and never turns.
-- The slider takes a press over the height of its row, 32px and for a finger 44px.
+- The slider takes a press over the height of its row, 32px and for a finger 44px. Each pair is one step of it, and the
+  page field says "20–21". A typed number still opens one page.
 - A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
   motion a turn has none either.
 - The controls lie on `card` over the upper and lower edge of the page. They go away after three seconds
@@ -930,6 +931,8 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   until the member scrolls it. A press on a page lets it follow again. A picture that is on its way or has
   failed keeps its place with the proportions of its page, and can be pressed. Only pictures in sight or near
   it are loaded.
+- While the reader shows two pages, the two of a pair stand beside each other there, too. A cover that stands alone has an
+  empty place before it, and any other page that stands alone one after it. "Shift pairs" and the direction move them along.
 - **Bookmarks** lists the bookmarks and highlights of the issue in the order of its pages, each with a More
   button. A bookmark has the first two lines of its note. A highlight has the first two lines of its passage
   beside a bar in its color, and its note below. The page Bookmarks in the navigation lists those of all issues
@@ -939,8 +942,8 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 
 #### Bookmarks
 
-- The bookmark concerns the page whose number stands in the page field, also when two pages are shown. The
-  name of the button says it: "Bookmark page 40", "Remove the bookmark of page 40". The key is `B`.
+- Of two pages the bookmark in the upper bar concerns the first one, and after a jump the one that it led to. The
+  name of the button says which: "Bookmark page 40", "Remove the bookmark of page 40". The key is `B`.
 - The sign on a page is a ribbon of 20 by 32px at the upper outer corner, 12px from the edge. It stays inside
   the part of the page that can be seen, and below the upper bar while that is shown. It has the color
   `primary` with an edge of `background`, is drawn after the paper and stays when the controls rest. The same ribbon at 60 % stands on the small pictures. The announced name of the page ends with
@@ -948,8 +951,7 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 - A press shows at once. When the server refuses it, the bookmark goes back to what it was and a notice says
   why.
 - Of two pages side by side each has its own ribbon while the bars are shown, a faint one where no bookmark is. A press
-  there, over 44px, sets or removes the bookmark of that page. The button in the upper bar and the key concern the
-  first page of a pair, and after a jump the one that it led to. At rest the corner belongs to the tap that turns.
+  there, over 44px, sets or removes the bookmark of that page. At rest the corner belongs to the tap that turns.
 - A press on a ribbon with writing removes nothing. It opens the note, also on a page that stands alone, and the dialog has
   "Remove the bookmark" at the other end of its buttons.
 - A new bookmark offers "Add a note" beside its ribbon, towards the middle of the page, for eight seconds or until the

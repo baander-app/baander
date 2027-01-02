@@ -83,7 +83,6 @@ describe.each(DIRECTIONS)('an issue that is read from $name', ({ issue, onwardKe
     const slider = screen.getByRole('slider', { name: 'Page' })
     act(() => slider.focus())
     fireEvent.keyDown(slider, { key: onwardKey })
-    fireEvent.keyDown(slider, { key: onwardKey })
     expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
 
     act(() => pages().focus())
@@ -102,7 +101,7 @@ describe.each(DIRECTIONS)('an issue that is read from $name', ({ issue, onwardKe
     expect(entry(12)).toHaveFocus()
 
     const place = (page: number) => Number(/translate\((-?[\d.]+)px/.exec(entry(page).closest('li')!.style.transform)![1])
-    expect(place(1) > place(2)).toBe(nextIsAtLeft)
+    expect(place(2) > place(3)).toBe(nextIsAtLeft)
   })
 
   it('points to the next issue the way that the pages go', async () => {

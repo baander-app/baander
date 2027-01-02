@@ -10,17 +10,37 @@ export const ENTRY_EDGE = 6
 /** What a row has beside its pictures: the edges, the number with its distance, and the gap to the next row. */
 export const ROW_EXTRA = 2 * ENTRY_EDGE + 21 + 8
 
+/** The pages in the order of reading, line by line. A place with null stays empty. */
+type Cells = readonly (number | null)[]
+
 export interface OverviewGrid {
   readonly columns: number
   readonly cellWidth: number
+  readonly cells: Cells
 }
 
-/** Two columns in the panel, and more where it covers a wider window. */
-export function overviewGrid(width: number): OverviewGrid {
-  const columns = Math.max(LEAST_COLUMNS, Math.floor((width + COLUMN_GAP) / (LEAST_WIDTH + COLUMN_GAP)))
-
-  return { columns, cellWidth: Math.max(0, (width - COLUMN_GAP * (columns - 1)) / columns) }
+/** Each spread has two places, so that its pages stand side by side as in the reader. The cover is the second page of its sheet. */
+function cellsOf(spreads: readonly (readonly number[])[]): Cells {
+  return spreads.flatMap(([first, second]) => first === 1 && second === undefined ? [null, 1] : [first, second ?? null])
 }
+
+/**
+ * Two columns in the panel, and more where it covers a wider window.
+ *
+ * @param spreads the pages that are shown together, or null where each is shown alone
+ */
+export function overviewGrid(width: number, pageCount: number, spreads: readonly (readonly number[])[] | null): OverviewGrid {
+  const room = Math.max(LEAST_COLUMNS, Math.floor((width + COLUMN_GAP) / (LEAST_WIDTH + COLUMN_GAP)))
+  const columns = spreads ? room - room % 2 : room
+
+  return {
+    columns,
+    cellWidth: Math.max(0, (width - COLUMN_GAP * (columns - 1)) / columns),
+    cells: spreads ? cellsOf(spreads) : Array.from({ length: pageCount }, (_, index) => index + 1),
+  }
+}
+
+export const rowCount = ({ cells, columns }: OverviewGrid): number => Math.ceil(cells.length / columns)
 
 /** The size of a page's picture in its cell. It is set in px, because WebKit does not work out an aspect ratio inside of a button. */
 export function pictureSize(page: number, { cellWidth }: OverviewGrid, pageSizes: PageSizes): Size {
@@ -29,27 +49,36 @@ export function pictureSize(page: number, { cellWidth }: OverviewGrid, pageSizes
   return { width, height: width / pageAspect(pageSizes, page) }
 }
 
-export function rowOf(page: number, { columns }: OverviewGrid): number {
-  return Math.floor((page - 1) / columns)
+export function rowOf(page: number, { cells, columns }: OverviewGrid): number {
+  return Math.floor(cells.indexOf(page) / columns)
 }
 
-export function pagesOfRow(row: number, { columns }: OverviewGrid, pageCount: number): number[] {
-  const first = row * columns + 1
+/** What stands in the places of a row. */
+export function cellsOfRow(row: number, { cells, columns }: OverviewGrid): Cells {
+  return cells.slice(row * columns, (row + 1) * columns)
+}
 
-  return Array.from({ length: Math.max(0, Math.min(columns, pageCount - first + 1)) }, (_, index) => first + index)
+const pagesOfRow = (row: number, grid: OverviewGrid) => cellsOfRow(row, grid).filter(page => page !== null)
+
+/** The page in the next row or the one before, or null where there is none. Beside an empty place it is the other page of that sheet. */
+export function pageInRow(page: number, step: 1 | -1, { cells, columns }: OverviewGrid): number | null {
+  const place = cells.indexOf(page) + step * columns
+  const there = cells[place] === null ? cells[place % 2 === 0 ? place + 1 : place - 1] : cells[place]
+
+  return there ?? null
 }
 
 /** A row is as high as its highest page. */
-export function rowHeight(row: number, grid: OverviewGrid, pageSizes: PageSizes, pageCount: number): number {
-  const heights = pagesOfRow(row, grid, pageCount).map(page => pictureSize(page, grid, pageSizes).height)
+export function rowHeight(row: number, grid: OverviewGrid, pageSizes: PageSizes): number {
+  const heights = pagesOfRow(row, grid).map(page => pictureSize(page, grid, pageSizes).height)
 
   return Math.round(Math.max(0, ...heights)) + ROW_EXTRA
 }
 
 /** How far below the first row a row begins. */
-export function rowStart(row: number, grid: OverviewGrid, pageSizes: PageSizes, pageCount: number): number {
+export function rowStart(row: number, grid: OverviewGrid, pageSizes: PageSizes): number {
   let start = 0
-  for (let above = 0; above < row; above++) start += rowHeight(above, grid, pageSizes, pageCount)
+  for (let above = 0; above < row; above++) start += rowHeight(above, grid, pageSizes)
 
   return start
 }
@@ -63,11 +92,11 @@ export interface RowRange {
  * The pages whose pictures are needed: those of the rows in sight, then of `near` rows after them,
  * then of as many before them.
  */
-export function pagesInNeed(sight: RowRange, near: number, grid: OverviewGrid, pageCount: number): number[] {
+export function pagesInNeed(sight: RowRange, near: number, grid: OverviewGrid): number[] {
   const count = (length: number) => Array.from({ length }, (_, index) => index)
   const inSight = count(sight.last - sight.first + 1).map(index => sight.first + index)
   const after = count(near).map(index => sight.last + 1 + index)
   const before = count(Math.min(near, sight.first)).map(index => sight.first - 1 - index)
 
-  return [...inSight, ...after, ...before].flatMap(row => pagesOfRow(row, grid, pageCount))
+  return [...inSight, ...after, ...before].flatMap(row => pagesOfRow(row, grid))
 }

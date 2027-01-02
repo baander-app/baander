@@ -192,7 +192,7 @@ export function isAtEnd(state: ReaderState): boolean {
 /** The spreads of the open issue. A finger that moves asks for them many times, and they change with a choice alone. */
 const known = new WeakMap<PageSizes, { layout: string; spreads: number[][] }>()
 
-function spreadsOf(state: ReaderState): number[][] {
+export function spreadsOf(state: ReaderState): number[][] {
   const twoPages = showsTwoPages(state)
   const layout = `${state.pageCount} ${twoPages} ${state.shifted}`
   const last = known.get(state.pageSizes)

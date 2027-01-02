@@ -34,11 +34,11 @@ describe('a bookmark', () => {
     expect(button('Bookmark page 4')).toBeEnabled()
   })
 
-  it('concerns the page of the page field, and leaves the other page of the pair alone', async () => {
+  it('concerns the first page of a pair, and leaves the other one alone', async () => {
     reader.marks = [aBookmark(5)]
     await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
     await waitFor(() => expect(sign(5)).not.toBeNull())
-    expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4')
+    expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4–5')
 
     press('b')
     await waitFor(() => expect(reader.marks.map(({ page }) => page)).toEqual([4, 5]))

@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import styled from 'styled-components'
 import { Input } from '@/shared/components/ui/input'
 import { Slider } from '@/shared/components/ui/slider'
 import { textRole } from '@/shared/theme'
+import { spreadName } from './page-spreads'
 
 const Field = styled.form`
   display: flex;
@@ -14,7 +15,9 @@ const Field = styled.form`
 
 const PageInput = styled(Input)`
   ${textRole('mono-sm')}
-  width: 3.5rem;
+  /* It has room for the last pages, so that the slider beside it keeps its length. */
+  width: calc(var(--digits) * 1ch + 1.375rem);
+  min-width: 3.5rem;
   border-color: var(--color-input-boundary);
   text-align: right;
 
@@ -37,6 +40,9 @@ const Track = styled.div`
 interface PageChooserProps {
   page: number
   pageCount: number
+  /** The pages that are shown together, each of which is one step of the slider. */
+  spreads: readonly (readonly number[])[]
+  /** The name of the shown pages. */
   shown: string
   rightToLeft: boolean
   onChoose: (page: number) => void
@@ -44,11 +50,14 @@ interface PageChooserProps {
   onDone: () => void
 }
 
-/** The slider and the page field. While the slider is dragged both tell the page it would open. */
-export function PageChooser({ page, pageCount, shown, rightToLeft, onChoose, onDone }: PageChooserProps) {
+/** The slider and the page field. While the slider is dragged both tell the pages it would open. */
+export function PageChooser({ page, pageCount, spreads, shown, rightToLeft, onChoose, onDone }: PageChooserProps) {
+  /** The step that the slider is on, counted from 1. */
   const [dragged, setDragged] = useState<number | null>(null)
   const [typed, setTyped] = useState<string | null>(null)
-  const current = dragged ?? page
+  const step = dragged ?? spreads.findIndex(spread => spread.includes(page)) + 1
+  const current = spreads[step - 1] ?? [page]
+  const digits = String(pageCount).length * (spreads.length < pageCount ? 2 : 1) + 1
 
   const cancelled = useRef(false)
 
@@ -67,14 +76,14 @@ export function PageChooser({ page, pageCount, shown, rightToLeft, onChoose, onD
           <Slider
             aria-label="Page"
             dir={rightToLeft ? 'rtl' : 'ltr'}
-            aria-valuetext={dragged === null ? shown : `Page ${dragged} of ${pageCount}`}
+            aria-valuetext={dragged === null ? shown : spreadName(current, pageCount)}
             min={1}
-            max={pageCount}
-            value={[current]}
+            max={spreads.length}
+            value={[step]}
             onValueChange={([value]) => setDragged(value)}
             onValueCommit={([value]) => {
               setDragged(null)
-              onChoose(value)
+              onChoose(spreads[value - 1][0])
             }}
             // A drag that ends where it began commits nothing.
             onPointerUp={() => setDragged(null)}
@@ -90,9 +99,11 @@ export function PageChooser({ page, pageCount, shown, rightToLeft, onChoose, onD
       >
         <PageInput
           aria-label="Page number"
+          aria-description={shown}
           inputMode="numeric"
           autoComplete="off"
-          value={typed ?? current}
+          value={typed ?? current.join('–')}
+          style={{ '--digits': digits } as CSSProperties}
           onFocus={event => event.currentTarget.select()}
           onChange={event => setTyped(event.currentTarget.value)}
           onBlur={endTyping}

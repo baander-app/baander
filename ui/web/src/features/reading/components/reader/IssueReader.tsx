@@ -65,6 +65,7 @@ import {
   shiftPairs,
   showsTwoPages,
   spreadsAround,
+  spreadsOf,
   stayHere,
   turnPage,
   type ReaderChange,
@@ -549,6 +550,7 @@ export function IssueReader({
             <PageChooser
               page={state.page}
               pageCount={pageCount}
+              spreads={spreadsOf(state)}
               shown={name}
               rightToLeft={state.rightToLeft}
               onChoose={page => change(goToPage(page))}
@@ -600,6 +602,7 @@ export function IssueReader({
           issue={issue}
           pageCount={pageCount}
           rightToLeft={state.rightToLeft}
+          spreads={showsTwoPages(state) ? spreadsOf(state) : null}
           hasText={hasText}
           marks={marks}
           query={searched}

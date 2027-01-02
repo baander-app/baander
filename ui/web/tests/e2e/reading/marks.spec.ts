@@ -65,6 +65,24 @@ test('loads the small pictures of an overview that are in sight or near it, a fe
   await expect(entry(50)).toHaveCount(0)
 })
 
+test('puts the pages of a pair beside each other in the overview, whichever pairs there are', async ({ page }) => {
+  await openIssue(page, { readPage: 2 })
+  await openOverview(page)
+  const entry = (number: number) => panel(page).getByRole('button', { name: `Page ${number}`, exact: true })
+  const areInOneRow = async (one: number, other: number) => (await box(entry(one))).y === (await box(entry(other))).y
+  await expect(entry(2)).toBeInViewport()
+  expect([await areInOneRow(1, 2), await areInOneRow(2, 3), await areInOneRow(4, 5)]).toEqual([false, true, true])
+  expect((await box(entry(1))).x).toBe((await box(entry(3))).x)
+
+  await button(page, 'View').click()
+  await page.getByRole('switch', { name: 'Shift pairs' }).click()
+  await page.keyboard.press('Escape')
+  await expect(announced(page)).toHaveText('Pages 1 and 2 of 12')
+  await expect.poll(() => areInOneRow(1, 2)).toBe(true)
+  expect([await areInOneRow(2, 3), await areInOneRow(3, 4)]).toEqual([false, true])
+  await expect(page.getByRole('textbox', { name: 'Page number' })).toHaveValue('1–2')
+})
+
 test('follows a turn that leaves the view of the overview, until the member scrolls it', async ({ page }) => {
   await openIssue(page, { pageCount: 100, readPage: 2 })
   await button(page, 'Pages and bookmarks').click()

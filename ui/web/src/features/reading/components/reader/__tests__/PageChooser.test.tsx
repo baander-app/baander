@@ -1,14 +1,18 @@
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { render } from '../../../../../../tests/test-utils'
 import { PageChooser } from '../PageChooser'
 
 afterEach(cleanup)
 
+const ALONE = Array.from({ length: 101 }, (_, index) => [index + 1])
+
 const chooser = (page: number, onChoose: (page: number) => void, rightToLeft = false) => (
   <PageChooser
     page={page}
     pageCount={101}
+    spreads={ALONE}
     shown={`Page ${page} of 101`}
     rightToLeft={rightToLeft}
     onChoose={onChoose}
@@ -60,4 +64,49 @@ it.each([
   expect(onChoose).toHaveBeenLastCalledWith(page)
   fireEvent.keyDown(screen.getByRole('slider', { name: 'Page' }), { key: onwardKey })
   expect(onChoose).toHaveBeenLastCalledWith(51)
+})
+
+it('names both pages of a pair, goes on by pairs, and still takes the number of one page', async () => {
+  const onChoose = vi.fn()
+  const pairs = [[1], [2, 3], [4, 5], [6, 7]]
+  render(
+    <PageChooser
+      page={3}
+      pageCount={7}
+      spreads={pairs}
+      shown="Pages 2 and 3 of 7"
+      rightToLeft={false}
+      onChoose={onChoose}
+      onDone={() => undefined}
+    />,
+  )
+  const [slider, field] = [screen.getByRole('slider', { name: 'Page' }), screen.getByRole('textbox', { name: 'Page number' })]
+  expect(field).toHaveValue('2–3')
+  expect(field).toHaveAccessibleDescription('Pages 2 and 3 of 7')
+  expect(slider).toHaveAttribute('aria-valuetext', 'Pages 2 and 3 of 7')
+
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(onChoose).toHaveBeenLastCalledWith(4)
+  fireEvent.keyDown(slider, { key: 'End' })
+  expect(onChoose).toHaveBeenLastCalledWith(6)
+
+  await userEvent.click(field)
+  await userEvent.keyboard('5')
+  expect(field).toHaveValue('5')
+  await userEvent.tab()
+  expect(onChoose).toHaveBeenLastCalledWith(5)
+})
+
+it('names the pages that a drag would open', () => {
+  const onChoose = vi.fn()
+  const pairs = [[1], ...Array.from({ length: 50 }, (_, index) => [2 * index + 2, 2 * index + 3])]
+  render(
+    <PageChooser page={1} pageCount={101} spreads={pairs} shown="Page 1 of 101" rightToLeft={false} onChoose={onChoose} onDone={() => undefined} />,
+  )
+  const pointer = pointerOnSlider()
+  pointer('pointerdown', 50)
+  expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('50–51')
+  expect(screen.getByRole('slider', { name: 'Page' })).toHaveAttribute('aria-valuetext', 'Pages 50 and 51 of 101')
+  pointer('pointerup', 50)
+  expect(onChoose).toHaveBeenLastCalledWith(50)
 })

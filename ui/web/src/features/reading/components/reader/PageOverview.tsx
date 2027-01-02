@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import styled from 'styled-components'
@@ -9,12 +9,14 @@ import { textRole } from '@/shared/theme'
 import type { SmallPictures } from '../../services/small-pictures'
 import { useSmallPicture, useSmallPictures } from '../../services/use-page-pictures'
 import {
+  cellsOfRow,
   COLUMN_GAP,
   ENTRY_EDGE,
   overviewGrid,
+  pageInRow,
   pagesInNeed,
-  pagesOfRow,
   pictureSize,
+  rowCount,
   rowHeight,
   rowOf,
   rowStart,
@@ -119,6 +121,8 @@ interface PageOverviewProps {
   pageSizes: PageSizes
   /** Whether each line of pages begins at its right end. */
   rightToLeft: boolean
+  /** The pages that stand side by side in the reader, or null where each stands alone. */
+  spreads: readonly (readonly number[])[] | null
   /** The pages that the reader shows. */
   shown: readonly number[]
   isBookmarked: (page: number) => boolean
@@ -134,6 +138,7 @@ export function PageOverview({
   pageCount,
   pageSizes,
   rightToLeft,
+  spreads,
   shown,
   isBookmarked,
   hasNote,
@@ -144,17 +149,17 @@ export function PageOverview({
   /** The page that has the focus. Without one, the Tab key leads to the shown page. */
   const [focused, setFocused] = useState<number | null>(null)
   const tabbable = focused ?? shown[0]
-  const grid = overviewGrid(width)
+  const grid = useMemo(() => overviewGrid(width, pageCount, spreads), [width, pageCount, spreads])
   const tabbableRow = rowOf(tabbable, grid)
   const rangeExtractor = useCallback((range: Range) => (
     [...new Set([...defaultRangeExtractor(range), tabbableRow])].sort((one, other) => one - other)
   ), [tabbableRow])
-  // Rows of another width are other rows, so that no height of the former width is kept.
-  const getItemKey = useCallback((row: number) => `${width}:${row}`, [width])
+  // Rows of another grid are other rows, so that no height of the former one is kept.
+  const getItemKey = useCallback((row: number) => `${grid.cellWidth}:${cellsOfRow(row, grid).join()}`, [grid])
   const rows = useVirtualizer({
-    count: width > 0 ? Math.ceil(pageCount / grid.columns) : 0,
+    count: width > 0 ? rowCount(grid) : 0,
     getScrollElement: () => scroller.current,
-    estimateSize: row => rowHeight(row, grid, pageSizes, pageCount),
+    estimateSize: row => rowHeight(row, grid, pageSizes),
     getItemKey,
     paddingStart: EDGE,
     paddingEnd: EDGE,
@@ -184,13 +189,13 @@ export function PageOverview({
     const element = scroller.current
     if (!element || width === 0 || !follows.current) return
     const row = rowOf(firstShown, grid)
-    const start = EDGE + rowStart(row, grid, pageSizes, pageCount)
-    const height = rowHeight(row, grid, pageSizes, pageCount)
+    const start = EDGE + rowStart(row, grid, pageSizes)
+    const height = rowHeight(row, grid, pageSizes)
     const inView = start >= element.scrollTop && start + height <= element.scrollTop + element.clientHeight
     if (ownPlace.current === null || !inView) element.scrollTop = start - (element.clientHeight - height) / 2
     ownPlace.current = element.scrollTop
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another page or another width moves the overview.
-  }, [firstShown, width])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another page or another grid moves the overview.
+  }, [firstShown, grid])
 
   const onScroll = () => {
     const element = scroller.current
@@ -199,22 +204,22 @@ export function PageOverview({
 
   const drawn = rows.getVirtualItems()
   const sight = rows.range && { first: rows.range.startIndex, last: rows.range.endIndex }
-  const pictures = useSmallPictures(issueId, sight ? pagesInNeed(sight, ROWS_NEAR, grid, pageCount) : [])
+  const pictures = useSmallPictures(issueId, sight ? pagesInNeed(sight, ROWS_NEAR, grid) : [])
 
   const onward = sideOfNext({ rightToLeft })
   const onKeyDown = (event: KeyboardEvent) => {
-    const steps: Partial<Record<string, number>> = {
+    const steps: Partial<Record<string, number | null>> = {
       ArrowRight: tabbable + onward,
       ArrowLeft: tabbable - onward,
-      ArrowDown: tabbable + grid.columns,
-      ArrowUp: tabbable - grid.columns,
+      ArrowDown: pageInRow(tabbable, 1, grid),
+      ArrowUp: pageInRow(tabbable, -1, grid),
       Home: 1,
       End: pageCount,
     }
     const next = steps[event.key]
     if (next === undefined) return
     event.preventDefault()
-    if (next < 1 || next > pageCount) return
+    if (next === null || next < 1 || next > pageCount) return
     flushSync(() => setFocused(next))
     scroller.current?.querySelector<HTMLElement>(`[data-overview-page='${next}']`)?.focus()
   }
@@ -228,7 +233,8 @@ export function PageOverview({
       onBlur={({ currentTarget, relatedTarget }) => { if (!currentTarget.contains(relatedTarget)) setFocused(null) }}
     >
       <Rows aria-label="Pages" style={{ height: rows.getTotalSize() }}>
-        {drawn.flatMap(({ index: row, start, size: height }) => pagesOfRow(row, grid, pageCount).map((page, index) => {
+        {drawn.flatMap(({ index: row, start, size: height }) => cellsOfRow(row, grid).map((page, index) => {
+          if (page === null) return null
           const bookmarked = isBookmarked(page)
           const column = rightToLeft ? grid.columns - 1 - index : index
 

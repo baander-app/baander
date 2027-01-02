@@ -18,6 +18,8 @@ interface IssuePanelProps {
   issue: IssueDetail
   pageCount: number
   rightToLeft: boolean
+  /** The pages that stand side by side in the reader, or null where each stands alone. */
+  spreads: readonly (readonly number[])[] | null
   hasText: boolean
   marks: PageMarks
   query: string
@@ -43,6 +45,7 @@ export function IssuePanel({
   issue,
   pageCount,
   rightToLeft,
+  spreads,
   hasText,
   marks,
   query,
@@ -66,6 +69,7 @@ export function IssuePanel({
       pageCount={pageCount}
       pageSizes={pageSizes}
       rightToLeft={rightToLeft}
+      spreads={spreads}
       shown={shown}
       isBookmarked={marks.isBookmarked}
       hasNote={marks.hasNote}
