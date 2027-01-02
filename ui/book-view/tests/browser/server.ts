@@ -84,18 +84,10 @@ function longSection(): string {
 }
 
 const long = longSection()
-/** Requests for a file of the book that has to fail or to wait, for as often as the test says. */
-const failures = new Map<string, number>()
 /** Files that are answered without a word, as a proxy may do it. */
 const EMPTY: Readonly<Record<string, number>> = { '98.xhtml': 404, '99.xhtml': 503 }
 
 async function sendFile(name: string, response: ServerResponse): Promise<void> {
-  const left = failures.get(name) ?? 0
-  if (left > 0) {
-    failures.set(name, left - 1)
-    response.writeHead(503, { ...COMMON, 'Retry-After': '2', 'Content-Type': 'application/json' }).end('{"code":"book_busy"}')
-    return
-  }
   if (EMPTY[name]) {
     response.writeHead(EMPTY[name]).end()
     return
@@ -123,17 +115,14 @@ createServer((request, response) => {
 }).listen(5198, '127.0.0.1')
 
 createServer(async (request, response) => {
-  const { pathname, searchParams } = new URL(request.url ?? '/', 'http://127.0.0.1')
+  const { pathname } = new URL(request.url ?? '/', 'http://127.0.0.1')
   if (pathname === '/') response.writeHead(200, APP_PAGE).end(PAGE)
   else if (pathname === '/page.js') response.writeHead(200, { ...COMMON, 'Content-Type': 'text/javascript' }).end(script.contents)
   else if (pathname === '/fonts.css' && request.headers.referer?.includes('fonts')) {
     response.writeHead(200, { ...COMMON, 'Content-Type': 'text/css' })
       .end('@font-face { font-family: "App Sans"; src: url("font.woff2") format("woff2") }')
   } else if (pathname === '/font.woff2') response.writeHead(200, { ...COMMON, 'Content-Type': 'font/woff2' }).end(await readFile(FONT))
-  else if (pathname === '/fail') {
-    failures.set(searchParams.get('name') ?? '', Number(searchParams.get('times')))
-    response.writeHead(204).end()
-  } else if (pathname === '/outside') response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(outside))
+  else if (pathname === '/outside') response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(outside))
   else if (pathname.startsWith(FILES)) await sendFile(pathname.slice(FILES.length), response)
   else if (/^\/(?:host\.html|host\.js)$/.test(pathname)) {
     const type = pathname.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8'

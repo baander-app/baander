@@ -130,11 +130,54 @@ test.describe('a page that is one picture', () => {
     await expect(retry(page)).toHaveCount(0)
   })
 
+  for (const [name, section, selector] of [['a picture', PLATE, 'img'], ['a picture in a drawing', DRAWN_COVER, 'image']] as const) {
+    test(`waits for ${name} that the app has given up and put in line, and asks for it nowhere else`, async ({ page }) => {
+      const reader = new Reader(page)
+      let makeRoom = () => {}
+      const room = new Promise<void>(resolve => { makeRoom = resolve })
+      const askedBy: boolean[] = []
+      await page.route('**/signature/r/2.svg', async route => {
+        askedBy.push(route.request().frame() === page.mainFrame())
+        if (askedBy.length > 1) return route.continue()
+        await room
+        await route.abort()
+      })
+      await page.goto('/')
+      await reader.send(book([section, STORY]))
+      await expect(page.getByText(LOADING)).toBeVisible()
+      await reader.forget()
+      makeRoom()
+      // The app hears of it in its own time.
+      await page.waitForTimeout(100)
+      const pictureOf = (run: 'wait' | 'load') => page.evaluate(([number, wanted, what]) => {
+        const element = document.querySelector<HTMLIFrameElement>(`[data-section="${number}"] iframe`)!.contentDocument!.querySelector(wanted)!
+        element.toggleAttribute('data-baander-waiting', what === 'wait')
+        if (what === 'wait') return
+        const name = element.localName === 'img' ? 'src' : 'href'
+        const address = element.getAttribute(name) ?? element.getAttribute('xlink:href')!
+        // WebKit takes the address that it has once more only after that was gone.
+        element.removeAttribute(name)
+        element.setAttribute(name, address)
+      }, [String(section.number), selector, run] as const)
+      await pictureOf('wait')
+      await page.waitForTimeout(1500)
+      await expect(page.getByText(LOADING)).toBeVisible()
+      expect((await reader.events('pictures')).filter(({ failed }) => failed > 0)).toEqual([])
+      expect(askedBy).toEqual([false])
+
+      await pictureOf('load')
+      await expect(page.getByText(LOADING)).toHaveCount(0)
+      await expect.poll(async () => (await reader.events('pictures')).at(-1)).toEqual({ type: 'pictures', loading: 0, failed: 0 })
+      expect(askedBy).toEqual([false, false])
+    })
+  }
+
   test('turns on from a picture that has failed, and is enlarged only once it is there', async ({ page }) => {
     const reader = new Reader(page)
     await lose(page, 'r/2.svg')
     await reader.open(book([STORY, PLATE, SHORT], { enlarges: true, at: { section: 1, character: 0 } }))
     await expect(page.getByText(FAILED)).toBeVisible()
+    expect(await reader.next('pictures')).toMatchObject({ failed: 1 })
     await page.mouse.dblclick(500, 120)
     expect(await reader.events('enlarged')).toEqual([])
     expect((await reader.turn()).start).toEqual({ section: 9, character: 0 })

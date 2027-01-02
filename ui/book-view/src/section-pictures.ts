@@ -4,13 +4,20 @@ const XLINK = 'http://www.w3.org/1999/xlink'
 
 /** How long a picture may be on its way before the page offers another try. */
 const GIVE_UP_MS = 45_000
+/** How long a failure has to last before it counts, since the mark of a picture in line comes a moment after it. */
+const CONFIRM_MS = 200
+
+/** An app puts it on a picture that it has given up for a while, and takes it away when it asks for that again. */
+const WAITS = 'data-baander-waiting'
 
 /** Marks a picture that has failed. The styles of a section hide the sign that browsers draw for it. */
 export const FAILED = 'data-baander-failed'
 
 export type PictureState = 'loading' | 'shown' | 'failed'
 
-type Shown = HTMLImageElement | SVGImageElement
+/** TypeScript does not know yet that a picture in a drawing can be decoded as well. */
+type DrawnImage = SVGImageElement & Pick<HTMLImageElement, 'decode'>
+type Shown = HTMLImageElement | DrawnImage
 
 const isImage = (element: Shown): element is HTMLImageElement => 'naturalWidth' in element
 
@@ -25,59 +32,65 @@ export class SectionPicture {
   isSized = false
   /** How often it was asked for again. */
   tries = 0
-  /** A drawing does not say what became of its pictures, so their files are asked for beside it too. The cache answers that. */
-  private beside: HTMLImageElement | null = null
+  /** What a drawing has answered, which has to be asked what became of its picture. */
+  private drawn: { isOver: boolean; isSized: boolean } | null = null
   private readonly onAnswer: () => void
   private begun = performance.now()
+  private failedSince: number | null = null
 
   constructor(element: Shown, address: string, onAnswer: () => void) {
     this.element = element
     this.address = address
     this.onAnswer = onAnswer
     this.name = nameOf(isImage(element) ? element : element.ownerSVGElement ?? element)
-    this.askBeside()
-  }
-
-  private askBeside(): void {
-    if (isImage(this.element)) return
-    this.beside = new Image()
-    // A failure waits for the next look, so that somebody who has asked again sees that something happens.
-    this.beside.onload = this.onAnswer
-    this.beside.src = this.address
   }
 
   /** Finds out what became of it, and says whether that is news. A frame without scripts reports nothing in WebKit. */
   look(): boolean {
-    const { complete, naturalWidth } = this.beside ?? this.element as HTMLImageElement
-    const isSized = naturalWidth > 0
-    const hasGivenUp = performance.now() - this.begun > GIVE_UP_MS
-    const state = complete && isSized ? 'shown' : complete || hasGivenUp ? 'failed' : 'loading'
+    const { state, isSized } = this.element.hasAttribute(WAITS) ? this.begin() : this.whatIsTold()
     const isNews = state !== this.state || isSized !== this.isSized
     if (!isNews) return false
     this.state = state
     this.isSized = isSized
     this.element.toggleAttribute(FAILED, state === 'failed')
-    if (state === 'shown' && this.beside && !this.isInDrawing()) this.load()
 
     return true
   }
 
-  /** Whether the drawing got its own answer, as far as the browser tells. */
-  private isInDrawing(): boolean {
-    const answers = this.element.ownerDocument.defaultView?.performance.getEntriesByName(this.address) ?? []
+  /** Waits for the file from now on. */
+  begin(): { state: PictureState; isSized: boolean } {
+    Object.assign(this, { begun: performance.now(), failedSince: null, drawn: null })
 
-    return answers.some(answer => {
-      const { responseStatus: status } = answer as PerformanceResourceTiming
+    return { state: 'loading', isSized: false }
+  }
 
-      return status >= 200 && status < 400
+  private whatIsTold(): { state: PictureState; isSized: boolean } {
+    const { isOver, isSized } = this.ask()
+    if (isOver && isSized) return { state: 'shown', isSized }
+    const now = performance.now()
+    this.failedSince = isOver ? this.failedSince ?? now : null
+    const hasFailed = this.failedSince !== null && now - this.failedSince >= CONFIRM_MS
+
+    return { state: hasFailed || now - this.begun > GIVE_UP_MS ? 'failed' : 'loading', isSized }
+  }
+
+  private ask(): { isOver: boolean; isSized: boolean } {
+    const { element } = this
+    if (isImage(element)) return { isOver: element.complete, isSized: element.naturalWidth > 0 }
+    if (this.drawn) return this.drawn
+    const answer = this.drawn = { isOver: false, isSized: false }
+    element.decode().then(() => true, () => false).then(isSized => {
+      Object.assign(answer, { isOver: true, isSized })
+      if (this.drawn === answer) this.onAnswer()
     })
+
+    return answer
   }
 
   tryAgain(): void {
+    Object.assign(this, this.begin(), { tries: this.tries + 1 })
     this.load()
-    this.askBeside()
     this.element.removeAttribute(FAILED)
-    Object.assign(this, { state: 'loading', isSized: false, tries: this.tries + 1, begun: performance.now() })
   }
 
   /** WebKit takes the address that it has once more only after that was gone. */
@@ -95,10 +108,10 @@ export class SectionPicture {
 export class SectionPictures {
   private readonly pictures: readonly SectionPicture[]
 
-  /** @param onAnswer hears at once of a picture that has come beside the frame */
+  /** @param onAnswer hears at once what a drawing says of its picture, and of one that the app has put in line */
   constructor(document: Document, onAnswer: () => void) {
     const files = new URL('.', document.URL).href
-    const drawn = [...document.querySelectorAll<SVGImageElement>('svg image')]
+    const drawn = [...document.querySelectorAll<DrawnImage>('svg image')]
       .filter(image => !image.closest('defs, mask, pattern, clipPath'))
 
     this.pictures = [...document.images, ...drawn].flatMap(element => {
@@ -106,6 +119,10 @@ export class SectionPictures {
 
       return address.startsWith(files) && address !== document.URL ? [new SectionPicture(element, address, onAnswer)] : []
     })
+    new MutationObserver(changes => {
+      for (const { target } of changes) this.pictures.find(({ element }) => element === target)?.begin()
+      onAnswer()
+    }).observe(document, { subtree: true, attributeFilter: [WAITS] })
   }
 
   /** Finds out what became of them, and says whether that is news. */

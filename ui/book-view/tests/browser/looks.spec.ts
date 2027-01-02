@@ -474,7 +474,8 @@ test.describe('safety and failures', () => {
 
   test('a section that fails says so, and comes with another try at its place', async ({ page }) => {
     const reader = new Reader(page)
-    await page.goto('/fail?name=2.xhtml&times=1').catch(() => null)
+    const busy = { status: 503, headers: { 'Retry-After': '2' }, json: { code: 'book_busy' } }
+    await page.route('**/signature/2.xhtml', route => route.fulfill(busy), { times: 1 })
     await page.goto('/')
     await reader.send(book([PLATE, STORY, SHORT], { at: { section: 2, character: 1800 } }))
     await page.waitForFunction(() => window.events.some(event => event.type === 'section' && event.state === 'failed'))

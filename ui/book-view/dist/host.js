@@ -881,6 +881,8 @@
   // src/section-pictures.ts
   var XLINK = "http://www.w3.org/1999/xlink";
   var GIVE_UP_MS = 45e3;
+  var CONFIRM_MS = 200;
+  var WAITS = "data-baander-waiting";
   var FAILED = "data-baander-failed";
   var isImage = (element2) => "naturalWidth" in element2;
   var SectionPicture = class {
@@ -893,50 +895,55 @@
     isSized = false;
     /** How often it was asked for again. */
     tries = 0;
-    /** A drawing does not say what became of its pictures, so their files are asked for beside it too. The cache answers that. */
-    beside = null;
+    /** What a drawing has answered, which has to be asked what became of its picture. */
+    drawn = null;
     onAnswer;
     begun = performance.now();
+    failedSince = null;
     constructor(element2, address, onAnswer) {
       this.element = element2;
       this.address = address;
       this.onAnswer = onAnswer;
       this.name = nameOf(isImage(element2) ? element2 : element2.ownerSVGElement ?? element2);
-      this.askBeside();
-    }
-    askBeside() {
-      if (isImage(this.element)) return;
-      this.beside = new Image();
-      this.beside.onload = this.onAnswer;
-      this.beside.src = this.address;
     }
     /** Finds out what became of it, and says whether that is news. A frame without scripts reports nothing in WebKit. */
     look() {
-      const { complete, naturalWidth } = this.beside ?? this.element;
-      const isSized = naturalWidth > 0;
-      const hasGivenUp = performance.now() - this.begun > GIVE_UP_MS;
-      const state = complete && isSized ? "shown" : complete || hasGivenUp ? "failed" : "loading";
+      const { state, isSized } = this.element.hasAttribute(WAITS) ? this.begin() : this.whatIsTold();
       const isNews = state !== this.state || isSized !== this.isSized;
       if (!isNews) return false;
       this.state = state;
       this.isSized = isSized;
       this.element.toggleAttribute(FAILED, state === "failed");
-      if (state === "shown" && this.beside && !this.isInDrawing()) this.load();
       return true;
     }
-    /** Whether the drawing got its own answer, as far as the browser tells. */
-    isInDrawing() {
-      const answers = this.element.ownerDocument.defaultView?.performance.getEntriesByName(this.address) ?? [];
-      return answers.some((answer) => {
-        const { responseStatus: status } = answer;
-        return status >= 200 && status < 400;
+    /** Waits for the file from now on. */
+    begin() {
+      Object.assign(this, { begun: performance.now(), failedSince: null, drawn: null });
+      return { state: "loading", isSized: false };
+    }
+    whatIsTold() {
+      const { isOver, isSized } = this.ask();
+      if (isOver && isSized) return { state: "shown", isSized };
+      const now = performance.now();
+      this.failedSince = isOver ? this.failedSince ?? now : null;
+      const hasFailed = this.failedSince !== null && now - this.failedSince >= CONFIRM_MS;
+      return { state: hasFailed || now - this.begun > GIVE_UP_MS ? "failed" : "loading", isSized };
+    }
+    ask() {
+      const { element: element2 } = this;
+      if (isImage(element2)) return { isOver: element2.complete, isSized: element2.naturalWidth > 0 };
+      if (this.drawn) return this.drawn;
+      const answer = this.drawn = { isOver: false, isSized: false };
+      element2.decode().then(() => true, () => false).then((isSized) => {
+        Object.assign(answer, { isOver: true, isSized });
+        if (this.drawn === answer) this.onAnswer();
       });
+      return answer;
     }
     tryAgain() {
+      Object.assign(this, this.begin(), { tries: this.tries + 1 });
       this.load();
-      this.askBeside();
       this.element.removeAttribute(FAILED);
-      Object.assign(this, { state: "loading", isSized: false, tries: this.tries + 1, begun: performance.now() });
     }
     /** WebKit takes the address that it has once more only after that was gone. */
     load() {
@@ -950,7 +957,7 @@
   };
   var SectionPictures = class {
     pictures;
-    /** @param onAnswer hears at once of a picture that has come beside the frame */
+    /** @param onAnswer hears at once what a drawing says of its picture, and of one that the app has put in line */
     constructor(document2, onAnswer) {
       const files = new URL(".", document2.URL).href;
       const drawn = [...document2.querySelectorAll("svg image")].filter((image) => !image.closest("defs, mask, pattern, clipPath"));
@@ -958,6 +965,10 @@
         const address = isImage(element2) ? element2.src : new URL(element2.href.baseVal, document2.URL).href;
         return address.startsWith(files) && address !== document2.URL ? [new SectionPicture(element2, address, onAnswer)] : [];
       });
+      new MutationObserver((changes) => {
+        for (const { target } of changes) this.pictures.find(({ element: element2 }) => element2 === target)?.begin();
+        onAnswer();
+      }).observe(document2, { subtree: true, attributeFilter: [WAITS] });
     }
     /** Finds out what became of them, and says whether that is news. */
     look() {
@@ -2429,8 +2440,10 @@
     }
     /** The size that the publisher sets for a picture, or 0 where it follows from the file. Browsers measure its name instead once it has failed. */
     setSize(image) {
-      const twin = image.cloneNode();
-      for (const name of ["src", "srcset", "alt", "id"]) twin.removeAttribute(name);
+      const twin = image.ownerDocument.createElementNS(image.namespaceURI, "img");
+      for (const { namespaceURI, name, value } of image.attributes) {
+        if (!["src", "srcset", "alt", "id"].includes(name)) twin.setAttributeNS(namespaceURI, name, value);
+      }
       twin.style.setProperty("display", "inline-block", "important");
       image.after(twin);
       const { width, height } = twin.getBoundingClientRect();
@@ -3163,6 +3176,7 @@
       if (pictures?.look()) this.change();
       else this.sayWhatIsMissing();
       if (this.isLoaded && !pictures?.areComing) this.stopLooking();
+      else this.keepLooking();
     }
     change() {
       this.laidFor = null;

@@ -215,8 +215,11 @@ export class Fitting {
 
   /** The size that the publisher sets for a picture, or 0 where it follows from the file. Browsers measure its name instead once it has failed. */
   private setSize(image: HTMLImageElement): Size {
-    const twin = image.cloneNode() as HTMLImageElement
-    for (const name of ['src', 'srcset', 'alt', 'id']) twin.removeAttribute(name)
+    // A copy of the whole element would begin to load the file.
+    const twin = image.ownerDocument.createElementNS(image.namespaceURI, 'img') as HTMLImageElement
+    for (const { namespaceURI, name, value } of image.attributes) {
+      if (!['src', 'srcset', 'alt', 'id'].includes(name)) twin.setAttributeNS(namespaceURI, name, value)
+    }
     twin.style.setProperty('display', 'inline-block', 'important')
     image.after(twin)
     const { width, height } = twin.getBoundingClientRect()

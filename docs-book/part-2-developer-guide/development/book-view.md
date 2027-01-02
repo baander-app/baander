@@ -47,7 +47,8 @@ the frame goes unheard. The engine deals with that in four ways:
 - A screen reader also scrolls the frame to what it reads. The engine notices that in the same
   look and shows the whole page around it.
 - Nothing tells what became of a picture. `SectionPictures` looks at each of them: one that is
-  complete without a size has failed, and so has one that is on its way for 45 seconds.
+  complete without a size has failed, and so has one that is on its way for 45 seconds. The Android
+  app gives up slow pictures for a while, and marks them, so that they still count as coming.
 
 ## Pictures that are missing
 

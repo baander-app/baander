@@ -64,6 +64,11 @@ In a browser view, serve `dist/host.html` and `dist/host.js` from the origin tha
 The page also asks for `fonts.css` beside it. The app answers with the `@font-face` rules of the families that it names in
 `simpleFont`, with their files at the same origin, or with 404: simple text then has the fonts of the system.
 
+A browser view that reads its files on a few threads can give up pictures that take long, and ask for them again when there
+is room. So that the pages do not call them missing, the app marks each of them with the attribute `data-baander-waiting`
+within 200 ms. To ask for one again it takes the mark away and sets the address of the picture once more. Android's
+`PictureLine` does this.
+
 The page does not take the focus by itself, because the hosts differ:
 
 - The desktop app keeps the focus in QML and sends each key as `key`. With the focus in the page, Orca would keep the

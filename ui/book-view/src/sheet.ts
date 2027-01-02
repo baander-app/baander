@@ -131,6 +131,7 @@ export class Sheet {
     if (pictures?.look()) this.change()
     else this.sayWhatIsMissing()
     if (this.isLoaded && !pictures?.areComing) this.stopLooking()
+    else this.keepLooking()
   }
 
   private change(): void {
