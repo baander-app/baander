@@ -193,6 +193,19 @@ if(UNIX AND NOT APPLE)
 endif()
 
 
+# It starts the client itself, which finds its view for books beside it or reports that it is missing.
+qt_add_executable(tst_start_check app/tst_start_check.cpp)
+target_link_libraries(tst_start_check PRIVATE Qt6::Test)
+target_compile_definitions(tst_start_check PRIVATE BAANDER_APP_BINARY="$<TARGET_FILE:app>"
+    BAANDER_HAS_LIBMPV=$<IF:$<TARGET_EXISTS:mpv::libmpv>,true,false>
+    BAANDER_HAS_BOOKS=$<IF:$<TARGET_EXISTS:book_view_module>,true,false>
+    BAANDER_HAS_GAMEPADS=$<IF:$<TARGET_EXISTS:PkgConfig::SDL3>,true,false>)
+add_dependencies(tst_start_check app)
+if(TARGET book_view_module)
+    add_dependencies(tst_start_check book_view_module)
+endif()
+add_test(NAME tst_start_check COMMAND tst_start_check)
+
 qt_add_executable(tst_ui_mode_store app/tst_ui_mode_store.cpp)
 target_link_libraries(tst_ui_mode_store PRIVATE appsupport Qt6::Test)
 add_test(NAME tst_ui_mode_store COMMAND tst_ui_mode_store)
@@ -505,7 +518,7 @@ endif()
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_playback_queue tst_song_lookup
     tst_watch_together tst_playback_overlay tst_mpv_video_surface tst_desktop_image_provider tst_input_mapping tst_input_manager
-    tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_window_buttons tst_ui_mode_store tst_desktop_integration tst_member_api
+    tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_window_buttons tst_start_check tst_ui_mode_store tst_desktop_integration tst_member_api
     tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration tst_tv_focus
     tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_sound_output_watch tst_mpv tst_mpv_resilience tst_media_certificates
     tst_mpv_video_player tst_player_session tst_music_preferences tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_spoken_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
