@@ -13,7 +13,8 @@ target_include_directories(platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(platform PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Widgets PRIVATE core)
 
 if(APPLE)
-    set_source_files_properties(media_controls_mac.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    # AppKit includes headers of Apple's SDK that add values of two enumerations, which C++26 forbids.
+    set_source_files_properties(media_controls_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-std=gnu++23")
     target_sources(platform PRIVATE media_controls_mac.mm)
     target_link_libraries(platform PRIVATE "-framework AppKit" "-framework MediaPlayer" "-framework IOKit"
         "-framework CoreFoundation")
@@ -22,7 +23,7 @@ elseif(WIN32)
     check_include_file_cxx(winrt/Windows.Media.h BAANDER_QT_HAVE_CPPWINRT)
     if(BAANDER_QT_HAVE_CPPWINRT)
         target_sources(platform PRIVATE media_controls_win.cpp)
-        target_link_libraries(platform PRIVATE runtimeobject ole32 oleaut32 User32)
+        target_link_libraries(platform PRIVATE runtimeobject ole32 oleaut32 user32)
     else()
         target_sources(platform PRIVATE media_controls_none.cpp)
         message(STATUS "baander-qt platform: C++/WinRT not found; no system media controls")
