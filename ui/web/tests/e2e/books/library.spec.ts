@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { leaveFixture, PHONE, reachFixture, share, slider, wordsInSight } from './book-page'
+import { box, leaveFixture, PHONE, reachFixture, share, slider, wordsInSight } from './book-page'
 import { BOOK_ID, serveSampleBooks } from './sample-library'
 
 test.beforeEach(reachFixture)
@@ -106,3 +106,23 @@ for (const address of ['/reading/books', '/reading', '/reading/books/authors', '
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
   })
 }
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: PHONE })
+
+  test('has room for a finger on the buttons of all books and of one book', async ({ page }) => {
+    await serveSampleBooks(page, { place: { section: 3, character: 0 } })
+    for (const [address, names] of [
+      ['/reading/books', ['Favorites', 'Title']],
+      [`/reading/books/${BOOK_ID}`, ['Back', 'Favorite', 'Details', 'Continue']],
+    ] as const) {
+      await page.goto(address)
+      for (const name of names) {
+        const control = page.getByRole('button', { name, exact: true }).or(page.getByRole('link', { name, exact: true })).first()
+        const { width, height } = await box(control)
+        expect(Math.min(width, height), name).toBeGreaterThanOrEqual(44)
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
+  })
+})

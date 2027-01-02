@@ -12,6 +12,13 @@ export function bookProblem(state: BookState): string | null {
   return state === 'readable' ? null : STATE_LABELS[state]
 }
 
+/** What can be done about a book that cannot be read, or nothing. */
+export function wayOut(state: BookState, isAdmin: boolean): string {
+  if (state !== 'damaged') return ''
+
+  return isAdmin ? 'Replace the file in the library and scan again.' : 'An administrator can replace the file.'
+}
+
 /** Whether the member has read the book and is not in the middle of it again. */
 export function isRead({ reading }: Pick<Book, 'reading'>): boolean {
   return reading.readAt !== null && !isBeingRead(reading)

@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import styled from 'styled-components'
+import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { FavoriteButton } from '@/features/catalog/components/FavoriteToggle'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
@@ -14,6 +15,7 @@ import { RetryNotice } from '@/shared/components/load-notices'
 import { Page, PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
 import { useDocumentTitle } from '@/shared/hooks/use-document-title'
+import { touchSize } from '@/shared/theme'
 import { useBook, useBookLove } from '../api/hooks'
 import type { BookDetail } from '../api/types'
 import { BookAuthors } from '../components/BookAuthors'
@@ -21,12 +23,20 @@ import { BookContents } from '../components/BookContents'
 import { readLabel } from '../hooks/use-book-actions'
 import { orderOf } from '../lib/book-order'
 import { bookPlaceRoute, BOOKS_ROUTE, readBookRoute } from '../lib/book-routes'
-import { bookProblem, isRead, progressText } from '../lib/book-state'
+import { bookProblem, isRead, progressText, wayOut } from '../lib/book-state'
 
 const Cover = styled(PrintedCover)`
   flex-shrink: 0;
   width: 2.5rem;
   border-radius: var(--radius-sm);
+`
+
+const Head = styled(ItemHeader)`
+  > button { ${touchSize} }
+`
+
+const Buttons = styled(HeaderActions)`
+  > :is(a, button) { ${touchSize} }
 `
 
 const Contents = styled.div`
@@ -46,13 +56,14 @@ function OpenedBook({ book }: { book: BookDetail }) {
   const navigate = useNavigate()
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
   const love = useBookLove(book)
+  const isAdmin = useIsAdmin()
   const problem = bookProblem(book.state)
   const fact = problem ?? (isRead(book) ? 'Read' : progressText(book))
   const current = reading.place && orderOf(book).chapterAt(reading.place)
 
   return (
     <>
-      <ItemHeader>
+      <Head>
         <BackButton home={BOOKS_ROUTE} />
         <Cover source={book.coverUrl} />
         <Names>
@@ -60,7 +71,7 @@ function OpenedBook({ book }: { book: BookDetail }) {
           <span><BookAuthors authors={authors} /></span>
           {fact && <Fact>{fact}</Fact>}
         </Names>
-        <HeaderActions>
+        <Buttons>
           <FavoriteButton size="sm" love={love} />
           <Button variant="ghost" size="sm" onClick={() => showDetails({ type: 'book', publicId })}>Details</Button>
           {!problem && (
@@ -68,8 +79,8 @@ function OpenedBook({ book }: { book: BookDetail }) {
               <ReadLink to={readBookRoute(publicId)}>{readLabel(book)}</ReadLink>
             </Button>
           )}
-        </HeaderActions>
-      </ItemHeader>
+        </Buttons>
+      </Head>
       {chapters.length > 0 && !problem ? (
         <Contents>
           <BookContents
@@ -80,7 +91,9 @@ function OpenedBook({ book }: { book: BookDetail }) {
         </Contents>
       ) : (
         <Notice>
-          <PageMessage>{problem ? 'This book cannot be opened.' : 'This book has no list of its chapters.'}</PageMessage>
+          <PageMessage>
+            {problem ? `This book cannot be opened. ${wayOut(book.state, isAdmin)}`.trim() : 'This book has no list of its chapters.'}
+          </PageMessage>
         </Notice>
       )}
     </>

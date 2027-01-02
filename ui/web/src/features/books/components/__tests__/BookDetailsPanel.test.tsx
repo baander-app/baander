@@ -30,8 +30,8 @@ const ADMINISTERED: AdministeredBook = {
   files: [file('first'), file('copy', { available: false })],
 }
 
-function mount() {
-  renderAt('/', [{ path: '/', element: <BookDetailsPanel bookId="lighthouse" /> }])
+function mount(address = '/') {
+  renderAt(address, [{ path: address, element: <BookDetailsPanel bookId="lighthouse" /> }])
   return userEvent.setup()
 }
 
@@ -57,6 +57,34 @@ describe('the details of a book', () => {
     expect(screen.getByRole('link', { name: 'Kysten' })).toHaveAttribute('href', '/reading/books/series/Kysten')
     expect(screen.queryByRole('button', { name: 'Correct details' })).toBeNull()
     expect(server.asked.map(({ path }) => path)).toEqual(['/api/books/lighthouse'])
+  })
+
+  it('have a paragraph for each of the description', async () => {
+    mount()
+    const first = await screen.findByText('A daughter')
+
+    expect(first.tagName).toBe('P')
+    expect(first.nextElementSibling).toHaveTextContent('goes north.')
+  })
+
+  it('open the book and hold the favorite, except beside the page of the book, which has both', async () => {
+    mount()
+    expect(await screen.findByRole('link', { name: 'Continue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Favorite' })).toHaveAttribute('aria-pressed', 'false')
+    cleanup()
+
+    mount('/reading/books/lighthouse')
+    expect(await screen.findByRole('button', { name: 'Mark as read' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Continue' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /avorite/ })).toBeNull()
+  })
+
+  it('call what forgets the place of a begun book by its name', async () => {
+    server.on('PUT', '/api/books/lighthouse/read', { data: { ...BOOK.reading, progress: null, place: null } })
+    const user = mount()
+    await user.click(await screen.findByRole('button', { name: 'Mark as not started' }))
+
+    expect(server.requests('PUT', '/api/books/lighthouse/read')).toMatchObject([{ body: { read: false } }])
   })
 
   it('show a book as read as soon as the server has taken the mark', async () => {

@@ -10,6 +10,7 @@ import { SearchForm } from '@/shared/components/search-form'
 import { Button } from '@/shared/components/ui/button'
 import { SortSelect } from '@/shared/components/ui/sort-select'
 import { usePageParam } from '@/shared/hooks/use-page-param'
+import { touchSize } from '@/shared/theme'
 import { useBookAuthors, useBooks, useBookSeries, useContinueBooks } from '../api/hooks'
 import type { BookOrder } from '../api/types'
 import { BookCard, ContinueBookCard } from '../components/BookCard'
@@ -38,6 +39,8 @@ const Tools = styled.div`
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+
+  > button { ${touchSize} }
 `
 
 /** What the member is reading. A shelf that would be empty is not there. */

@@ -12,6 +12,9 @@ import { BookDetailPage } from '../BookDetailPage'
 import { BookShelvesPage } from '../BookShelvesPage'
 import { BookAuthorPage, BooksOfSeriesPage } from '../BooksOfGroupPage'
 
+const admin = vi.hoisted(() => ({ is: false }))
+vi.mock('@/features/auth/hooks/use-admin-check', () => ({ useIsAdmin: () => admin.is }))
+
 const LIGHTHOUSE = aBook('lighthouse', { reading: begun(0.3899), series: 'Kysten', seriesNumber: '1' })
 const HARBOUR = aBook('harbour', { title: 'Havnen', reading: READ, series: 'Kysten', seriesNumber: '2.5' })
 const FLOOD = aBook('flood', { title: 'Stormfloden', authors: ['Dirch Passer'], state: 'protected' })
@@ -24,6 +27,7 @@ let server: FakeServer
 const asked = (path: string) => server.requests('GET', path).map(({ query }) => query)
 
 beforeEach(() => {
+  admin.is = false
   server = new FakeServer()
   server.on('GET', '/api/books', pageOf([LIGHTHOUSE, HARBOUR, FLOOD]))
   server.on('GET', '/api/books/authors', pageOf([group('Dirch Passer', 1), group('Ghita Nørby', 2)]))
@@ -143,6 +147,30 @@ describe('the page of a book', () => {
     expect(await screen.findByText('Protected against copying')).toBeInTheDocument()
     expect(screen.getByText('This book cannot be opened.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /reading$/ })).toBeNull()
+  })
+
+  it.each([
+    [false, 'An administrator can replace the file.'],
+    [true, 'Replace the file in the library and scan again.'],
+  ])('says what can be done about a damaged file, to an administrator: %s', async (isAdmin, advice) => {
+    admin.is = isAdmin
+    mount({ ...LIGHTHOUSE, state: 'damaged' }, { sections: [], chapters: [] })
+
+    expect(await screen.findByText(`This book cannot be opened. ${advice}`)).toBeInTheDocument()
+  })
+
+  it('says where chapters begin, and nothing of what stands before the text', async () => {
+    mount(LIGHTHOUSE, {
+      chapters: [
+        { title: 'Cover', depth: 0, place: { section: 1, character: 0 } },
+        { title: 'The Road North', depth: 0, place: { section: 2, character: 0 } },
+        { title: 'The Harbour', depth: 0, place: { section: 3, character: 0 } },
+      ],
+    })
+
+    expect(await screen.findByText('Begins at')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Cover/ })).toHaveAccessibleName('Cover')
+    expect(screen.getByRole('button', { name: /^The Harbour/ })).toHaveAccessibleName(/begins at 33\s%$/)
   })
 
   it('says that the book is gone', async () => {

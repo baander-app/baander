@@ -846,6 +846,12 @@ Every client shows shows and episodes in this way. What is not named here is as 
 - **Verb:** what opens an issue or a book says "Read", "Continue" for one that was begun, and "Read again" for a finished
   one, since "Read" alone stands beside that as its state. The page of a title offers "Continue January 2027, page 8" for
   the issue that was read last.
+- **Page of a book:** the head has what opens the book and the favorite, so the details beside it have neither. Elsewhere
+  the details have both, the favorite as the same button "Favorite".
+- **Marks of a book:** a book that was begun can be marked as read, or as not started, which forgets the place. One that
+  was read can be marked as unread.
+- **Damaged file:** the page and the reader say what to do: "Replace the file in the library and scan again." to an
+  administrator, and "An administrator can replace the file." to everybody else.
 - **Favorites:** they stand first on the home page of Reading and in no other list. A card has no sign for them,
   as with songs and movies.
 
@@ -1176,9 +1182,10 @@ as well, except where this section says something else.
 
 The panel has the tabs Contents, Bookmarks and Search.
 
-- **Contents** lists the chapters, each level 16px further in, down to the fourth. The chapter in sight has the
-  `selected` fill, and the list opens with it in the middle. A heading that leads nowhere is muted and takes no press.
-  The list is one stop of the Tab key; Up, Down, Home and End move in it.
+- **Contents** lists the chapters, each level 16px further in, down to the fourth. Behind each stands the share where it
+  begins, under the heading "Begins at", and nothing below 1 %, as for a cover and a title page. The chapter in sight has
+  the `selected` fill, and the list opens with it in the middle. A heading that leads nowhere is muted and takes no
+  press. The list is one stop of the Tab key; Up, Down, Home and End move in it.
 - **Bookmarks** shows chapter and share above each note or passage, and above the first words at a bookmark without a
   note, without a heading that names its chapter already. **Search** shows them above the line of a find, and says how
   many finds the book has. A book of pictures alone has neither this tab nor the button for it.

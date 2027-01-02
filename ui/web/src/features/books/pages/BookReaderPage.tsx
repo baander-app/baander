@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import styled from 'styled-components'
+import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
 import { ReaderNotice } from '@/features/reader/components/ReaderNotice'
 import { ReaderRoom, type RoomOfReader } from '@/features/reader/components/ReaderRoom'
@@ -18,7 +19,7 @@ import { useDownloadBook } from '../api/hooks'
 import type { BookDetail, BookPlace, BookState } from '../api/types'
 import { BookReader } from '../components/reader/BookReader'
 import { bookRoute, BOOKS_ROUTE, readBookRoute } from '../lib/book-routes'
-import { bookProblem } from '../lib/book-state'
+import { bookProblem, wayOut } from '../lib/book-state'
 import { isRefused, refusedState } from '../lib/refusals'
 import { useBookFiles, useOpenedBook } from '../services/opened-book'
 
@@ -68,9 +69,12 @@ interface UnreadableBookProps {
 
 function UnreadableBook({ book, state, onLeave }: UnreadableBookProps) {
   const download = useDownloadBook()
+  const isAdmin = useIsAdmin()
+  const advice = wayOut(state, isAdmin)
+  const problem = bookProblem(state) ?? 'This book cannot be opened.'
 
   return (
-    <ReaderNotice name={book.title} reason={bookProblem(state) ?? 'This book cannot be opened.'}>
+    <ReaderNotice name={book.title} reason={advice === '' ? problem : `${problem}. ${advice}`}>
       {book.canDownload && (
         <Button variant="secondary" disabled={download.isPending} onClick={() => download.mutate(book)}>
           {download.isPending ? 'Downloading…' : 'Download the file'}

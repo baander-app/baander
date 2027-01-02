@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import { VisuallyHidden } from 'radix-ui'
 import styled from 'styled-components'
 import { PlaceButton } from '@/features/reader/components/place-entry'
 import { CardLine } from '@/shared/components/media-cards'
+import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import type { BookChapter, BookDetail } from '../api/types'
 import { orderOf } from '../lib/book-order'
@@ -15,7 +17,8 @@ const INDENT = 16
 const DEEPEST = 3
 
 const Scroller = styled.div`
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   position: relative;
   overflow-y: auto;
   padding: var(--space-sm) 0;
@@ -43,6 +46,22 @@ const Chapter = styled(PlaceButton)`
 
 const Share = styled(CardLine)`
   font-variant-numeric: tabular-nums;
+`
+
+const Contents = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+`
+
+/** Stands over the shares, which would be taken for what is read of each chapter. */
+const Head = styled.div`
+  ${textRole('caption')}
+  flex: none;
+  padding: var(--space-sm) var(--space-md) 0;
+  color: var(--color-muted-foreground);
+  text-align: end;
 `
 
 const Title = styled(ContentText)`
@@ -79,6 +98,12 @@ export function BookContents({ book, current, onChoose }: BookContentsProps) {
   const { chapters, language } = book
   const scroller = useRef<HTMLDivElement>(null)
   const order = orderOf(book)
+  /** Where a chapter begins, or null for what stands before the text and has no share to tell. */
+  const shareOf = ({ place }: BookChapter) => {
+    const share = percent(place ? order.shareOf(place) : 0)
+
+    return share === percent(0) ? null : share
+  }
   /** The chapter that has the focus. Without one, the Tab key leads to the current chapter. */
   const [focused, setFocused] = useState<number | null>(null)
   const tabbable = focused ?? current ?? chapters.findIndex(({ place }) => place !== null)
@@ -111,45 +136,49 @@ export function BookContents({ book, current, onChoose }: BookContentsProps) {
   }
 
   return (
-    <Scroller
-      ref={scroller}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      onBlur={({ currentTarget, relatedTarget }) => { if (!currentTarget.contains(relatedTarget)) setFocused(null) }}
-    >
-      <Rows aria-label="Contents" style={{ height: rows.getTotalSize() }}>
-        {rows.getVirtualItems().map(({ key, index, start }) => {
-          const chapter = chapters[index]
-          const { title, depth, place } = chapter
-          const indent = { paddingInlineStart: `calc(var(--space-sm) + ${Math.min(depth, DEEPEST) * INDENT}px)` }
+    <Contents>
+      {chapters.some(chapter => shareOf(chapter) !== null) && <Head aria-hidden="true">Begins at</Head>}
+      <Scroller
+        ref={scroller}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        onBlur={({ currentTarget, relatedTarget }) => { if (!currentTarget.contains(relatedTarget)) setFocused(null) }}
+      >
+        <Rows aria-label="Contents" style={{ height: rows.getTotalSize() }}>
+          {rows.getVirtualItems().map(({ key, index, start }) => {
+            const chapter = chapters[index]
+            const { title, depth, place } = chapter
+            const share = shareOf(chapter)
+            const indent = { paddingInlineStart: `calc(var(--space-sm) + ${Math.min(depth, DEEPEST) * INDENT}px)` }
 
-          return (
-            <Row
-              key={key}
-              ref={rows.measureElement}
-              data-index={index}
-              aria-setsize={chapters.length}
-              aria-posinset={index + 1}
-              style={{ transform: `translateY(${start}px)` }}
-            >
-              {place ? (
-                <Chapter
-                  variant="ghost"
-                  style={indent}
-                  aria-current={index === current ? 'location' : undefined}
-                  data-opens-here={index === tabbable || undefined}
-                  tabIndex={index === tabbable ? 0 : -1}
-                  onFocus={() => setFocused(index)}
-                  onClick={({ detail }) => onChoose(chapter, detail > 0)}
-                >
-                  <Title text={title} language={language} textRole="body-sm" />
-                  <Share>{percent(order.shareOf(place))}</Share>
-                </Chapter>
-              ) : <Heading text={title} language={language} textRole="body-sm" style={indent} />}
-            </Row>
-          )
-        })}
-      </Rows>
-    </Scroller>
+            return (
+              <Row
+                key={key}
+                ref={rows.measureElement}
+                data-index={index}
+                aria-setsize={chapters.length}
+                aria-posinset={index + 1}
+                style={{ transform: `translateY(${start}px)` }}
+              >
+                {place ? (
+                  <Chapter
+                    variant="ghost"
+                    style={indent}
+                    aria-current={index === current ? 'location' : undefined}
+                    data-opens-here={index === tabbable || undefined}
+                    tabIndex={index === tabbable ? 0 : -1}
+                    onFocus={() => setFocused(index)}
+                    onClick={({ detail }) => onChoose(chapter, detail > 0)}
+                  >
+                    <Title text={title} language={language} textRole="body-sm" />
+                    {share !== null && <Share><VisuallyHidden.Root>begins at</VisuallyHidden.Root> {share}</Share>}
+                  </Chapter>
+                ) : <Heading text={title} language={language} textRole="body-sm" style={indent} />}
+              </Row>
+            )
+          })}
+        </Rows>
+      </Scroller>
+    </Contents>
   )
 }

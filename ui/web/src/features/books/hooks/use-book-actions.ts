@@ -17,7 +17,7 @@ export function readLabel(book: Pick<Book, 'reading'>): string {
   return isRead(book) ? 'Read again' : 'Read'
 }
 
-/** A book in progress can be marked both ways: as read, or as one that was not begun. */
+/** A book in progress can be marked both ways: as read, or as one that was not begun, which forgets the place. */
 export function useReadMarkActions(book: Book): BookAction[] {
   const mark = useMarkBookRead()
   const begun = isBeingRead(book.reading)
@@ -31,7 +31,7 @@ export function useReadMarkActions(book: Book): BookAction[] {
 
   return [
     ...(read ? [] : [action('Mark as read', true)]),
-    ...(begun || read ? [action('Mark as unread', false)] : []),
+    ...(begun || read ? [action(book.reading.readAt === null ? 'Mark as not started' : 'Mark as unread', false)] : []),
   ]
 }
 

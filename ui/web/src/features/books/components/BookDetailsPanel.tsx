@@ -2,6 +2,7 @@ import { useRef, type MouseEvent } from 'react'
 import { useMatch } from 'react-router-dom'
 import styled from 'styled-components'
 import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
+import { FavoriteButton } from '@/features/catalog/components/FavoriteToggle'
 import { formatFileSize } from '@/features/library/utils/format'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
 import { ReadLink } from '@/features/reader/components/ReadLink'
@@ -38,11 +39,13 @@ const Cover = styled(PrintedCover)`
   border-radius: var(--radius-lg);
 `
 
-/** The paragraphs of a description stand as its source set them. */
-const Description = styled(ContentText)`
-  margin: 0;
+const Description = styled.div`
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
   overflow-wrap: anywhere;
-  white-space: pre-line;
+
+  > p { margin: 0; }
 `
 
 const Files = styled.ul`
@@ -151,10 +154,11 @@ function BookDetails({ book }: { book: BookDetail }) {
         {isRead(book) && <ReadMark />}
       </Names>
       <Actions>
-        {!problem && (
+        {/* The page of the book has both in its head, beside this panel. */}
+        {!isOpen && !problem && (
           <Button asChild><ReadLink to={readBookRoute(publicId)}>{readLabel(book)}</ReadLink></Button>
         )}
-        <Button variant="outline" disabled={love.disabled} onClick={love.toggle}>{love.label}</Button>
+        {!isOpen && <FavoriteButton size="sm" love={love} />}
         {marks.map(({ label, run, disabled }) => (
           <Button key={label} variant="outline" disabled={disabled} onClick={run}>{label}</Button>
         ))}
@@ -165,7 +169,13 @@ function BookDetails({ book }: { book: BookDetail }) {
         )}
       </Actions>
       {!isOpen && !problem && <TextLink to={bookRoute(publicId)}>All chapters</TextLink>}
-      {description && <Description text={description} language={language} textRole="body-sm" element="p" />}
+      {description && (
+        <Description>
+          {description.split('\n').map((paragraph, index) => (
+            <ContentText key={index} text={paragraph} language={language} textRole="body-sm" element="p" />
+          ))}
+        </Description>
+      )}
       {isAdmin && <AdministrationOf book={book} />}
     </Panel>
   )
