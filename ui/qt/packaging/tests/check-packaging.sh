@@ -189,7 +189,10 @@ require_file "$packaging_dir/../src/app/baander.rc.in"
 require_executable "$packaging_dir/build-macos.sh"
 require_file "$packaging_dir/build-windows.ps1"
 require_file "$packaging_dir/windows/installer.iss.in"
+require_executable "$packaging_dir/check-start-macos.sh"
+require_file "$packaging_dir/check-start-windows.ps1"
 bash -n "$packaging_dir/build-macos.sh" || fail "build-macos.sh syntax"
+bash -n "$packaging_dir/check-start-macos.sh" || fail "check-start-macos.sh syntax"
 
 # CMake bundle metadata, Windows GUI subsystem and resource files, and CLI output.
 app_cmake="$packaging_dir/../src/app/CMakeLists.txt"
@@ -243,7 +246,8 @@ for text in \
     "install_name_tool" \
     "otool -L" \
     "@rpath" \
-    "@loader_path" \
+    "LSMinimumSystemVersion" \
+    "libraries.txt" \
     "hdiutil create" \
     "ditto" \
     "codesign" \
@@ -270,6 +274,8 @@ for text in \
     "windeployqt" \
     "--compiler-runtime" \
     "Compress-Archive" \
+    "objdump.exe" \
+    "libraries.txt" \
     "ISCC" \
     "libmpv" \
     "qt-media-provenance.txt" \
@@ -301,8 +307,8 @@ for text in \
     require_text "$iss_template" "$text"
 done
 
-# Release workflow: tag/dispatch triggers, four jobs, shared media caches, assets and prerelease.
-workflow="$packaging_dir/../../../.github/workflows/qt-release.yaml"
+# Package workflow: triggers, jobs, shared media caches, the start of the finished packages, assets and prerelease.
+workflow="$packaging_dir/../../../.github/workflows/qt-packages.yaml"
 require_file "$workflow"
 for text in \
     "tags:" \
@@ -310,26 +316,26 @@ for text in \
     "workflow_dispatch:" \
     "tag:" \
     "build-linux-rpm:" \
-    "build-macos-dmg:" \
-    "build-windows:" \
+    "desktop:" \
     "publish-release:" \
     "SHA256SUMS.txt" \
     "--prerelease" \
     "gh release" \
     "uses: ./.github/actions/qt-media-prefix" \
-    "qt-media-macos-arm64-" \
-    "qt-media-windows-x86_64-" \
+    "qt-media-\${{ matrix.target }}-" \
     "build-rpm.sh" \
     "build-macos.sh" \
     "build-windows.ps1" \
+    "check-start-macos.sh" \
+    "check-start-windows.ps1" \
     "docker/ffmpeg/qt-media-check.sh" \
     "check-api-routes.mjs"; do
     require_text "$workflow" "$text"
 done
 # Each platform brings the browser view for books, and a build without it has to fail.
-[ "$(grep -c -- "-DBAANDER_QT_REQUIRE_BOOKS=ON" "$workflow")" -eq 3 ] || fail "a release build does not require the browser view for books"
+[ "$(grep -c -- "-DBAANDER_QT_REQUIRE_BOOKS=ON" "$workflow")" -eq 2 ] || fail "a release build does not require the browser view for books"
 # The client names the package with the view by its version, and takes no view of another one.
-[ "$(grep -c -- '-DBAANDER_QT_VERSION="$VERSION"' "$workflow")" -eq 3 ] || fail "a release build does not get the version of the release"
+[ "$(grep -c -- '-DBAANDER_QT_VERSION="$VERSION"' "$workflow")" -eq 2 ] || fail "a release build does not get the version of the release"
 
 # One action holds the key and the build of the Linux media prefix for all workflows that need it.
 workflows=$(dirname "$workflow")

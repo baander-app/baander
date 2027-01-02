@@ -11,8 +11,9 @@ usage() {
 Usage: build-macos.sh --media-prefix DIR [options]
 
 Builds a Bånder.app from an existing macOS CMake build and media prefix, deploys
-the Qt runtime with macdeployqt, normalizes the bundled media dylib install names
-and rpaths, adds the license texts and writes a DMG into --output-dir.
+the Qt runtime, the media libraries and what they need with macdeployqt, checks that
+the bundle refers to nothing outside of itself and the system, adds the license texts
+and writes a DMG into --output-dir.
 
 Options:
   --build-dir DIR        Existing client CMake build directory (default: ui/qt/build)
@@ -158,7 +159,7 @@ if [ -z "$macdeployqt_tool" ]; then
     macdeployqt_tool=$(command -v macdeployqt 2>/dev/null || true)
 fi
 [ -n "$macdeployqt_tool" ] && [ -x "$macdeployqt_tool" ] || fail "macdeployqt not found; set MACDEPLOYQT"
-for tool in codesign otool install_name_tool hdiutil ditto; do
+for tool in codesign otool install_name_tool hdiutil ditto file realpath; do
     require_tool "$tool"
 done
 
@@ -180,8 +181,9 @@ book_module="$app/Contents/PlugIns/baander/baander-book-view.dylib"
 mkdir -p "$(dirname "$book_module")"
 ditto "$book_source" "$book_module"
 
-# Deploy the linked Qt frameworks, plugins and QML runtime into the bundle, with Qt WebEngine for the view of books.
-"$macdeployqt_tool" "$app" -always-overwrite -executable="$book_module" \
+# The libraries that the programs link go into Contents/Frameworks, whoever made them: Qt with its plugins and QML modules,
+# Qt WebEngine for the view of books, the media libraries and those that come from Homebrew or MacPorts.
+"$macdeployqt_tool" "$app" -always-overwrite -executable="$book_module" -libpath="$media_lib_dir" \
     -qmldir="$repo_root/ui/qt/qml" -qmldir="$repo_root/ui/qt/src/books"
 
 web_engine="$app/Contents/Frameworks/QtWebEngineCore.framework"
@@ -190,17 +192,9 @@ web_process=$(find "$web_engine" -type d -name 'QtWebEngineProcess.app' -print -
 web_entitlements="$web_process/Contents/Resources/QtWebEngineProcess.entitlements"
 [ -f "$web_entitlements" ] || fail "QtWebEngineProcess has no entitlements at $web_entitlements"
 
-qt_frameworks="$app/Contents/Frameworks"
-media_dest="$qt_frameworks/qt-media/lib"
-mkdir -p "$media_dest"
-while IFS= read -r library; do
-    cp -pR "$library" "$media_dest/"
-done < <(find "$media_lib_dir" -maxdepth 1 \( -type f -o -type l \) -name '*.dylib*' -print)
-
-if ! find "$media_dest" -maxdepth 1 \( -type f -o -type l \) -name 'libmpv*.dylib' \
-    -print -quit | grep -q .; then
-    fail "media deployment did not copy libmpv"
-fi
+frameworks="$app/Contents/Frameworks"
+find "$frameworks" -maxdepth 1 -type f -name 'libmpv*.dylib' -print -quit | grep -q . \
+    || fail "media deployment did not copy libmpv"
 
 current_rpaths() {
     otool -l "$1" 2>/dev/null | awk '
@@ -217,74 +211,78 @@ add_rpath_if_missing() {
     fi
 }
 
+# A package works on another computer only when nothing in it names a folder of this one.
 remove_build_rpaths() {
     local target="$1"
     local rpath
     while IFS= read -r rpath; do
-        [ -n "$rpath" ] || continue
         case "$rpath" in
-            "$media_prefix"/*|"$build_dir"/*|"$app_source"/*)
-                install_name_tool -delete_rpath "$rpath" "$target" 2>/dev/null || true
-                ;;
+            ''|@*) ;;
+            *) install_name_tool -delete_rpath "$rpath" "$target" ;;
         esac
     done < <(current_rpaths "$target")
 }
 
-rewrite_media_dependencies() {
-    local target="$1"
-    local dep name
-    while IFS= read -r dep; do
-        [ -n "$dep" ] || continue
-        name=$(basename "$dep")
-        case "$dep" in
-            @*)
-                ;;
-            "$media_prefix"/*)
-                if [ -e "$media_dest/$name" ] || [ -L "$media_dest/$name" ]; then
-                    install_name_tool -change "$dep" "@rpath/$name" "$target"
-                fi
-                ;;
-            /*)
-                if [ -e "$media_dest/$name" ] || [ -L "$media_dest/$name" ]; then
-                    install_name_tool -change "$dep" "@rpath/$name" "$target"
-                fi
-                ;;
-        esac
-    done < <(otool -L "$target" | tail -n +2 | awk '{print $1}')
+# Every program and library in the bundle, each once.
+bundle_binaries() {
+    find "$app/Contents" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print | while IFS= read -r file; do
+        if file -b "$file" | grep -q '^Mach-O'; then printf '%s\n' "$file"; fi
+    done
 }
 
-while IFS= read -r dylib; do
-    name=$(basename "$dylib")
-    install_name_tool -id "@rpath/$name" "$dylib"
-    rewrite_media_dependencies "$dylib"
-    add_rpath_if_missing "$dylib" "@loader_path"
-    remove_build_rpaths "$dylib"
-done < <(find "$media_dest" -maxdepth 1 -type f -name '*.dylib' -print)
-
 app_executable="$app/Contents/MacOS/baander"
-if [ ! -f "$app_executable" ]; then
-    app_executable=$(find "$app/Contents/MacOS" -maxdepth 1 -type f -print -quit)
-fi
-[ -n "$app_executable" ] && [ -f "$app_executable" ] || fail "no executable inside $app/Contents/MacOS"
-rewrite_media_dependencies "$app_executable"
-add_rpath_if_missing "$app_executable" "@executable_path/../Frameworks/qt-media/lib"
+[ -f "$app_executable" ] || fail "no executable inside $app/Contents/MacOS"
+while IFS= read -r binary; do
+    remove_build_rpaths "$binary"
+done < <(bundle_binaries)
 add_rpath_if_missing "$app_executable" "@executable_path/../Frameworks"
-remove_build_rpaths "$app_executable"
 add_rpath_if_missing "$book_module" "@executable_path/../Frameworks"
-remove_build_rpaths "$book_module"
 
-if otool -L "$app_executable" | grep -Fq "$media_prefix"; then
-    fail "the app executable still references the build media prefix"
-fi
-if otool -l "$app_executable" | grep -Fq "$media_prefix"; then
-    fail "the app executable still carries the build media rpath"
-fi
+minimum_system=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$app/Contents/Info.plist") \
+    || fail "Info.plist names no minimum macOS"
+
+# Whether the first version is at most the second.
+version_at_most() {
+    [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$2" ]
+}
+
+# Names what a program or library of the bundle needs and neither the bundle nor the system has.
+check_binary() {
+    local target="$1"
+    local label="${target#"$app/Contents/"}"
+    local dependency minimum inside
+    while IFS= read -r dependency; do
+        case "$dependency" in
+            /usr/lib/*|/System/Library/*) continue ;;
+            @rpath/*) inside="$frameworks/${dependency#@rpath/}" ;;
+            @executable_path/*) inside="$app/Contents/MacOS/${dependency#@executable_path/}" ;;
+            @loader_path/*) inside="$(dirname "$target")/${dependency#@loader_path/}" ;;
+            *) inside="" ;;
+        esac
+        # The process of Qt WebEngine has a bundle of its own, from which its paths lead to the same frameworks.
+        if [ -n "$inside" ] && [ ! -e "$inside" ]; then inside="$frameworks/${dependency##*/Frameworks/}"; fi
+        if [ -z "$inside" ] || [ ! -e "$inside" ]; then
+            echo "build-macos.sh: $label needs $dependency, which the bundle lacks" >&2
+            return 1
+        fi
+    done < <(otool -L "$target" | awk '/^\t/ { sub(/ \(compat.*/, ""); sub(/^\t/, ""); print }')
+    minimum=$(otool -l "$target" | awk '
+        $1 == "cmd" { build = ($2 == "LC_BUILD_VERSION"); older = ($2 == "LC_VERSION_MIN_MACOSX") }
+        (build && $1 == "minos") || (older && $1 == "version") { print $2; exit }')
+    if [ -n "$minimum" ] && ! version_at_most "$minimum" "$minimum_system"; then
+        echo "build-macos.sh: $label needs macOS $minimum, and the app says $minimum_system" >&2
+        return 1
+    fi
+}
+
+incomplete=0
+while IFS= read -r binary; do
+    check_binary "$binary" || incomplete=1
+done < <(bundle_binaries)
+[ "$incomplete" -eq 0 ] || fail "the bundle is not complete"
 
 numeric_version=$(printf '%s\n' "$version" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
-if [ -x /usr/libexec/PlistBuddy ]; then
-    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $numeric_version" "$app/Contents/Info.plist" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $numeric_version" "$app/Contents/Info.plist" >/dev/null 2>&1 || true
-fi
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $numeric_version" -c "Set :CFBundleVersion $numeric_version" "$app/Contents/Info.plist"
 
 licenses_dir="$app/Contents/Resources/licenses"
 mkdir -p "$licenses_dir"
@@ -295,6 +293,45 @@ cp "$repo_root/ui/qt/icons/Lucide-LICENSE.txt" "$licenses_dir/Lucide-LICENSE.txt
 cp "$repo_root/packages/baander-client-core/third_party/nlohmann/LICENSE.MIT" "$licenses_dir/nlohmann-json-LICENSE.txt"
 cp "$repo_root/packages/baander-client-core/third_party/qrcodegen/NOTICE.md" "$licenses_dir/qrcodegen-NOTICE.md"
 cp "$provenance" "$licenses_dir/qt-media-provenance.txt"
+
+# The licences of the libraries that Homebrew or MacPorts made, by the name of the library.
+port_tool=$(command -v port 2>/dev/null || true)
+brew_root=$(brew --prefix 2>/dev/null || true)
+copy_package_licenses() {
+    local package="$1"
+    shift
+    local text
+    for text in "$@"; do
+        [ -f "$text" ] || continue
+        mkdir -p "$licenses_dir/libraries/$package"
+        cp "$text" "$licenses_dir/libraries/$package/"
+    done
+}
+while IFS= read -r library; do
+    name=$(basename "$library")
+    case "$name" in
+        # The media prefix builds these from source, and its provenance names their licences.
+        libavcodec*|libavdevice*|libavfilter*|libavformat*|libavutil*|libswresample*|libswscale*|libmpv*|libplacebo*) continue ;;
+    esac
+    if [ -n "$port_tool" ]; then
+        root=$(cd "$(dirname "$port_tool")/.." && pwd)
+        source=$(find "$root/lib" "$root/libexec" -name "$name" -print -quit 2>/dev/null || true)
+        [ -n "$source" ] || fail "no port supplies $name, so its licence is unknown"
+        package=$(port -q provides "$source")
+        [ -n "$package" ] || fail "no port supplies $name, so its licence is unknown"
+        port -q info --name --version --license --homepage --line "$package" >> "$licenses_dir/libraries.txt"
+        copy_package_licenses "$package" "$root/share/doc/$package"/COPYING* "$root/share/doc/$package"/LICENSE* \
+            "$root/share/doc/$package"/COPYRIGHT* "$root/share/licenses/$package"/*
+    else
+        source=$(find -L "$brew_root/lib" "$brew_root/opt" -maxdepth 3 -name "$name" -print -quit 2>/dev/null || true)
+        [ -n "$source" ] || fail "no formula supplies $name, so its licence is unknown"
+        keg=$(cd "$(dirname "$(realpath "$source")")/.." && pwd)
+        package=$(basename "$(dirname "$keg")")
+        printf '%s %s\n' "$package" "$(basename "$keg")" >> "$licenses_dir/libraries.txt"
+        copy_package_licenses "$package" "$keg"/COPYING* "$keg"/LICENSE* "$keg"/COPYRIGHT* "$keg"/NOTICE*
+    fi
+done < <(find "$frameworks" -maxdepth 1 -type f -name '*.dylib' -print)
+if [ -f "$licenses_dir/libraries.txt" ]; then sort -u -o "$licenses_dir/libraries.txt" "$licenses_dir/libraries.txt"; fi
 
 sign_options=(--force)
 if [ -n "$sign_identity" ]; then
