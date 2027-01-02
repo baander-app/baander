@@ -107,7 +107,9 @@ public:
     Array &mutableItems();
     Json &member(std::string name);
 
-    friend bool operator==(const Json &, const Json &) = default;
+    // Not defaulted: to check that, Clang 19 (Xcode 16) asks for the traits of an unfinished Json, and libc++ then keeps
+    // the answer that a growing vector may copy its bytes. A map does not survive that.
+    friend bool operator==(const Json &left, const Json &right) { return left.value_ == right.value_; }
 
 private:
     static Json fromDouble(double value);
