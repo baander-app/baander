@@ -289,7 +289,7 @@ invoking user, with mode `0600`, no symlink components and at most 8192 bytes:
     "APP_DEBUG": "0",
     "BAANDER_DEPLOYMENT_PROFILE": "{\"capability\":\"transcode\",\"webWorkers\":4,\"doctrinePoolSlots\":10,\"ordinaryConsumerLimit\":4,\"sharedCopySlots\":0,\"videoEncoderSlots\":8,\"audioEncoderSlots\":12,\"hardware\":null}",
     "APP_SECRET": "replace-with-runtime-secret",
-    "DATABASE_URL": "postgresql://worker:replace-password@db-worker.baander.app:6432/baander?serverVersion=18&charset=utf8",
+    "DATABASE_URL": "postgresql://worker:replace-password@db-worker.baander.app:6432/baander_worker?serverVersion=18&charset=utf8",
     "DATABASE_CONTROL_URL": "postgresql://worker_control:replace-password@db-worker.baander.app:6432/baander_control?serverVersion=18&charset=utf8",
     "REDIS_URL": "redis://:replace-password@redis.baander.app:6379",
     "MESSENGER_TRANSPORT_DSN": "redis://:replace-password@redis.baander.app:6379/messages",
@@ -307,7 +307,7 @@ capability or size requires a fresh boot after retirement, not an edit to a
 running container.
 
 `DATABASE_URL` and `DATABASE_CONTROL_URL` are required and name the pooler's
-application and control aliases; see [Connection pooler](../configuration/deployment-profiles.md#connection-pooler).
+worker and control aliases; see [Connection pooler](../configuration/deployment-profiles.md#connection-pooler).
 The controller URL and the worker URLs must reach the same database from the host
 and worker network respectively. The controller URL and credentials file stay on the host.
 Docker receives the admitted runtime values through a temporary private env-file;

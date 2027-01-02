@@ -238,7 +238,7 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
 
     public function testAClientOnThePoolerBlocksACheckpoint(): void
     {
-        foreach (['baander', 'baander_control'] as $alias) {
+        foreach (['baander', 'baander_worker', 'baander_control'] as $alias) {
             $database = $this->poolerDatabase([[$alias, 'idle', '']], [['baander', 'idle', '136']]);
             try {
                 $database->checkpoint($this->instance, $this->release);

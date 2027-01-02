@@ -200,7 +200,7 @@ final class DevelopmentRuntimeTest extends TestCase
         $pooler = $config['services']['pooler'];
         self::assertSame($this->release['images']['pooler_image']['resolvedId'], $pooler['image']);
         self::assertSame(['postgres' => ['condition' => 'service_healthy'], 'pooler-credentials' => ['condition' => 'service_completed_successfully'], 'log-agent' => ['condition' => 'service_started']], $pooler['depends_on']);
-        self::assertSame(['database', '20', '8'], [$pooler['environment']['BAANDER_POOLER_SERVER_HOST'], $pooler['environment']['BAANDER_POOLER_APPLICATION_POOL_SIZE'], $pooler['environment']['BAANDER_POOLER_CONTROL_POOL_SIZE']]);
+        self::assertSame(['database', '20', '7', '8'], [$pooler['environment']['BAANDER_POOLER_SERVER_HOST'], $pooler['environment']['BAANDER_POOLER_APPLICATION_POOL_SIZE'], $pooler['environment']['BAANDER_POOLER_WORKER_POOL_SIZE'], $pooler['environment']['BAANDER_POOLER_CONTROL_POOL_SIZE']]);
         self::assertSame([['type' => 'volume', 'source' => 'pooler_credentials', 'target' => '/etc/baander-pooler/credentials', 'read_only' => true]], $pooler['volumes']);
         $credentials = $config['services']['pooler-credentials'];
         self::assertSame(['baander-pooler-credentials'], $credentials['entrypoint']);
@@ -213,10 +213,14 @@ final class DevelopmentRuntimeTest extends TestCase
         self::assertSame('baander-persistent-pooler_credentials', $config['volumes']['pooler_credentials']['name']);
         self::assertSame('postgresql://baander:baander@pooler:6432/baander?serverVersion=18&charset=utf8', $config['services']['app']['environment']['DATABASE_URL']);
         self::assertSame('postgresql://baander_control:baander@pooler:6432/baander_control?serverVersion=18&charset=utf8', $config['services']['app']['environment']['DATABASE_CONTROL_URL']);
+        $worker = ComposeRuntime::workerDatabaseUrls([], $this->release);
+        self::assertSame('postgresql://baander:baander@pooler:6432/baander_worker?serverVersion=18&charset=utf8', $worker['DATABASE_URL']);
+        self::assertSame($config['services']['app']['environment']['DATABASE_CONTROL_URL'], $worker['DATABASE_CONTROL_URL']);
         $previous = $this->release;
         unset($previous['images']['pooler_image']);
         $config = $this->runtime->config($this->instance, $previous);
         self::assertArrayNotHasKey('pooler', $config['services']);
+        self::assertSame([], ComposeRuntime::workerDatabaseUrls([], $previous));
         self::assertArrayNotHasKey('DATABASE_CONTROL_URL', $config['services']['app']['environment']);
     }
 

@@ -174,8 +174,8 @@ services:
             database:
                 condition: service_healthy
 
-    # Transaction-mode PgBouncer: DATABASE_URL uses its application alias and
-    # DATABASE_CONTROL_URL its control alias and role.
+    # Transaction-mode PgBouncer: DATABASE_URL uses its application alias, in the worker
+    # pair its worker alias, and DATABASE_CONTROL_URL its control alias and role.
     pooler:
         container_name: baander-pooler
         image: baander-database:latest
@@ -191,6 +191,7 @@ services:
             BAANDER_POOLER_SERVER_HOST: database
             # The 16 GB transcode starting point's pools; a tooling test keeps them derived.
             BAANDER_POOLER_APPLICATION_POOL_SIZE: 20
+            BAANDER_POOLER_WORKER_POOL_SIZE: 7
             BAANDER_POOLER_CONTROL_POOL_SIZE: 8
         volumes:
             - pooler_credentials:/etc/baander-pooler/credentials:ro

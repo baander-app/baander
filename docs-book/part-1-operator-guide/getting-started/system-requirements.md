@@ -245,9 +245,9 @@ Clients therefore reach PostgreSQL through a transaction-mode
 [connection pooler](../configuration/deployment-profiles.md#connection-pooler), which holds a server
 connection only for the length of a transaction. PostgreSQL's connection count
 follows the pooler's server pools rather than the number of web, worker and media
-clients: the rendered PostgreSQL file sets `max_connections` to 21 at the 4 GB
-`remux` starting point and 35 at the 16 GB `transcode` starting point.
-More slots add pooler clients, not PostgreSQL backends.
+clients: the rendered PostgreSQL file sets `max_connections` to 22 at the 4 GB
+`remux` starting point and 42 at the 16 GB `transcode` starting point.
+More database slots add pooler clients, not PostgreSQL backends.
 
 The Bånder database image starts PostgreSQL with transparent huge pages disabled.
 With the host mode `always`, huge pages could otherwise inflate each such

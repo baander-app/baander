@@ -15,18 +15,19 @@ require() {
     printf '%s' "$value"
 }
 
-# The control alias and role append "_control", so the names leave it room
-# within PostgreSQL's 63-byte identifier limit.
+# The other aliases append "_worker" and "_control", and the control role "_control", so the
+# names leave them room within PostgreSQL's 63-byte identifier limit.
 database=$(require BAANDER_POOLER_DATABASE '[A-Za-z_][A-Za-z0-9_]{0,54}')
 user=$(require BAANDER_POOLER_USER '[A-Za-z_][A-Za-z0-9_]{0,54}')
 host=$(require BAANDER_POOLER_SERVER_HOST '[A-Za-z0-9][A-Za-z0-9.-]{0,252}')
 application=$(require BAANDER_POOLER_APPLICATION_POOL_SIZE '[1-9][0-9]{0,3}')
+worker=$(require BAANDER_POOLER_WORKER_POOL_SIZE '[1-9][0-9]{0,3}')
 control=$(require BAANDER_POOLER_CONTROL_POOL_SIZE '[1-9][0-9]{0,3}')
 
 directory=$(mktemp -d)
 sed -e "s/@DATABASE@/$database/g" -e "s/@USER@/$user/g" -e "s/@SERVER_HOST@/$host/g" \
-    -e "s/@APPLICATION_POOL_SIZE@/$application/g" -e "s/@CONTROL_POOL_SIZE@/$control/g" \
+    -e "s/@APPLICATION_POOL_SIZE@/$application/g" -e "s/@WORKER_POOL_SIZE@/$worker/g" -e "s/@CONTROL_POOL_SIZE@/$control/g" \
     -e "s#@ADMIN_SOCKET_DIRECTORY@#$directory#g" \
     /etc/baander-pooler/pgbouncer.ini > "$directory/pgbouncer.ini"
-baander-pooler-watch "$host" "$directory" "$database" "${database}_control" &
+baander-pooler-watch "$host" "$directory" "$database" "${database}_worker" "${database}_control" &
 exec pgbouncer "$directory/pgbouncer.ini"

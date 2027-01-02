@@ -145,7 +145,8 @@ or `.env.local` does not override it. `.env.dev.local` is excluded from Git and 
 build contexts. Set the complete connection URLs there so they use the same chosen
 credentials as the services. Both database URLs reach PostgreSQL through the
 [connection pooler](../../part-1-operator-guide/configuration/deployment-profiles.md#connection-pooler) on port 6432.
-`DATABASE_URL` uses its application alias. `DATABASE_CONTROL_URL` uses its control
+`DATABASE_URL` uses its application alias; the worker pair's own uses its worker alias,
+`DB_DATABASE` with `_worker` appended. `DATABASE_CONTROL_URL` uses its control
 alias and role, whose names are `DB_DATABASE` and `DB_USERNAME` with `_control`
 appended. The `.env.example` defaults both URLs to the password `baander`, so a
 custom password must appear in both URLs; otherwise the control connections fail

@@ -528,7 +528,9 @@ final readonly class OperatorProvisioning
             $this->qualification->work('credentials.json'),
             [
                 'controllerDatabaseUrl' => 'postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@' . $host . ':' . $port . '/worker_operator_test?serverVersion=18&charset=utf8',
-                'runtimeEnvironment' => $runtime,
+                'runtimeEnvironment' => $this->load()
+                    ? [...$runtime, 'DATABASE_URL' => Pooler::workerUrl('baander', '013fea06e80783d46de8a1782c1e6d0a', 'worker_operator_test')]
+                    : $runtime,
             ],
         );
         $lines = [];

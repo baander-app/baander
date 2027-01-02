@@ -17,7 +17,7 @@ final class PostgresConfiguration
 {
     private const int MAXIMUM_MAINTENANCE_WORK_MEM_MIB = 256;
 
-    /** @param array{application:int,control:int,direct:int} $pools */
+    /** @param array{application:int,worker:int,control:int,direct:int} $pools */
     public static function render(int $sharedBuffersMiB, int $workMemMiB, array $pools): string
     {
         foreach (['sharedBuffersMiB' => $sharedBuffersMiB, 'workMemMiB' => $workMemMiB] as $key => $value) {
@@ -36,7 +36,7 @@ final class PostgresConfiguration
             # Rendered from the deployment size.
             listen_addresses = '*'
             port = 5432
-            # Clients reach PostgreSQL through the pooler: {$pools['application']} application and {$pools['control']} control
+            # Clients reach PostgreSQL through the pooler: {$pools['application']} application, {$pools['worker']} worker and {$pools['control']} control
             # server connections, {$pools['direct']} direct connections and {$superuser} superuser slots.
             max_connections = {$connections}
             superuser_reserved_connections = {$superuser}

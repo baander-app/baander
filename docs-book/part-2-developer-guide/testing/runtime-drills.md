@@ -103,11 +103,13 @@ outage; the second pair is logged out during it. The drill fails unless:
   alert arrives in the next three checks.
 
 The pooler outage drill (`php scripts/test.php run pooler-outage`) runs PostgreSQL
-and Bånder's pooler from the database image, with `psql` clients on both aliases,
-and takes about a minute. It prints how long each query took and fails when one
+and Bånder's pooler from the database image, with `psql` clients on all three aliases,
+and takes about a minute and a half. It prints how long each query took and fails when one
 exceeds its bound:
 
 - both roles sign in, and a wrong password is refused;
+- while sessions that wait for one lock hold every server connection of the application
+  alias, the worker alias answers, and one application query more fails after 10 seconds;
 - queries work again within 3 seconds of a PostgreSQL restart;
 - a query running through a freeze of 6 seconds completes;
 - a longer freeze ends the queries in progress within 25 seconds; queries sent after

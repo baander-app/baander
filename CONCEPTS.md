@@ -1638,9 +1638,10 @@ fails instead of encoding in software. Unset video slots take the hardware defau
 The transaction-mode PgBouncer between the application and PostgreSQL. Clients
 hold a server connection only for the length of a transaction, so PostgreSQL's
 backend count, and its memory, follow the pooler's server pools rather than the
-number of web, worker and media clients. An application alias serves web, ordinary
-workers and media jobs; a control alias with its own server pool serves worker
-leases, media authority checks and the scheduler. Work that needs session state
+number of web, worker and media clients. Each of its three aliases has a server pool
+of its own: the application alias serves web, the worker alias the worker pair's
+consumers, outbox relay and media jobs, and the control alias worker leases, media
+authority checks and the scheduler. Work that needs session state
 connects to PostgreSQL directly, and so do the preset's migrations, whose session
 then ends with them.
 

@@ -88,8 +88,8 @@ final class MediaLoad
                 return $docker->run(['exec', $checkpoint->web, 'test', '-f', 'storage/two-command/load-warm'], check: false)->exitCode === 0;
             }, 1200, 1, 'The governor warm-up did not finish');
             // Two clients more than the application pool has server connections hold short
-            // transactions throughout the run, so the pool has no idle server and every other
-            // pooled request, the web's included, queues for one.
+            // transactions throughout the run, so the pool has no idle server and every request of
+            // the web server queues for one.
             $saturator = $docker->start(
                 ['exec', $checkpoint->postgres, 'env', 'PGPASSWORD=013fea06e80783d46de8a1782c1e6d0a', 'sh', '-ec', self::SATURATOR, 'sh',
                     (string) (Pooler::defaultPools()['application'] + self::SATURATING_EXTRA_CLIENTS), (string) self::SAMPLER_SECONDS],
@@ -476,8 +476,9 @@ final class MediaLoad
         Reports::require(is_string($pooler) && $pooler !== '', 'The pooler address is missing');
         $samples = self::databaseSamples(Reports::text($artifacts . '/database-samples.txt'), $pooler, $wallOffset);
         $pools = Pooler::defaultPools();
-        $limits = ['application' => $pools['application'], 'control' => $pools['control'], 'direct' => $pools['direct'],
-            'total' => $pools['application'] + $pools['control'] + $pools['direct'], 'maxConnections' => Pooler::maxConnections($pools)];
+        // The web server and the worker pair log in as one role, so their backends are counted together.
+        $limits = ['application' => $pools['application'] + $pools['worker'], 'control' => $pools['control'], 'direct' => $pools['direct'],
+            'total' => array_sum($pools), 'maxConnections' => Pooler::maxConnections($pools)];
         $peak = static fn(array $samples, string $key): int => $samples === [] ? 0 : array_map(static fn(array $sample): int => $sample['backends'][$key], $samples) |> max(...);
         $run = array_filter($samples, static fn(array $sample): bool => $start <= $sample['monotonic'] && $sample['monotonic'] <= $end) |> array_values(...);
         $poolPeak = static function (array $samples, string $database, string $field): int {
@@ -500,6 +501,8 @@ final class MediaLoad
             'pools' => [
                 'application' => ['peakActiveServers' => $poolPeak($run, 'worker_operator_test', 'sv_active'), 'peakWaitingClients' => $poolPeak($run, 'worker_operator_test', 'cl_waiting'),
                     'peakWaitSeconds' => $poolWait($run, 'worker_operator_test'), 'saturatedRunSamples' => count($saturated)],
+                'worker' => ['peakActiveServers' => $poolPeak($run, 'worker_operator_test_worker', 'sv_active'), 'peakWaitingClients' => $poolPeak($run, 'worker_operator_test_worker', 'cl_waiting'),
+                    'peakWaitSeconds' => $poolWait($run, 'worker_operator_test_worker')],
                 'control' => ['peakActiveServers' => $poolPeak($run, 'worker_operator_test_control', 'sv_active'), 'peakWaitingClients' => $poolPeak($run, 'worker_operator_test_control', 'cl_waiting'),
                     'peakWaitSeconds' => $poolWait($run, 'worker_operator_test_control')],
             ],

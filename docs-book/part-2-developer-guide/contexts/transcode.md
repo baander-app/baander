@@ -233,7 +233,7 @@ A page that a reader waits for comes before all work that nobody waits for. `Bat
 
 A request looks for its file every 50 ms and at its row about once a second. It ends with `PagePictureFailedException` when the batch fails while it waits, and with `PagePictureBusyException` after 20 seconds, before the web app gives the request up at 30; the batch stays queued, and the web app asks again for up to a minute.
 
-A web worker has few database connections, two in the smallest preset, so a request must not keep one while it waits. After each look at the row, `PooledDatabase` gives the request's entity manager, connection and event manager back to their pools. The next query of the request borrows them again, and entities loaded before are detached. The other pooled services of the request, such as the request stack and the security token, stay with it.
+A web worker has few database connections, three in the smallest preset, so a request must not keep one while it waits. After each look at the row, `PooledDatabase` gives the request's entity manager, connection and event manager back to their pools. The next query of the request borrows them again, and entities loaded before are detached. The other pooled services of the request, such as the request stack and the security token, stay with it.
 
 After a batch that is drawn or failed, `PagePictureFiles` adds up the folder, the words of pages included. Beyond `reading.page_cache_gib` (default 5) it deletes the pictures unread for longest until 90 percent of the limit is left. A picture's modification time says when it was read, to the hour. A response sends the open file, so a deletion does not disturb it. The sweep of the transcode cache leaves the folder alone.
 

@@ -52,7 +52,7 @@ class WorkerDeployment
             }
             $runtime = new ComposeRuntime($this->store, $this->runner, $this->connections);
             $environment = $runtime->environment($instance);
-            $environment = array_replace($environment, ComposeRuntime::databaseUrls($environment, $release));
+            $environment = array_replace($environment, ComposeRuntime::workerDatabaseUrls($environment, $release));
             $configuration = $runtime->config($instance, $release);
             foreach ([
                 ['media', $environment[EnvironmentVariable::MEDIA_STORAGE_PATH] ?? '/storage/media', 'source'],

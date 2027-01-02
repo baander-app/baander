@@ -442,6 +442,20 @@ class ComposeRuntime
         return isset($release['images']['pooler_image']['resolvedId']) ? Pooler::urls(...self::database($environment)) : [];
     }
 
+    /**
+     * The same for the worker pair, whose DATABASE_URL names the pooler's worker alias.
+     *
+     * @param array<string,string> $environment
+     * @param array<string,mixed> $release
+     * @return array<string,string>
+     */
+    public static function workerDatabaseUrls(array $environment, array $release): array
+    {
+        $urls = self::databaseUrls($environment, $release);
+
+        return $urls === [] ? [] : array_replace($urls, [EnvironmentVariable::DATABASE_URL => Pooler::workerUrl(...self::database($environment))]);
+    }
+
     /** Whether the instance's generated Compose model runs the pooler.
      * @param array<string,mixed> $instance
      */

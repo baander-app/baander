@@ -9,9 +9,10 @@ use Baander\Deployment\Profiles\DeploymentField;
 
 /**
  * The transaction-mode PgBouncer every deployment reaches PostgreSQL through, run from the
- * database image. Web, ordinary workers and console commands use the application alias, named
- * like the database; worker leases, media authority checks and the scheduler use the control
- * alias and role. A preset's migrations, backups, deployment verification and development
+ * database image. Web uses the application alias, named like the database; the worker pair uses
+ * the worker alias, so that web requests which wait for a lock take none of its server
+ * connections; worker leases, media authority checks and the scheduler use the control alias
+ * and role. A preset's migrations, backups, deployment verification and development
  * checkpoints connect to PostgreSQL directly.
  */
 final class Pooler
@@ -22,13 +23,20 @@ final class Pooler
     public const int SERVER_PORT = 5432;
     public const string CREDENTIALS_PATH = '/etc/baander-pooler/credentials';
     public const string CONTROL_SUFFIX = '_control';
+    public const string WORKER_SUFFIX = '_worker';
     /** The cluster's bootstrap superuser in the separate layout; it logs in over the local socket alone. */
     public const string SUPERUSER = 'postgres';
     /** PostgreSQL's local socket directory, which the database image's build compiles in. */
     public const string SOCKET_DIRECTORY = '/var/run/postgresql';
 
-    /** Application server connections per web worker. */
+    /** Application server connections per web worker, unless it has fewer slots. */
     public const int APPLICATION_CONNECTIONS_PER_WEB_WORKER = 5;
+    /**
+     * How many media jobs share one worker connection, with the outbox relay, the scheduler and the media coordinator.
+     * Their transactions are short, and a job renews its claim every three seconds. A renewal that waits for ten
+     * seconds costs the job its claim.
+     */
+    public const int MEDIA_SLOTS_PER_WORKER_CONNECTION = 10;
     /** Control server connections the lease agents and the scheduler need without media work. */
     public const int MINIMUM_CONTROL_CONNECTIONS = 4;
     /** Direct connections for a preset's migrations, verification, checkpoints, the pooler credentials step and an operator's psql session. */
@@ -36,18 +44,20 @@ final class Pooler
     public const int SUPERUSER_SLOTS = 3;
 
     /**
-     * Server connections derived from the deployment size, against the client concurrency
-     * measured before the pooler: two web workers with four Doctrine slots each, one consumer,
-     * two shared copy jobs and the control children peaked at about 19 client backends; four web
-     * workers with ten slots each, four consumers and four media jobs at about 30. Transaction
-     * pooling holds a server connection only for a transaction, so five application connections
-     * per web worker cover every slot of the smaller size at once and half of the larger one's,
-     * and further clients wait for the next free connection. The control pool covers two lease
-     * agents and the scheduler, and grows by two connections for every five media slots for
-     * their short authority checks.
+     * Server connections derived from the deployment size. Transaction pooling holds one only for a
+     * transaction, so five for a web worker cover every slot of the smaller sizes at once and a third
+     * to a half of the larger ones', and further requests wait for the next free connection.
+     *
+     * The worker pool has one for each process that can keep it for the length of a job's transaction:
+     * every ordinary consumer, and in the split layout the consumer of the schedule, whose console
+     * child works while it waits itself. The compact layout gives the schedule to an ordinary consumer.
+     * The short transactions of the pair share at least one more, and one for every ten media slots.
+     *
+     * The control pool covers two lease agents and the scheduler, and grows by two connections for
+     * every five media slots for their short authority checks.
      *
      * @param array<string,mixed> $deployment The resolved deployment profile's settings.
-     * @return array{application:int,control:int,direct:int}
+     * @return array{application:int,worker:int,control:int,direct:int}
      */
     public static function pools(array $deployment): array
     {
@@ -56,7 +66,11 @@ final class Pooler
             + DeploymentField::AudioEncoderSlots->path()->integer($deployment);
 
         return [
-            'application' => self::APPLICATION_CONNECTIONS_PER_WEB_WORKER * DeploymentField::WebWorkers->path()->integer($deployment),
+            'application' => DeploymentField::WebWorkers->path()->integer($deployment)
+                * min(self::APPLICATION_CONNECTIONS_PER_WEB_WORKER, DeploymentField::DoctrinePoolSlots->path()->integer($deployment)),
+            'worker' => DeploymentField::OrdinaryConsumerLimit->path()->integer($deployment)
+                + (($deployment[DeploymentField::WorkerLayout->value] ?? 'split') === 'compact' ? 0 : 1)
+                + max(1, intdiv($media + self::MEDIA_SLOTS_PER_WORKER_CONNECTION - 1, self::MEDIA_SLOTS_PER_WORKER_CONNECTION)),
             'control' => max(self::MINIMUM_CONTROL_CONNECTIONS, intdiv(2 * $media + 4, 5)),
             'direct' => self::DIRECT_CONNECTIONS,
         ];
@@ -67,11 +81,11 @@ final class Pooler
      * instances and the source installation run when no deployment profile is set. The slot counts
      * are the application's defaults for software encoding and must follow them.
      *
-     * @return array{application:int,control:int,direct:int}
+     * @return array{application:int,worker:int,control:int,direct:int}
      */
     public static function defaultPools(): array
     {
-        return self::pools(['webWorkers' => 4, 'sharedCopySlots' => 0, 'videoEncoderSlots' => 8, 'audioEncoderSlots' => 12]);
+        return self::pools(['webWorkers' => 4, 'doctrinePoolSlots' => 10, 'ordinaryConsumerLimit' => 4, 'sharedCopySlots' => 0, 'videoEncoderSlots' => 8, 'audioEncoderSlots' => 12]);
     }
 
     /**
@@ -89,12 +103,12 @@ final class Pooler
         return $reserved ? $variable . ' must not be ' . $name . ', a role name PostgreSQL keeps for itself.' : null;
     }
 
-    /** PostgreSQL's max_connections: both pools, the direct reserve and the superuser slots.
-     * @param array{application:int,control:int,direct:int} $pools
+    /** PostgreSQL's max_connections: the three pools, the direct reserve and the superuser slots.
+     * @param array{application:int,worker:int,control:int,direct:int} $pools
      */
     public static function maxConnections(array $pools): int
     {
-        return $pools['application'] + $pools['control'] + $pools['direct'] + self::SUPERUSER_SLOTS;
+        return $pools['application'] + $pools['worker'] + $pools['control'] + $pools['direct'] + self::SUPERUSER_SLOTS;
     }
 
     /** @return array{DATABASE_URL:string,DATABASE_CONTROL_URL:string} */
@@ -105,6 +119,15 @@ final class Pooler
             EnvironmentVariable::DATABASE_URL => self::url($pooler, $user, $password, $database),
             EnvironmentVariable::DATABASE_CONTROL_URL => self::url($pooler, $user . self::CONTROL_SUFFIX, $password, $database . self::CONTROL_SUFFIX),
         ];
+    }
+
+    /**
+     * The DATABASE_URL of the worker pair: the database user on the worker alias. PgBouncer keeps a pool for each
+     * pair of alias and user, so the alias alone gives the pair server connections of its own.
+     */
+    public static function workerUrl(string $user, #[\SensitiveParameter] string $password, string $database): string
+    {
+        return self::url(self::SERVICE . ':' . self::PORT, $user, $password, $database . self::WORKER_SUFFIX);
     }
 
     /**
@@ -125,7 +148,7 @@ final class Pooler
     /**
      * The pooler service's environment; baander-pooler renders PgBouncer's configuration from it.
      *
-     * @param array{application:int,control:int,direct:int} $pools
+     * @param array{application:int,worker:int,control:int,direct:int} $pools
      * @return array<string,string>
      */
     public static function environment(array $pools, string $user, string $database, string $serverHost): array
@@ -135,6 +158,7 @@ final class Pooler
             EnvironmentVariable::BAANDER_POOLER_DATABASE => $database,
             EnvironmentVariable::BAANDER_POOLER_SERVER_HOST => $serverHost,
             EnvironmentVariable::BAANDER_POOLER_APPLICATION_POOL_SIZE => (string) $pools['application'],
+            EnvironmentVariable::BAANDER_POOLER_WORKER_POOL_SIZE => (string) $pools['worker'],
             EnvironmentVariable::BAANDER_POOLER_CONTROL_POOL_SIZE => (string) $pools['control'],
         ];
     }

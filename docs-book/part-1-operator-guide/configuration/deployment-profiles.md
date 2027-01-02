@@ -55,16 +55,28 @@ January 2027 each web worker opened one connection more than its number of slots
 preset file of your own that started as the 1 GB or 2 GB example keeps today's number of
 connections when you raise its `databaseSlots` by one.
 
+A slot costs the web worker itself little: in a trial in January 2027 with 30,000 songs, a
+worker with six busy slots held 2 MiB more than one with a single slot. What counts is
+PostgreSQL's memory, and there the [server pools](#connection-pooler) are the limit, not the
+slots. In that trial members read their lists, one or up to ten at a time, and a server
+connection held 21 to 65 MiB of its own memory, most of them about 25. While seven members
+read, the web server of the 1 GB starting point worked with three of them with
+[`WEB_QUERIES_YIELD`](#server) set to `true`, and with one with `false`.
+
+With `WEB_QUERIES_YIELD` set to `true`, a worker answers its other requests beside queries
+that wait for locked rows as long as a slot and a server connection are free.
+
 The two PostgreSQL settings exist only in the managed preset's configuration; no
 PHP process reads them, so they are not part of the startup profile. The preset
 derives the remaining database settings from the size:
 
 | Derived setting | Value |
 |-----------------|-------|
-| Application server pool | 5 per web worker |
+| Application server pool | 5 per web worker, or its database slots when it has fewer |
+| Worker server pool | The ordinary consumer limit, 1 more in the `split` [worker layout](#worker-layout), and 1 for every 10 media slots, at least 1 |
 | Control server pool | The larger of 4 and 2 × media slots ÷ 5, rounded up, where media slots are the copy, video and audio slots together |
 | Direct connections | 4 |
-| `max_connections` | Both pools, the direct connections and 3 superuser slots |
+| `max_connections` | The three pools, the direct connections and 3 superuser slots |
 | `maintenance_work_mem` | Half of shared buffers, at most 256 MiB |
 | `autovacuum_work_mem` | Half of `maintenance_work_mem` |
 | `effective_cache_size` | Four times shared buffers |
@@ -290,28 +302,49 @@ PostgreSQL's backend count follows the pooler's server pools instead of the numb
 of clients. The pooler starts once PostgreSQL is healthy and runs without resource
 limits.
 
-The pooler exposes two aliases, each with its own server pool:
+The pooler exposes three aliases, each with its own server pool:
 
 | Alias | Clients | Role | Server pool |
 |-------|---------|------|-------------|
-| Application, named like the database | Web, ordinary workers, media jobs and console commands | The database user | 5 per web worker |
-| Control, the database name with `_control` appended | Worker lease agents, media authority checks and the scheduler | The database user's name with `_control` appended | The larger of 4 and 2 × media slots ÷ 5, rounded up |
+| Application, named like the database | Web and the console commands run beside it | The database user | 5 per web worker, or its database slots when it has fewer |
+| Worker, the database name with `_worker` appended | The worker pair: queue consumers, the outbox relay, the scheduler and media jobs | The database user | The ordinary consumer limit, 1 more in the `split` [worker layout](#worker-layout), and 1 for every 10 media slots, at least 1 |
+| Control, the database name with `_control` appended | Worker lease agents, media authority checks and the scheduler's own records | The database user's name with `_control` appended | The larger of 4 and 2 × media slots ÷ 5, rounded up |
 
-Both pools follow the [deployment size](#size). At the 16 GB `transcode` starting
-point the pools are 20 and 8; at the 4 GB `remux` starting point they are 10 and 4.
-The development Compose stack uses the 16 GB pool sizes; an installation sizes the
-pools from its configuration. The control
-alias keeps its own server connections, so lease renewals and authority checks do
-not wait behind web traffic. PgBouncer sets its query wait per user, so control
+The pools follow the [deployment size](#size). The development Compose stack uses those of
+the 16 GB `transcode` starting point; an installation sizes them from its configuration.
+
+| Starting point | Application | Worker, `remux` / `transcode` | Control, `remux` / `transcode` | `max_connections`, `remux` / `transcode` |
+|----------------|-------------|-------------------------------|--------------------------------|------------------------------------------|
+| 1 GB | 3 | 2 / 2 | 4 / 4 | 16 / 16 |
+| 2 GB | 4 | 2 / 2 | 4 / 4 | 17 / 17 |
+| 4 GB | 8 | 3 / 3 | 4 / 4 | 22 / 22 |
+| 8 GB | 10 | 4 / 4 | 4 / 4 | 25 / 25 |
+| 16 GB | 20 | 6 / 7 | 4 / 8 | 37 / 42 |
+| 32 GB | 40 | 6 / 8 | 4 / 12 | 57 / 67 |
+| 64 GB | 60 | 6 / 9 | 4 / 16 | 77 / 92 |
+
+Requests that wait for one locked row can take every connection of the application pool.
+The worker pair then goes on, because its alias has server connections of its own. They are
+one for each process that can keep a transaction open for the length of a job, which is an
+ordinary consumer and in the `split` layout the consumer of the schedule. The outbox relay,
+the scheduler, the media coordinator and the media jobs, whose transactions are short, share
+one more for every ten media slots. A media job renews its claim every three seconds, and a
+renewal that waits for ten seconds costs it the claim. The control
+alias keeps its own server connections for the same reason, so lease renewals and authority
+checks do not wait behind either. PgBouncer sets its query wait per user, so control
 traffic logs in as its own role, a member of the application role. A control
 query that finds no free server connection fails after one second, before the
-lease agent's 2-second deadline; an application query fails after 10 seconds.
+lease agent's 2-second deadline; a query on another alias fails after 10 seconds. The web
+server then answers `503`, because nothing of the transaction has begun, and asks the client
+with `Retry-After` to send the request again. It leaves `Retry-After` out when the request
+has already committed another transaction; see
+[Database queries that reach a time limit](../operations/troubleshooting.md#database-queries-that-reach-a-time-limit).
 [Health and metrics](../operations/health-and-metrics.md) describes what the pooler
 does while PostgreSQL is stopped, unreachable or frozen.
 
-`DATABASE_URL` points at the application alias and `DATABASE_CONTROL_URL` at the
-control alias and role. Web and workers require both; the preset derives them
-from `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`. Work that needs session
+`DATABASE_URL` points at the application alias, in the worker pair at the worker alias, and
+`DATABASE_CONTROL_URL` at the control alias and role. Web and workers require both; the
+preset derives them from `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`. Work that needs session
 state or the server itself bypasses the pooler and connects to PostgreSQL
 directly; no URL setting names that path. The direct path serves the preset's
 migrations, the pooler credentials step, the preset's PostgreSQL settings
@@ -329,12 +362,12 @@ MD5 password, and the pooler does not mount the application secrets volume. An
 unchanged password keeps its verifiers, so rerunning the step leaves a running
 pooler working.
 
-PostgreSQL's `max_connections` is both pools plus a direct reserve of four plus
-three superuser slots: 20 + 8 + 4 + 3 = 35 at the 16 GB `transcode` starting point
-and 10 + 4 + 4 + 3 = 21 at the 4 GB `remux` starting point. The direct reserve
+PostgreSQL's `max_connections` is the three pools plus a direct reserve of four plus
+three superuser slots: 20 + 7 + 8 + 4 + 3 = 42 at the 16 GB `transcode` starting point
+and 8 + 3 + 4 + 4 + 3 = 22 at the 4 GB `remux` starting point. The direct reserve
 serves the direct connections above. `start` holds at most one of them at a time, so a
 backup, an operator's session and the settings verification fit beside each other while
-both pools are full. The database user's fifth direct connection is refused with
+all three pools are full. The database user's fifth direct connection is refused with
 `remaining connection slots are reserved for roles with the SUPERUSER attribute`; the
 role `postgres` can still connect through the superuser slots.
 

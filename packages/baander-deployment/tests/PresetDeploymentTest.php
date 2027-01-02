@@ -45,6 +45,9 @@ final class PresetDeploymentTest extends TestCase
     /** An image of another source revision than every other image of these tests. */
     private const string EARLIER_IMAGE = 'baander/fixture:earlier';
 
+    /** The web server's and the worker pair's server connections at each shipped size, in GB, and the pair's for `transcode` where it has more. */
+    private const array POOLS = [1 => [3, 2, 2], 2 => [4, 2, 2], 4 => [8, 3, 3], 8 => [10, 4, 4], 16 => [20, 6, 7], 32 => [40, 6, 8], 64 => [60, 6, 9]];
+
     /** The secrets and passwords a configuration may leave out for the preset to generate. */
     private const array GENERATED = ['APP_SECRET', 'STREAM_URL_HMAC_SECRET', 'AUTH_TOTP_ENCRYPTION_KEY', 'DB_PASSWORD', 'REDIS_PASSWORD'];
 
@@ -598,14 +601,14 @@ final class PresetDeploymentTest extends TestCase
     public function testPoolsAndConnectionsAreDerivedFromTheDeploymentSize(): void
     {
         $remux = Pooler::pools($this->profile()->deployment);
-        self::assertSame(['application' => 10, 'control' => 4, 'direct' => 4], $remux);
-        self::assertSame(21, Pooler::maxConnections($remux));
+        self::assertSame(['application' => 8, 'worker' => 3, 'control' => 4, 'direct' => 4], $remux);
+        self::assertSame(22, Pooler::maxConnections($remux));
         $transcode = Pooler::pools($this->profile('transcode')->deployment);
-        self::assertSame(['application' => 20, 'control' => 8, 'direct' => 4], $transcode);
-        self::assertSame(35, Pooler::maxConnections($transcode));
+        self::assertSame(['application' => 20, 'worker' => 7, 'control' => 8, 'direct' => 4], $transcode);
+        self::assertSame(42, Pooler::maxConnections($transcode));
         self::assertSame($transcode, Pooler::defaultPools());
 
-        foreach ([[self::configuration(), $remux, 21], [self::transcodeConfiguration(), $transcode, 35]] as [$data, $pools, $connections]) {
+        foreach ([[self::configuration(), $remux, 22], [self::transcodeConfiguration(), $transcode, 42]] as [$data, $pools, $connections]) {
             $configuration = Configuration::fromArray($data);
             $content = PostgresConfiguration::render($configuration->size['sharedBuffersMiB'], $configuration->size['workMemMiB'], $pools);
             $rendered = Renderer::configurationFiles($configuration, $content)['postgres_configuration']['content'];
@@ -648,7 +651,7 @@ final class PresetDeploymentTest extends TestCase
         );
         $compose = file_get_contents(dirname(__DIR__, 3) . '/docker-compose.yml');
         self::assertIsString($compose);
-        foreach (['APPLICATION' => 'application', 'CONTROL' => 'control'] as $variable => $pool) {
+        foreach (['APPLICATION' => 'application', 'WORKER' => 'worker', 'CONTROL' => 'control'] as $variable => $pool) {
             self::assertSame(1, preg_match_all('/^\s+BAANDER_POOLER_' . $variable . '_POOL_SIZE:\s*"?(\d+)"?\s*$/m', $compose, $matches), $variable);
             self::assertSame(Pooler::defaultPools()[$pool], (int) $matches[1][0], $variable);
         }
@@ -905,6 +908,8 @@ final class PresetDeploymentTest extends TestCase
             $compose = Renderer::render($configuration, $this->images(), $layout, $profile, $postgres, 'owner');
             self::assertEquals($deployment, DeploymentProfile::fromJson($compose['services']['web']['environment']['BAANDER_DEPLOYMENT_PROFILE']), $path);
             self::assertSame((string) $pools['application'], $compose['services']['pooler']['environment']['BAANDER_POOLER_APPLICATION_POOL_SIZE'], $path);
+            [$web, $remux, $transcode] = self::POOLS[(int) $size[1]];
+            self::assertSame([$web, $configuration->capability === 'remux' ? $remux : $transcode], [$pools['application'], $pools['worker']], $path);
             self::assertSame((string) Pooler::maxConnections($pools), new PostgresSettings($postgres)->expectedSettings()['max_connections'], $path);
         }
     }
@@ -1483,7 +1488,7 @@ final class PresetDeploymentTest extends TestCase
         self::assertSame('service_healthy', $compose['services']['web']['depends_on']['pooler']['condition']);
         self::assertArrayNotHasKey('postgres', $compose['services']['web']['depends_on']);
         self::assertSame(['BAANDER_POOLER_USER' => 'baander', 'BAANDER_POOLER_DATABASE' => 'baander', 'BAANDER_POOLER_SERVER_HOST' => 'postgres',
-            'BAANDER_POOLER_APPLICATION_POOL_SIZE' => '10', 'BAANDER_POOLER_CONTROL_POOL_SIZE' => '4'], $pooler['environment']);
+            'BAANDER_POOLER_APPLICATION_POOL_SIZE' => '8', 'BAANDER_POOLER_WORKER_POOL_SIZE' => '3', 'BAANDER_POOLER_CONTROL_POOL_SIZE' => '4'], $pooler['environment']);
         self::assertSame([['type' => 'volume', 'source' => 'pooler_credentials', 'target' => '/etc/baander-pooler/credentials', 'read_only' => true]], $pooler['volumes']);
         self::assertSame(['name' => 'baander-preset-pooler-credentials', 'external' => true], $compose['volumes']['pooler_credentials']);
         self::assertArrayNotHasKey('pooler_credentials', Renderer::configurationFiles($configuration, 'max_connections = 20'));
@@ -1496,10 +1501,11 @@ final class PresetDeploymentTest extends TestCase
         self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander?serverVersion=18&charset=utf8', $web['DATABASE_URL']);
         self::assertSame('postgresql://baander_control:private-database-secret-of-the-preset-tests@pooler:6432/baander_control?serverVersion=18&charset=utf8', $web['DATABASE_CONTROL_URL']);
         $workers = Renderer::workerEnvironment($configuration, $this->profile());
-        self::assertSame([$web['DATABASE_URL'], $web['DATABASE_CONTROL_URL']], [$workers['DATABASE_URL'], $workers['DATABASE_CONTROL_URL']]);
+        self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander_worker?serverVersion=18&charset=utf8', $workers['DATABASE_URL']);
+        self::assertSame($web['DATABASE_CONTROL_URL'], $workers['DATABASE_CONTROL_URL']);
         $transcode = Configuration::fromArray(self::transcodeConfiguration());
         $transcodePooler = Renderer::render($transcode, $this->images(), $layout, $this->profile('transcode'), 'max_connections = 35', 'owner')['services']['pooler'];
-        self::assertSame(['20', '8'], [$transcodePooler['environment']['BAANDER_POOLER_APPLICATION_POOL_SIZE'], $transcodePooler['environment']['BAANDER_POOLER_CONTROL_POOL_SIZE']]);
+        self::assertSame(['20', '7', '8'], array_map(static fn(string $pool): string => $transcodePooler['environment']['BAANDER_POOLER_' . $pool . '_POOL_SIZE'], ['APPLICATION', 'WORKER', 'CONTROL']));
     }
 
     public function testPoolerCredentialsRunFromTheDatabaseImageWithTheCredentialsVolumeAndNoPasswordInArguments(): void
@@ -1647,9 +1653,9 @@ final class PresetDeploymentTest extends TestCase
             $volumeSources = array_column($service['volumes'] ?? [], 'source');
             self::assertSame($name === 'postgres', in_array('postgres_socket', $volumeSources, true), $name);
         }
-        $url = 'postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander?serverVersion=18&charset=utf8';
-        self::assertSame($url, $compose['services']['web']['environment']['DATABASE_URL']);
-        self::assertSame($url, Renderer::workerEnvironment($configuration, $this->profile())['DATABASE_URL']);
+        $url = static fn(string $alias): string => 'postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/' . $alias . '?serverVersion=18&charset=utf8';
+        self::assertSame($url('baander'), $compose['services']['web']['environment']['DATABASE_URL']);
+        self::assertSame($url('baander_worker'), Renderer::workerEnvironment($configuration, $this->profile())['DATABASE_URL']);
     }
 
     public function testRendererRejectsAResolvedProfileOfAnotherCapability(): void

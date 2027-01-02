@@ -348,10 +348,11 @@ its changes. Whoever sent it looks at the result before sending it again.
    A long import or a console command is the usual holder; let it finish.
 2. For a slow query, note the request and the time from the log line and report both.
    Repeating the request loads the database again for as long.
-3. `unsupported startup parameter in options: statement_timeout` in the web log means
-   that the web server is newer than the connection pooler. Every connection fails
-   until both run the same release: finish the update, or start the deployment again
-   with the images of one release.
+3. `unsupported startup parameter in options: statement_timeout` in the web log, or `no such
+   database` with the database name and `_worker` in a worker's log, means that the
+   application is newer than the connection pooler. Every connection of that container fails
+   until both run the same release: finish the update, or start the deployment again with the
+   images of one release.
 
 ### OAuth token issues
 

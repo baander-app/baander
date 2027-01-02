@@ -55,7 +55,12 @@ final class Renderer
     /** @return array<string,string> */
     public static function workerEnvironment(Configuration $configuration, ImageProfile $profile): array
     {
-        return array_intersect_key(self::environment($configuration, $profile), array_flip([
+        $env = $configuration->environment;
+        $environment = array_replace(self::environment($configuration, $profile), [
+            EnvironmentVariable::DATABASE_URL => Pooler::workerUrl($env['DB_USERNAME'], $env['DB_PASSWORD'], $env['DB_DATABASE']),
+        ]);
+
+        return array_intersect_key($environment, array_flip([
             EnvironmentVariable::APP_ENV, EnvironmentVariable::APP_DEBUG, EnvironmentVariable::APP_SECRET, EnvironmentVariable::DATABASE_URL, EnvironmentVariable::DATABASE_CONTROL_URL, EnvironmentVariable::REDIS_URL,
             EnvironmentVariable::REDIS_PASSWORD, EnvironmentVariable::MESSENGER_TRANSPORT_DSN, EnvironmentVariable::MAILER_DSN,
             EnvironmentVariable::CONVERT_STORAGE_PATH, EnvironmentVariable::MEDIA_STORAGE_PATH, EnvironmentVariable::MAIL_FROM_ADDRESS, EnvironmentVariable::VIDEO_ENCODER,

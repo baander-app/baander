@@ -14,7 +14,7 @@ use Baander\Process\Execution\RunningProcess;
 
 /**
  * Baander's pooler in front of a PostgreSQL that is restarted, frozen and taken off the network,
- * as a client of either alias sees it. Every bound is the documented one plus the time a client
+ * as a client of each alias sees it. Every bound is the documented one plus the time a client
  * container takes to run psql. The limits one client asks for stay with that client.
  */
 final class PoolerOutage
@@ -24,7 +24,7 @@ final class PoolerOutage
     /** Mixed case, which a deployment may use too, reaches PgBouncer's admin commands unchanged. */
     private const string DATABASE = 'Baander_Outage';
     private const string PASSWORD = '013fea06e80783d46de8a1782c1e6d0a';
-    private const array POOLS = ['application' => 3, 'control' => 2, 'direct' => 4];
+    private const array POOLS = ['application' => 3, 'worker' => 1, 'control' => 2, 'direct' => 4];
     /** How PgBouncer ends the sessions of a killed alias, and refuses clients of a disabled one. */
     private const string ENDED = 'database removed';
     private const string REFUSED = 'is disabled';
@@ -62,6 +62,7 @@ final class PoolerOutage
             $this->provision();
             $this->signIn();
             $this->limits();
+            $this->crowd();
             $this->restart();
             $this->shortFreeze();
             $this->longFreeze();
@@ -76,6 +77,7 @@ final class PoolerOutage
     private function signIn(): void
     {
         $this->expectAnswer('the application alias', $this->query(self::USER, 'SELECT 1'), 0);
+        $this->expectAnswer('the worker alias', $this->queryAsWorker('SELECT 1'), 0);
         $this->expectAnswer('the control alias', $this->query(self::CONTROL_USER, 'SELECT 1'), 0);
         $refused = $this->query(self::USER, 'SELECT 1', 'not-the-password');
         Runtime::require(
@@ -110,6 +112,20 @@ final class PoolerOutage
             3,
         );
         $this->expectFailure('the next query of such a client', $this->query(self::USER, 'SELECT 1 FROM pg_sleep(3)', options: $limits), 1, 'statement timeout');
+    }
+
+    /** Web requests that wait for one lock take every server connection of their alias, and none of the worker pair's. */
+    private function crowd(): void
+    {
+        $lock = 'SELECT 1 FROM (SELECT pg_advisory_xact_lock(1)) AS taken';
+        $holder = $this->start(self::USER, 'BEGIN; ' . $lock . '; SELECT pg_sleep(13); COMMIT');
+        $this->runtime->pause(.5);
+        $waiting = array_map(fn(): RunningProcess => $this->start(self::USER, $lock), range(2, self::POOLS['application']));
+        $this->runtime->pause(.5);
+        $this->expectAnswer('the worker alias beside them', $this->queryAsWorker('SELECT 1'), 0);
+        $this->expectFailure('one request more', $this->query(self::USER, 'SELECT 1'), 10, 'query_wait_timeout');
+        array_walk($waiting, fn(RunningProcess $query) => $this->expectAnswer('a request that waited for the lock', $this->finish($query), 13));
+        $this->finish($holder);
     }
 
     /** A freeze shorter than the pooler's patience ends nothing. */
@@ -152,12 +168,15 @@ final class PoolerOutage
     {
         $started = Runtime::now();
         $this->runtime->await(
-            fn(): bool => $this->query(self::USER, 'SELECT 1')->exitCode === 0 && $this->query(self::CONTROL_USER, 'SELECT 1')->exitCode === 0,
+            fn(): bool => array_all(
+                [$this->query(self::USER, 'SELECT 1'), $this->queryAsWorker('SELECT 1'), $this->query(self::CONTROL_USER, 'SELECT 1')],
+                static fn(ProcessResult $query): bool => $query->exitCode === 0,
+            ),
             30,
             message: 'The pooler does not answer ' . $since . '.',
         );
         $seconds = Runtime::now() - $started;
-        printf("%5.1f s  both aliases answer %s\n", $seconds, $since);
+        printf("%5.1f s  every alias answers %s\n", $seconds, $since);
         // The last attempt may have waited for a bound of its own.
         self::requireWithin('An answer ' . $since, $seconds, 6);
     }
@@ -178,10 +197,18 @@ final class PoolerOutage
         return $this->finish($this->start($user, $sql, $password, $options));
     }
 
-    /** @param string $options libpq's start-up options, as the web server's connections carry them */
-    private function start(string $user, string $sql, string $password = self::PASSWORD, string $options = ''): RunningProcess
+    private function queryAsWorker(string $sql): ProcessResult
     {
-        $alias = $user === self::USER ? self::DATABASE : self::DATABASE . Pooler::CONTROL_SUFFIX;
+        return $this->finish($this->start(self::USER, $sql, alias: Pooler::WORKER_SUFFIX));
+    }
+
+    /**
+     * @param string $options libpq's start-up options, as the web server's connections carry them
+     * @param string|null $alias the suffix of the alias, by default that of the user
+     */
+    private function start(string $user, string $sql, string $password = self::PASSWORD, string $options = '', ?string $alias = null): RunningProcess
+    {
+        $alias = self::DATABASE . ($alias ?? ($user === self::USER ? '' : Pooler::CONTROL_SUFFIX));
 
         return $this->runtime->executor->start($this->docker->command([
             'exec', '-e', 'PGPASSWORD=' . $password, '-e', 'PGOPTIONS=' . $options, $this->id . '-client',

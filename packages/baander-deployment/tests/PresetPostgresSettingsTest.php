@@ -14,10 +14,10 @@ final class PresetPostgresSettingsTest extends TestCase
     public function testRemuxAndDefaultTranscodeBudgetsRemainSeparate(): void
     {
         $remux = $this->remuxSettings();
-        self::assertSame('21', $remux->expectedSettings()['max_connections']);
+        self::assertSame('22', $remux->expectedSettings()['max_connections']);
         self::assertSame('128MB', $remux->expectedSettings()['shared_buffers']);
         $transcode = new PostgresSettings(file_get_contents(dirname(__DIR__, 3) . '/docker/postgres/conf/postgresql.conf'));
-        self::assertSame('35', $transcode->expectedSettings()['max_connections']);
+        self::assertSame('42', $transcode->expectedSettings()['max_connections']);
         self::assertSame('256MB', $transcode->expectedSettings()['shared_buffers']);
     }
 
@@ -125,7 +125,7 @@ final class PresetPostgresSettingsTest extends TestCase
     /** The rendered configuration of a remux deployment with two web workers and two copy slots. */
     private function remuxSettings(): PostgresSettings
     {
-        $pools = Pooler::pools(['webWorkers' => 2, 'sharedCopySlots' => 2, 'videoEncoderSlots' => 0, 'audioEncoderSlots' => 0]);
+        $pools = Pooler::pools(['webWorkers' => 2, 'doctrinePoolSlots' => 4, 'ordinaryConsumerLimit' => 1, 'sharedCopySlots' => 2, 'videoEncoderSlots' => 0, 'audioEncoderSlots' => 0]);
         return new PostgresSettings(PostgresConfiguration::render(128, 4, $pools));
     }
 
