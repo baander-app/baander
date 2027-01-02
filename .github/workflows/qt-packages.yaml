@@ -10,6 +10,8 @@ name: Qt client packages
 
 on:
     push:
+        branches:
+            - qt-builds
         tags:
             - 'v*'
     workflow_dispatch:
