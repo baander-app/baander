@@ -18,6 +18,10 @@ qt_add_executable(tst_key_storage core/tst_key_storage.cpp)
 target_link_libraries(tst_key_storage PRIVATE core Qt6::Test OpenSSL::Crypto)
 add_test(NAME tst_key_storage COMMAND tst_key_storage)
 
+qt_add_executable(tst_secure_file core/tst_secure_file.cpp private_file.h)
+target_link_libraries(tst_secure_file PRIVATE core Qt6::Test)
+add_test(NAME tst_secure_file COMMAND tst_secure_file)
+
 qt_add_executable(tst_qt_files core/tst_qt_files.cpp)
 target_link_libraries(tst_qt_files PRIVATE core Qt6::Test)
 add_test(NAME tst_qt_files COMMAND tst_qt_files)
@@ -507,7 +511,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_mpv_video_player tst_player_session tst_music_preferences tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_spoken_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop tst_preview_names
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_live tst_desktop_auth_qml tst_fonts tst_window_placement tst_client_script
-    tst_device_identity tst_qt_files tst_download_transfers tst_desktop_downloads
+    tst_device_identity tst_secure_file tst_qt_files tst_download_transfers tst_desktop_downloads
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_single_instance)
     set_tests_properties(tst_single_instance PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

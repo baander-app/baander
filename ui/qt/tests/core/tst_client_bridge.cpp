@@ -4,6 +4,8 @@
 
 #include "baander/client/base/timer.h"
 
+#include "../private_file.h"
+
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonDocument>
@@ -64,17 +66,16 @@ private slots:
         QVERIFY(storage.write("session.json", "x").has_value());
         QCOMPARE(storage.read("logouts/a.json").value(), std::optional(bytes));
         QCOMPARE(storage.list("logouts/"), std::vector<std::string>{"logouts/a.json"});
-        QFile file(storage.path("logouts/a.json"));
-        QCOMPARE(file.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther | QFileDevice::WriteOther),
-                 QFileDevice::Permissions());
+        const QString file = storage.path("logouts/a.json");
+        QVERIFY(baander::tests::isPrivateFile(file));
 
         // An entry others could read is not the same as none.
-        QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ReadGroup));
+        QVERIFY(baander::tests::letOthersRead(file));
         QVERIFY(!storage.read("logouts/a.json").has_value());
 
         QVERIFY(storage.remove("logouts/a.json").has_value());
         QVERIFY(storage.remove("logouts/a.json").has_value());
-        QVERIFY(!file.exists());
+        QVERIFY(!QFile::exists(file));
     }
 
     void waitingTasksRunWhileATaskRunsAnEventLoop()

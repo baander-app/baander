@@ -19,6 +19,8 @@
 #include "baander/client/media/viewing_client.h"
 #include "baander/client/members/member_account.h"
 
+#include "../private_file.h"
+
 #include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
@@ -35,7 +37,6 @@
 #include <QUrl>
 #include <QUrlQuery>
 
-#include <sys/stat.h>
 
 #include <algorithm>
 #include <memory>
@@ -568,14 +569,10 @@ void PreviewIntegrationTest::deviceFlowApprovalAddsMemberAndListsSignedInDevice(
         QVERIFY2(scopes.contains(scope), qPrintable(QStringLiteral("Token scope missing: ") + scope));
     }
 
-    struct stat tokenStat {};
     const QString tokenPath = fixture_->store.tokenFilePath(member.id);
-    QCOMPARE(::stat(QFile::encodeName(tokenPath).constData(), &tokenStat), 0);
-    QCOMPARE(tokenStat.st_mode & 07777, 0600);
-    struct stat keyStat {};
+    QVERIFY(baander::tests::isPrivateFile(tokenPath));
     const QString keyPath = fixture_->fileKeys.keyFilePath(member.keyId);
-    QCOMPARE(::stat(QFile::encodeName(keyPath).constData(), &keyStat), 0);
-    QCOMPARE(keyStat.st_mode & 07777, 0600);
+    QVERIFY(baander::tests::isPrivateFile(keyPath));
 
     ApiResponse listResponse;
     QVERIFY2(fixture_->getJson(*fixture_->userPhone().api, u"/api/user/signed-in-devices"_s, listResponse,
