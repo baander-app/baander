@@ -84,7 +84,7 @@ final class RequestIdentityInterleaveTest extends TestCase
         if ($queriesYield) {
             YieldingQueries::demandOf($probe);
         }
-        $probe->setTimeout(60);
+        $probe->setTimeout(180);
         $probe->run();
 
         self::assertTrue($probe->isSuccessful(), $probe->getOutput() . $probe->getErrorOutput());

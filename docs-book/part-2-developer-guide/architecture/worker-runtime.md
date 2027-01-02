@@ -48,7 +48,24 @@ A cancelled query reaches the application as `LockWaitExceeded` or
 answers with `503`. A `catch` that turns every failure into a refusal, as a sign-in
 does, has to let a `ServerFault` through.
 
-A web worker has few database connections, two in the smallest preset, and a request
+`ConnectionWaitExceeded` is one too: the pooler gave the transaction no server connection
+within 10 seconds, so PostgreSQL has seen nothing of it. Both waits decide nothing about their
+own transaction, and the answer asks the client with `Retry-After` to send the request again.
+A request that has committed another transaction before is not asked, and its answer gives the
+reason `partly_done`, unless its method is safe, such as `GET`: what that commits is bookkeeping.
+The driver middleware notes each commit of a change for the coroutine of
+the request ([CommittedWork](../../../src/Shared/Infrastructure/Doctrine/Platform/CommittedWork.php));
+it does not see a function that writes. A connection that is lost later
+stays Doctrine's `ConnectionLost` and a `500`, because its transaction may have been
+committed. Doctrine closes a connection after `ConnectionLost` alone;
+[BaanderConnection](../../../src/Shared/Infrastructure/Doctrine/Platform/BaanderConnection.php)
+does so after `ConnectionWaitExceeded` as well. When Swoole cancels the coroutine of a
+waiting query, its connection cannot serve another one and counts as lost. A query on a
+connection where another coroutine still waits for its result fails with `ConnectionInUse`.
+That is a mistake in the code, and the connection stays open, because the other coroutine may
+be in a transaction.
+
+A web worker has few database connections, three in the smallest preset, and a request
 keeps the one it has borrowed until it ends. A request that waits for something else
 therefore calls
 [RequestWait](../../../src/Shared/Infrastructure/Doctrine/RequestWait.php) first, which

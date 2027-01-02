@@ -125,7 +125,9 @@ files. `ci.yaml` does not use the selection yet: each of its runs still runs eve
 A backend run records in which order each transaction locks rows of which tables, and
 compares them. Two transactions can wait for each other when one holds a row of table A
 and wants one of table B, the other holds B and wants A, and PostgreSQL's row lock modes
-conflict on both tables. The two do not have to meet in the test run.
+conflict on both tables. The two do not have to meet in the test run. One message
+with several statements, as the projector of the live updates sends it, is read statement
+by statement and counts as a transaction.
 
 The run fails on such a pair when one side is the deletion of an account, whose cascades
 reach the rows of nearly every member feature. The report names the method that opened

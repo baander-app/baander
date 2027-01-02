@@ -327,15 +327,21 @@ authentication, database-name and schema errors occur later and need their own f
 
 ### Database queries that reach a time limit
 
-The web server gives each of its database queries 5 seconds to wait for a lock and
-20 seconds to run. Past either limit, PostgreSQL cancels the query and rolls its
-transaction back, so nothing is half written. Background workers, console commands
-and migrations have no such general limit.
+The web server gives each of its database queries 10 seconds to wait for a server
+connection of the pooler, 5 seconds to wait for a lock and 20 seconds to run. Past either
+of the last two, PostgreSQL cancels the query and rolls its transaction back, so nothing
+is half written. Background workers, console commands and migrations have neither of these
+two.
 
 | The web log names | What happened | What the client gets |
 |---|---|---|
+| `ConnectionWaitExceeded` | Every server connection of the web server was in use for 10 seconds, or PostgreSQL did not answer. | `503` with `Retry-After`; the same request can succeed a moment later. |
 | `LockWaitExceeded` | Another transaction held a row or a claim for longer than 5 seconds. | `503` with `Retry-After`; the same request can succeed a moment later. |
 | `QueryTimeExceeded` | The query itself ran longer than 20 seconds. | `503` with the reason `query_time_limit`; the apps do not repeat it by themselves. |
+
+After `ConnectionWaitExceeded` and `LockWaitExceeded` the answer to a request that changes
+something has no `Retry-After` and the reason `partly_done` when it had already saved a part of
+its changes. Whoever sent it looks at the result before sending it again.
 
 1. For a lock, find who holds it while it lasts:
    `dc exec -T postgres psql -U postgres -d <DB_DATABASE> -c "SELECT pid, pg_blocking_pids(pid), state, left(query, 80) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0"`.

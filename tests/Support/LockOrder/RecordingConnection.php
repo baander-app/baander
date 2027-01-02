@@ -110,7 +110,13 @@ final class RecordingConnection extends AbstractConnectionMiddleware
         if (preg_match('/^(ROLLBACK TO )?SAVEPOINT (\w+)$/', $sql, $savepoint) === 1) {
             $this->savepoint($savepoint[2], $savepoint[1] !== '');
         }
-        $this->record($sql);
+        if ($this->opener === null && !self::$paused && StatementReader::locksRows($sql) && self::opener() !== null && StatementReader::isTransaction($sql)) {
+            $this->start();
+            $this->record($sql);
+            $this->finish();
+        } else {
+            $this->record($sql);
+        }
 
         return parent::exec($sql);
     }
@@ -119,6 +125,11 @@ final class RecordingConnection extends AbstractConnectionMiddleware
     public function beginTransaction(): void
     {
         parent::beginTransaction();
+        $this->start();
+    }
+
+    private function start(): void
+    {
         $this->opener = self::$paused ? null : self::opener();
         $this->statements = [];
         $this->new = new NewRows();

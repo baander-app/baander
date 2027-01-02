@@ -16,6 +16,7 @@ use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Http\WritesByGet;
 use App\Shared\Domain\Model\PublicId;
 use DateTimeImmutable;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -29,7 +30,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * public firewall, resolves the account's library scope through the catalog ports, and serves
  * the same authorized media paths as the first-party API; no browser cookie or DPoP token is read.
  */
-#[Route('/rest', name: 'subsonic_')]
+#[Route('/rest', name: 'subsonic_', defaults: [WritesByGet::ATTRIBUTE => true])]
 final class SubsonicController
 {
     /** The OpenSubsonic extensions this server has, with the versions of each. */

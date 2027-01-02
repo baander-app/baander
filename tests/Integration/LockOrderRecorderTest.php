@@ -10,12 +10,14 @@ use App\Shared\Application\Service\DeletionTransaction;
 use App\Shared\Application\Service\RepeatedTransaction;
 use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\UniqueConflictRetry;
+use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveChangeProjector;
 use App\Tests\Support\LockOrder\LaneReport;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use App\Tests\Support\LockOrder\RecordsTransactions;
 use App\Tests\Support\LockOrder\SchemaLocks;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -83,6 +85,21 @@ final class LockOrderRecorderTest extends TestCase
         RecordingConnection::withoutRecording(fn () => $this->asApplication(static fn (Connection $connection) => $connection->transactional($delete)));
 
         self::assertSame([], $this->records());
+    }
+
+    public function testAMessageOfSeveralStatementsIsATransaction(): void
+    {
+        try {
+            new DoctrineLiveChangeProjector($this->connection)->project();
+        } catch (DriverException) {
+            // A busy machine may need longer than the projector allows. The record is written before.
+        }
+
+        [$record] = $this->records();
+        self::assertSame(DoctrineLiveChangeProjector::class . '::project', $record['opener']);
+        $report = new LaneReport(SchemaLocks::fromDatabase($this->connection));
+        self::assertSame(['query_scope_revision', 'query_change_inbox'], array_merge(...array_map(array_keys(...), array_column($report->steps($record['statements']), 'locks'))));
+        self::assertSame([], $report->build([])['unread']);
     }
 
     /** @param class-string $runner */

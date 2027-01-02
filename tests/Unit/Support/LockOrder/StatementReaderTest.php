@@ -49,6 +49,14 @@ final class StatementReaderTest extends TestCase
             'WITH gone AS MATERIALIZED (DELETE FROM a WHERE id IN (SELECT id FROM b ORDER BY id FOR UPDATE SKIP LOCKED) RETURNING id) INSERT INTO a (id) SELECT id FROM gone',
             [TableAccess::lock('b', LockMode::Update, false), TableAccess::delete('a'), TableAccess::insert('a', ['id'])],
         ];
+        yield 'an expression whose rows are counted ends before the statement around it begins' => [
+            'WITH added AS (INSERT INTO a (id) VALUES (1) RETURNING 1) DELETE FROM b WHERE id = 1 AND (SELECT count(*) FROM added) >= 0',
+            [TableAccess::insert('a', ['id']), TableAccess::delete('b')],
+        ];
+        yield 'the statements of one message' => [
+            "SET LOCAL lock_timeout = '1s'; SELECT 1 FROM a FOR SHARE; DELETE FROM b;",
+            [TableAccess::lock('a', LockMode::Share), TableAccess::delete('b')],
+        ];
         yield 'a lock of one table beside a subquery' => [
             'SELECT 1 FROM songs s JOIN LATERAL (SELECT 1 FROM artists) q ON TRUE FOR UPDATE OF s',
             [TableAccess::lock('songs', LockMode::Update)],

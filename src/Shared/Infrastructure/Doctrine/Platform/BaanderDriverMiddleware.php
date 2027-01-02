@@ -63,11 +63,12 @@ class BaanderDriverMiddleware implements MiddlewareInterface
                 array $params,
             ): Driver\Connection {
                 $connection = $this->inner->connect(self::withConnectionBounds($params));
-                if ($this->inner->getDatabasePlatform($connection) instanceof PostgreSQLPlatform) {
-                    $connection->exec("SET TIME ZONE 'UTC'");
+                if (!$this->inner->getDatabasePlatform($connection) instanceof PostgreSQLPlatform) {
+                    return $connection;
                 }
+                $connection->exec("SET TIME ZONE 'UTC'");
 
-                return $connection;
+                return new CommitNotingConnection($connection);
             }
 
             public function getDatabasePlatform(ServerVersionProvider $versionProvider): AbstractPlatform

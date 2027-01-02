@@ -205,9 +205,9 @@ final class LiveAudienceTest extends TestCase
             public function __construct(private Connection $connection) {}
             public function read(Uuid $principal): CurrentUserAuthority
             {
-                for ($index = 0; $index < 4; ++$index) {
-                    $this->connection->executeQuery('SELECT pg_sleep(0.35)');
-                }
+                // PostgreSQL starts the running limit anew only after it was switched off.
+                $this->connection->executeStatement("SET LOCAL transaction_timeout = 0; SET LOCAL transaction_timeout = '200ms'");
+                $this->connection->executeQuery('SELECT pg_sleep(0.4)');
 
                 return new CurrentUserAuthority(['ROLE_USER'], false);
             }

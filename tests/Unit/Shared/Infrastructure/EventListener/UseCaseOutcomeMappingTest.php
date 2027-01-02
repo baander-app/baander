@@ -12,16 +12,21 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
 use App\Shared\Application\Exception\RetryableFault;
+use App\Shared\Infrastructure\Doctrine\Platform\CommittedWork;
+use App\Shared\Infrastructure\Doctrine\Platform\ConnectionWaitExceeded;
 use App\Shared\Infrastructure\Doctrine\Platform\LockWaitExceeded;
 use App\Shared\Infrastructure\Doctrine\Platform\QueryTimeExceeded;
 use App\Shared\Application\Exception\ServiceUnavailableException;
 use App\Shared\Application\Http\RequestLocale;
+use App\Shared\Application\Http\WritesByGet;
 use App\Shared\Infrastructure\EventListener\ExceptionSubscriber;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Swoole\Coroutine;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -241,14 +246,13 @@ final class UseCaseOutcomeMappingTest extends TestCase
     }
 
     /**
-     * A transaction whose lock wait passed its lock timeout decided nothing, so its handler's
-     * failure is a 503 the client retries.
+     * A transaction whose lock wait passed its lock timeout decided nothing, nor did one that got no
+     * server connection, so its handler's failure is a 503 the client retries.
      */
-    public function testALockTimeoutFromAHandlerIsA503WithRetryAfterAndNoStore(): void
+    #[DataProvider('undecidedTransactions')]
+    public function testATransactionThatDecidedNothingIsA503WithRetryAfterAndNoStore(DriverException $fault): void
     {
-        $response = $this->handle($this->dispatching($this->bus(static function (): never {
-            throw new LockWaitExceeded(new class ('SQLSTATE[55P03]: Lock not available: canceling statement due to lock timeout', '55P03') extends AbstractException {}, null);
-        })));
+        $response = $this->handle($this->dispatching($this->bus(static fn (): never => throw $fault)));
 
         $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
         $this->assertSame((string) RetryableFault::RETRY_AFTER_SECONDS, $response->headers->get('Retry-After'));
@@ -257,6 +261,47 @@ final class UseCaseOutcomeMappingTest extends TestCase
             ['error' => ['message' => 'The server is temporarily unavailable; retry after the Retry-After delay.', 'code' => 503]],
             $this->body($response),
         );
+    }
+
+    /** A request can commit one transaction and wait in the next. Sent again, it would repeat the first. */
+    #[DataProvider('undecidedTransactions')]
+    #[RequiresPhpExtension('swoole')]
+    public function testARequestThatHasCommittedAnotherTransactionIsNotToBeRepeated(DriverException $fault): void
+    {
+        $response = $this->afterACommit($fault, 'POST');
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        $this->assertFalse($response->headers->has('Retry-After'));
+        $this->assertSame(['reason' => ExceptionSubscriber::PARTLY_DONE], $this->body($response)['error']['details']);
+    }
+
+    /** What a GET of our own API commits is as good when it happens twice. */
+    #[DataProvider('undecidedTransactions')]
+    #[RequiresPhpExtension('swoole')]
+    public function testASafeMethodIsRepeatedWhateverItHasCommitted(DriverException $fault): void
+    {
+        $response = $this->afterACommit($fault, 'GET');
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        $this->assertSame((string) RetryableFault::RETRY_AFTER_SECONDS, $response->headers->get('Retry-After'));
+        $this->assertArrayNotHasKey('details', $this->body($response)['error']);
+    }
+
+    #[DataProvider('undecidedTransactions')]
+    #[RequiresPhpExtension('swoole')]
+    public function testAGetOfARouteThatWritesByGetIsNotToBeRepeatedOnceItHasCommitted(DriverException $fault): void
+    {
+        $response = $this->afterACommit($fault, 'GET', [WritesByGet::ATTRIBUTE => true]);
+
+        $this->assertFalse($response->headers->has('Retry-After'));
+        $this->assertSame(['reason' => ExceptionSubscriber::PARTLY_DONE], $this->body($response)['error']['details']);
+    }
+
+    /** @return iterable<string, array{DriverException}> */
+    public static function undecidedTransactions(): iterable
+    {
+        yield 'a lock wait' => [new LockWaitExceeded(new class ('SQLSTATE[55P03]: Lock not available: canceling statement due to lock timeout', '55P03') extends AbstractException {}, null)];
+        yield 'a wait for a server connection' => [new ConnectionWaitExceeded(new class ('SQLSTATE[HY000]: General error: 7 FATAL:  query_wait_timeout', 'HY000') extends AbstractException {}, null)];
     }
 
     /** The same query would run as long again, so the answer asks for no retry and says why. */
@@ -310,9 +355,31 @@ final class UseCaseOutcomeMappingTest extends TestCase
         $this->handle($this->dispatching($bus), path: '/library');
     }
 
-    private function handle(callable $controller, ?string $language = null, string $path = '/api/admin/libraries/music/scan'): Response
+    /**
+     * The answer to a request that commits one transaction and meets the fault in the next.
+     *
+     * @param array<string, bool> $attributes
+     */
+    private function afterACommit(DriverException $fault, string $method, array $attributes = []): Response
     {
-        $request = Request::create($path, 'POST');
+        $handler = static function () use ($fault): never {
+            CommittedWork::note();
+            throw $fault;
+        };
+        $response = null;
+        Coroutine\run(function () use ($handler, $method, $attributes, &$response): void {
+            $response = $this->handle($this->dispatching($this->bus($handler)), method: $method, attributes: $attributes);
+        });
+        $this->assertInstanceOf(Response::class, $response);
+
+        return $response;
+    }
+
+    /** @param array<string, bool> $attributes */
+    private function handle(callable $controller, ?string $language = null, string $path = '/api/admin/libraries/music/scan', string $method = 'POST', array $attributes = []): Response
+    {
+        $request = Request::create($path, $method);
+        $request->attributes->add($attributes);
         if ($language !== null) {
             $request->attributes->set(RequestLocale::ATTRIBUTE, $language);
         }

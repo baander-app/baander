@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Doctrine;
 
+use App\Shared\Infrastructure\Doctrine\Platform\BaanderConnection;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
@@ -14,7 +15,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
  * A DBAL connection of its own, outside DoctrineBundle's connection and its transactions,
- * with the same driver middleware: the Baander platform and a UTC session time zone.
+ * with the same connection class and driver middleware: the Baander platform and a UTC session time zone.
  *
  * Server-side named statements stay disabled, as on DoctrineBundle's connection: these
  * connections run through a transaction-mode PgBouncer, and libpq 15 frees a named
@@ -37,6 +38,6 @@ final class DedicatedConnectionFactory
         $configuration = (new Configuration())->setMiddlewares([new BaanderDriverMiddleware()]);
         $params['driverOptions'] = [Pgsql::ATTR_DISABLE_PREPARES => true] + ($params['driverOptions'] ?? []);
 
-        return DriverManager::getConnection($params, $configuration);
+        return DriverManager::getConnection(['wrapperClass' => BaanderConnection::class] + $params, $configuration);
     }
 }

@@ -6,7 +6,8 @@ namespace App\Tests\Support\LockOrder;
 
 /**
  * Reads which tables a PostgreSQL statement locks rows of, in the order the statement names them:
- * subqueries and common table expressions first, then the statement around them.
+ * subqueries and common table expressions first, then the statement around them. A message can hold
+ * several statements, which PostgreSQL runs in one transaction.
  *
  * The statement becomes a tree in which each pair of parentheses is a nested list. Unquoted words are
  * lower case, and a quoted identifier keeps its opening quote so that it never reads as a keyword.
@@ -56,12 +57,23 @@ final class StatementReader
             ? [TableAccess::named($lock[2], $lock[1] === '' ? LockMode::Update : LockMode::Share)]
             : [];
 
-        return [...$named, ...self::statement(self::tree($sql), [])];
+        return array_reduce(
+            self::trees($sql),
+            static fn (array $accesses, array $statement): array => [...$accesses, ...self::statement($statement, [])],
+            $named,
+        );
     }
 
-    /** @return Tokens */
-    private static function tree(string $sql): array
+    /** Whether the message holds more than one statement and is therefore a transaction of its own. */
+    public static function isTransaction(string $sql): bool
     {
+        return count(self::trees($sql)) > 1;
+    }
+
+    /** @return list<Tokens> one tree for each statement */
+    private static function trees(string $sql): array
+    {
+        $statements = [];
         $open = [[]];
         for ($offset = 0; $offset < strlen($sql); $offset += strlen($match[0])) {
             if (preg_match(self::TOKEN, $sql, $match, PREG_UNMATCHED_AS_NULL, $offset) !== 1) {
@@ -86,13 +98,16 @@ final class StatementReader
                 $open[count($open) - 1][] = $group;
             } elseif ($token !== ';') {
                 $open[count($open) - 1][] = $token;
+            } elseif (count($open) === 1) {
+                $statements[] = $open[0];
+                $open = [[]];
             }
         }
         if (count($open) !== 1) {
             throw new UnreadableStatement('unbalanced parentheses');
         }
 
-        return $open[0];
+        return array_filter([...$statements, $open[0]], static fn (array $statement): bool => $statement !== []) |> array_values(...);
     }
 
     /**
@@ -103,6 +118,7 @@ final class StatementReader
     private static function statement(array $tokens, array $expressions): array
     {
         $accesses = [];
+        $names = [];
         $at = 0;
         if (($tokens[0] ?? null) === 'with') {
             $at = 1;
@@ -115,13 +131,19 @@ final class StatementReader
                 while (in_array($tokens[$at] ?? null, ['not', 'materialized'], true)) {
                     ++$at;
                 }
-                array_push($accesses, ...self::statement(self::group($tokens, $at), $inner));
+                $locks = self::statement(self::group($tokens, $at), $inner);
+                array_push($accesses, ...$locks);
                 $expressions[$name] = true;
+                if (array_any($locks, static fn (TableAccess $access): bool => $access->verb !== 'SELECT')) {
+                    $names[] = $name;
+                }
                 ++$at;
             } while (($tokens[$at] ?? null) === ',' && ++$at);
         }
         $body = array_slice($tokens, $at);
-        $written = array_filter($accesses, static fn (TableAccess $access): bool => $access->verb !== 'SELECT');
+        $counted = count($names) === 1 && self::counts($body, $names[0]);
+        // PostgreSQL counts the rows of an expression, and so finishes it, before the statement around it locks its first row.
+        $written = array_filter($counted ? [] : $accesses, static fn (TableAccess $access): bool => $access->verb !== 'SELECT');
         $all = [...$accesses, ...match (true) {
             is_array($body[0] ?? null), in_array($body[0] ?? null, ['select', 'values'], true) => self::select($body, $expressions),
             ($body[0] ?? null) === 'insert' => self::insert($body, $expressions),
@@ -136,6 +158,13 @@ final class StatementReader
         }
 
         return $all;
+    }
+
+    /** @param Tokens $tokens */
+    private static function counts(array $tokens, string $expression): bool
+    {
+        return array_any($tokens, static fn (mixed $token): bool => is_array($token)
+            && ($token === ['select', 'count', ['*'], 'from', $expression] || self::counts($token, $expression)));
     }
 
     /**

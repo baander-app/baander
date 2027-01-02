@@ -127,5 +127,7 @@
   "tests/Unit/Transcode/Infrastructure/Swoole/DiscMenuPushRelayTest.php": "Runs coroutines and Swoole timers in the test process.",
   "tests/Unit/Auth/Infrastructure/Mail/AfterResponseMailerTest.php": "Sends emails from background coroutines of the test process and stops them.",
   "tests/Unit/Scheduler/Infrastructure/Doctrine/PerCallManualOccurrenceRecorderTest.php": "Overlaps two recordings in coroutines of the test process.",
-  "tests/Unit/Shared/Infrastructure/Swoole/BackgroundWorkTest.php": "Cancels and waits for background coroutines of the test process."
+  "tests/Unit/Shared/Infrastructure/Swoole/BackgroundWorkTest.php": "Cancels and waits for background coroutines of the test process.",
+  "tests/Unit/Shared/Infrastructure/Doctrine/Platform/CommitNotingConnectionTest.php": "Runs each request in a coroutine of the test process.",
+  "tests/Unit/Shared/Infrastructure/EventListener/UseCaseOutcomeMappingTest.php": "Handles requests in coroutines of the test process."
 }

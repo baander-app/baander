@@ -7,11 +7,15 @@ namespace App\Shared\Infrastructure\EventListener;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Application\Exception\LockWaitFault;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Exception\RefusalReasonInterface;
 use App\Shared\Application\Exception\RetryableFault;
 use App\Shared\Application\Exception\ServiceUnavailableException;
 use App\Shared\Application\Http\RequestLocale;
+use App\Shared\Application\Http\WritesByGet;
+use App\Shared\Infrastructure\Doctrine\Platform\CommittedWork;
+use App\Shared\Infrastructure\Doctrine\Platform\ConnectionWaitExceeded;
 use App\Shared\Infrastructure\Doctrine\Platform\QueryTimeExceeded;
 use App\Shared\Infrastructure\Http\ApiRequestPath;
 use App\Shared\Interface\DTO\ApiError;
@@ -19,6 +23,7 @@ use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -41,6 +46,9 @@ final class ExceptionSubscriber
     ];
 
     private const string CLIENT_ERROR_MESSAGE = 'errors.client_error.default';
+
+    /** Tells the client that sending the same request again would repeat what it has already done. */
+    public const string PARTLY_DONE = 'partly_done';
 
     public function __construct(
         private readonly LoggerInterface $logger,
@@ -131,9 +139,11 @@ final class ExceptionSubscriber
 
     /**
      * 503 with Retry-After for a fault that decided nothing about the request, so the client
-     * retries it with the same credentials: a RetryableFault, a lock wait past its limit
-     * included. A QueryTimeExceeded is a 503 without Retry-After that names its reason. The
-     * fault is logged; its message is not shown.
+     * retries it with the same credentials: a RetryableFault. A wait for a lock or for a server
+     * connection decides nothing about its transaction alone. When the request has committed
+     * another one before, the answer is a 503 without Retry-After that names its reason, as for a
+     * QueryTimeExceeded. A safe method may be repeated whatever it has committed, except on a route
+     * that WritesByGet. The fault is logged; its message is not shown.
      */
     private function respondToServerFault(ExceptionEvent $event, Throwable $exception): bool
     {
@@ -146,18 +156,30 @@ final class ExceptionSubscriber
             'message'         => $exception->getMessage(),
             'exception'       => $exception,
         ]);
-        [$error, $headers] = $exception instanceof RetryableFault
-            ? [
+        $waited = $exception instanceof LockWaitFault || $exception instanceof ConnectionWaitExceeded;
+        [$error, $headers] = match (true) {
+            $waited && self::hasChanged($event->getRequest()) => [
+                new ApiError('The request was carried out only in part. Check what it has changed before you repeat it.', Response::HTTP_SERVICE_UNAVAILABLE, ['reason' => self::PARTLY_DONE]),
+                [],
+            ],
+            $exception instanceof RetryableFault => [
                 new ApiError('The server is temporarily unavailable; retry after the Retry-After delay.', Response::HTTP_SERVICE_UNAVAILABLE),
                 ['Retry-After' => (string) $exception::RETRY_AFTER_SECONDS],
-            ]
-            : [
+            ],
+            default => [
                 new ApiError('The database took too long to answer.', Response::HTTP_SERVICE_UNAVAILABLE, ['reason' => QueryTimeExceeded::REASON]),
                 [],
-            ];
+            ],
+        };
         $event->setResponse(new JsonResponse($error->toArray(), Response::HTTP_SERVICE_UNAVAILABLE, [...$headers, 'Cache-Control' => 'no-store']));
 
         return true;
+    }
+
+    /** Whether the request has committed a change that it would make again when it is repeated. */
+    private static function hasChanged(Request $request): bool
+    {
+        return CommittedWork::exists() && (!$request->isMethodSafe() || $request->attributes->getBoolean(WritesByGet::ATTRIBUTE));
     }
 
     /**

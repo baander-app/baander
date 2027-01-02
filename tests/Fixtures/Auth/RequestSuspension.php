@@ -24,8 +24,8 @@ final class RequestSuspension
     public const int PRIORITY = 0;
 
     // A handshake deadline, not a delay: the first request of a freshly booted kernel can take
-    // more than ten seconds to reach the firewall on a loaded host.
-    private const float WAIT_SECONDS = 60.0;
+    // more than a minute to reach the firewall on a loaded host.
+    private const float WAIT_SECONDS = 150.0;
 
     private readonly Channel $suspended;
     private readonly Channel $resumed;

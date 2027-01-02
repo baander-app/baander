@@ -2,9 +2,9 @@ import { AxiosError, AxiosHeaders } from 'axios'
 import { describe, expect, it } from 'vitest'
 import { retryAfterSeconds } from '../retry-after'
 
-function httpError(status: number, headers: Record<string, string> = {}) {
+function httpError(status: number, headers: Record<string, string> = {}, details?: Record<string, unknown>) {
   return new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
-    data: { error: { code: status, message: 'Too many requests.' } },
+    data: { error: { code: status, message: 'Too many requests.', details } },
     status,
     statusText: 'Error',
     headers,
@@ -38,6 +38,11 @@ describe('retryAfterSeconds', () => {
   it('falls back to a minute when the header is missing or unreadable', () => {
     expect(retryAfterSeconds(httpError(429))).toBe(60)
     expect(retryAfterSeconds(httpError(429, { 'retry-after': 'soon' }))).toBe(60)
+  })
+
+  it('does not wait to repeat a request that was carried out in part', () => {
+    expect(retryAfterSeconds(httpError(503, {}, { reason: 'partly_done' }), { status: 503 })).toBeNull()
+    expect(retryAfterSeconds(httpError(503, {}, { reason: 'query_time_limit' }), { status: 503 })).toBe(60)
   })
 
   it('ignores responses with another status', () => {

@@ -1,6 +1,7 @@
 doctrine:
     dbal:
         url: '%env(DATABASE_URL)%'
+        wrapper_class: App\Shared\Infrastructure\Doctrine\Platform\BaanderConnection
         # Connections run through a transaction-mode PgBouncer. libpq 15 frees a named
         # statement with SQL DEALLOCATE, which PgBouncer cannot map to the server's
         # renamed statement, so the transaction would abort; use unnamed statements.

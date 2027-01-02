@@ -255,9 +255,10 @@ address, not a commit-order cursor: an earlier ID can commit after a later one,
 and the next batch still processes it. Revision rows remain after deletion of
 their source resources so a surviving counter cannot restart at an older value.
 
-The projector owns its transaction. Its 225ms statement deadline leaves time for
-rollback before PostgreSQL's 250ms transaction deadline; a failed projection
-discards the connection. The revision reader accepts an idle connection or a
+The projector owns its transaction and sends all of it in one message, so nothing of the
+web worker runs between its statements. Its limits, 225ms for a statement and 250ms for
+the transaction, therefore count the time that PostgreSQL works, and its locks last as
+long. A failed projection discards the connection. The revision reader accepts an idle connection or a
 read-only transaction and queries at most 500 scopes per batch. An authorization
 snapshot can therefore read membership and revisions in one consistent
 transaction. Both tables are migration-managed and excluded from Doctrine's
@@ -391,8 +392,11 @@ cannot produce a successful baseline.
 The snapshot reads the current account, library access, playlist access, revisions,
 and backlog in one read-only repeatable-read transaction. Context-owned ports
 resolve access with scalar database reads, so retained entities and token roles
-cannot preserve revoked permissions. A 500ms statement deadline and a one-second
-transaction deadline bound each snapshot. A failed rollback closes the connection.
+cannot preserve revoked permissions. A 500ms statement deadline bounds each read. The
+limit for the transaction is 30 seconds: where queries yield, the worker's other requests
+run between its statements, and PostgreSQL counts that time too. The transaction locks no
+row, so only a worker that is stuck has to reach the limit. A failed rollback closes the
+connection.
 
 ## Worker delivery
 

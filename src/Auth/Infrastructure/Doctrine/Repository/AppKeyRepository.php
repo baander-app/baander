@@ -9,6 +9,7 @@ use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\AppKeyEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\Platform\CommittedWork;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -69,11 +70,11 @@ final readonly class AppKeyRepository implements AppKeyRepositoryInterface
 
     public function recordUse(Uuid $id, DateTimeImmutable $at, DateTimeImmutable $staleBefore): void
     {
-        $this->entityManager
+        $use = $this->entityManager
             ->createQuery('UPDATE ' . AppKeyEntity::class . ' k SET k.lastUsedAt = :at WHERE k.id = :id AND (k.lastUsedAt IS NULL OR k.lastUsedAt < :staleBefore)')
             ->setParameter('at', $at, 'datetime_immutable')
             ->setParameter('id', $id, 'uuid')
-            ->setParameter('staleBefore', $staleBefore, 'datetime_immutable')
-            ->execute();
+            ->setParameter('staleBefore', $staleBefore, 'datetime_immutable');
+        CommittedWork::bookkeeping(static fn (): mixed => $use->execute());
     }
 }

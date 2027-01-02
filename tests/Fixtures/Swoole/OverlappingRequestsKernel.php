@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Swoole;
 
+use App\Auth\Application\Port\SubsonicCredentialCipherInterface;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Shared\Infrastructure\Swoole\BackgroundWork;
@@ -37,7 +38,7 @@ class OverlappingRequestsKernel extends ProductionOAuthKernel
         foreach ([CoWrapper::class, LibraryAccessPortInterface::class, LibraryRepositoryInterface::class] as $service) {
             $container->setAlias('test.' . $service, $service)->setPublic(true);
         }
-        foreach (['router', 'baander.provider_http_transport', 'http_client', BackgroundWork::class] as $service) {
+        foreach ([SubsonicCredentialCipherInterface::class, 'router', 'baander.provider_http_transport', 'http_client', BackgroundWork::class] as $service) {
             $container->setAlias('test.' . $service, $service)->setPublic(true);
         }
         $container->register(StatementObserver::class)->addTag('doctrine.middleware');

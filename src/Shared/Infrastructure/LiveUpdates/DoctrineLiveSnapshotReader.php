@@ -19,6 +19,16 @@ use Doctrine\DBAL\Connection;
 
 final readonly class DoctrineLiveSnapshotReader implements LiveSnapshotReader
 {
+    /**
+     * The worker's other requests run between the statements of this transaction, and PostgreSQL counts their time
+     * for the transaction, so only a worker that is stuck reaches its limit. The transaction locks no row.
+     */
+    private const string LIMITS = <<<'SQL'
+        SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
+        SET LOCAL statement_timeout = '500ms';
+        SET LOCAL transaction_timeout = '30s'
+        SQL;
+
     public function __construct(
         private Connection $connection,
         private CurrentUserAuthorityReader $authority,
@@ -34,9 +44,7 @@ final readonly class DoctrineLiveSnapshotReader implements LiveSnapshotReader
         }
         $this->connection->beginTransaction();
         try {
-            $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-            $this->connection->executeStatement("SET LOCAL statement_timeout = '500ms'");
-            $this->connection->executeStatement("SET LOCAL transaction_timeout = '1s'");
+            $this->connection->executeStatement(self::LIMITS);
             $authority = $this->authority->read($principal);
             if ($authority === null || $authority->disabled) {
                 throw new LiveAccessDenied('The current principal is unavailable.');
