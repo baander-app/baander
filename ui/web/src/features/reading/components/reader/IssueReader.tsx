@@ -179,7 +179,6 @@ export function IssueReader({
   const barButtons = useRef<HTMLDivElement>(null)
   /** The selection as a finger found it when it took one of its handles. */
   const taken = useRef<WordSelection | null>(null)
-  useOpenReader(issue.kind === 'comic' ? 'comic' : 'magazine')
   const { view, chooseView } = useReaderView()
   const direction = useReadingDirection(issue.publication)
   const [state, change] = useReducer(applyChange, null, () => openReader({
@@ -191,7 +190,7 @@ export function IssueReader({
     rightToLeft: direction.rightToLeft,
     isLook: asked !== null,
   }))
-  const { hidden, near, wake, hide, toggle, onControlFocus, pointer } = useRestingControls()
+  const { hidden, near, mouse, wake, hide, toggle, onControlFocus, pointer } = useRestingControls()
   const [noted, setNoted] = useState<Noted | null>(null)
   /** Whether the words of the pages are read in their place. */
   const [asText, setAsText] = useState(false)
@@ -217,6 +216,8 @@ export function IssueReader({
   // Text stands in the place of one page or a pair, which it follows by turns.
   const layout = asText && view.layout === 'scroll' ? 'one' : view.layout
   useLayoutEffect(() => change(chooseLayout(layout)), [layout])
+
+  useOpenReader(issue.kind === 'comic' ? 'comic' : 'magazine', showsTwoPages(state) && !asText)
 
   const { before, shown, after } = spreadsAround(state)
   const isStrip = isScrolled(state)
@@ -512,6 +513,8 @@ export function IssueReader({
             <RibbonControl
               key={page}
               at={at}
+              isLeft={hangsAtLeft(state, shown, page)}
+              mouse={mouse}
               label={hasNote ? `Edit the note of page ${page}` : bookmarkLabel(page, marks.isBookmarked(page))}
               on={marks.isBookmarked(page)}
               opensNote={hasNote}

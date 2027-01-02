@@ -14,25 +14,32 @@ const TURN: Gesture[] = [
   { hand: 'Tap in the middle', effect: 'Show or hide the bars' },
 ]
 
+const MARK: Gesture = { hand: 'Tap the upper corner of a page', effect: 'Bookmark it' }
 const SELECT: Gesture = { hand: 'Hold a word', effect: 'Select it, and more as the finger moves on' }
 const ZOOM: Gesture = { hand: 'Two fingers apart or together', effect: 'Make the page larger or smaller' }
 const TAP_TWICE: Gesture = { hand: 'Double tap', effect: 'Make the page larger, and go back' }
 
-/** What a finger does on the pages, the most frequent first. */
-export const GESTURES: Record<Read, readonly Gesture[]> = {
+const ON_THE_PAGES: Record<Read, readonly Gesture[]> = {
   magazine: [
-    ...TURN,
     { hand: 'Double tap on a column', effect: 'Fit it to the window, and go back' },
     ZOOM,
     SELECT,
   ],
-  comic: [...TURN, TAP_TWICE, ZOOM],
+  comic: [TAP_TWICE, ZOOM],
   book: [
-    ...TURN,
     { hand: 'Tap on a picture or a table', effect: 'Make it larger, and go back' },
     SELECT,
   ],
-  pictureBook: [...TURN, TAP_TWICE, ZOOM],
+  pictureBook: [TAP_TWICE, ZOOM],
+}
+
+/**
+ * What a finger does on the pages, the most frequent first, and last what only a pair has.
+ *
+ * @param isPair whether two pages stand side by side, each of which takes its bookmark at its own corner
+ */
+export function gesturesOf(reads: Read, isPair: boolean): readonly Gesture[] {
+  return [...TURN, ...ON_THE_PAGES[reads], ...(isPair ? [MARK] : [])]
 }
 
 const DRAG: MouseHand = { effect: 'Select words', hand: 'Drag over them' }

@@ -20,6 +20,8 @@ test.afterEach(leaveFixture)
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Pages, bookmarks and search' })
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 const sign = (page: Page, number: number) => page.locator(`[data-sign="${number}"]`)
+/** What is drawn at the corner of a page that has no bookmark. */
+const outline = (page: Page, number: number) => page.locator(`[data-ribbon][aria-label="Bookmark page ${number}"] svg`)
 const smallPages = ({ pictures }: SampleServer) => pictures.filter(({ width }) => width === SMALL).map(({ page }) => page)
 
 /** What the live updates tell every open page when a bookmark changed. */
@@ -231,6 +233,57 @@ test('sets the bookmark of each page of a pair at its own corner, and leaves the
   await expect(page.locator('[data-ribbon]').last()).toHaveCSS('pointer-events', 'none')
   await button(page, 'Add a note').click()
   await expect(page.getByRole('dialog', { name: 'Page 5' }).getByRole('textbox', { name: 'Note' })).toBeFocused()
+})
+
+test('draws the outline for a new bookmark for a mouse near the corner and for the focus alone', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  const { x, width } = await restingBox(picture(page, 5))
+  await page.mouse.move(700, 300)
+  await expect(page.locator('[data-rested]')).toHaveCount(0)
+  for (const number of [4, 5]) await expect(outline(page, number)).toHaveCSS('opacity', '0')
+
+  // The upper bar covers the corner of a page that fits the window, and the button hangs from its lower edge.
+  const corner = { x: x + width, y: (await box(button(page, 'Bookmark page 5'))).y }
+  for (const [beside, below, opacity] of [[110, 2, '0'], [90, 2, '1'], [2, 110, '0'], [2, 90, '1'], [75, 75, '0']] as const) {
+    await page.mouse.move(corner.x - beside, corner.y + below)
+    await expect(outline(page, 5)).toHaveCSS('opacity', opacity)
+    await expect(outline(page, 4)).toHaveCSS('opacity', '0')
+  }
+
+  await page.mouse.move(700, 300)
+  await expect(outline(page, 5)).toHaveCSS('opacity', '0')
+  await button(page, 'Bookmark page 5').focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(outline(page, 5)).toHaveCSS('opacity', '0')
+  await page.keyboard.press('Tab')
+  await expect(outline(page, 5)).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Enter')
+  await expect(sign(page, 5)).toBeVisible()
+  await page.keyboard.press('Shift+Tab')
+  // A ribbon that is set needs neither.
+  await expect(sign(page, 5)).toHaveCSS('opacity', '1')
+})
+
+test.describe('by touch, with two pages side by side', () => {
+  const viewport = { width: 1180, height: 820 }
+  test.use({ hasTouch: true, viewport })
+
+  test('sets the bookmark of a page with a tap on its corner, where nothing is drawn, and the help names it', async ({ page }) => {
+    const server = await openIssue(page, { readPage: 4 })
+    const { x, y, width } = await restingBox(picture(page, 5))
+    await expect(outline(page, 5)).toHaveCSS('opacity', '0')
+    const control = await box(button(page, 'Bookmark page 5'))
+    expect([control.width, control.height]).toEqual([44, 44])
+    await page.touchscreen.tap(x + width - 22, Math.max(0, y) + 70)
+    await expect(sign(page, 5)).toBeVisible()
+    await expect.poll(() => server.marks).toEqual([{ page: 5, note: null }])
+    await expect(announced(page)).toHaveText('Pages 4 and 5 of 12, page 5 bookmarked')
+    await expect(outline(page, 4)).toHaveCSS('opacity', '0')
+
+    await button(page, 'View').tap()
+    await page.getByRole('dialog', { name: 'View' }).getByRole('button', { name: 'Help' }).tap()
+    await expect(page.getByRole('dialog', { name: 'Reading by touch' }).getByText('Tap the upper corner of a page')).toBeVisible()
+  })
 })
 
 test('shows the words of a highlight while its note is written, over pages that stay clear', async ({ page }) => {

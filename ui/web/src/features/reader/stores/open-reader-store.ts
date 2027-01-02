@@ -8,24 +8,27 @@ import { handsOf, type Read } from '../lib/gestures'
 interface OpenReaderState {
   /** What is read, or null while no reader is open. */
   reads: Read | null
-  setReads: (reads: Read | null) => void
+  /** Whether two pages stand side by side. */
+  isPair: boolean
+  setReads: (reads: Read | null, isPair?: boolean) => void
 }
 
 export const useOpenReaderStore = create<OpenReaderState>()(
   withStoreDebug('reader.open-reader', withNoopGuard(set => ({
     reads: null,
-    setReads: reads => set({ reads }),
+    isPair: false,
+    setReads: (reads, isPair = false) => set({ reads, isPair }),
   }))),
 )
 
 /** Tells the help of the application what is read, as long as the reader is open. */
-export function useOpenReader(reads: Read): void {
+export function useOpenReader(reads: Read, isPair: boolean): void {
   useEffect(() => {
     const { setReads } = useOpenReaderStore.getState()
-    setReads(reads)
+    setReads(reads, isPair)
 
     return () => setReads(null)
-  }, [reads])
+  }, [reads, isPair])
 }
 
 /** What keys and mouse do in the open reader, or null while there is none. */

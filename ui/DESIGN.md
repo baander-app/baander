@@ -963,9 +963,14 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   "bookmarked". A bookmark with a note has three lines of writing on its ribbon, in `primary-foreground`.
 - A press shows at once. When the server refuses it, the bookmark goes back to what it was and a notice says
   why.
-- Of two pages side by side each has its own ribbon while the bars are shown, and only its outline where no bookmark is:
-  1.5px in `foreground` with an edge in `background`, so that it shows on white and on black. A press
-  there, over 44px and on Android over 48 dp, sets or removes the bookmark of that page. At rest the corner belongs to the tap that turns.
+- Of two pages side by side each takes its bookmark at its own corner while the bars are shown: a press there, over 44px
+  and on Android over 48 dp, sets or removes it. At rest the corner belongs to the tap that turns.
+- That corner has the printed number of many pages, so nothing is drawn there until somebody is about to press it. The
+  outline of a ribbon, 1.5px in `foreground` with an edge in `background` so that it shows on white and on black, comes
+  for the focus, and for a mouse within 96px of the corner in a straight line. The corner is the upper outer one of what
+  is in sight of the page, or lies at the lower edge of the upper bar where that covers it. A finger gets no outline; the
+  last line of its help is "Tap the upper corner of a page", "Bookmark it", while two pages stand side by side. A ribbon
+  that is set always shows.
 - A press on a ribbon with writing removes nothing. It opens the note, also on a page that stands alone, and the dialog has
   "Remove the bookmark" at the other end of its buttons.
 - A new bookmark offers "Add a note" beside its ribbon, towards the middle of the page, for eight seconds or until the

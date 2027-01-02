@@ -215,7 +215,7 @@ export function BookReader({
   const order = useMemo(() => orderOf(book), [book])
   const { look, chooseLook } = useBookLook()
   const [{ sight, moves, jumps, findRun, isLooking, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
-  const { hidden, near, wake, hide, toggle, onControlFocus, pointer } = useRestingControls()
+  const { hidden, near, mouse, wake, hide, toggle, onControlFocus, pointer } = useRestingControls()
   const [selected, setSelected] = useState<Selected | null>(null)
   const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
   const [note, setNote] = useState<BookNote | null>(null)
@@ -241,7 +241,6 @@ export function BookReader({
     },
   })
 
-  useOpenReader(hasWords(book) ? 'book' : 'pictureBook')
   /** Only a cover that is a picture has a small one that can stand in for it. */
   const beginsWithPicture = book.sections.find(({ linear }) => linear)?.length === 1
   const { src: cover } = useImageBlob(beginsWithPicture ? book.coverUrl : null)
@@ -292,6 +291,7 @@ export function BookReader({
   const isOfferOver = offered !== null && !isShown({ section: offered.section, character: offered.start })
   if (isOfferOver) setOffered(null)
   const pages = sight ? pagesInSight(sight, marks.marks, stageSize.width) : []
+  useOpenReader(hasWords(book) ? 'book' : 'pictureBook', pages.length === 2)
   /** Of two pages the button and the key concern the one that a jump led to, or the first. */
   const barPage = pages.find(({ isHeld }) => isHeld) ?? pages.at(0)
   // A page alone leaves its bookmark to the button in the upper bar, until there is a note to open.
@@ -583,6 +583,8 @@ export function BookReader({
             <RibbonControl
               key={page.ribbonAt.x}
               at={page.ribbonAt}
+              isLeft={page.isLeft}
+              mouse={mouse}
               label={ribbonLabel(page, pages.length === 2)}
               on={page.bookmarks.length > 0}
               opensNote={page.annotated !== undefined}

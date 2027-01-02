@@ -74,5 +74,5 @@ export function useRestingControls() {
     else hide()
   }
 
-  return { hidden, near: hidden ? null : near, wake, hide, toggle, onControlFocus, pointer }
+  return { hidden, near: hidden ? null : near, mouse: way, wake, hide, toggle, onControlFocus, pointer }
 }

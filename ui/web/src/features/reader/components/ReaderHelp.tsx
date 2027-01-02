@@ -4,7 +4,7 @@ import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-he
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole } from '@/shared/theme'
-import { GESTURES, handsOf } from '../lib/gestures'
+import { gesturesOf, handsOf } from '../lib/gestures'
 import { useOpenReaderStore } from '../stores/open-reader-store'
 
 const Gestures = styled.dl`
@@ -31,7 +31,7 @@ interface ReaderHelpProps {
 
 /** How to read with what is at hand: the keys, or for a finger what it can do on the pages. */
 export function ReaderHelp({ open, onOpenChange }: ReaderHelpProps) {
-  const reads = useOpenReaderStore(state => state.reads)
+  const { reads, isPair } = useOpenReaderStore()
   const byFinger = useMediaQuery('(pointer: coarse)')
   if (!reads) return null
   if (!byFinger) return <KeyboardShortcutsHelp open={open} onOpenChange={onOpenChange} reader={handsOf(reads)} />
@@ -41,7 +41,7 @@ export function ReaderHelp({ open, onOpenChange }: ReaderHelpProps) {
       <DialogContent aria-describedby={undefined}>
         <DialogHeader><DialogTitle>Reading by touch</DialogTitle></DialogHeader>
         <Gestures>
-          {GESTURES[reads].map(({ hand, effect }) => (
+          {gesturesOf(reads, isPair).map(({ hand, effect }) => (
             <Fragment key={hand}>
               <dt>{hand}</dt>
               <dd>{effect}</dd>
