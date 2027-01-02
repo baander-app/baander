@@ -220,7 +220,9 @@ private slots:
         reading.open(1);
         reading.send({{u"type"_s, u"cover"_s}, {u"address"_s, QLatin1String(books::kFilesAddress) + u"fyr/cover"_s}});
         QTRY_COMPARE_WITH_TIMEOUT(reading.colorInTheMiddle(), QColor(0, 0, 200), 40000);
-        QVERIFY(book.asked.contains(book.late));
+        // Either may come first.
+        QTRY_VERIFY_WITH_TIMEOUT(book.asked.contains(book.late), 40000);
+        QCOMPARE(reading.colorInTheMiddle(), QColor(0, 0, 200));
     }
 
     /** Neither makes a request that the view could refuse. */
