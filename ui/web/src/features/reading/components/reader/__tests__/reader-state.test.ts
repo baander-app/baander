@@ -743,6 +743,16 @@ describe('pages that follow each other', () => {
     expect(placeSign(both, shown(both), 0, 13)?.y).toBeCloseTo(408, 5)
   })
 
+  it('have the column of a find fitted on a phone, which is still a look', () => {
+    const phone = after(reader(PHONE), chooseLayout('scroll'), goToFind(6))
+    const found = showFind(6, [7000, 4000, 7600, 4100], { left: 5200, right: 9200, line: 4050, lineHeight: 100 })(phone)
+    const line = placeBox(found, 6, [5200, 4000, 9200, 4100])
+    expect(line.width).toBeCloseTo(390 * 0.92, 0)
+    expect(line.top + line.height / 2).toBeCloseTo(350, 0)
+    expect([found.page, found.isLook, found.turned]).toEqual([6, true, false])
+    expect(endZoom()(found)).toMatchObject({ page: 6, isLook: true, turned: false, view: { zoom: 1 } })
+  })
+
   it('bring a find into sight', () => {
     const sought = after(strip(), goToPage(40), bringIntoSight(40, [1000, 9500, 2000, 9700]))
     const box = placeBox(sought, 40, [1000, 9500, 2000, 9700])

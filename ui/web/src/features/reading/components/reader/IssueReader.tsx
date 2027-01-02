@@ -359,8 +359,11 @@ export function IssueReader({
     onFullScreen: () => onSwitchFull?.(!full),
     onEscape: () => {
       if (panel.tab) panel.close()
-      else if (asText) setAsText(false)
-      else if (isEnlarged(state)) change(endZoom())
+      else if (asText) {
+        setAsText(false)
+        // A button of the text goes with it.
+        focusPages()
+      } else if (isEnlarged(state)) change(endZoom())
       else if (pagesWithFinds.length > 0) onSearch('')
       else if (full) onSwitchFull?.(false)
       else onLeave()
