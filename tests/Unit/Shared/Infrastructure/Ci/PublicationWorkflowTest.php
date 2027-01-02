@@ -1370,7 +1370,7 @@ SH;
         self::assertSame($key, $wait['env']['MEDIA_CACHE_KEY']);
         self::assertSame('read', $job['permissions']['actions']);
         self::assertSame($key, $this->step($job, 'Restore media prefix cache on GitHub')['with']['key']);
-        self::assertStringContainsString($key, (string) file_get_contents(dirname(__DIR__, 5) . '/.github/workflows/qt-release.yaml'));
+        self::assertStringContainsString($key, (string) file_get_contents(dirname(__DIR__, 5) . '/.github/workflows/qt-packages.yaml'));
         $names = array_column($job['steps'], 'name');
         self::assertLessThan(
             array_search('Restore media prefix cache on GitHub', $names, true),
@@ -1484,6 +1484,63 @@ SH;
             self::assertStringContainsString(self::FORGE, $job['if'], $name);
             self::assertSame('docker-cli', self::interpolate($job['runs-on'], self::context(self::FORGEJO, matrix: ['os' => 'macos-latest'])), $name);
             self::assertSame(self::FORK_LABEL, self::interpolate($job['runs-on'], self::context(self::FORGEJO, 'pull_request', self::FORK, ['os' => 'macos-latest'])), $name);
+            self::assertFalse(self::condition($job['if'], self::context(self::FORGEJO)), $name);
+        }
+    }
+
+    public function testTheQtPackagesAreBuiltOnEachSystemAndOnlyATagReachesTheSigningSecrets(): void
+    {
+        $workflow = $this->workflow('qt-packages.yaml');
+        ['desktop' => $desktop, 'build-linux-rpm' => $rpm, 'publish-release' => $publish] = $workflow['jobs'];
+        $targets = array_column($desktop['strategy']['matrix']['include'], null, 'target');
+        self::assertSame(['windows-x86_64', 'macos-arm64', 'macos-x86_64'], array_keys($targets));
+        self::assertFalse($desktop['strategy']['fail-fast'], 'A target that fails hides the others.');
+        self::assertSame(['build-linux-rpm', 'desktop'], $publish['needs']);
+        // A target can go with its entry alone: outside the matrix nothing names one.
+        unset($desktop['strategy']);
+        foreach (array_keys($targets) as $target) {
+            self::assertStringNotContainsString($target, Yaml::dump($desktop, 8));
+        }
+
+        $tag = self::context(self::GITHUB);
+        $tag['github']['ref'] = 'refs/tags/v1.2.3';
+        $byHand = self::context(self::GITHUB, 'workflow_dispatch');
+        $byHand['github']['ref'] = 'refs/heads/some-branch';
+        $runs = [
+            'tag' => [$tag, 'true'],
+            'master' => [self::context(self::GITHUB), 'false'],
+            'pull request' => [self::context(self::GITHUB, 'pull_request'), 'false'],
+            'by hand' => [$byHand, 'false'],
+        ];
+        $secretSteps = array_filter($desktop['steps'], static fn(array $step): bool => str_contains(Yaml::dump($step, 8), 'secrets.'));
+        $cacheSteps = array_filter($desktop['steps'], static fn(array $step): bool => str_starts_with($step['uses'] ?? '', 'actions/cache/'));
+        $uploads = array_filter($desktop['steps'], static fn(array $step): bool => str_starts_with($step['uses'] ?? '', 'actions/upload-artifact@'));
+        self::assertSame(['Import signing identity (optional)'], array_column($secretSteps, 'name'));
+        self::assertCount(4, $cacheSteps);
+        self::assertCount(3, $uploads);
+        foreach ($runs as $label => [$context, $release]) {
+            self::assertSame($release, self::interpolate($desktop['env']['RELEASE'], $context), $label);
+            $context['env']['RELEASE'] = $release;
+            $released = $release === 'true';
+            self::assertSame($released ? 'qt-release' : '', self::interpolate($desktop['environment'], $context), $label);
+            self::assertSame($released, self::condition($rpm['if'], $context), $label);
+            self::assertSame($released, self::condition($publish['if'], $context), $label);
+            foreach ($targets as $target) {
+                $context['matrix'] = $target;
+                $context['runner']['os'] = str_starts_with($target['target'], 'macos') ? 'macOS' : 'Windows';
+                $context['steps'] = ['media' => ['outputs' => ['cache-hit' => '']], 'build' => ['outcome' => 'success']];
+                foreach ($secretSteps as $step) {
+                    self::assertSame($released && $context['runner']['os'] === 'macOS', self::runs($step, $context, $desktop), $label);
+                }
+                foreach ($cacheSteps as $step) {
+                    $saves = str_contains($step['uses'], '/save@');
+                    self::assertSame(!$released && !($saves && $label === 'pull request'), self::runs($step, $context, $desktop), $label . ' ' . $step['name']);
+                }
+                $offered = array_filter($uploads, static fn(array $step): bool => self::runs($step, $context, $desktop));
+                self::assertCount($label === 'pull request' ? 0 : ($context['runner']['os'] === 'macOS' ? 1 : 2), $offered, $label);
+            }
+        }
+        foreach ($workflow['jobs'] as $name => $job) {
             self::assertFalse(self::condition($job['if'], self::context(self::FORGEJO)), $name);
         }
     }
