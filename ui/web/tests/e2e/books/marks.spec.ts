@@ -47,11 +47,13 @@ test('sets the bookmark of each of two pages at its own corner, and offers its n
   await page.mouse.move(600, 300)
   await page.mouse.move(640, 340)
   const right = page.getByRole('button', { name: 'Bookmark the right page' })
-  // Its outline would lie on the page, and is there for a mouse near the corner alone.
-  await expect(right.locator('svg')).toHaveCSS('opacity', '0')
   const { x, y } = await box(right)
+  // The outline is there for a mouse near the corner alone. With the bars everything would fade.
+  const outline = page.locator('section:not([data-rested]) [data-ribbon][aria-label="Bookmark the right page"] svg')
   await page.mouse.move(x - 40, y + 20)
-  await expect(right.locator('svg')).toHaveCSS('opacity', '1')
+  await expect(outline).toHaveCSS('opacity', '1')
+  await page.mouse.move(640, 340)
+  await expect(outline).toHaveCSS('opacity', '0')
   await right.click()
   await expect(sign(page)).toHaveCount(1)
   const [hung, offer] = [await box(sign(page)), await box(page.getByRole('button', { name: 'Add a note' }))]
