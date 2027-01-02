@@ -70,7 +70,7 @@ endif()
 if(WIN32)
     target_sources(core PRIVATE secure_file_win.cpp win_error.cpp win_error.h
         wincred_key_storage.cpp wincred_key_storage.h)
-    target_link_libraries(core PRIVATE Advapi32 Crypt32)
+    target_link_libraries(core PRIVATE advapi32 crypt32)
 else()
     target_sources(core PRIVATE secure_file.cpp)
 endif()
