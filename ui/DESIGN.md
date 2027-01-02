@@ -1130,7 +1130,8 @@ as well, except where this section says something else.
   way back comes before it, too.
 - **Names of places:** a bookmark, a highlight, a find and the way back are named by chapter and share: "The Road
   North, 38 %", "Back to The Road North, 38 %". The way back has the share that the lower bar showed there. A place
-  before the first chapter has the share alone. A screen reader gets the same name at a turn.
+  before the first chapter has the share alone. Only the way back to the first pages says "Back to the beginning" there.
+  A screen reader gets the same name at a turn.
 - **Scrolling:** the third choice beside one page and two. The text runs on without pages, and the next section follows
   below a space of two margins. Arrows move by a quarter of the window, and Page keys, Space and the turn buttons by
   85 % of it. The place is the first line that is wholly in sight.

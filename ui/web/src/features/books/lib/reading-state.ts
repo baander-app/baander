@@ -1,6 +1,7 @@
 import { FORGETS_JUMPS_AFTER } from '@/features/reader/lib/thresholds'
 import type { BookEventOf } from '../../../../../book-view/src/index.ts'
 import type { BookPlace } from '../api/types'
+import { percent } from './book-state'
 
 export type Sight = Omit<BookEventOf<'place'>, 'type'>
 
@@ -75,6 +76,11 @@ export function isBehind(one: BookPlace, other: BookPlace): boolean {
 /** Whether a place lies on a page. An empty page holds the place that it begins with. */
 export function holds({ start, end }: { start: BookPlace; end: BookPlace }, place: BookPlace): boolean {
   return isSamePlace(start, place) || (isBehind(place, start) && isBehind(end, place))
+}
+
+/** Whether the first pages were in sight, or ones so near to them that their share names no other place. */
+export function isBeginning({ share }: Pick<Sight, 'share'>): boolean {
+  return share.start === 0 || percent(share.end) === percent(0)
 }
 
 /** Whether nothing of what was in sight is left. */

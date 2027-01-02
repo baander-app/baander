@@ -47,7 +47,7 @@ import { isPlaceToRead, isReadAt } from '../../lib/book-end'
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
 import { pagesInSight } from '../../lib/book-pages'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
-import { holds, isBehind, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
+import { holds, isBeginning, isBehind, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
 import { placeOfFind } from '../../lib/book-finds'
 import { hasBookChanged } from '../../lib/refusals'
 import { useBookFinds } from '../../services/use-book-finds'
@@ -581,7 +581,7 @@ export function BookReader({
               <BookPlaceBar
                 sight={sight}
                 shown={shown}
-                back={back ? { ...namedPlace(order, back.start), progress: back.share.end } : null}
+                back={back ? { ...namedPlace(order, back.start), progress: back.share.end, isBeginning: isBeginning(back) } : null}
                 strip={strip}
                 wayOn={hasBeenRead && next !== undefined && (
                   <BookWayOn {...{ next, rightToLeft, onOpenBook, onLeaveForBooks }} />

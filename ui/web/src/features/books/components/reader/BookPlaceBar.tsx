@@ -138,7 +138,7 @@ interface BookPlaceBarProps {
   /** The place in sight. */
   shown: NamedPlace
   /** Where the last jump began, or null where nothing leads back. */
-  back: NamedPlace | null
+  back: NamedPlace & { isBeginning: boolean } | null
   /** What leads through the finds of a search. It takes the place of the minutes, and in narrow pages that of all words. */
   strip: ReactNode
   /** What the end of the book leads to. It has the place of the strip where no search has finds. */
@@ -191,7 +191,7 @@ export function BookPlaceBar({
       <Words>
         {back && !(isNarrow && strip) && (
           <BackOffer
-            to={back.chapter ?? percent(back.progress)}
+            to={back.chapter ?? (back.isBeginning ? 'the beginning' : percent(back.progress))}
             share={back.chapter === null ? undefined : percent(back.progress)}
             onGoBack={onGoBack}
           />

@@ -343,6 +343,18 @@ describe('the place', () => {
   })
 })
 
+it('names the way back to pages before the first chapter, whose share would say nothing', async () => {
+  const COVER = { section: 1, from: 0, to: 1, share: [0, 0.0001] as [number, number], chapter: null }
+  await open()
+  say(seen('jump', COVER))
+  say(seen('jump', HARBOUR))
+  expect(button('Back to the beginning')).toHaveTextContent('Back to the beginning')
+  // A preface behind the cover has a place of its own.
+  say(seen('jump', { section: 1, from: 200, to: 400, share: [0.02, 0.05], chapter: null }))
+  say(seen('jump', HARBOUR))
+  expect(button('Back to 5\u00a0%')).toBeInTheDocument()
+})
+
 describe('bookmarks', () => {
   it('stand at the word that stays in sight when the pages get another width', async () => {
     await open()
