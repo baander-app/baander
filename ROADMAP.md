@@ -1045,10 +1045,31 @@ plays music, radio, films and series online. Open:
   and joins what the end of a line divides, so "2025-" and "2026" are found as neither.
   Repairing that needs another import of all files. libarchive does not read RAR archives
   in several parts, nor some old compression methods; such comics are listed as damaged.
-- **The reader after its critique** ([plan](docs/plans/2027-01-01-1850-feat-reader-critique-plan.md)).
-  A critique of the web app's reader on 1 January 2027 gave it 24 of 40 points and 63 findings.
-  The owner wants all of them built in five stages, each in the web app first and then in the
-  desktop app and the Android app. None is built yet.
+- **The reader after its critique.** The findings of the critique of 1 January 2027 are built in all three
+  apps. Two agents that did not know the earlier scores assessed the web app's reader on 2 January and
+  gave it 32 of 40 points (24 before). What they found that day is repaired in the web app, but for
+  the points for the owner below. Open:
+  - Trials by hand: a real phone (whether pages that scroll keep up with the screen, taps at the
+    edge, TalkBack), a touch screen and a touchpad with the desktop app, Safari itself, and a screen reader
+    in each app.
+  - Three things need a new field in the API, which the owner decides. The reader says 16 % where
+    the page of the book says 14 %, because the server keeps the first word in sight and not the
+    last. The server sends no language for magazines, so a screen reader cannot pronounce their text
+    rightly. The page Bookmarks cannot show the first words at a bookmark in a book.
+  - Both native apps lack what the web app got last: the button "Whole page" on an enlarged page of an
+    issue, View in two columns in a low window, what the mouse does in the help, and the first words of a
+    bookmark in an open book.
+  - The desktop app has words in its upper bar only from 880 px on, does not keep the chosen find in sight in
+    the list, and has no hint about quotation marks in an empty search. `DesktopTabs.qml` warns about a
+    missing width when tabs are taken down. It divides no words in narrow columns, unless Qt
+    WebEngine gets dictionaries.
+  - The Android app offers a search in a book of pictures and names its words in the help, has no
+    "Begins at" above the shares of the chapters, draws the edge of a find opaque, and shows no ring after
+    Escape in the panel.
+  - "Read as text" now and then joins a wrong letter to a word as its initial.
+  - For the owner to decide: the outlines for a bookmark lie over printed page numbers; on a phone
+    "Whole page" stays over the text while the bars rest; the row Continue reading hides from a mouse
+    what follows; 17 stops of the Tab key come before the first card.
 - **EPUB books.** All three apps read them. Open: a trial with a real phone, Safari on a Mac,
   TalkBack and the desktop app on macOS and Windows; links and notes inside of the text for
   TalkBack; saving a book as a file in the Android app.
