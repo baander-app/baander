@@ -16,7 +16,7 @@ import { FindStrip } from '@/features/reader/components/FindStrip'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
 import { NoteOffer } from '@/features/reader/components/NoteOffer'
-import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
+import { BottomBar, Pages, Reader, ringOnPaper, TopBar } from '@/features/reader/components/reader-frame'
 import { PlaceNotSaved } from '@/features/reader/components/PlaceNotSaved'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { RibbonControl } from '@/features/reader/components/RibbonControl'
@@ -37,7 +37,7 @@ import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
-import { textRole } from '@/shared/theme'
+import { textRole, touchSize } from '@/shared/theme'
 import type { BookEvent, BookEventOf, EnlargedPart, Target } from '../../../../../../book-view/src/index.ts'
 import { useBookMarks } from '../../api/marks'
 import type { BookDetail, BookMark, BookPlace } from '../../api/types'
@@ -102,9 +102,17 @@ const Shrink = styled(Button)`
   background-color: var(--color-card);
   color: var(--color-card-foreground);
 
+  ${ringOnPaper}
+
   &:active:not(:has([aria-haspopup])) { transform: translateX(-50%); }
 
   @media (pointer: coarse) { min-height: 2.75rem; }
+`
+
+/** Stands on the blank sheet of what is missing. */
+const TryAgain = styled(Button)`
+  ${ringOnPaper}
+  ${touchSize}
 `
 
 const Failure = styled.div`
@@ -292,8 +300,7 @@ export function BookReader({
   /** After a jump its target has the name, also where that begins on the second page. */
   const shown = sight && namedPlace(order, sight.held)
   /** The share is that of the last word in sight, as the lower bar has it. */
-  const nameOf = ({ start, share }: Sight) => placeName({ ...namedPlace(order, start), progress: share.end })
-  const shownName = sight ? nameOf(sight) : ''
+  const shownName = sight && shown ? placeName({ ...shown, progress: sight.share.end }) : ''
   const isFixed = book.sections.every(({ linear, size }) => !linear || size !== null)
 
   function markedNow(): Marked | null {
@@ -527,7 +534,7 @@ export function BookReader({
         {lost.isLost && (
           <Failure role="alert">
             <Reason>This part of the book could not be loaded.</Reason>
-            <Button
+            <TryAgain
               variant="secondary"
               onClick={() => {
                 lost.tryAgain()
@@ -535,7 +542,7 @@ export function BookReader({
               }}
             >
               Retry
-            </Button>
+            </TryAgain>
           </Failure>
         )}
         <ReaderControls onWake={wake} onFocusChange={onControlFocus} onDone={focusPages}>

@@ -260,8 +260,12 @@ for (const [answer, failsEmpty] of [['a reason', false], ['nothing', true]] as c
     await expect(page.getByRole('alert')).toContainText('This part of the book could not be loaded.')
     expect(server.filesAsked).toBeGreaterThan(asked)
 
+    const retry = page.getByRole('button', { name: 'Retry' })
+    await retry.focus()
+    // The ring has an edge that tells it from the blank sheet below.
+    await expect.poll(() => retry.evaluate(button => getComputedStyle(button).boxShadow)).toMatch(/ 6px$/)
     server.failing.clear()
-    await page.getByRole('button', { name: 'Retry' }).click()
+    await retry.click()
     await wordsInSight(page, 'Nobody but the glassblower')
     await expect(page.getByRole('alert')).toHaveCount(0)
   })

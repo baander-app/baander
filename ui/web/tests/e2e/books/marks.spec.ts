@@ -4,6 +4,7 @@ import {
   leaveFixture,
   openBook,
   pages,
+  PHONE,
   press,
   reachFixture,
   reader,
@@ -12,6 +13,7 @@ import {
   wordsInSight,
   wordsOutOfSight,
 } from './book-page'
+import { lighthouse } from './sample-book'
 
 const PASSAGE = 'boats lay close together'
 /** Whole words are selected, with the comma behind the last one. */
@@ -79,6 +81,27 @@ test('opens the note of a bookmark at its ribbon, which has lines of writing', a
   await expect(sign(page)).toHaveCount(0)
   await expect.poll(() => server.marks).toEqual([])
 })
+
+for (const viewport of [PHONE, { width: 1440, height: 900 }]) {
+  test(`keeps the long name of a chapter clear of the button that closes its note, at ${viewport.width} px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const text = lighthouse()
+    const chapters = text.chapters.map(chapter => ({ ...chapter, title: `${chapter.title}, which turns out to be longer than anybody had said` }))
+    await openBook(page, { text: { ...text, chapters }, place: { section: 2, character: 0 } })
+    await page.keyboard.press('b')
+    await page.getByRole('button', { name: 'Add a note' }).click()
+    const note = page.getByRole('dialog')
+    const close = await box(note.getByRole('button', { name: 'Close' }))
+    const lines = await note.getByRole('heading').evaluate(heading => {
+      const range = document.createRange()
+      range.selectNodeContents(heading)
+
+      return [...range.getClientRects()].map(({ right }) => right)
+    })
+    expect(lines.length).toBeGreaterThan(1)
+    expect(Math.max(...lines)).toBeLessThanOrEqual(close.x)
+  })
+}
 
 test('hangs the ribbon at the outer corner of a page that ends its chapter alone', async ({ page }) => {
   await openBook(page, { place: { section: 2, character: 0 } })

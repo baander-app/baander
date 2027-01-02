@@ -1,5 +1,5 @@
 import { useContext, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/components/ui/sheet'
@@ -60,8 +60,20 @@ const NoteSheet = styled(SheetContent)`
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
 `
 
+/** The button that closes stands beside the title, which can be the long name of a chapter. */
+const besideClose = css`
+  padding-inline-end: 2rem;
+
+  @media (pointer: coarse) { padding-inline-end: 2.5rem; }
+`
+
 const SheetHead = styled(SheetHeader)`
   padding: 0;
+  ${besideClose}
+`
+
+const DialogHead = styled(DialogHeader)`
+  ${besideClose}
 `
 
 /** What the note belongs to, which the dialog can cover. */
@@ -118,7 +130,7 @@ function Frame({ title, describedBy, overPages, changed, onClose, restoreFocus, 
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent {...content}>
-        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <DialogHead><DialogTitle>{title}</DialogTitle></DialogHead>
         {children}
       </DialogContent>
     </Dialog>
