@@ -3,11 +3,15 @@ import { Check, Copy, Pencil, Search, Trash2 } from 'lucide-react'
 import { Toolbar } from 'radix-ui'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
+import { BarHasWords } from '../lib/bar-has-words'
 import type { Area, Size } from '../lib/geometry'
 import { HIGHLIGHT_COLORS, highlightName, type HighlightColor } from '../lib/marks'
 import { colorsOf } from './highlight-colors'
 import { IconControl } from './IconControl'
 import { placeBar } from './place-bar'
+
+/** From this width of the pages on the buttons are words, in px. */
+const WORDS_FROM = 480
 
 const Bar = styled(Toolbar.Root)`
   position: absolute;
@@ -15,7 +19,7 @@ const Bar = styled(Toolbar.Root)`
   left: 0;
   display: grid;
   width: max-content;
-  max-width: min(22rem, calc(100% - 1rem));
+  max-width: calc(100% - 1rem);
   gap: var(--space-xs);
   padding: var(--space-xs);
   border: 1px solid var(--color-border);
@@ -43,6 +47,7 @@ const Swatch = styled.span`
 
 const Words = styled.p`
   ${textRole('body-sm')}
+  max-width: 22rem;
   max-height: 6rem;
   margin: 0;
   padding: var(--space-xs) var(--space-sm);
@@ -102,46 +107,56 @@ export function HighlightBar({
   return (
     <Bar ref={bar} aria-label={chosen ? highlightName(chosen) : 'Selected words'}>
       <Buttons ref={ref}>
-        <IconControl label="Copy" wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>} onClick={onCopy}>
-          <Copy />
-        </IconControl>
-        <IconControl
-          label={search.label}
-          wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
-          onClick={search.run}
-        >
-          <Search />
-        </IconControl>
-        {HIGHLIGHT_COLORS.map(color => (
+        <BarHasWords value={stage.width >= WORDS_FROM}>
           <IconControl
-            key={color}
-            label={highlightName(color)}
-            aria-pressed={color === chosen}
+            label="Copy"
+            word="Copy"
+            wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
+            onClick={onCopy}
+          >
+            <Copy />
+          </IconControl>
+          <IconControl
+            label={search.label}
+            word="Search"
+            wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
+            onClick={search.run}
+          >
+            <Search />
+          </IconControl>
+          {HIGHLIGHT_COLORS.map(color => (
+            <IconControl
+              key={color}
+              label={highlightName(color)}
+              aria-pressed={color === chosen}
+              disabled={problem !== null}
+              wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
+              onClick={() => onColor(color)}
+            >
+              <Swatch style={colorsOf(color)}>{color === chosen && <Check />}</Swatch>
+            </IconControl>
+          ))}
+          <IconControl
+            data-note-button=""
+            label={noteLabel}
+            word="Note"
             disabled={problem !== null}
             wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
-            onClick={() => onColor(color)}
+            onClick={onNote}
           >
-            <Swatch style={colorsOf(color)}>{color === chosen && <Check />}</Swatch>
+            <Pencil />
           </IconControl>
-        ))}
-        <IconControl
-          data-note-button=""
-          label={noteLabel}
-          disabled={problem !== null}
-          wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
-          onClick={onNote}
-        >
-          <Pencil />
-        </IconControl>
-        {onRemove && (
-          <IconControl
-            label="Remove the highlight"
-            wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
-            onClick={onRemove}
-          >
-            <Trash2 />
-          </IconControl>
-        )}
+          {onRemove && (
+            <IconControl
+              label="Remove the highlight"
+              word="Remove"
+              wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}
+              onClick={onRemove}
+            >
+              <Trash2 />
+            </IconControl>
+          )}
+        </BarHasWords>
       </Buttons>
       {note && <Words>{note}</Words>}
       {problem && <Problem role="status">{problem}</Problem>}

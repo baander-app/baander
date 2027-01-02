@@ -240,6 +240,18 @@ describe('selecting with a mouse', () => {
     expect(announced()).toHaveTextContent('Page 4 of 12')
   })
 
+  it.each([
+    ['words where there is room', 600, ['Copy', 'Search', 'Note']],
+    ['icons on a phone', 390, ['', '', '']],
+  ])('has a bar with %s, under the same names', async (_, width, shown) => {
+    reader.stage = { width, height: 800 }
+    await openWords()
+    // The words stand at the same shares of the page, which is as wide as the stage.
+    drag([width * 0.15, width * 0.7 + (800 - width * 4 / 3) / 2], [width * 0.4, width * 0.7 + (800 - width * 4 / 3) / 2])
+    const names = ['Copy', 'Search this issue', 'Note']
+    expect(names.map(name => bar().getByRole('button', { name }).textContent)).toEqual(shown)
+  })
+
   it('moves a page that is larger than the window from anywhere else', async () => {
     await openWords()
     for (let zoom = 0; zoom < 4; zoom++) press('+')

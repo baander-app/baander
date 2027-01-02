@@ -390,6 +390,23 @@ test('leaves the strip, the way back and the next issue apart on a phone', async
   }
 })
 
+test('has a bar that fits beside the words, with words on its buttons as soon as there is room', async ({ page }) => {
+  await openIssue(page, { readPage: 4, marks: [highlightOver(4, 0, 3, 'yellow')] })
+  for (const [width, text] of [[500, 'CopySearchNoteRemove'], [460, '']] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(picture(page, 4)).toBeVisible()
+    const { x, y } = await placeOf(page, 4, 1)
+    await page.mouse.click(x, y)
+    await expect(bar(page, 'Yellow highlight')).toBeVisible()
+    expect(await bar(page, 'Yellow highlight').textContent()).toBe(text)
+    const place = await box(bar(page, 'Yellow highlight'))
+    expect(place.x).toBeGreaterThanOrEqual(8)
+    expect(place.x + place.width).toBeLessThanOrEqual(width - 8)
+    await page.keyboard.press('Escape')
+    await expect(bar(page, 'Yellow highlight')).toHaveCount(0)
+  }
+})
+
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
