@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_PATH.parents[2]
 SOURCES_MANIFEST = REPO_ROOT / "docker" / "ffmpeg" / "build-script" / "sources.txt"
 MPV_VERSION = "0.42.0"
 MPV_URL = f"https://github.com/mpv-player/mpv/archive/refs/tags/v{MPV_VERSION}.tar.gz"
+# The oldest macOS the client runs on, as in ui/qt/CMakeLists.txt; qt-media-check.py compares each library with it.
+MACOS_MINIMUM = "15.0"
 MPV_SHA256 = "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"
 FFMPEG_ARCHIVE = "FFmpeg-release-8.1.4.tar.gz"
 LIBPLACEBO_ARCHIVE = "libplacebo-7.387.0.tar.gz"
@@ -305,27 +307,38 @@ def apply_patch(source: Path, patch: Path) -> None:
     run(["git", "-C", source, "apply", patch])
 
 
+def macos_library_source() -> str:
+    """MacPorts where it is installed: Homebrew makes no builds for Intel Macs any more."""
+    return "MacPorts" if shutil.which("port") else "Homebrew"
+
+
+def macos_library_roots() -> list[Path]:
+    if macos_library_source() == "MacPorts":
+        root = Path(str(shutil.which("port"))).resolve().parent.parent
+        # The port of OpenSSL 3 keeps a folder of its own.
+        return [root / "libexec" / "openssl3", root]
+    roots: list[Path] = []
+    brew = shutil.which("brew")
+    if brew:
+        for formula in ("openssl@3", "shaderc", "vulkan-loader", "vulkan-headers", "libplacebo", None):
+            result = run([brew, "--prefix", *([formula] if formula else [])], capture=True, check=False)
+            if result.returncode == 0 and result.stdout.strip():
+                roots.append(Path(result.stdout.strip()))
+    return roots
+
+
 def host_env(prefix: Path, platform: str, arch: str) -> dict[str, str]:
     env = os.environ.copy()
     pkg_paths: list[str] = [(prefix / "lib" / "pkgconfig").as_posix()]
     include_paths: list[str] = [(prefix / "include").as_posix()]
     lib_paths: list[str] = [(prefix / "lib").as_posix()]
     if platform == "macos":
-        brew = shutil.which("brew")
-        if brew:
-            for formula in ("openssl@3", "shaderc", "vulkan-loader", "vulkan-headers", "libplacebo"):
-                result = run([brew, "--prefix", formula], capture=True, check=False)
-                base = result.stdout.strip() if result.returncode == 0 else ""
-                if base:
-                    pkg_paths.append(str(Path(base) / "lib" / "pkgconfig"))
-                    include_paths.append(str(Path(base) / "include"))
-                    lib_paths.append(str(Path(base) / "lib"))
-            result = run([brew, "--prefix"], capture=True, check=False)
-            if result.returncode == 0 and result.stdout.strip():
-                brew_prefix = Path(result.stdout.strip())
-                pkg_paths.append(str(brew_prefix / "lib" / "pkgconfig"))
-                include_paths.append(str(brew_prefix / "include"))
-                lib_paths.append(str(brew_prefix / "lib"))
+        # clang, CMake and Meson all read it. Without it each takes the version of the SDK or of this computer.
+        env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_MINIMUM
+        for root in macos_library_roots():
+            pkg_paths.append(str(root / "lib" / "pkgconfig"))
+            include_paths.append(str(root / "include"))
+            lib_paths.append(str(root / "lib"))
     existing_pc = env.get("PKG_CONFIG_PATH", "")
     if existing_pc:
         pkg_paths.append(existing_pc)
@@ -666,6 +679,7 @@ def write_provenance(prefix: Path, platform: str, arch: str, env: dict[str, str]
     docker_hash = tree_hash(REPO_ROOT / "docker" / "ffmpeg")
     script_hash = sha256_file(SCRIPT_PATH)
     platform_label = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}[platform]
+    library_source = {"macos": macos_library_source(), "windows": "MSYS2", "linux": "the distribution"}[platform]
     platform_flags = {
         "macos": "--enable-videotoolbox --enable-audiotoolbox --install-name-dir=@rpath --enable-vulkan",
         "windows": "--enable-d3d11va --enable-dxva2 --enable-vulkan",
@@ -682,6 +696,7 @@ def write_provenance(prefix: Path, platform: str, arch: str, env: dict[str, str]
         f"FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vulkan --enable-version3 {platform_flags} (H.264/HEVC/VVC/AV1 decoders)",
         f"libplacebo: 7.387.0 commit {LIBPLACEBO_COMMIT} (Vulkan loader, vkGetInstanceProcAddr and Shaderc)",
         f"libmpv: {MPV_VERSION} ({MPV_URL}, sha256:{MPV_SHA256}) built with -Dgpl=false -Dlibmpv=true -Dvulkan=enabled",
+        f"Third-party libraries: {library_source}",
         "License manifest:",
         "  - Bånder Audio Core (libbac): Apache-2.0",
         "  - FFmpeg 8.1: LGPL-2.1-or-later (no GPL or non-free components)",
@@ -773,7 +788,7 @@ def main() -> int:
     if platform == "macos":
         require_tool("install_name_tool")
         require_tool("otool")
-    if platform in ("linux", "windows"):
+    if platform != "macos" or args.arch == "x86_64":
         require_tool("nasm")
 
     stamp = stamp_for(platform, args.arch, {})
