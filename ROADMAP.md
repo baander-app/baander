@@ -135,6 +135,9 @@ Seen before and not reproduced:
   do: a phase long enough for a percentile.
 - `ApplicationInventoryTest::testInterruptedCollectionReturnsSignalAndCleansOwnedResources`
   (interrupt) left its staging folder in `tooling-runner-image` of run 53263348596.
+- `worker-auth.spec.ts`, "a worker stopped by the browser pulls its credentials from the page once": two
+  pulls instead of one in `frontend-quality` of run 53317366491, and 60 of 60 passed on the
+  development machine. A second pull costs one message and nothing else.
 - "Native TLS registry never became ready." within 15 seconds in the registry's HTTP
   contract, in `registry-quality (release)` of run 51498627214. The run kept no server
   log; the contract prints the end of both logs since.
