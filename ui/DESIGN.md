@@ -871,8 +871,8 @@ bar, on Android with the system's media controls. Every client uses the values b
   the fingers in its place. A double tap on words fits their column, with 4 % of the window free at each side and the
   line under the finger in the middle; the next one leads back. On a picture, in a comic, and while the words are on
   their way it leads to 250 %. The zoom stays when the page turns. Escape leads back to the page that fits before it
-  leaves the issue, and so does "Whole page" above the lower bar, which a mouse sees with the bars and a finger also
-  without them. Android's Back does the same, and ends a selection before.
+  leaves the issue, and so does "Whole page" above the lower bar, which goes and comes with the bars.
+  Android's Back does the same, and ends a selection before.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
   global shortcuts while the reader is open.

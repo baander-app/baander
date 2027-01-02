@@ -71,11 +71,11 @@ test('leads from an enlarged page to the fitted one with Escape, before it leave
   const fitted = await restingBox(picture(page, 4))
   await page.keyboard.press('+')
   await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeGreaterThan(fitted.width * 1.2)
-  // A mouse finds the way back with the bars, and a finger also without them.
+  // The way back goes and comes with the bars.
   const whole = button(page, 'Whole page')
-  await expect(whole).toHaveCSS('opacity', '1')
+  await expect(whole.locator('..')).toHaveCSS('opacity', '1')
   await expect(reader(page)).toHaveAttribute('data-rested', 'true', { timeout: 6000 })
-  await expect(whole).toHaveCSS('opacity', '0')
+  await expect(whole.locator('..')).toHaveCSS('opacity', '0')
   await wake(page)
   await whole.click()
   await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeCloseTo(fitted.width, 0)
@@ -362,9 +362,12 @@ test.describe('by touch', () => {
     expect(before.y).toBe(out.y)
     expect(before.x).toBeGreaterThan(out.x + out.width)
     expect(finds.y).toBeGreaterThan(out.y + out.height)
-    // The button stays when the bars go.
+    // Both buttons go with the bars, and a tap brings them back.
     await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
-    await expect(whole).toHaveCSS('opacity', '1')
+    for (const way of [whole, back]) await expect(way.locator('..')).toHaveCSS('opacity', '0')
+    await page.touchscreen.tap(PHONE.width / 2, 200)
+    await expect(page.locator('[data-rested]')).toHaveCount(0)
+    for (const way of [whole, back]) await expect(way.locator('..')).toHaveCSS('opacity', '1')
     await whole.tap()
     await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeCloseTo(fitted.width, 0)
     await expect(whole).toHaveCount(0)

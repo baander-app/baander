@@ -1,7 +1,6 @@
 import { ChevronRight, ChevronLeft } from 'lucide-react'
 import styled from 'styled-components'
 import { BackOffer } from '@/features/reader/components/BackOffer'
-import { STAYS } from '@/features/reader/components/reader-frame'
 import { Offer, OfferedName, OfferNames, WayRows } from '@/features/reader/components/way-on-styles'
 import { textRole } from '@/shared/theme'
 import type { ReactNode, Ref } from 'react'
@@ -13,19 +12,6 @@ const Rows = styled(WayRows)`
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-`
-
-/** A finger has no Escape key, so it finds the button also while the bars are away. */
-const Shrink = styled(Offer)`
-  transition: opacity 120ms ease-out;
-
-  @media (pointer: coarse) { [data-rested] && { pointer-events: auto; } }
-  @media not (pointer: coarse) {
-    [data-rested] && {
-      opacity: 0;
-      pointer-events: none;
-    }
-  }
 `
 
 const StripCard = styled.div`
@@ -98,7 +84,7 @@ export function WayOn({
 
   return (
     <Rows ref={ref}>
-      {onShrink && <Shrink variant="ghost" {...STAYS} onClick={onShrink}>Whole page</Shrink>}
+      {onShrink && <Offer variant="ghost" onClick={onShrink}>Whole page</Offer>}
       {returnPage !== null && <BackOffer to={`page ${returnPage}`} onGoBack={onGoBack} />}
       {(isEndOfTitle || offers.some(({ neighbour }) => neighbour)) && (
         <AtEnd>
