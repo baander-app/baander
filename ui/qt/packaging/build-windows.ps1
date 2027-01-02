@@ -130,7 +130,9 @@ $qmlDir = Join-Path $repoRoot "ui\qt\qml"
 $bookQmlDir = Join-Path $repoRoot "ui\qt\src\books"
 # MSYS2 builds Qt WebEngine with its own ICU library, and windeployqt gives up without the data file of Qt's. What belongs
 # to the browser follows below.
-$deployArgs = @("--release", "--compiler-runtime", "--no-translations", "--no-webenginecore", "--qmldir", $qmlDir, "--qmldir", $bookQmlDir, "--dir", $stageDir, $stageExe, $stageBookModule)
+$deployArgs = @("--release", "--compiler-runtime", "--no-translations", "--no-webenginecore",
+    # Qt WebEngine links the module for positions, which the app does not use. One of its plugins wants a serial port.
+    "--skip-plugin-types", "position,qmltooling", "--qmldir", $qmlDir, "--qmldir", $bookQmlDir, "--dir", $stageDir, $stageExe, $stageBookModule)
 & $windeployqtPath @deployArgs
 if ($LASTEXITCODE -ne 0) { Fail "windeployqt failed with exit status $LASTEXITCODE" }
 
