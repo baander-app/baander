@@ -7,6 +7,8 @@
 
 #include "local_http_server.h"
 
+#include "../private_file.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -15,8 +17,6 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
-
-#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -100,13 +100,9 @@ private slots:
         tokens.scope = u"profile library"_s;
         QVERIFY2(fixture.store.saveTokens(member.id, tokens, &error), qPrintable(error));
 
-        struct stat memberStat {};
-        QCOMPARE(::stat(QFile::encodeName(fixture.store.membersFilePath()).constData(), &memberStat), 0);
-        QCOMPARE(memberStat.st_mode & 07777, 0600);
-        struct stat tokenStat {};
+        QVERIFY(baander::tests::isPrivateFile(fixture.store.membersFilePath()));
         const QString tokenPath = fixture.store.tokenFilePath(member.id);
-        QCOMPARE(::stat(QFile::encodeName(tokenPath).constData(), &tokenStat), 0);
-        QCOMPARE(tokenStat.st_mode & 07777, 0600);
+        QVERIFY(baander::tests::isPrivateFile(tokenPath));
 
         MemberStore reloaded(fixture.store.directory());
         QCOMPARE(reloaded.count(), 1);

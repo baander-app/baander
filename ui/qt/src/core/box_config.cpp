@@ -13,11 +13,15 @@
 #include <QStringList>
 #include <QUuid>
 
+#ifdef Q_OS_WIN
+#include <QSaveFile>
+#else
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 namespace baander::core {
 
@@ -26,11 +30,6 @@ namespace {
 void setError(QString *error, const QString &message)
 {
     if (error != nullptr) *error = message;
-}
-
-QString errnoText()
-{
-    return QString::fromLocal8Bit(std::strerror(errno));
 }
 
 QString replaceConfigValue(QString text, const QString &key, const QString &value, bool *found)
@@ -72,6 +71,36 @@ QString replaceConfigValue(QString text, const QString &key, const QString &valu
     }
     if (found != nullptr) *found = replaced;
     return result;
+}
+
+#ifdef Q_OS_WIN
+
+bool atomicWriteConfig(const QString &path, const QByteArray &data, QString *error)
+{
+    const QFileInfo info(path);
+    if (!QDir().mkpath(info.absolutePath())) {
+        setError(error, QStringLiteral("Could not create directory %1.").arg(info.absolutePath()));
+        return false;
+    }
+    if (info.isSymLink()) {
+        setError(error, QStringLiteral("Refusing to write box configuration %1 because it is a symbolic link.").arg(path));
+        return false;
+    }
+    if (info.exists() && !info.isFile()) {
+        setError(error, QStringLiteral("Box configuration %1 is not a regular file.").arg(path));
+        return false;
+    }
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit()) return true;
+    setError(error, QStringLiteral("Could not write %1: %2").arg(path, file.errorString()));
+    return false;
+}
+
+#else
+
+QString errnoText()
+{
+    return QString::fromLocal8Bit(std::strerror(errno));
 }
 
 bool atomicWriteConfig(const QString &path, const QByteArray &data, QString *error)
@@ -159,6 +188,8 @@ bool atomicWriteConfig(const QString &path, const QByteArray &data, QString *err
     }
     return true;
 }
+
+#endif
 
 bool readConfigText(const QString &path, QString *text, QString *error)
 {

@@ -1,27 +1,22 @@
 #include "playback/mpv_player.h"
 #include "playback/output_capabilities.h"
 
-#include <QDir>
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QFile>
-#include <QSet>
+#include <QHostAddress>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
+#include <QTimer>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cmath>
-#include <mutex>
-#include <thread>
-#include <vector>
-
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <memory>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 using namespace baander::playback;
@@ -38,32 +33,22 @@ struct SparseY4m
 
 bool createSparseY4m(const QString &path, int width, int height, int fps, int frames, SparseY4m *out)
 {
-    const int fd = ::open(QFile::encodeName(path).constData(), O_CREAT | O_TRUNC | O_WRONLY, 0600);
-    if (fd < 0) return false;
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
     const QByteArray header = QStringLiteral("YUV4MPEG2 W%1 H%2 F%3:1 Ip A1:1 C420jpeg\n")
                                   .arg(width)
                                   .arg(height)
                                   .arg(fps)
                                   .toUtf8();
-    if (::pwrite(fd, header.constData(), header.size(), 0) != header.size()) {
-        ::close(fd);
-        return false;
-    }
     const qint64 payload = static_cast<qint64>(width) * height * 3 / 2;
     const qint64 stride = payload + 6;
-    for (int i = 0; i < frames; ++i) {
-        const off_t offset = header.size() + static_cast<qint64>(i) * stride;
-        if (::pwrite(fd, "FRAME\n", 6, offset) != 6) {
-            ::close(fd);
-            return false;
-        }
-    }
     const qint64 total = header.size() + static_cast<qint64>(frames) * stride;
-    if (::ftruncate(fd, total) != 0) {
-        ::close(fd);
-        return false;
+    // The pictures stay a hole, which reads as zeroes.
+    if (!file.resize(total) || file.write(header) != header.size()) return false;
+    for (int i = 0; i < frames; ++i) {
+        if (!file.seek(header.size() + static_cast<qint64>(i) * stride) || file.write("FRAME\n") != 6) return false;
     }
-    ::close(fd);
+    if (!file.flush()) return false;
     out->path = path;
     out->headerSize = header.size();
     out->frameSize = payload;
@@ -72,16 +57,14 @@ bool createSparseY4m(const QString &path, int width, int height, int fps, int fr
 }
 
 /**
- * Serves a sparse y4m over HTTP with Range support from per-connection threads. Once the
- * server has sent `stallAfterBytes`, it stops sending for `stallDuration` while mpv plays
- * from its demuxer buffer.
+ * Serves a sparse y4m over HTTP with Range support from a thread of its own. Once the server has
+ * sent `stallAfterBytes`, it stops sending for `stallDuration` while mpv plays from its demuxer buffer.
  */
 class StallingHttpServer
 {
 public:
-    StallingHttpServer(const QString &path, qint64 totalSize, qint64 stallAfterBytes,
-                       std::chrono::milliseconds stallDuration)
-        : fd_(::open(QFile::encodeName(path).constData(), O_RDONLY))
+    StallingHttpServer(QString path, qint64 totalSize, qint64 stallAfterBytes, std::chrono::milliseconds stallDuration)
+        : path_(std::move(path))
         , totalSize_(totalSize)
         , stallAfterBytes_(stallAfterBytes)
         , stallDuration_(stallDuration)
@@ -92,47 +75,29 @@ public:
 
     bool start()
     {
-        if (fd_ < 0) return false;
-        listenFd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (listenFd_ < 0) return false;
-        int yes = 1;
-        ::setsockopt(listenFd_, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_port = 0;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        if (::bind(listenFd_, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0
-            || ::listen(listenFd_, 16) != 0) {
-            return false;
-        }
-        socklen_t length = sizeof(address);
-        if (::getsockname(listenFd_, reinterpret_cast<sockaddr *>(&address), &length) != 0) return false;
-        port_ = ntohs(address.sin_port);
-        acceptThread_ = std::thread([this] { acceptLoop(); });
-        return true;
+        thread_.start();
+        server_.moveToThread(&thread_);
+        bool listening = false;
+        QMetaObject::invokeMethod(&server_, [this, &listening] {
+            QObject::connect(&server_, &QTcpServer::newConnection, &server_, [this] {
+                while (QTcpSocket *socket = server_.nextPendingConnection()) accept(socket);
+            });
+            listening = server_.listen(QHostAddress::LocalHost, 0);
+            port_ = server_.serverPort();
+        }, Qt::BlockingQueuedConnection);
+        return listening;
     }
 
     void stop()
     {
-        stop_.store(true);
-        {
-            std::lock_guard lock(clientsMutex_);
-            for (const int client : clients_) ::shutdown(client, SHUT_RDWR);
-        }
-        if (listenFd_ >= 0) {
-            ::shutdown(listenFd_, SHUT_RDWR);
-            ::close(listenFd_);
-            listenFd_ = -1;
-        }
-        if (acceptThread_.joinable()) acceptThread_.join();
-        for (std::thread &worker : workers_) {
-            if (worker.joinable()) worker.join();
-        }
-        workers_.clear();
-        if (fd_ >= 0) {
-            ::close(fd_);
-            fd_ = -1;
-        }
+        if (!thread_.isRunning()) return;
+        QMetaObject::invokeMethod(&server_, [this] {
+            server_.close();
+            for (QTcpSocket *socket : server_.findChildren<QTcpSocket *>()) delete socket;
+            server_.moveToThread(nullptr);
+        }, Qt::BlockingQueuedConnection);
+        thread_.quit();
+        thread_.wait();
     }
 
     QString url() const
@@ -144,141 +109,90 @@ public:
     qint64 bytesSent() const { return bytesSent_.load(); }
 
 private:
-    void acceptLoop()
+    struct Answer
     {
-        while (!stop_.load()) {
-            pollfd pfd{};
-            pfd.fd = listenFd_;
-            pfd.events = POLLIN;
-            const int ready = ::poll(&pfd, 1, 200);
-            if (ready <= 0) continue;
-            const int client = ::accept(listenFd_, nullptr, nullptr);
-            if (client < 0) continue;
-            workers_.emplace_back([this, client] {
-                serve(client);
-                {
-                    std::lock_guard lock(clientsMutex_);
-                    clients_.remove(client);
-                }
-                ::close(client);
-            });
-        }
+        QFile file;
+        qint64 offset = 0;
+        /** One past the last byte. */
+        qint64 end = 0;
+    };
+
+    void accept(QTcpSocket *socket)
+    {
+        QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket, request = QByteArray()]() mutable {
+            request += socket->readAll();
+            if (!request.contains("\r\n\r\n")) return;
+            answer(socket, std::exchange(request, {}));
+        });
     }
 
-    bool writeAll(int socket, const char *data, qint64 size)
+    void answer(QTcpSocket *socket, const QByteArray &request)
     {
-        qint64 sent = 0;
-        while (sent < size && !stop_.load()) {
-            const ssize_t written = ::send(socket, data + sent, static_cast<size_t>(size - sent), MSG_NOSIGNAL);
-            if (written < 0) {
-                if (errno == EINTR) continue;
-                return false;
-            }
-            if (written == 0) return false;
-            sent += written;
-        }
-        return sent == size;
-    }
-
-    void waitOutStall()
-    {
-        if (!stallStarted_.exchange(true)) {
-            stallDeadline_ = std::chrono::steady_clock::now() + stallDuration_;
-        }
-        while (!stop_.load() && !stallFinished_.load()) {
-            if (std::chrono::steady_clock::now() >= stallDeadline_) {
-                stallFinished_.store(true);
-                break;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        }
-    }
-
-    void serve(int client)
-    {
-        {
-            std::lock_guard lock(clientsMutex_);
-            clients_.insert(client);
-        }
-        QByteArray request;
-        char chunk[4096];
-        while (!request.contains("\r\n\r\n") && !stop_.load()) {
-            pollfd pfd{};
-            pfd.fd = client;
-            pfd.events = POLLIN;
-            if (::poll(&pfd, 1, 200) <= 0) continue;
-            const ssize_t read = ::recv(client, chunk, sizeof(chunk), 0);
-            if (read <= 0) return;
-            request.append(chunk, static_cast<int>(read));
-        }
-        if (request.isEmpty()) return;
         const QList<QByteArray> lines = request.left(request.indexOf("\r\n\r\n")).split('\n');
-        const QList<QByteArray> requestLine = lines.value(0).trimmed().split(' ');
-        const bool head = requestLine.value(0) == "HEAD";
-        qint64 start = 0;
-        qint64 end = totalSize_ - 1;
+        auto body = std::make_shared<Answer>();
+        body->end = totalSize_;
         bool partial = false;
-        for (int i = 1; i < lines.size(); ++i) {
-            const QByteArray line = lines.at(i).trimmed();
-            if (line.toLower().startsWith("range: bytes=")) {
-                const QByteArray range = line.mid(13);
-                const QList<QByteArray> parts = range.split('-');
-                bool ok = false;
-                const qlonglong parsed = parts.value(0).toLongLong(&ok);
-                if (ok) {
-                    start = parsed;
-                    partial = true;
-                }
-                if (parts.size() > 1 && !parts.at(1).isEmpty()) {
-                    bool endOk = false;
-                    const qlonglong parsedEnd = parts.at(1).toLongLong(&endOk);
-                    if (endOk) end = parsedEnd;
-                }
-            }
+        for (const QByteArray &line : lines.sliced(1)) {
+            if (!line.toLower().startsWith("range: bytes=")) continue;
+            const QList<QByteArray> range = line.mid(13).trimmed().split('-');
+            partial = true;
+            body->offset = qBound<qint64>(0, range.value(0).toLongLong(), totalSize_);
+            if (!range.value(1).isEmpty()) body->end = qBound(body->offset, range.at(1).toLongLong() + 1, totalSize_);
         }
-        start = qBound<qint64>(0, start, totalSize_);
-        end = qBound<qint64>(start - 1, end, totalSize_ - 1);
-        const qint64 length = end - start + 1;
         QByteArray headers = partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
-        headers += "Content-Type: application/octet-stream\r\n";
-        headers += "Accept-Ranges: bytes\r\n";
+        headers += "Content-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\n";
         if (partial) {
-            headers += "Content-Range: bytes " + QByteArray::number(start) + '-'
-                + QByteArray::number(end) + '/' + QByteArray::number(totalSize_) + "\r\n";
+            headers += "Content-Range: bytes " + QByteArray::number(body->offset) + '-' + QByteArray::number(body->end - 1) + '/'
+                + QByteArray::number(totalSize_) + "\r\n";
         }
-        headers += "Content-Length: " + QByteArray::number(length) + "\r\n";
-        headers += "Connection: close\r\n\r\n";
-        if (!writeAll(client, headers.constData(), headers.size()) || head) return;
-
-        QByteArray buffer(1024 * 1024, Qt::Uninitialized);
-        qint64 offset = start;
-        while (offset < end + 1 && !stop_.load()) {
-            if (stallStarted_.load() && !stallFinished_.load()) waitOutStall();
-            if (bytesSent_.load() >= stallAfterBytes_ && !stallStarted_.load()) waitOutStall();
-            const qint64 toRead = std::min<qint64>(buffer.size(), end + 1 - offset);
-            const ssize_t read = ::pread(fd_, buffer.data(), static_cast<size_t>(toRead), offset);
-            if (read <= 0) break;
-            if (!writeAll(client, buffer.constData(), read)) break;
-            offset += read;
-            bytesSent_.fetch_add(read);
+        headers += "Content-Length: " + QByteArray::number(body->end - body->offset) + "\r\nConnection: close\r\n\r\n";
+        socket->write(headers);
+        body->file.setFileName(path_);
+        if (lines.first().startsWith("HEAD") || !body->file.open(QIODevice::ReadOnly)) {
+            socket->disconnectFromHost();
+            return;
         }
+        QObject::connect(socket, &QTcpSocket::bytesWritten, socket, [this, socket, body] { send(socket, *body); });
+        send(socket, *body);
     }
 
-    int fd_ = -1;
-    int listenFd_ = -1;
+    /** Hands the socket more once it has little left, and comes back after a stall. */
+    void send(QTcpSocket *socket, Answer &body)
+    {
+        constexpr qint64 kBlock = 1024 * 1024;
+        while (socket->bytesToWrite() < kBlock && body.offset < body.end) {
+            if (const auto left = stallLeft(); left.count() > 0) {
+                QTimer::singleShot(left, socket, [this, socket] { emit socket->bytesWritten(0); });
+                return;
+            }
+            body.file.seek(body.offset);
+            const QByteArray block = body.file.read(std::min(kBlock, body.end - body.offset));
+            if (block.isEmpty()) break;
+            socket->write(block);
+            body.offset += block.size();
+            bytesSent_.fetch_add(block.size());
+        }
+        if (body.offset >= body.end) socket->disconnectFromHost();
+    }
+
+    std::chrono::milliseconds stallLeft()
+    {
+        if (bytesSent_.load() < stallAfterBytes_) return {};
+        if (!stallStarted_.exchange(true)) stall_.setRemainingTime(stallDuration_);
+        return std::chrono::ceil<std::chrono::milliseconds>(stall_.remainingTimeAsDuration());
+    }
+
+    QString path_;
     quint16 port_ = 0;
     qint64 totalSize_ = 0;
     qint64 stallAfterBytes_ = 0;
     std::chrono::milliseconds stallDuration_;
-    std::atomic<bool> stop_{false};
+    QDeadlineTimer stall_;
     std::atomic<bool> stallStarted_{false};
-    std::atomic<bool> stallFinished_{false};
-    std::chrono::steady_clock::time_point stallDeadline_{};
     std::atomic<qint64> bytesSent_{0};
-    std::thread acceptThread_;
-    std::vector<std::thread> workers_;
-    std::mutex clientsMutex_;
-    QSet<int> clients_;
+    QTcpServer server_;
+    QThread thread_;
 };
 
 } // namespace
