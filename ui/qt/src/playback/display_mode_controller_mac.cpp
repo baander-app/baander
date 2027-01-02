@@ -93,7 +93,7 @@ QList<ModeEntry> copyUsableModes(CGDirectDisplayID displayId, CGDisplayModeRef c
         entry.refreshHz = refresh;
         entry.isCurrent = currentMode != nullptr && currentRefresh > 0
             && width == pixelWidth && height == pixelHeight
-            && std::abs(refresh - currentRefresh) <= kMaxRelativeDifference * refresh;
+            && std::abs(refresh - currentRefresh) <= DisplayModeController::kMaxRelativeDifference * refresh;
         CGDisplayModeRetain(mode);
         result.append(ModeEntry{entry, mode});
     }
