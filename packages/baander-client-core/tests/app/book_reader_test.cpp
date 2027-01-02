@@ -131,12 +131,12 @@ TEST_CASE_FIXTURE(Fixture, "the bar names the chapter, the share that is read an
 {
     const auto reader = open();
     CHECK(reader->value()["chapterText"] == Json("Nordvejen"));
-    // Up to the last word in sight, while a place is named by what stands before it.
+    // Up to the last word in sight, also in the name of the place.
     CHECK(reader->value()["shareText"] == Json("42\u00a0%"));
-    CHECK(reader->value()["placeText"] == Json("Nordvejen, 30\u00a0%"));
+    CHECK(reader->value()["placeText"] == Json("Nordvejen, 42\u00a0%"));
     CHECK(reader->value()["shownText"] == Json("Nordvejen, 42\u00a0%"));
     CHECK(reader->value()["timeLeftText"] == Json("Less than a minute left in this chapter"));
-    CHECK(reader->value()["share"] == Json(0.3));
+    CHECK(reader->value()["share"] == Json(0.425));
     CHECK(act("books.nameShare", R"({"share": 0.75})").value["text"] == Json("Broen, 75\u00a0%"));
     see("turn", 1, 0, 400);
     CHECK(reader->value()["chapterText"] == Json(""));
@@ -248,6 +248,18 @@ TEST_CASE_FIXTURE(Fixture, "what the engine still says of the text before is not
     CHECK(position()["character"] == Json(300));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a look at the text before is no reading while the changed one is on its way")
+{
+    const auto reader = open();
+    revision = "77aa";
+    see("turn", 2, 700, 900);
+    REQUIRE(reports());
+    see("jump", 3, 0, 400);
+    answer("PUT /api/books/fyr/position", R"({"message": "Changed", "details": {"reason": "book_changed"}})", 409);
+    clock.advance(1min);
+    CHECK_FALSE(reports());
+}
+
 TEST_CASE_FIXTURE(Fixture, "whoever moves on before the first page is there is followed all the same")
 {
     const auto reader = load();
@@ -306,6 +318,132 @@ TEST_CASE_FIXTURE(Fixture, "a jump is a look, and counts from the next turn")
     CHECK(reader->value()["turned"] == Json(true));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a place that a jump or a search led to is reported after a look of twenty seconds")
+{
+    SUBCASE("after a jump")
+    {
+        const auto reader = open();
+        see("jump", 3, 0, 400);
+        clock.advance(15s);
+        // Another width of the pages is no other place.
+        see("layout", 3, 0, 300);
+        clock.advance(4s);
+        CHECK(reader->value()["turned"] == Json(false));
+        CHECK_FALSE(std::ranges::contains(asking(), std::string("PUT /api/books/fyr/position")));
+        clock.advance(1s);
+        CHECK(reader->value()["turned"] == Json(true));
+        REQUIRE(reports());
+        CHECK(position()["section"] == Json(3));
+        CHECK(position()["end"]["character"] == Json(300));
+        CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+    }
+    SUBCASE("where a search opened the book")
+    {
+        const auto reader = load(R"({"bookId": "fyr", "place": {"section": 2, "character": 900}})");
+        giveFiles();
+        hear(R"({"type": "ready"})");
+        REQUIRE_FALSE(command("open").isNull());
+        see("open", 2, 900, 1400);
+        clock.advance(20s);
+        REQUIRE(reports());
+        CHECK(position()["character"] == Json(900));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a look is no reading while nobody sees the pages, nor where the book would count as read")
+{
+    SUBCASE("while the app is out of sight")
+    {
+        const auto reader = open();
+        see("jump", 3, 0, 400);
+        clock.advance(15s);
+        (*reader->commands)(WatchCommand::Hide);
+        clock.advance(1min);
+        CHECK_FALSE(reports());
+        (*reader->commands)(WatchCommand::Show);
+        clock.advance(5s);
+        CHECK(reports());
+    }
+    SUBCASE("while a panel lies over them")
+    {
+        const auto reader = open();
+        act("books.cover", R"({"covered": true})");
+        see("jump", 3, 0, 400);
+        clock.advance(1min);
+        CHECK_FALSE(reports());
+        act("books.cover", R"({"covered": false})");
+        clock.advance(20s);
+        CHECK(reports());
+    }
+    SUBCASE("on the last page")
+    {
+        const auto reader = open();
+        see("jump", 3, 600, 1000);
+        clock.advance(1min);
+        CHECK_FALSE(reports());
+        CHECK(reader->value()["turned"] == Json(false));
+    }
+    SUBCASE("at the back matter")
+    {
+        backMatter = R"({"section": 3, "character": 300})";
+        const auto reader = open();
+        see("jump", 3, 0, 400);
+        clock.advance(1min);
+        CHECK_FALSE(reports());
+    }
+    SUBCASE("on the last page that a view shows again which had to begin anew")
+    {
+        const auto reader = open();
+        see("jump", 3, 600, 1000);
+        hear(R"({"type": "ready"})");
+        commands();
+        see("open", 3, 600, 1000);
+        clock.advance(1min);
+        CHECK_FALSE(reports());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "the way back makes the place before the jump that of the member again")
+{
+    const auto reader = open();
+    SUBCASE("after they have read elsewhere")
+    {
+        see("turn", 2, 700, 1100);
+        see("jump", 3, 0, 400);
+        see("turn", 3, 400, 800);
+        REQUIRE(reports());
+        answer("PUT /api/books/fyr/position", "{}");
+        act("books.goBack");
+        see("jump", 2, 700, 1100);
+        REQUIRE(reports());
+        CHECK(position()["character"] == Json(700));
+    }
+    SUBCASE("and reports nothing where nothing was reported")
+    {
+        see("jump", 3, 0, 400);
+        act("books.goBack");
+        see("jump", 2, 200, 700);
+        clock.advance(1min);
+        CHECK_FALSE(reports());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a bookmark and the way back stand at the word that the engine holds on to")
+{
+    const auto reader = open();
+    // The panel beside the pages has made them narrower.
+    see("layout", 2, 400, 950, 900);
+    call("books.switchBookmark", "{}");
+    answer("PUT /api/books/fyr/bookmarks/2/900", R"({"publicId": "b3", "kind": "bookmark", "section": 2, "start": 900, "chapter": "Nordvejen", "progress": 0.475})");
+    see("layout", 2, 800, 1300, 900);
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+
+    see("jump", 3, 0, 400);
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 57\u00a0%"));
+    act("books.goBack");
+    CHECK(command("go")["to"] == json(R"({"section": 2, "character": 900})"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "another size of the text is no reading")
 {
     const auto reader = open();
@@ -343,12 +481,13 @@ TEST_CASE_FIXTURE(Fixture, "each jump leaves a way back, which is no jump itself
     see("turn", 1, 500, 1000);
     // The engine jumps by itself for the keys Home and End.
     see("jump", 3, 0, 1000);
-    CHECK(reader->value()["returnLabel"] == Json("Back to 12\u00a0%"));
+    // The share is the one that the lower bar showed there.
+    CHECK(reader->value()["returnLabel"] == Json("Back to 25\u00a0%"));
 
     act("books.goBack");
     CHECK(command("go")["to"] == json(R"({"section": 1, "character": 500})"));
     see("jump", 1, 500, 1000);
-    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 30\u00a0%"));
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
     act("books.goBack");
     see("jump", 2, 200, 700);
     CHECK(reader->value()["returnLabel"] == Json(""));
@@ -388,6 +527,14 @@ TEST_CASE_FIXTURE(Fixture, "a tap turns at the edges, and shows the controls in 
     CHECK(reader->value()["taps"] == Json(2));
     hear(R"({"type": "tap", "zone": "middle", "hand": "mouse"})");
     CHECK(reader->value()["taps"] == Json(2));
+
+    // At an edge where nothing follows it is one like any other.
+    act("books.setView", R"({"pages": "one"})");
+    see("turn", 3, 600, 1000);
+    commands();
+    hear(R"({"type": "tap", "zone": "right", "hand": "finger"})");
+    CHECK(command("turn").isNull());
+    CHECK(reader->value()["taps"] == Json(3));
 }
 
 TEST_CASE_FIXTURE(Fixture, "one press sets a bookmark at the first words, and the next takes all in sight away")

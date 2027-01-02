@@ -13,6 +13,7 @@
 #include "baander/client/library/book_outline.h"
 #include "baander/client/library/book_view.h"
 #include "baander/client/library/reading_positions.h"
+#include "baander/client/library/time_in_sight.h"
 
 #include <memory>
 #include <optional>
@@ -29,8 +30,9 @@ namespace baander::client {
  * opens, because another device may have left a later place than a list knows, and not again, because an open page must not
  * turn by itself.
  *
- * It opens at the place that is asked for, as by the result of a search, or without one where the member stopped. Only a
- * turn and a scroll tell where somebody reads, so a jump is reported only once the member goes on from there.
+ * It opens at the place that is asked for, as by the result of a search, or without one where the member stopped. A turn and a
+ * scroll tell where somebody reads, and so does a longer stay at the place that a jump or a search led to. At the end of the
+ * book, and in notes that only a link leads to, a stay tells nothing, because the server would call the book read.
  */
 class BookReader
 {
@@ -59,6 +61,8 @@ public:
     void retry();
     /** While it is out of sight the marks are not read again. The app may end then, so the place goes out at once. */
     void setShown(bool shown);
+    /** Whether something of the app lies over all of the pages, such as a panel in a narrow window. */
+    void setCovered(bool covered);
 
     /** An event of the engine, as its messages name them. */
     void hear(const Json &event);
@@ -94,7 +98,7 @@ public:
     std::string selectedText() const;
     /** Makes a highlight of the selected words. When that fails they are selected again. */
     void highlight(const std::string &color, const std::string &note, BookMarks::Report report);
-    /** Sets a bookmark at the first character in sight, or takes all bookmarks in sight away. */
+    /** Sets a bookmark at the character that the engine holds on to, or takes all bookmarks in sight away. */
     void switchBookmark(BookMarks::Report report);
     void closeNote();
     /** Jumps to the note that is open. */
@@ -137,10 +141,19 @@ private:
     {
         BookPlace start;
         BookPlace end;
+        /** A character that stays in sight when the size or the look of the pages changes. */
+        BookPlace held;
         double shareStart = 0;
         double shareEnd = 0;
         std::optional<std::size_t> chapter;
         std::vector<Page> pages;
+    };
+    /** What was in sight before a jump. */
+    struct Left
+    {
+        BookPlace place;
+        /** With the share that the lower bar showed there. */
+        std::string name;
     };
     struct Selected
     {
@@ -185,6 +198,14 @@ private:
     void closeBar();
     void go(Json target);
     void see(const Json &event);
+    /** Reports the pages in sight as the place of the member. */
+    void stand();
+    /** Somebody has looked at the pages in sight for a while. */
+    void stay();
+    /** Counts the time that a place is looked at, where that can become the place of the member. */
+    void followLook();
+    /** Whether there are pages after those in sight, or before them. */
+    bool hasPages(bool after) const;
     void hearSelection(const Json &selected);
     void hearTap(const Json &event);
     void hearLink(const Json &to);
@@ -233,11 +254,17 @@ private:
     Json toldFinds_;
 
     std::optional<Sight> sight_;
-    /** Where the jumps began, the last one at the end. */
-    std::vector<BookPlace> jumps_;
+    /** Of each jump that was not taken back, the last one at the end. */
+    std::vector<Left> jumps_;
     /** Whether the pages that come next are those before a jump, which is none itself. */
     bool isReturning_ = false;
+    /** Whether a jump or a link led to the pages in sight, and nobody has stayed or read on there yet. */
+    bool isLooking_ = false;
+    bool isCovered_ = false;
+    TimeInSight look_;
     bool hasTurned_ = false;
+    /** Whether a place of this text was reported. */
+    bool hasStood_ = false;
     std::optional<Selected> selected_;
     /** The highlight whose bar is open, by its key, and where it stands. */
     std::string pressed_;

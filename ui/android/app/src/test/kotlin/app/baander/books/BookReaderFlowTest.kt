@@ -209,12 +209,14 @@ class BookReaderFlowTest {
     fun aChapterOpensAndOnAPhoneThePanelMakesRoomForIt() {
         open()
         compose.press("Contents and bookmarks")
+        assertEquals("""{"covered":true}""", core.last("books.cover"))
         chapter("The Road North").assertIsSelected()
         chapter("Part Two").assertDoesNotExist()
         compose.press("A Letter from the Office")
         awaitPages("A Letter from the Office, 70\u00a0%")
         assertEquals("""{"place":{"section":1,"character":28000}}""", core.last("books.goTo"))
         assertFalse(hasPanel())
+        assertEquals("""{"covered":false}""", core.last("books.cover"))
         compose.press("Back to $HERE")
         awaitPages(HERE)
     }

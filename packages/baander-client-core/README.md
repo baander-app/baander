@@ -342,9 +342,9 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64`, which also says what is bookmarked |
 | `before`, `after` | whether there is something to turn to |
 | `direction`, `rightToLeft` | `leftToRight` or `rightToLeft`, as the member reads the title, and whether it is the second |
-| `leftTurn`, `rightTurn` | what the button at the left and at the right does, and a tap at that edge: the `step` for `reading.turn`, its `label`, `Next page` or `Previous page`, and whether it is `possible` |
+| `leftTurn`, `rightTurn` | what the button at the left and at the right does: the `step` for `reading.turn`, its `label`, `Next page` or `Previous page`, and whether it is `possible` |
 | `offersSearch` | whether the issue has words or may get them. It is false for a comic, and an app then has no button, no tab and no keys for the search |
-| `turned` | whether the member turned to the shown page. It is false when the issue opens and after a jump. From the first turn on an app no longer asks for the `page` of a search result when it opens the issue again, for example from its history |
+| `turned` | whether the member turned to the shown page, or has looked at it for 20 seconds, see below. It is false when the issue opens and after a jump. Once it is true an app no longer asks for the `page` of a search result when it opens the issue again, for example from its history |
 | `returnPage`, `returnLabel` | the page that `reading.goBack` leads to, 0 for none, and `Back to page 12` |
 | `nextIssue`, `previousIssue` | on the last page the next newer issue of the title, on the first page the one before: `issueId`, `name` and `label`, such as `Next issue: 24 December 2026`. Otherwise null |
 | `bookmark` | about the `page` that the reader stands at, also when two are shown: whether it is `set`, its `note`, the `label` of the button, and whether the change is `pending` at the server |
@@ -360,6 +360,15 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `ribbonAtLeft`, whether the ribbon of a bookmark stands at its left corner instead of the right one, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `smallPicture`, 240 or 0, `waitingText`, `problemText`, `mayRetry` and `retryLabel`, see below, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `selected` and `cursor`, see below |
 | `taps` | how many single taps there were, each of which shows or hides the controls |
 | `controlsRest` | after how many milliseconds without input the controls go away |
+
+An app passes on each finger, the left button of a mouse and the wheel, and decides nothing about them:
+
+- A tap of a finger within an eighth of the width of one page, and at least 48 points, of the left or right edge does what the
+  arrow key of that side does, at once. So an enlarged page moves first, and two quick taps turn twice. Any other tap waits
+  300 ms for a second one, which zooms in or out, and then counts in `taps`. So does a tap at an edge where nothing follows,
+  or after a rest of half a second. A mouse does not turn at an edge.
+- A notch of the wheel turns one page, and so does a swipe on a touchpad, which ends when nothing has come for 140 ms. A page
+  that is larger than the area moves with the wheel and never turns.
 
 The core holds the pictures of the shown pages, two before them and four after them, and the small ones that are there. It
 forgets all others. The server draws one page after the other and counts every request as a reader who waits, so the core asks
@@ -381,14 +390,14 @@ When neither page of a pair could be loaded, these members of both pages are emp
 `These pages could not be loaded.` and `Retry pages 2 and 3`, and its button calls `reading.retryShown`. A small picture that
 failed is told in the overview alone.
 
-The core reports no position for an issue that was opened at a `page` until the member turns to another one. This holds
-for the last page too, which would otherwise mark the issue as read.
-
 `reading.goTo`, and `home` and `end` of `reading.press`, jump. A jump that shows other pages leaves the page before it for
-`reading.goBack`, and several jumps lead back one after the other. After a jump the core reports no position until the
-member turns a page. The way back restores the place of a member who had turned to that page, or who has turned pages since
-the jump. A turn is no jump and keeps the way back, and so does the other page of a shown pair, which only becomes the
-page that the reader stands at.
+`reading.goBack`, and several jumps lead back one after the other.
+
+Where a jump or a `page` at the opening has led, the member only looks. The core reports no position there until they turn a
+page or have looked for 20 seconds. Those do not count while the app is hidden or something covers the pages, which the app
+tells with `reading.cover`, and not while the last page is in sight, which would mark the issue as read. The way back restores
+the place of a member who had turned to that page, or who has read elsewhere since the jump. A turn is no jump and keeps the
+way back, and so does the other page of a shown pair, which only becomes the page that the reader stands at.
 
 An issue is read from left to right or from right to left. Pages, spreads, `step`, `before`, `after`, `page` and `shownText` keep
 the order of reading. From right to left the next pages stand at the left, the first page of a pair at the right, and an enlarged
@@ -541,7 +550,7 @@ When the server has another text of the book than the one that is open, the core
 member's place is in the new text, and says so in `notice`. A bookmark or highlight that was refused for it says so in its own
 failure, and the member sets it once more.
 
-The core reports the place where the member stands one second after the last turn or scroll, at the end of the watch and when
+The core reports the place where the member reads one second after the last turn or scroll, at the end of the watch and when
 its screen is hidden. A place that the server has not taken is kept as the page of an issue is: it survives the end of the
 app, and the book opens there unless the server has heard of a later one or has another text. Only the reader that was opened
 last hears the operations. The command `retry` opens a book again that has failed.
@@ -553,13 +562,13 @@ last hears the operations. The command `retry` opens a book again that has faile
 | `message`, `mayRetry`, `openingText` | why there are no pages, whether asking again makes sense, and the sentence below the cover until they are there |
 | `commands` | how many commands there have been for the engine |
 | `chapterText`, `shareText`, `timeLeftText` | the lower bar: the chapter, the share up to the last word in sight, and how long the rest of the chapter takes. The first and the last can be empty |
-| `share`, `placeText` | the value of the slider from 0 to 1, and the name of that place, `The Road North, 38 %` |
+| `share`, `placeText` | the value of the slider from 0 to 1, which is the share up to the last word in sight, and the name of the place with that share, `The Road North, 38 %` |
 | `shownText`, `shownCount` | what a screen reader hears at a turn, which also says that the page is bookmarked. The count grows with each turn and jump, and an app says the text again then, also when it is the same as before |
 | `pages` | each page in sight with its place in the browser view, `left`, `top`, `width` and `height`, its `text` for a screen reader, whether it is `bookmarked`, and `ribbonAtLeft` |
 | `rightToLeft`, `leftTurn`, `rightTurn` | as in `reading.reader`, for `books.turn` |
 | `bookmark` | whether one is `set` in sight, and the `label` of the button that calls `books.switchBookmark` |
-| `returnLabel` | `Back to The Road North, 38 %`, for `books.goBack`, or an empty text |
-| `turned` | whether the member has read on from where the book opened. From then on an app no longer asks for the `place` when it opens the book again, for example from its history |
+| `returnLabel` | `Back to The Road North, 38 %`, for `books.goBack`, with the `shareText` that was shown there, or an empty text |
+| `turned` | whether the member has read on from where the book opened, or has looked at a place for 20 seconds. From then on an app no longer asks for the `place` when it opens the book again, for example from its history |
 | `view` | what the member chose with `books.setView`, for all books of the account on this device: `pages` (`fitting`, `one`, `two` or `scroll`), `size` in percent, `margins`, `lines`, `simple`, `paper` and `panel` (`contents` or `bookmarks`) |
 | `viewChoices`, `viewHeadings` | the entries for `pages`, `margins`, `lines` and `paper`, each with `value` and `label`, and the word above each. `size` and `simple` have a heading alone |
 | `sizeSteps` | the entries for the size of the text, each with the `size` to choose, `label` and `possible` |
@@ -572,7 +581,13 @@ last hears the operations. The command `retry` opens a book again that has faile
 | `wakes` | how often the controls had a reason to come back by themselves, as at the end of the book |
 
 A jump leaves the place before it for `books.goBack`, whether an operation, a link or a key made it, and several jumps lead
-back one after the other. The core reports no place after a jump until the member turns or scrolls on. A press beside an open
+back one after the other. Where a jump or a `place` at the opening has led, the member only looks. The core reports no place
+there until they turn, scroll, or have looked for 20 seconds while they can see the pages, which `books.cover` is about. A look
+at the last page, at the back matter of a book or at a section that only a link leads to never counts, because the server would
+call the book read. The way back reports the place before the jump again, if anything was reported.
+
+A bookmark and the way back stand at the character that the engine names as `held` in its `place` event, or at the first one
+in sight without that. It stays in sight when a panel beside the pages changes their width. A press beside an open
 note or highlight closes it and does nothing else.
 
 `books.contents` has `loading`, `message` when the book has no chapters, `current`, the index of the chapter in sight or null,
@@ -850,6 +865,7 @@ again after a failure.
 | `books.takeCommands` | | within the call the commands for the engine that were not taken yet |
 | `books.fileHead` | `path`, what follows the `address` | within the call the `type` and the `headers` of the file. It fails for a path that no book has |
 | `books.file` | `path` | the bytes with their media type. An app that calls the core from C++ can give a `sink`, which takes the bytes as they arrive. In C `baander_client_call_for_file()` does the same, and in Kotlin `receive` |
+| `books.cover` | `covered`, as for `reading.cover` | |
 | `books.turn` | `step`, 1 or -1 | |
 | `books.goTo` | `place`; or `share` from 0 to 1, for a slider that was let go; or `by`, a share to move by, for a key on the slider, which passes the pages in sight in any case | |
 | `books.nameShare` | `share` | within the call the `text` of the label at the slider while it moves |
@@ -879,7 +895,8 @@ again after a failure.
 | `reading.moveIssue` | `issueId`, and `publication`, the id of a title in the same library, or `newPublicationTitle` | |
 | `reading.joinIssue` | `issueId`, and `issue`, whose files and positions move into it | |
 | `reading.separateCopy` | `issueId`, `copy` | |
-| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next eleven rows without another answer |
+| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next twelve rows without another answer |
+| `reading.cover` | `covered`, whether something of the app lies over all of the pages, as a panel does in a narrow window. It is false until an app says otherwise | |
 | `reading.turn` | `step`, 1 or -1 | |
 | `reading.goTo` | `page`, and `jump`: with false it goes there as a turn does, for an app that opens an issue again after the system has ended it | |
 | `reading.goBack` | | |
@@ -888,7 +905,7 @@ again after a failure.
 | `reading.setDirection` | `direction` by the values in `reading.reader`, for the title of the open issue | It fails with `invalid_view` for a value that is no choice |
 | `reading.zoom` | `factor`, and the point `x`, `y` that stays where it is | |
 | `reading.touch` | A finger or the left button of a mouse: `phase` (`down`, `move`, `up` or `cancel`), its `id`, `x`, `y`, the `time` of the event in milliseconds, and `mouse` | |
-| `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down`, and whether it `zooms`, as with Ctrl | |
+| `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down` in points, of which a notch has 100, whether it `zooms`, as with Ctrl, and the `time` of the event in milliseconds, or none for now | |
 | `reading.retryPage` | `page` | |
 | `reading.retryShown` | | |
 | `reading.setView`, `reading.switchFit` | any of `layout`, `fit`, `paper` and `panel` by the values in `reading.reader`; nothing for the other fit | nothing. It works without an open issue, and fails with `invalid_view` for a value that is no choice |

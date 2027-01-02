@@ -345,6 +345,7 @@ void addReader(Registry &names, const Shared &books, Loop &loop)
     };
     act("books.hear", [](BookReader &reader, const Json &given) { reader.hear(given["event"]); });
     ask("books.takeCommands", [](BookReader &reader, const Json &) { return reader.takeCommands(); });
+    act("books.cover", [](BookReader &reader, const Json &given) { reader.setCovered(given["covered"].boolean(true)); });
     act("books.turn", [](BookReader &reader, const Json &given) { reader.turn(given["step"].integer(1) < 0 ? -1 : 1); });
     act("books.goTo", [](BookReader &reader, const Json &given) {
         if (const auto place = readBookPlace(given["place"])) reader.goTo(*place);

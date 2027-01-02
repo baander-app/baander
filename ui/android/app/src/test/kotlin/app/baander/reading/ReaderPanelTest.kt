@@ -231,6 +231,17 @@ class ReaderPanelTest {
         assertEquals(0, count(hasText("Bookmarks") and isSelectable()))
     }
 
+    @Test
+    fun theCoreHearsWhenThePanelLiesOverThePages() {
+        open()
+        assertEquals(null, core.last("reading.cover"))
+        compose.press("Pages and bookmarks")
+        assertEquals("""{"covered":true}""", core.last("reading.cover"))
+        compose.press("Page 14")
+        awaitPages("Page 14 of 64")
+        assertEquals("""{"covered":false}""", core.last("reading.cover"))
+    }
+
     /** Whether the open panel takes room from the pages. One that lies over them takes none. */
     private fun isPanelBeside(shown: String = "Page 12 of 64", prepare: () -> Unit = {}): Boolean {
         open(shown)

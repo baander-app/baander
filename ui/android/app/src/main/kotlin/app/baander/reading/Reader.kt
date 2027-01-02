@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
@@ -316,6 +317,7 @@ class ReaderModel(
         window = parametersOf("width" to width, "height" to height, "pixelRatio" to pixels).also { act("resize", it) }
     }
 
+    override fun cover(isCovered: Boolean) = act("cover", "covered" to isCovered)
     override fun turn(step: Int) = act("turn", "step" to step)
     fun goTo(page: Int) = act("goTo", "page" to page)
 
@@ -344,6 +346,10 @@ class ReaderModel(
     fun seeOverview(first: Int, last: Int) = act("overviewSight", "first" to first, "last" to last)
     fun touch(phase: String, finger: Long, x: Float, y: Float, time: Long, isMouse: Boolean) =
         act("touch", "phase" to phase, "id" to finger, "x" to x, "y" to y, "time" to time, "mouse" to isMouse)
+
+    /** A wheel, or two fingers on a touchpad, went [by] so many points to the right and down at this place. With Ctrl it [zooms]. */
+    fun wheel(x: Float, y: Float, by: Offset, zooms: Boolean, time: Long) =
+        act("wheel", "x" to x, "y" to y, "right" to by.x, "down" to by.y, "zooms" to zooms, "time" to time)
 
     /** A finger on the [handle] at the start or the end of the selected words. */
     fun select(handle: String, phase: String, x: Float, y: Float) = act("select", "handle" to handle, "phase" to phase, "x" to x, "y" to y)

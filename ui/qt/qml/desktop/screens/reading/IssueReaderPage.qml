@@ -182,7 +182,10 @@ ReaderFrame {
         reader: root.reader
         issueId: root.issueId
         covered: root.resting ? 0 : root.topBar.height
-        onActed: (name, parameters) => root.act(name, parameters)
+        onActed: (name, parameters) => {
+            if (name === "touch" && !parameters.mouse) root.passFinger(stage.mapToItem(null, parameters.x, parameters.y));
+            root.act(name, parameters);
+        }
         onWidthChanged: root.measure()
         onHeightChanged: root.measure()
         onPixelRatioChanged: root.measure()

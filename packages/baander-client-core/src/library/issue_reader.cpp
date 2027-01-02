@@ -49,6 +49,7 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingP
     , pictures_(loop, api, issueId_)
     , words_(loop, api, issueId_)
     , hands_(loop, [this]() -> ReaderPages & { return *pages_; }, [this]() -> HandsOnWords * { return selection_ && isForWords() ? &*selection_ : nullptr; })
+    , look_(loop, [this] { change([](ReaderPages &pages) { pages.stay(); }); })
     , search_(loop, api, issueId_)
     , schedule_(loop, live, [this] { lookForText(); })
 {
@@ -206,8 +207,22 @@ void IssueReader::setShown(bool shown)
     inSight_ = shown;
     marksShown_ = shown ? marks_->show() : Connection();
     followText();
+    look_.setShown(shown);
     if (shown && selection_) selection_->askAgain();
     if (!shown) positions_.leave();
+}
+
+void IssueReader::setCovered(bool covered)
+{
+    isCovered_ = covered;
+    followLook();
+}
+
+void IssueReader::followLook()
+{
+    const bool isLook = pages_ && !shown_.pages.empty() && !pages_->hasTurned() && (opening_.page || pages_->returnPage() > 0);
+    const bool mayStay = isLook && !isCovered_ && shown_.pages.back() != pages_->pageCount();
+    look_.watch(mayStay ? std::optional(shown_.pages.front()) : std::nullopt);
 }
 
 void IssueReader::overlook(int first, int last)
@@ -311,6 +326,7 @@ void IssueReader::show()
             stood_ = page;
             positions_.stand(positionPath(), Json::object({{"page", page}}));
         }
+        followLook();
     }
     changed();
 }

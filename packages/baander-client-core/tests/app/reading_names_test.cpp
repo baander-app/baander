@@ -1303,6 +1303,82 @@ TEST_CASE_FIXTURE(Fixture, "after a jump the reader leads back, and reports no p
     }
 }
 
+TEST_CASE_FIXTURE(Fixture, "a page that a jump or a search led to is reported after a look of twenty seconds")
+{
+    const auto reported = [this] { return std::ranges::any_of(asking(), [](const std::string &request) { return request.starts_with("PUT"); }); };
+    SUBCASE("after a jump, and the one before again after the way back")
+    {
+        const auto reader = open(64, "12");
+        call("reading.goTo", R"({"page": 40})");
+        clock.advance(19999ms);
+        CHECK(reader->value()["turned"] == Json(false));
+        clock.advance(1ms);
+        CHECK(reader->value()["turned"] == Json(true));
+        CHECK(reader->value()["returnPage"] == Json(12));
+        clock.advance(1s);
+        CHECK(position()["page"] == Json(40));
+        answer("PUT /api/reading/issues/winter/position", R"({"page": 40, "readAt": null})");
+        call("reading.goBack");
+        clock.advance(1s);
+        CHECK(position()["page"] == Json(12));
+    }
+    SUBCASE("where a search opened the issue")
+    {
+        const auto reader = open(64, "12", kNarrow, R"({"issueId": "winter", "page": 40})");
+        clock.advance(21s);
+        CHECK(position()["page"] == Json(40));
+    }
+    SUBCASE("and not while the app is out of sight")
+    {
+        const auto reader = open(64, "12");
+        call("reading.goTo", R"({"page": 40})");
+        clock.advance(15s);
+        (*reader->commands)(WatchCommand::Hide);
+        clock.advance(1min);
+        (*reader->commands)(WatchCommand::Show);
+        clock.advance(4s);
+        CHECK_FALSE(reported());
+        clock.advance(2s);
+        CHECK(reported());
+    }
+    SUBCASE("nor while a panel lies over the pages")
+    {
+        const auto reader = open(64, "12");
+        call("reading.goTo", R"({"page": 40})");
+        clock.advance(15s);
+        call("reading.cover", R"({"covered": true})");
+        clock.advance(1min);
+        CHECK_FALSE(reported());
+        call("reading.cover", R"({"covered": false})");
+        clock.advance(19s);
+        CHECK_FALSE(reported());
+        clock.advance(2s);
+        CHECK(reported());
+    }
+    SUBCASE("nor where the last page is in sight")
+    {
+        const auto reader = open(63, "12", kWide);
+        call("reading.goTo", R"({"page": 62})");
+        REQUIRE(reader->value()["shownText"] == Json("Pages 62 and 63 of 63"));
+        clock.advance(1min);
+        CHECK_FALSE(reported());
+        CHECK(reader->value()["turned"] == Json(false));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "an edge that a finger taps turns the page, and so does a notch of the wheel")
+{
+    const auto reader = open(64, "12");
+    hand("down", "\"x\": 590, \"y\": 300", false);
+    hand("up", "\"x\": 590, \"y\": 300", false, 60);
+    CHECK(reader->value()["page"] == Json(13));
+    for (const char *time : {"1000", "1040.5"}) {
+        call("reading.wheel", (R"({"x": 300, "y": 300, "right": 0, "down": 100, "zooms": false, "time": )" + std::string(time) + "}").c_str());
+    }
+    CHECK(reader->value()["page"] == Json(15));
+    CHECK(reader->value()["taps"] == Json(0));
+}
+
 TEST_CASE_FIXTURE(Fixture, "a turn right before a jump is still reported")
 {
     const auto reader = open(64, "12");

@@ -17,6 +17,9 @@ constexpr double kKeyZoom = 1.25;
 /** How far a key moves a page that is larger than the stage, as a share of the stage. */
 constexpr double kArrowStep = 0.25;
 constexpr double kPageStep = 0.85;
+/** A tap this near to the left or right edge means that side: a share of the width that one page has, and the least in points. */
+constexpr double kEdgeShare = 0.125;
+constexpr double kLeastEdge = 48;
 /** The room around what is brought into sight, which the bars of the reader do not cover. */
 constexpr double kSightMargin = 64;
 /** A slow swipe turns after this share of the width. */
@@ -122,6 +125,18 @@ SheetPlace ReaderPages::placeOf(int page, const PageBox &box) const
     const double left = along(whole.left, whole.width, box.left);
     const double top = along(whole.top, whole.height, box.top);
     return {.left = left, .top = top, .width = along(whole.left, whole.width, box.right) - left, .height = along(whole.top, whole.height, box.bottom) - top};
+}
+
+std::optional<ReaderKey> ReaderPages::edgeKeyAt(const StagePoint &at) const
+{
+    const double edge = std::max(kLeastEdge, stage_.width / (showsTwoPages() ? 2 : 1) * kEdgeShare);
+    const bool atRight = at.x > stage_.width - edge;
+    if (!atRight && at.x >= edge) return std::nullopt;
+    const SheetRoom free = room();
+    const Around spreads = around();
+    const bool follows = !(atRight != rightToLeft_ ? spreads.after : spreads.before).empty();
+    if (!follows && !(atRight ? free.right : free.left)) return std::nullopt;
+    return atRight ? ReaderKey::Right : ReaderKey::Left;
 }
 
 int ReaderPages::pageAt(const StagePoint &at) const

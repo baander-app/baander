@@ -429,9 +429,24 @@ TestCase {
         tryCompare(f.page, "reading", true);
     }
 
+    function test_a_finger_on_the_pages_brings_the_controls_with_its_tap_and_not_with_its_press() {
+        const page = openReader().page;
+        page.resting = true;
+        const touch = touchEvent(page.pagesArea);
+        touch.press(1, page.pagesArea, 600, 400).commit();
+        wait(50);
+        verify(page.resting);
+        touch.release(1, page.pagesArea, 600, 400).commit();
+        testCase.engine.pages.tell({ type: "tap", zone: "middle", hand: "finger" });
+        tryCompare(page, "resting", false);
+    }
+
     function test_the_slider_names_the_place_and_goes_there_when_it_is_let_go() {
         const page = openReader().page, bar = page.placeSlider, slider = bar.slider;
         verify(!bar.label.visible);
+        // It stands at the share that is named beside it.
+        compare(slider.valueText, "Nordvejen, " + bar.shareText.text);
+        fuzzyCompare(slider.value, 0.425, 0.001);
         mousePress(slider, slider.width / 2, slider.height / 2);
         mouseMove(slider, slider.width * 0.75, slider.height / 2);
         verify(bar.label.visible);

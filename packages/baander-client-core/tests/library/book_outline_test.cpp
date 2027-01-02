@@ -79,6 +79,46 @@ TEST_CASE("the time that is left ends with the next chapter")
     CHECK(BookOutline(book("kok")).timeLeftText(1, {2, 0}) == "1 minute left in this chapter");
 }
 
+TEST_CASE("a book is read on its last page, or as soon as something of its back matter is in sight")
+{
+    Json json = book();
+    SUBCASE("on its last page")
+    {
+        CHECK_FALSE(BookOutline(json).isReadAt({4, 1999}));
+        CHECK(BookOutline(json).isReadAt({4, 2000}));
+        // A note has an end of its own.
+        CHECK_FALSE(BookOutline(json).isReadAt({3, 500}));
+        CHECK_FALSE(BookOutline().isReadAt({1, 0}));
+    }
+    SUBCASE("on the page before empty documents")
+    {
+        json.member("sections").append(*Json::parse(R"({"length": 0, "linear": true, "size": null})"));
+        CHECK(BookOutline(json).isReadAt({4, 2000}));
+    }
+    SUBCASE("at its back matter")
+    {
+        json.set("backMatter", toJson(BookPlace{4, 1500}));
+        CHECK_FALSE(BookOutline(json).isReadAt({4, 1500}));
+        CHECK(BookOutline(json).isReadAt({4, 1501}));
+    }
+    SUBCASE("on its last page when only a link leads to the back matter")
+    {
+        json.set("backMatter", toJson(BookPlace{3, 0}));
+        CHECK_FALSE(BookOutline(json).isReadAt({4, 1999}));
+        CHECK(BookOutline(json).isReadAt({4, 2000}));
+    }
+}
+
+TEST_CASE("a place to read is one before the end of the book and outside of its notes")
+{
+    Json json = book();
+    json.set("backMatter", toJson(BookPlace{4, 1500}));
+    const BookOutline outline(json);
+    CHECK(outline.isPlaceToRead({2, 0}, {2, 800}));
+    CHECK_FALSE(outline.isPlaceToRead({4, 1400}, {4, 1900}));
+    CHECK_FALSE(outline.isPlaceToRead({3, 0}, {3, 400}));
+}
+
 TEST_CASE("a book whose every page is laid out leaves nothing to choose about its text")
 {
     Json pages = *Json::parse(R"({"sections": [{"length": 1, "linear": true, "size": [600, 800]}, {"length": 9, "linear": false, "size": null}]})");

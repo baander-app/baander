@@ -5,6 +5,7 @@
 #include "baander/client/base/timer.h"
 #include "baander/client/library/page_geometry.h"
 #include "baander/client/library/reader_pages.h"
+#include "baander/client/library/wheel_turns.h"
 
 #include <cstdint>
 #include <functional>
@@ -38,9 +39,10 @@ public:
 };
 
 /**
- * What a hand does on the pages of the reader: a finger turns or moves the page, two fingers zoom, a mouse moves it, a
- * double tap zooms in and out, and the wheel moves or zooms. A mouse that is pressed on a word selects, and so does a
- * finger that rests on one. Points are those of the stage, and `time` is the time of the event on any clock.
+ * What a hand does on the pages of the reader: a finger turns or moves the page, and its tap at an edge does what the arrow
+ * key of that side does. Two fingers zoom, a mouse moves the page, and a double tap zooms in and out. The wheel moves a page
+ * that is larger than the stage, turns one that is not, and zooms with Ctrl. A mouse that is pressed on a word selects, and
+ * so does a finger that rests on one. Points are those of the stage, and `time` is the time of the event on any clock.
  */
 class ReaderHands
 {
@@ -54,8 +56,11 @@ public:
     void up(std::int64_t id, const StagePoint &at, milliseconds time);
     /** The system has taken the finger away, as for a gesture of its own. */
     void cancelled(std::int64_t id);
-    /** How far the wheel went down and to the right, in points. With `zooms`, as with Ctrl held, it zooms at the pointer. */
-    void wheel(const StagePoint &at, double right, double down, bool zooms);
+    /**
+     * How far the wheel went down and to the right, in points. With `zooms`, as with Ctrl held, it zooms at the pointer. An app
+     * that knows no time of the event leaves it out, and it happens now.
+     */
+    void wheel(const StagePoint &at, double right, double down, bool zooms, std::optional<milliseconds> time = std::nullopt);
     void reset();
 
     /** A finger has tapped once, and no second tap has followed: the controls of the reader come or go. */
@@ -82,6 +87,8 @@ private:
         /** Where it began; for a move, the last point. */
         StagePoint start{};
         bool isMouse = false;
+        /** The finger has stayed longer than a tap does. */
+        bool hasRested = false;
         /** The latest part of a swipe, which says how fast it is. */
         std::vector<Moment> trail{};
         /** Between the two fingers of a pinch as it began, and the view then. */
@@ -94,14 +101,16 @@ private:
     /** What a press becomes once the hand has moved. A page with nothing left on that side turns under a finger. */
     Gesture dragged(const Gesture &press, const StagePoint &at);
     void follow(const StagePoint &at, milliseconds time);
-    void tap(const StagePoint &at, milliseconds time, bool isMouse);
+    void tap(const StagePoint &at, milliseconds time, const Gesture &press);
     void hold();
     HandsOnWords *words() const { return words_ ? words_() : nullptr; }
 
+    Loop &loop_;
     std::function<ReaderPages &()> pages_;
     std::function<HandsOnWords *()> words_;
     std::vector<Finger> fingers_;
     Gesture gesture_;
+    WheelTurns wheelTurns_;
     std::optional<Moment> lastTap_;
     /** A tap counts as a single one when the time for a second has passed. */
     Timer tapWait_;

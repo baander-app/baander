@@ -35,10 +35,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTrackpadInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -150,59 +152,45 @@ class ReaderFlowTest {
     }
 
     @Test
-    fun aTapAtAnEdgeTurnsAtOnceAndOneInTheMiddleIsForTheCore() {
+    fun everyTapIsForTheCoreAloneAlsoAtTheEdges() {
         open()
-        val stage = pages("Page 12 of 64")
         letControlsRest()
-        stage.performTouchInput { click(centerRight.copy(x = right - 20.dp.toPx())) }
-        awaitPages("Page 13 of 64")
-        assertEquals("""{"key":"right"}""", core.last("reading.press"))
-        pages("Page 13 of 64").performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
-        awaitPages("Page 12 of 64")
-        assertEquals("The core counts none of these as a tap.", listOf("down", "cancel", "down", "cancel"), phases())
-
-        pages("Page 12 of 64").performTouchInput { click(center) }
-        assertEquals(listOf("down", "up"), phases().drop(4))
+        for (edge in listOf(20.dp, 206.dp, 392.dp)) pages("Page 12 of 64").performTouchInput { click(center.copy(x = edge.toPx())) }
+        assertEquals(List(3) { listOf("down", "up") }.flatten(), phases())
+        for (name in listOf("press", "turn", "goTo")) assertEquals("One of them would turn twice.", null, core.last("reading.$name"))
     }
 
     @Test
-    fun aTapAtTheEdgeOfTheFirstPageIsOneLikeAnyOther() {
-        reading.pages["harbour-53"] = 1
-        compose.setContent { app.Content() }
-        compose.press("Reading")
-        compose.press("Harbour Weekly")
-        awaitPages("Page 1 of 64")
+    fun theCoreHearsOfTheWheelOfAMouse() {
+        open()
         letControlsRest()
-        pages("Page 1 of 64").performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
-        assertEquals(listOf("down", "up"), phases())
-        assertEquals(null, core.last("reading.press"))
-    }
-
-    private fun tapAtTheLeft(shown: String) = pages(shown).performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
-    private fun tapAtTheRight(shown: String) = pages(shown).performTouchInput { click(centerRight.copy(x = right - 20.dp.toPx())) }
-
-    @Test
-    fun fromRightToLeftATapAtTheLeftEdgeTurnsOnAlsoOnTheFirstPage() {
-        openTale(page = 1)
-        letControlsRest()
-        tapAtTheRight("Page 1 of 64")
-        assertEquals("There is nothing on that side.", listOf("down", "up"), phases())
-        tapAtTheLeft("Page 1 of 64")
-        awaitPages("Page 2 of 64")
-        assertEquals("""{"key":"left"}""", core.last("reading.press"))
-        tapAtTheRight("Page 2 of 64")
-        awaitPages("Page 1 of 64")
-        assertEquals("""{"key":"right"}""", core.last("reading.press"))
+        pages("Page 12 of 64").performMouseInput {
+            moveTo(center)
+            scroll(1f)
+        }
+        val turned = core.last("reading.wheel")!!
+        assertTrue(turned, turned.startsWith("""{"x":206.0,"y":446.0,"right":0.0,"down":100.0,"zooms":false,"time":"""))
+        compose.onRoot().performKeyInput { keyDown(Key.CtrlLeft) }
+        pages("Page 12 of 64").performMouseInput { scroll(-1f) }
+        compose.onRoot().performKeyInput { keyUp(Key.CtrlLeft) }
+        assertTrue(core.last("reading.wheel")!!, """"down":-100.0,"zooms":true""" in core.last("reading.wheel")!!)
+        assertEquals("It is no finger.", emptyList<String>(), phases())
     }
 
     @Test
-    fun fromRightToLeftTheLastPageTurnsBackAtItsRightEdgeAlone() {
-        openTale(page = 64)
+    fun twoFingersOnATouchpadAreAWheelForTheCore() {
+        open()
         letControlsRest()
-        tapAtTheLeft("Page 64 of 64")
-        assertEquals(listOf("down", "up"), phases())
-        tapAtTheRight("Page 64 of 64")
-        awaitPages("Page 63 of 64")
+        pages("Page 12 of 64").performTrackpadInput {
+            moveTo(center)
+            panStart()
+            // They push the page up, 60 pixels or 40 dp.
+            panMoveBy(Offset(0f, -60f))
+            panEnd()
+        }
+        val moved = core.last("reading.wheel")!!
+        assertTrue(moved, """"down":40.0,"zooms":false""" in moved)
+        assertEquals(emptyList<String>(), phases())
     }
 
     private fun button(name: String) = compose.onNodeWithContentDescription(name)

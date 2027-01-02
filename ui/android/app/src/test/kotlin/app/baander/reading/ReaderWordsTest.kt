@@ -204,26 +204,6 @@ class ReaderWordsTest {
     }
 
     @Test
-    fun aTapAtTheEdgeTurnsNoPageOnAHighlightOrWhileWordsAreSelected() {
-        reading.highlight(12, "yellow", 0..0)
-        open()
-        val highlight = placeOf(reader.sheets.first { it.side == 0 }.pages[0].highlights[0].boxes[0])
-        pages().performTouchInput { click(highlight.centerLeft + Offset(10f, 0f)) }
-        assertEquals("The core opens the bar.", listOf("down", "up"), phasesOf("touch"))
-        assertEquals(null, core.last("reading.press"))
-
-        select(2..2)
-        val beside: TouchInjectionScope.() -> Unit = { click(Offset(right - 20f, centerY + 200f)) }
-        pages().performTouchInput(beside)
-        compose.waitForIdle()
-        assertEquals("It ends the selection and does nothing else.", listOf("down", "up"), phasesOf("touch").drop(2))
-        assertEquals(null, core.last("reading.press"))
-        pages().performTouchInput(beside)
-        awaitPages("Page 13 of 64")
-        assertEquals("""{"key":"right"}""", core.last("reading.press"))
-    }
-
-    @Test
     fun backEndsTheSelectionBeforeItLeavesTheIssueAndATurnEndsItToo() {
         open()
         select(0..2)

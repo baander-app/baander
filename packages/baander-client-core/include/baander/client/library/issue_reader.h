@@ -17,6 +17,7 @@
 #include "baander/client/library/reader_view.h"
 #include "baander/client/library/reading_positions.h"
 #include "baander/client/library/reload_schedule.h"
+#include "baander/client/library/time_in_sight.h"
 #include "baander/client/live/live_updates.h"
 
 #include <functional>
@@ -36,8 +37,8 @@ namespace baander::client {
  * none: an open page must not turn by itself.
  *
  * It opens at the page that is asked for, as by the result of a search, or without one where the member stopped. A page
- * that was asked for, or that the member jumped to, is reported only after another one was turned to: a look at the last
- * page does not mean that the issue is read.
+ * that was asked for, or that the member jumped to, is reported once it has been in sight for a while, or after another one
+ * was turned to. The last page is not, because a look at it does not mean that the issue is read.
  *
  * A comic never has words, so nothing of it is searched, selected or waited for.
  */
@@ -87,6 +88,8 @@ public:
     void chooseDirection(ReadingDirection direction);
     /** While it is out of sight nothing is read again. The app may end then, so the position goes out at once. */
     void setShown(bool shown);
+    /** Whether something of the app lies over all of the pages, such as a panel in a narrow window. */
+    void setCovered(bool covered);
 
     bool isOpen() const { return pages_.has_value(); }
     const std::string &issueId() const { return issueId_; }
@@ -127,6 +130,8 @@ private:
     void followText();
     void textCame();
     void show();
+    /** Counts the time that a page is looked at, where that can become the place of the member. */
+    void followLook();
     void readTexts(const Spread &shown);
     void readText(int page);
     /** The words of a page follow its picture. */
@@ -150,6 +155,7 @@ private:
     ReaderViews &views_;
     std::shared_ptr<PageMarks> marks_;
     bool inSight_ = false;
+    bool isCovered_ = false;
     /** While the reader is in sight. */
     Connection marksShown_;
     std::string issueId_;
@@ -169,6 +175,7 @@ private:
     std::optional<ReaderSelection> selection_;
     ReaderHands hands_;
     int taps_ = 0;
+    TimeInSight look_;
     /** The page that was reported last, 0 for none. */
     int stood_ = 0;
     /** The words of the shown pages, empty while they are on their way. A page whose text was empty has none. */

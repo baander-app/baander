@@ -531,6 +531,12 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         reader->resize({.width = given["width"].number(), .height = given["height"].number()}, given["pixelRatio"].number(1));
         return NamedReply{};
     });
+    names.addAction("reading.cover", [reading](const NamedCall &call) -> NamedOutcome {
+        const auto reader = reading->reader.lock();
+        if (!reader) return refused("not_possible", "No issue is open.");
+        reader->setCovered(call.parameters["covered"].boolean(true));
+        return NamedReply{};
+    });
     act("reading.turn", [](IssueReader &reader, const Json &given) {
         reader.change([step = given["step"].integer(1)](ReaderPages &pages) { pages.turn(step < 0 ? -1 : 1); });
     });
@@ -572,7 +578,8 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
     });
     act("reading.wheel", [](IssueReader &reader, const Json &given) {
         reader.touch([&given](ReaderHands &hands) {
-            hands.wheel(pointOf(given), given["right"].number(), given["down"].number(), given["zooms"].boolean());
+            const auto time = given["time"].maybeNumber().transform([](double at) { return milliseconds(static_cast<std::int64_t>(at)); });
+            hands.wheel(pointOf(given), given["right"].number(), given["down"].number(), given["zooms"].boolean(), time);
         });
     });
     act("reading.find", [](IssueReader &reader, const Json &given) { reader.find(given["q"].string()); });

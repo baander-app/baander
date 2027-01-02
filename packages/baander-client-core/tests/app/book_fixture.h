@@ -10,6 +10,7 @@
 #include "support/print.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,6 +53,7 @@ struct BookFixture : NamesFixture
                          {"length": 1000, "linear": true, "size": [600, 800], "side": "left"}],
             "chapters": [{"title": "Nordvejen", "depth": 0, "place": {"section": 2, "character": 0}},
                          {"title": "Broen", "depth": 1, "place": {"section": 2, "character": 1000}}],
+            "backMatter": )" + backMatter + R"(,
             "reading": {"progress": 0.3, "readAt": null, "updatedAt": )" + updatedAt + R"(, "place": )" + place + "}}";
     }
 
@@ -102,13 +104,14 @@ struct BookFixture : NamesFixture
         }
         return last;
     }
-    /** The engine shows one page with these characters of a section. */
-    void see(const char *by, int section, int start, int end)
+    /** The engine shows one page with these characters of a section, and holds on to one of them, or does not say so. */
+    void see(const char *by, int section, int start, int end, std::optional<int> held = std::nullopt)
     {
         const auto place = [&](int character) { return R"({"section": )" + std::to_string(section) + R"(, "character": )" + std::to_string(character) + "}"; };
         const int before = section == 1 ? 0 : section == 2 ? 1000 : 3000;
         const std::string chapter = section == 1 ? "null" : section == 2 && start < 1000 ? "0" : "1";
-        hear(R"({"type": "place", "by": ")" + std::string(by) + R"(", "start": )" + place(start) + R"(, "end": )" + place(end) + R"(, "share": {"start": )"
+        hear(R"({"type": "place", "by": ")" + std::string(by) + R"(", "start": )" + place(start) + R"(, "end": )" + place(end)
+             + (held ? R"(, "held": )" + place(*held) : std::string()) + R"(, "share": {"start": )"
              + std::to_string((before + start) / 4000.0) + R"(, "end": )" + std::to_string((before + end) / 4000.0) + R"(}, "chapter": )" + chapter
              + R"(, "pages": [{"start": )" + place(start) + R"(, "end": )" + place(end)
              + R"(, "box": {"left": 100, "top": 0, "width": 600, "height": 800}, "text": "Det blæste."}], "around": {"before": "", "after": ""}})");
@@ -147,6 +150,7 @@ struct BookFixture : NamesFixture
     /** When the server heard of that place. */
     std::string updatedAt = "null";
     std::string marks = "[]";
+    std::string backMatter = "null";
     /** The command that has opened the book. */
     Json opened;
     SignedInMember member{api};

@@ -1645,7 +1645,11 @@ decoded. Without a small one it shows what the core says about the wait. `PagePr
 neither page of a pair came, it says so once for both.
 
 Music goes on, and a button in the upper bar pauses it, because the player bar is away. While a control has the focus, or
-the pointer has moved in the last three seconds, the reader shows its two bars.
+the pointer has moved in the last three seconds, the reader shows its two bars. A finger brings them with a tap and not
+with its press, which belongs to the pages.
+
+`ReaderFrame` tells the core with `cover` while the panel lies over the pages, in an issue as in a book. A page that the
+member looks at for 20 seconds becomes their place, and that time does not count then.
 
 The menu "View" (`ReaderViewMenu`) lists the choices that the core gives for the layout, the size and the paper, and the
 core keeps them for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the

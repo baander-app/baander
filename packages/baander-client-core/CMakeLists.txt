@@ -155,10 +155,12 @@ add_library(baander-client STATIC
     src/library/search.cpp
     src/library/search_kinds.cpp
     src/library/series.cpp
+    src/library/time_in_sight.cpp
     src/library/title_pages.cpp
     src/library/versioned_document.cpp
     src/library/video_match.cpp
     src/library/viewing.cpp
+    src/library/wheel_turns.cpp
     src/library/word_selection.cpp
     src/live/account_live.cpp
     src/live/families.cpp

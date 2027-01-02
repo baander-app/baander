@@ -106,9 +106,11 @@ add_executable(baander_client_tests
     library/resource_test.cpp
     library/search_test.cpp
     library/series_test.cpp
+    library/time_in_sight_test.cpp
     library/title_pages_test.cpp
     library/versioned_document_test.cpp
     library/video_match_test.cpp
+    library/wheel_turns_test.cpp
     library/word_selection_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp

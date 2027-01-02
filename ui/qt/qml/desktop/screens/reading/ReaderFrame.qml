@@ -87,6 +87,8 @@ FocusScope {
     readonly property string lastTab: root.reader.panel || root.reader.view?.panel || ""
     /** Whether the panel lies over the pages, which would keep less than 560 beside it. */
     readonly property bool panelCovers: root.width < DesktopTheme.scaled(880)
+    /** Whether it does so now. The client core counts no time that a page is looked at meanwhile. */
+    readonly property bool pagesCovered: root.panelTab.length > 0 && root.panelCovers
     /** Whether the bars have no room for all that belongs in them. */
     readonly property bool narrow: root.width < DesktopTheme.scaled(768)
     /** How much of the lower edge a notice leaves free. */
@@ -139,6 +141,12 @@ FocusScope {
 
     focus: false
     anchors.fill: parent
+
+    onPagesCoveredChanged: root.tellCover()
+    // Another issue can have opened below the same panel.
+    onReadingChanged: root.tellCover()
+
+    function tellCover() { if (root.reading) root.act("cover", { covered: root.pagesCovered }); }
 
     /** Gives the keys to the pages. The scope would pass them on to the control that had them last. */
     function focusInitial() {
@@ -230,6 +238,15 @@ FocusScope {
         root.resting = false;
         if (controls.activeFocus || root.viewMenu && root.viewMenu.menu.visible) rest.stop();
         else rest.restart();
+    }
+
+    /**
+     * A finger is at this place of the window. It keeps controls that are there. Where they rest it means the pages below, which
+     * would lose its press to controls that come, and a tap brings them. Qt reports the place as one of the pointer, too.
+     */
+    function passFinger(at) {
+        hover.seen = at;
+        if (!root.resting) root.wake();
     }
 
     /** A pointer that used a control leaves the keys to the pages, so that Space reads on. */
@@ -382,7 +399,7 @@ FocusScope {
         id: pages
         width: root.width - (root.panelTab.length > 0 && !root.panelCovers ? panelLoader.width : 0)
         height: parent.height
-        visible: root.panelTab.length === 0 || !root.panelCovers
+        visible: !root.pagesCovered
 
         Item {
             id: pagesArea
@@ -416,6 +433,7 @@ FocusScope {
                 onPointChanged: {
                     const at = point.scenePosition;
                     if (at.x === seen.x && at.y === seen.y) return;
+                    if (point.device?.type === PointerDevice.TouchScreen) return root.passFinger(at);
                     seen = at;
                     root.wake();
                     moved();

@@ -347,6 +347,49 @@ TEST_CASE("a page that an app opens again counts as turned to, without a way bac
     CHECK(pages.returnPage() == 0);
 }
 
+TEST_CASE("the edge of a tap is an eighth of the width that one page has, and at least 48 points")
+{
+    const auto at = [](const ReaderPages &pages, double x) { return pages.edgeKeyAt({.x = x, .y = 300}); };
+    const ReaderPages phone = opened({.width = 380, .height = 800}, 7, 4);
+    CHECK(at(phone, 47.9) == ReaderKey::Left);
+    CHECK_FALSE(at(phone, 48));
+    CHECK_FALSE(at(phone, 332));
+    CHECK(at(phone, 332.1) == ReaderKey::Right);
+    const ReaderPages single = opened(kNarrow, 7, 4);
+    CHECK(at(single, 74) == ReaderKey::Left);
+    CHECK_FALSE(at(single, 75));
+    // Each of two pages has 700 points.
+    const ReaderPages pair = opened({.width = 1400, .height = 800}, 7, 4);
+    CHECK(at(pair, 87) == ReaderKey::Left);
+    CHECK_FALSE(at(pair, 88));
+    CHECK(at(pair, 1313) == ReaderKey::Right);
+}
+
+TEST_CASE("a tap at the edge means nothing where no page follows, unless the page itself goes on there")
+{
+    ReaderPages pages = opened(kNarrow);
+    CHECK_FALSE(pages.edgeKeyAt({.x = 10, .y = 300}));
+    CHECK(pages.edgeKeyAt({.x = 590, .y = 300}) == ReaderKey::Right);
+    pages.setRightToLeft(true);
+    CHECK(pages.edgeKeyAt({.x = 10, .y = 300}) == ReaderKey::Left);
+    CHECK_FALSE(pages.edgeKeyAt({.x = 590, .y = 300}));
+    pages.zoomInOrOut(middleOf(kNarrow));
+    CHECK(pages.edgeKeyAt({.x = 590, .y = 300}) == ReaderKey::Right);
+}
+
+TEST_CASE("whoever stays at a page reads there, and the way back leads to where they read before")
+{
+    ReaderPages pages = opened(kNarrow, 7, 2);
+    pages.jumpTo(5);
+    CHECK_FALSE(pages.hasTurned());
+    pages.stay();
+    CHECK(pages.hasTurned());
+    CHECK(pages.returnPage() == 2);
+    pages.goBack();
+    CHECK(pages.page() == 2);
+    CHECK(pages.hasTurned());
+}
+
 TEST_CASE("the pages side by side are two from 880 points on where they have to fit")
 {
     CHECK_FALSE(opened({.width = 879, .height = 800}, 7, 4).showsTwoPages());

@@ -34,7 +34,7 @@ StagePoint middle(const StagePoint &a, const StagePoint &b)
 } // namespace
 
 ReaderHands::ReaderHands(Loop &loop, std::function<ReaderPages &()> pages, std::function<HandsOnWords *()> words)
-    : pages_(std::move(pages)), words_(std::move(words)), tapWait_(loop, [this] { tapped(); }), holdWait_(loop, [this] { hold(); })
+    : loop_(loop), pages_(std::move(pages)), words_(std::move(words)), tapWait_(loop, [this] { tapped(); }), holdWait_(loop, [this] { hold(); })
 {
 }
 
@@ -74,6 +74,7 @@ void ReaderHands::down(std::int64_t id, const StagePoint &at, bool isMouse)
 
 void ReaderHands::hold()
 {
+    gesture_.hasRested = true;
     HandsOnWords *const onWords = words();
     if (gesture_.kind != Kind::Press || onWords == nullptr) return;
     switch (onWords->holdAt(gesture_.start)) {
@@ -140,7 +141,7 @@ void ReaderHands::up(std::int64_t id, const StagePoint &at, milliseconds time)
     if (find(id) == nullptr) return;
     const Gesture ended = gesture_;
     remove(id);
-    if (ended.kind == Kind::Press) return tap(at, time, ended.isMouse);
+    if (ended.kind == Kind::Press) return tap(at, time, ended);
     if (ended.kind == Kind::Select) return words()->endSelecting();
     if (ended.kind != Kind::Swipe) return;
     const Moment &first = ended.trail.front();
@@ -157,25 +158,32 @@ void ReaderHands::cancelled(std::int64_t id)
     if (ended == Kind::Select) words()->endSelecting();
 }
 
-void ReaderHands::tap(const StagePoint &at, milliseconds time, bool isMouse)
+void ReaderHands::tap(const StagePoint &at, milliseconds time, const Gesture &press)
 {
     tapWait_.stop();
     if (words() != nullptr && words()->tapAt(at)) {
         lastTap_.reset();
         return;
     }
+    // At once, without the wait for a second tap, so that two of them turn twice.
+    if (const auto key = press.isMouse || press.hasRested ? std::nullopt : pages_().edgeKeyAt(at)) {
+        lastTap_.reset();
+        return pages_().press(*key);
+    }
     if (lastTap_ && time - lastTap_->time < kDoubleTap && distance(lastTap_->at, at) < kDoubleTapReach) {
         lastTap_.reset();
         return pages_().zoomInOrOut(at);
     }
     lastTap_ = {.at = at, .time = time};
-    if (!isMouse) tapWait_.start(kDoubleTap);
+    if (!press.isMouse) tapWait_.start(kDoubleTap);
 }
 
-void ReaderHands::wheel(const StagePoint &at, double right, double down, bool zooms)
+void ReaderHands::wheel(const StagePoint &at, double right, double down, bool zooms, std::optional<milliseconds> time)
 {
-    if (zooms) pages_().zoomBy(std::exp(-std::clamp(down, -kWheelNotch, kWheelNotch) * kWheelZoom), at);
-    else pages_().move({.x = -right, .y = -down});
+    ReaderPages &pages = pages_();
+    if (zooms) return pages.zoomBy(std::exp(-std::clamp(down, -kWheelNotch, kWheelNotch) * kWheelZoom), at);
+    if (pages.room().any()) return pages.move({.x = -right, .y = -down});
+    if (const auto step = wheelTurns_.stepOf(right, down, time.value_or(loop_.now().time_since_epoch()), pages.isRightToLeft())) pages.turn(*step);
 }
 
 } // namespace baander::client

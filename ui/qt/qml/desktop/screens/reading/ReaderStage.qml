@@ -67,7 +67,9 @@ Item {
             // A touch pad says how far it went. A notch of a wheel is 120, and goes as far as in a browser.
             const precise = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0;
             const by = precise ? event.pixelDelta : Qt.point(event.angleDelta.x / 1.2, event.angleDelta.y / 1.2);
-            root.acted("wheel", { x: event.x, y: event.y, right: -by.x, down: -by.y, zooms: (event.modifiers & Qt.ControlModifier) !== 0 });
+            root.acted("wheel", {
+                x: event.x, y: event.y, right: -by.x, down: -by.y, zooms: (event.modifiers & Qt.ControlModifier) !== 0, time: Date.now()
+            });
         }
     }
 

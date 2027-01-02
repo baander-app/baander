@@ -162,6 +162,95 @@ TEST_CASE_FIXTURE(Fixture, "a click tells nothing, and a double click zooms")
     CHECK(pages.view().zoom == doctest::Approx(2.5));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a finger that taps at an edge turns at once, and two quick taps turn twice")
+{
+    tap({.x = 590, .y = 400});
+    CHECK(pages.page() == 4);
+    time += 100ms;
+    tap({.x = 590, .y = 400});
+    CHECK(pages.page() == 5);
+    CHECK(pages.view().zoom == 1);
+    tap({.x = 70, .y = 400});
+    CHECK(pages.page() == 4);
+    clock.advance(1s);
+    CHECK(taps == 0);
+
+    // One right beside the edge is the first of its own, and no second one that enlarges.
+    time += 100ms;
+    tap({.x = 80, .y = 400});
+    CHECK(pages.view().zoom == 1);
+    clock.advance(1s);
+    CHECK(taps == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a tap at an edge ends the wait for a second one in the middle")
+{
+    tap({.x = 300, .y = 400});
+    time += 100ms;
+    tap({.x = 590, .y = 400});
+    clock.advance(1s);
+    CHECK(taps == 0);
+    CHECK(pages.page() == 4);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a tap at an edge moves an enlarged page first, and turns it at its end")
+{
+    pages.zoomBy(2, {.x = 300, .y = 400});
+    for (int taken = 0; pages.room().right; ++taken) {
+        REQUIRE(taken < 10);
+        CHECK(pages.page() == 3);
+        tap({.x = 590, .y = 400});
+    }
+    CHECK(pages.page() == 3);
+    tap({.x = 590, .y = 400});
+    CHECK(pages.page() == 4);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a tap at the left edge leads on where the issue is read from right to left")
+{
+    pages.setRightToLeft(true);
+    tap({.x = 10, .y = 400});
+    CHECK(pages.page() == 4);
+    tap({.x = 590, .y = 400});
+    CHECK(pages.page() == 3);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a tap at an edge is one like any other where nothing follows, on the words, after a rest and with a mouse")
+{
+    SUBCASE("after the last page")
+    {
+        pages.jumpTo(7);
+        tap({.x = 590, .y = 400});
+        clock.advance(1s);
+        CHECK(pages.page() == 7);
+        CHECK(taps == 1);
+    }
+    SUBCASE("on a highlight")
+    {
+        hasWords = true;
+        tap({.x = 590, .y = 50});
+        clock.advance(1s);
+        CHECK(pages.page() == 3);
+        CHECK(taps == 0);
+    }
+    SUBCASE("after a rest")
+    {
+        hands.down(1, {.x = 590, .y = 400}, false);
+        clock.advance(500ms);
+        hands.up(1, {.x = 590, .y = 400}, 500ms);
+        clock.advance(1s);
+        CHECK(pages.page() == 3);
+        CHECK(taps == 1);
+    }
+    SUBCASE("with a mouse")
+    {
+        tap({.x = 590, .y = 400}, true);
+        clock.advance(1s);
+        CHECK(pages.page() == 3);
+        CHECK(taps == 0);
+    }
+}
+
 TEST_CASE_FIXTURE(Fixture, "a swipe that the system takes away goes back")
 {
     hands.down(1, {.x = 500, .y = 400}, false);
@@ -181,7 +270,40 @@ TEST_CASE_FIXTURE(Fixture, "the wheel moves the page, or zooms at the pointer")
     const double down = pages.view().down;
     hands.wheel(at, 0, 50, false);
     CHECK(pages.view().down > down);
+    // An enlarged page never turns, however far the wheel goes.
+    for (int notch = 1; notch <= 30; ++notch) hands.wheel(at, 0, 100, false, notch * 200ms);
+    CHECK_FALSE(pages.room().down);
     CHECK(pages.page() == 3);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the wheel turns a page that fits, one for each notch and one for a swipe on a touchpad")
+{
+    const StagePoint at{.x = 300, .y = 400};
+    hands.wheel(at, 0, 100, false, 1000ms);
+    CHECK(pages.page() == 4);
+    hands.wheel(at, 0, 100, false, 1031ms);
+    CHECK(pages.page() == 5);
+    hands.wheel(at, 0, -100, false, 1100ms);
+    CHECK(pages.page() == 4);
+    for (int event = 0; event < 20; ++event) hands.wheel(at, 0, 12, false, 2000ms + event * 12ms);
+    CHECK(pages.page() == 5);
+
+    pages.setRightToLeft(true);
+    hands.wheel(at, -100, 0, false, 3000ms);
+    CHECK(pages.page() == 6);
+    hands.wheel(at, 0, 100, false, 4000ms);
+    CHECK(pages.page() == 7);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the wheel counts by the clock of the loop where an app knows no time")
+{
+    const StagePoint at{.x = 300, .y = 400};
+    hands.wheel(at, 0, 50, false);
+    hands.wheel(at, 0, 50, false);
+    CHECK(pages.page() == 4);
+    clock.advance(141ms);
+    hands.wheel(at, 0, 50, false);
+    CHECK(pages.page() == 5);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a mouse that drags from a word selects, and moves the page from anywhere else")

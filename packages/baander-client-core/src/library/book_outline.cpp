@@ -56,6 +56,7 @@ BookOutline::BookOutline(const Json &book)
     for (const Json &chapter : book["chapters"].items()) {
         chapters_.push_back({.title = chapter["title"].string(), .depth = intOf(chapter["depth"]), .place = readBookPlace(chapter["place"])});
     }
+    backMatter_ = readBookPlace(book["backMatter"]);
     const bool isIdeographic = std::ranges::contains(std::to_array<std::string_view>({"zh", "ja", "ko"}), primaryLanguage(book["language"].string()));
     pace_ = isIdeographic ? kIdeographsInAMinute : kLettersInAMinute;
 }
@@ -118,6 +119,26 @@ std::string BookOutline::chapterTitle(const BookPlace &place) const
 std::string BookOutline::nameOf(const BookPlace &place) const
 {
     return placeName(chapterTitle(place), shareOf(place));
+}
+
+bool BookOutline::isInOrder(const BookPlace &place) const
+{
+    const auto index = static_cast<std::size_t>(place.section - 1);
+    return index < sections_.size() && sections_[index].isLinear;
+}
+
+bool BookOutline::isReadAt(const BookPlace &end) const
+{
+    if (!isInOrder(end)) return false;
+    if (backMatter_ && isInOrder(*backMatter_)) return *backMatter_ < end;
+    // Empty documents behind the last words show nothing that one could reach.
+    const auto last = std::ranges::find_if(sections_.rbegin(), sections_.rend(), [](const Section &section) { return section.isLinear && section.length > 0; });
+    return last != sections_.rend() && end >= BookPlace{.section = static_cast<int>(sections_.rend() - last), .character = last->length};
+}
+
+bool BookOutline::isPlaceToRead(const BookPlace &start, const BookPlace &end) const
+{
+    return isInOrder(start) && !isReadAt(end);
 }
 
 std::string BookOutline::timeLeftText(std::optional<std::size_t> chapter, const BookPlace &read) const

@@ -79,6 +79,7 @@ BookReader::BookReader(Loop &loop, ApiClient &api, ReadingPositions &positions, 
     , opening_(std::move(opening))
     , files_(loop, api, bookId_)
     , finds_(loop, api, bookId_)
+    , look_(loop, [this] { stay(); })
 {
     scope_.connect(files_.changed, [this] { filesChanged(); });
     scope_.connect(marks_->changed, [this] {
@@ -147,6 +148,9 @@ void BookReader::opened(const ApiAnswer &answer)
     isShowing_ = false;
     sight_.reset();
     jumps_.clear();
+    isLooking_ = false;
+    hasStood_ = false;
+    followLook();
     marks_->setRevision(book_["revision"].string());
     contentsChanged();
     if (!isReadable()) return changed();
@@ -160,6 +164,9 @@ void BookReader::readChanged()
     if (reading_) return;
     notice_.say(kChanged);
     isShowing_ = false;
+    // What is in sight until then is a place of the text before.
+    isLooking_ = false;
+    followLook();
     // The places of a link and of the finds are those of the text before.
     opening_ = {.place = {}, .searched = finds_.words(), .address = std::move(opening_.address), .simpleFont = std::move(opening_.simpleFont)};
     finds_.find({});
@@ -202,7 +209,35 @@ void BookReader::filesChanged()
 void BookReader::setShown(bool shown)
 {
     marksShown_ = shown ? marks_->show() : Connection();
+    look_.setShown(shown);
     if (!shown) positions_.leave();
+}
+
+void BookReader::setCovered(bool covered)
+{
+    isCovered_ = covered;
+    followLook();
+}
+
+void BookReader::followLook()
+{
+    const bool mayStay = isLooking_ && sight_ && !isCovered_ && outline_.isPlaceToRead(sight_->start, sight_->end);
+    look_.watch(mayStay ? std::optional(shownCount_) : std::nullopt);
+}
+
+void BookReader::stay()
+{
+    isLooking_ = false;
+    hasTurned_ = true;
+    stand();
+    changed();
+}
+
+void BookReader::stand()
+{
+    hasStood_ = true;
+    positions_.stand(positionPath(), Json::object({{"section", sight_->start.section}, {"character", sight_->start.character}, {"end", toJson(sight_->end)},
+                                                   {"revision", book_["revision"]}}));
 }
 
 Json BookReader::takeCommands()
@@ -240,7 +275,7 @@ void BookReader::tellOpen()
         {"look", engineLook(views_.chosen(), opening_.simpleFont, still_)},
         {"marks", toldMarks_},
         // A view that had to begin anew shows the pages that were in sight.
-        {"at", sight_ ? toJson(sight_->start) : opening_.place ? toJson(*opening_.place) : place.isNull() ? Json("start") : place},
+        {"at", sight_ ? toJson(sight_->held) : opening_.place ? toJson(*opening_.place) : place.isNull() ? Json("start") : place},
     }));
     tellFinds();
 }
@@ -334,7 +369,8 @@ void BookReader::see(const Json &event)
     const auto end = readBookPlace(event["end"]);
     if (!start || !end) return;
     const std::string by = event["by"].string();
-    Sight sight{.start = *start, .end = *end, .shareStart = event["share"]["start"].number(), .shareEnd = event["share"]["end"].number(), .chapter = {}, .pages = {}};
+    Sight sight{.start = *start, .end = *end, .held = readBookPlace(event["held"]).value_or(*start),
+                .shareStart = event["share"]["start"].number(), .shareEnd = event["share"]["end"].number(), .chapter = {}, .pages = {}};
     if (const auto chapter = event["chapter"].maybeInteger()) sight.chapter = static_cast<std::size_t>(*chapter);
     for (const Json &page : event["pages"].items()) {
         sight.pages.push_back({.start = readBookPlace(page["start"]).value_or(*start), .end = readBookPlace(page["end"]).value_or(*end),
@@ -344,25 +380,30 @@ void BookReader::see(const Json &event)
     const bool wasAtEnd = sight_ && sight_->shareEnd >= 1;
     // Another layout shows the same words, and can come while a jump is on its way.
     const bool isMoved = by != "layout";
+    bool stands = false;
     if (isMoved) {
         const bool hasRead = by == "turn" || by == "scroll";
         const bool isElsewhere = !sight_ || sight_->start != *start;
-        if (by == "jump" && !isReturning_ && sight_ && isElsewhere) jumps_.push_back(sight_->start);
+        const bool isBack = by == "jump" && isReturning_;
+        const bool isJump = by == "jump" && !isReturning_ && sight_ && isElsewhere;
+        if (isJump) jumps_.push_back({.place = sight_->held, .name = placeName(outline_.chapterTitle(sight_->start), sight_->shareEnd)});
         // While somebody scrolls the sentence is said when it becomes another, and not with every line.
         if (by != "scroll" && isElsewhere) ++shownCount_;
+        // A look at the last page is no reason to call the book read, except when it opens there and has nowhere to turn.
+        const bool isWhole = by == "open" && !opening_.place && !isLooking_ && sight.shareEnd >= 1;
+        stands = hasRead || isWhole || (isBack && hasStood_);
+        // The pages of a link, or of a jump that was faster than the first ones.
+        const bool isLed = !sight_ && (by == "jump" || (by == "open" && opening_.place));
+        isLooking_ = isJump || isLed || (isLooking_ && !hasRead && !isBack);
         isReturning_ = false;
         hasTurned_ = hasTurned_ || hasRead;
         hasCursor_ = false;
         failedSection_ = 0;
-        // A look at the last page is no reason to call the book read, except when it opens there and has nowhere to turn.
-        const bool isWhole = by == "open" && !opening_.place && sight.shareEnd >= 1;
-        if (hasRead || isWhole) {
-            positions_.stand(positionPath(), Json::object({{"section", start->section}, {"character", start->character}, {"end", toJson(*end)},
-                                                           {"revision", book_["revision"]}}));
-        }
         if (sight.shareEnd >= 1 && !wasAtEnd) ++wakes_;
     }
     sight_ = std::move(sight);
+    if (stands) stand();
+    followLook();
     note_ = {};
     closeBar();
     if (isMoved) sayFinds();
@@ -399,9 +440,12 @@ void BookReader::hearTap(const Json &event)
     // A mouse brings the controls by moving.
     if (event["hand"].string() != "finger") return;
     const std::string zone = event["zone"].string();
-    if (zone == "middle" || views_.chosen().pages == BookPages::Scroll) ++taps_;
-    else turn((zone == "right") == book_["rightToLeft"].boolean() ? -1 : 1);
+    const bool goesOn = (zone == "right") != book_["rightToLeft"].boolean();
+    if (zone == "middle" || views_.chosen().pages == BookPages::Scroll || !hasPages(goesOn)) ++taps_;
+    else turn(goesOn ? 1 : -1);
 }
+
+bool BookReader::hasPages(bool after) const { return sight_ && (after ? sight_->shareEnd < 1 : sight_->shareStart > 0); }
 
 void BookReader::hearLink(const Json &to)
 {
@@ -441,7 +485,7 @@ void BookReader::moveBy(double share)
 void BookReader::goBack()
 {
     if (jumps_.empty()) return;
-    const BookPlace place = jumps_.back();
+    const BookPlace place = jumps_.back().place;
     jumps_.pop_back();
     isReturning_ = true;
     goTo(place);
@@ -547,7 +591,8 @@ void BookReader::switchBookmark(BookMarks::Report report)
 {
     if (!sight_) return report(refused("not_possible", "No book is open."));
     if (const auto inSight = bookmarksInSight(); !inSight.empty()) return marks_->remove(inSight, {}, std::move(report));
-    marks_->addBookmark(sight_->start, outline_.chapterTitle(sight_->start), outline_.shareOf(sight_->start), noticing(std::move(report)));
+    const BookPlace &place = sight_->held;
+    marks_->addBookmark(place, outline_.chapterTitle(place), outline_.shareOf(place), noticing(std::move(report)));
 }
 
 void BookReader::closeNote()
@@ -624,7 +669,7 @@ Json BookReader::turnState(bool atRight) const
     return Json::object({
         {"step", goesOn ? 1 : -1},
         {"label", goesOn ? "Next page" : "Previous page"},
-        {"possible", sight_ && (goesOn ? sight_->shareEnd < 1 : sight_->shareStart > 0)},
+        {"possible", hasPages(goesOn)},
     });
 }
 
@@ -673,7 +718,7 @@ Json BookReader::state() const
     state.set("view", toJson(view));
     const bool isMarked = !bookmarksInSight().empty();
     state.set("bookmark", Json::object({{"set", isMarked}, {"label", isMarked ? "Remove the bookmark" : "Bookmark this page"}}));
-    state.set("returnLabel", jumps_.empty() ? std::string() : "Back to " + outline_.nameOf(jumps_.back()));
+    state.set("returnLabel", jumps_.empty() ? std::string() : "Back to " + jumps_.back().name);
     state.set("leftTurn", turnState(false));
     state.set("rightTurn", turnState(true));
     Json pages = Json::array();
@@ -682,9 +727,10 @@ Json BookReader::state() const
         state.set("chapterText", chapter);
         state.set("shareText", percentText(sight_->shareEnd));
         state.set("timeLeftText", outline_.timeLeftText(sight_->chapter, sight_->end));
-        state.set("placeText", placeName(chapter, outline_.shareOf(sight_->start)));
-        state.set("shownText", placeName(chapter, sight_->shareEnd) + (isMarked ? ", bookmarked" : ""));
-        state.set("share", sight_->shareStart);
+        const std::string place = placeName(chapter, sight_->shareEnd);
+        state.set("placeText", place);
+        state.set("shownText", place + (isMarked ? ", bookmarked" : ""));
+        state.set("share", sight_->shareEnd);
         double leftmost = sight_->pages.empty() ? 0 : sight_->pages.front().box["left"].number();
         for (const Page &page : sight_->pages) leftmost = std::min(leftmost, page.box["left"].number());
         for (const Page &page : sight_->pages) {

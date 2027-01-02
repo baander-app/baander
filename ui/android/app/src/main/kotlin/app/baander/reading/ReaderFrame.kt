@@ -155,6 +155,9 @@ interface Marked {
 /** What somebody does with the pages of an open reader, whatever they are from. */
 interface PagesModel {
     val pages: OpenPages
+
+    /** Whether something lies over all of the pages. The core counts no time that somebody looks at them meanwhile. */
+    fun cover(isCovered: Boolean)
     fun turn(step: Int)
 
     /** What a key means, as the core names it. With Shift it [extends] the selected words. */
@@ -233,6 +236,10 @@ internal fun ReaderFrame(
     val shown = model.pages
     val tab = panel.tab
     val isCovered = tab != null && panel.isOver
+    DisposableEffect(model, isCovered) {
+        if (isCovered) model.cover(true)
+        onDispose { if (isCovered) model.cover(false) }
+    }
     var isUsingControls by remember { mutableStateOf(false) }
     val controls = rememberControls(staysFor = isUsingControls || staysFor, rememberControlsTime(shown.controlsRest))
     val place = remember { FocusRequester() }

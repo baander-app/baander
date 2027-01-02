@@ -60,8 +60,8 @@ public:
     /** Whether the last turn went on in the issue. */
     bool isForward() const { return forward_; }
     /**
-     * Whether the member turned to the shown pages, which are a place to remember then. A jump only looks at pages, and the
-     * way back returns to what was there, or to the place of a member who has turned pages since.
+     * Whether the member turned to the shown pages or has stayed there, which are a place to remember then. A jump only looks
+     * at pages, and the way back returns to what was there, or to the place of a member who has turned pages since.
      */
     bool hasTurned() const { return turned_; }
     /** The page that goBack() leads to, 0 for none. */
@@ -81,6 +81,11 @@ public:
     /** As the server gave it, 0 for one that nobody knows. */
     double widthOf(int page) const;
     SheetRoom room() const;
+    /**
+     * The key of the side whose edge a tap was at. Nothing for one further in, and where neither the shown page goes on at that
+     * side nor another page follows.
+     */
+    std::optional<ReaderKey> edgeKeyAt(const StagePoint &at) const;
     /** The shown page at a point of the stage, or 0. */
     int pageAt(const StagePoint &at) const;
     /** A point of the stage in ten-thousandths of a shown page, which can lie beside the page. */
@@ -103,6 +108,8 @@ public:
     void goBack();
     /** Goes to a page as a turn does. */
     void turnTo(int page);
+    /** Somebody has looked at the shown pages for a while. */
+    void stay() { turned_ = true; }
     void setLayout(PageLayout layout);
     void setFit(PageFit fit);
     void shiftPairs();

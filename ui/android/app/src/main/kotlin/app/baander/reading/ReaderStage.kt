@@ -34,11 +34,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.Layout
@@ -134,18 +136,15 @@ internal fun Density.handlesIn(reader: Reader, free: Rect): List<Handle> {
     return handlesOf(selection, placeOf(selection.page, reader) ?: return emptyList(), free)
 }
 
-/** How near to the left or right edge a tap turns the page: where the buttons for that are, and further in on a wide window. */
-private val EdgeWidth = 64.dp
-private const val EDGE_SHARE = 0.125f
+/** So far goes a notch of a mouse wheel, in the points that the core counts. */
+private const val NOTCH = 100f
 
 /**
- * Tells the core of each finger. A tap at an edge is no business of its own there: it turns without the wait for a second
- * tap, or moves a page that is larger than the window as an arrow key does. A finger that takes one of the [handles] moves
- * that, and nothing else.
+ * Tells the core of each finger and of the wheel, and the core decides what they mean. A finger that takes one of the
+ * [handles] moves that, and nothing else.
  */
 private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, handles: () -> List<Handle>, onTouch: () -> Unit, onHover: () -> Unit) {
     val fingers = mutableSetOf<PointerId>()
-    var tap: PointerInputChange? = null
     var held: Pair<PointerId, HandleEnd>? = null
     fun tell(phase: String, change: PointerInputChange) = model.touch(
         phase, change.id.value, change.position.x.toDp().value, change.position.y.toDp().value, change.uptimeMillis, change.type == PointerType.Mouse,
@@ -155,6 +154,16 @@ private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, han
 
     while (true) {
         val event = awaitPointerEvent()
+        if (event.type == PointerEventType.Scroll || event.type == PointerEventType.PanMove) {
+            for (change in event.changes) {
+                val (x, y) = change.position
+                // Two fingers on a touchpad report how far they went in pixels, and a wheel its notches.
+                val by = if (event.type == PointerEventType.Scroll) change.scrollDelta * NOTCH else change.panOffset / density
+                model.wheel(x.toDp().value, y.toDp().value, by, event.keyboardModifiers.isCtrlPressed, change.uptimeMillis)
+                change.consume()
+            }
+            continue
+        }
         for (change in event.changes) {
             if (change.type == PointerType.Mouse && !change.pressed && !change.previousPressed) onHover()
             val holding = held?.takeIf { it.first == change.id }?.second
@@ -177,38 +186,17 @@ private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, han
                     continue
                 }
                 fingers += change.id
-                tap = change.takeIf { event.changes.size == 1 }
                 tell("down", change)
             } else if (change.id !in fingers) {
                 continue
             } else if (change.changedToUpIgnoreConsumed()) {
                 fingers -= change.id
-                val key = tap?.let { keyOfTap(model.reader, it, change) }
                 // Android has taken the finger for a gesture of its own, such as Back.
-                tell(if (change.isConsumed || key != null) "cancel" else "up", change)
-                if (key != null) model.press(key)
+                tell(if (change.isConsumed) "cancel" else "up", change)
             } else if (change.positionChanged()) {
                 tell("move", change)
             }
         }
-    }
-}
-
-/**
- * What a tap from [down] to [up] at an edge means, if it is one and something is on that side. One that is on a highlight, or
- * that ends a selection, is one like any other.
- */
-private fun AwaitPointerEventScope.keyOfTap(reader: Reader, down: PointerInputChange, up: PointerInputChange): String? {
-    val isTap = !up.isConsumed && up.id == down.id && (up.position - down.position).getDistance() < viewConfiguration.touchSlop &&
-        up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
-    val edge = maxOf(EdgeWidth.toPx(), size.width * EDGE_SHARE)
-    val shown = reader.sheets.firstOrNull { it.side == 0 }?.pages.orEmpty()
-    val isForWords = reader.selection != null || shown.any { page -> placeOf(page.page, reader)?.let { page.hasHighlight(up.position, it) } == true }
-    return when {
-        !isTap || isForWords -> null
-        up.position.x < edge -> "left".takeIf { reader.leftTurn.possible || reader.movable }
-        up.position.x > size.width - edge -> "right".takeIf { reader.rightTurn.possible || reader.movable }
-        else -> null
     }
 }
 

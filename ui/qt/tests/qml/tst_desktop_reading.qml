@@ -805,7 +805,8 @@ TestCase {
         const paper = () => findChild(sheet(page, "1"), "readerPaper");
         mouseDoubleClickSequence(page.stage, 350, 400);
         compare(page.reader.zoom, 2.5);
-        tryVerify(() => Math.abs(paper().height - 2000) < 1);
+        // The zoom has to have ended, whose last steps are less than a point.
+        tryCompare(paper(), "y", -600);
         const top = paper().y;
         mousePress(page.stage, 350, 400);
         mouseMove(page.stage, 350, 340);
@@ -831,11 +832,72 @@ TestCase {
         touch.release(1, page.stage, 350, 400).commit();
         tryCompare(page, "resting", true);
         tryCompare(findChild(page, "readerControls"), "opacity", 0);
-        // A finger on a hidden button means the page.
+        // A finger on a hidden button means the edge of the page, which turns and leaves the controls away.
         touch.press(2, page.nextButton, 10, 10).commit();
         touch.release(2, page.nextButton, 10, 10).commit();
+        compare(page.reader.page, 3);
+        verify(page.resting);
+        touch.press(3, page.stage, 350, 300).commit();
+        touch.release(3, page.stage, 350, 300).commit();
         tryCompare(page, "resting", false);
+        compare(page.reader.page, 3);
+
+        // A swipe below resting controls is not taken away by controls that come.
+        page.resting = true;
+        touch.press(5, page.stage, 500, 400).commit();
+        for (const x of [450, 380, 300, 250]) touch.move(5, page.stage, x, 400).commit();
+        touch.release(5, page.stage, 250, 400).commit();
+        compare(page.reader.page, 4);
+        page.wake();
+
+        // Controls that are there stay for three seconds after the last finger.
+        wait(1800);
+        touch.press(6, page.stage, 250, 400).commit();
+        for (const x of [300, 400, 500]) touch.move(6, page.stage, x, 400).commit();
+        touch.release(6, page.stage, 500, 400).commit();
+        compare(page.reader.page, 3);
+        wait(1800);
+        verify(!page.resting);
+        tryCompare(page, "resting", true);
+    }
+
+    function test_a_mouse_at_the_edge_turns_nothing_and_a_notch_of_the_wheel_one_page() {
+        const page = openReader({}, { width: 700, height: 800 }).page;
+        keyClick(Qt.Key_Right);
         compare(page.reader.page, 2);
+        mouseClick(page.stage, 690, 200);
+        compare(page.reader.page, 2);
+
+        mouseWheel(page.stage, 350, 400, 0, -120);
+        compare(page.reader.page, 3);
+        mouseWheel(page.stage, 350, 400, 0, 120);
+        compare(page.reader.page, 2);
+        // A page that is larger than the stage moves, and never turns.
+        keyClick(Qt.Key_Plus, Qt.ShiftModifier);
+        keyClick(Qt.Key_Equal);
+        const top = page.reader.sheets.find(one => one.side === 0).top;
+        for (let notch = 0; notch < 12; ++notch) mouseWheel(page.stage, 350, 400, 0, -120);
+        compare(page.reader.page, 2);
+        verify(page.reader.sheets.find(one => one.side === 0).top < top);
+    }
+
+    function test_the_client_core_hears_when_the_panel_lies_over_the_pages() {
+        const f = openMarked({}, { width: 700, height: 800 }), page = f.page;
+        const told = [];
+        f.client.provide("reading.cover", given => {
+            told.push(given.covered);
+            return {};
+        });
+        click(page.panelButton);
+        compare(told, [true]);
+        click(page.panel.tabs.itemAt(1));
+        page.closePanel();
+        compare(told, [true, false]);
+        page.parent.width = 1200;
+        click(page.panelButton);
+        compare(told, [true, false]);
+        page.parent.width = 800;
+        compare(told, [true, false, true]);
     }
 
     function test_the_slider_and_the_field_go_to_a_page() {
@@ -1351,11 +1413,12 @@ TestCase {
         verify(paper().x + paper().width > 700 && paper().y < 0);
         compare(sign(page, 1).x + sign(page, 1).width, 700 - 12);
         compare(sign(page, 1).width, size);
-        // It takes no press.
-        const touch = touchEvent(page.stage), resting = page.resting;
+        // It takes no press. The edge of the page below it does, and moves the enlarged page.
+        const touch = touchEvent(page.stage), left = paper().x;
         touch.press(1, sign(page, 1), 5, 5).commit();
         touch.release(1, sign(page, 1), 5, 5).commit();
-        tryVerify(() => page.resting !== resting);
+        tryVerify(() => paper().x < left);
+        compare(page.reader.page, 1);
         compare(page.reader.bookmark.set, true);
     }
 

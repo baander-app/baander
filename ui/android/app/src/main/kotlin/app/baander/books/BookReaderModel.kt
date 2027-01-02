@@ -138,6 +138,7 @@ class BookReaderModel(
         }
     }
 
+    override fun cover(isCovered: Boolean) = act("cover", "covered" to isCovered)
     override fun turn(step: Int) = act("turn", "step" to step)
     override fun press(key: String, extends: Boolean) = act("press", "key" to key, "extends" to true.takeIf { extends })
     override fun goBack() = act("goBack")

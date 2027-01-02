@@ -160,9 +160,6 @@ internal fun DrawScope.drawHandle(handle: Handle, color: Color, edge: Color) {
     drawCircle(color, radius - rim, handle.knob)
 }
 
-/** Whether a highlight is at this place of a page that is [at] that one. */
-internal fun Reader.Page.hasHighlight(place: Offset, at: Rect): Boolean = highlights.any { highlight -> highlight.boxes.any { it.on(at).contains(place) } }
-
 /** A highlight takes no less room than a finger needs, for somebody who feels their way with a screen reader. */
 private val LeastPlace = 48.dp
 

@@ -391,9 +391,9 @@ are in `app/src/main/kotlin/app/baander/reading`.
   direction where the core has the choice for the title.
 - **Comics.** They have no words, so the core says with `offersSearch` that there is no search, and `PanelTab.of` leaves its
   tab out.
-- **Tap at an edge.** It turns the page, or moves one that is larger than the window. `followFingers` finds these taps
-  and tells the core that the finger is gone, because the core waits 300 ms with each tap for a second one. A tap on a
-  highlight, or while something is selected, goes to the core wherever it is.
+- **Fingers and the wheel.** `followFingers` tells the core of each of them, and the core decides: a tap at an edge turns,
+  two taps enlarge, and a notch of the wheel turns a page that fits. Android counts a notch as 1, and the core
+  as 100 points. Two fingers on a touchpad come as an event of their own, with the pixels that they went.
 - **Pictures.** `pictureOf` has each page decoded in the size it is shown in, again 160 ms after a zoom has come to rest.
   Only then is a pixel of the picture one of the screen.
 - **A page on its way.** While the server draws a page, `PageOfSheet` shows the small picture of it enlarged, and keeps that
@@ -433,7 +433,8 @@ are in `app/src/main/kotlin/app/baander/reading`.
   `ribbonAtLeft`. The web app has the same rule in `placeSign`.
 - **Paper.** `Paper` is a color filter on the picture alone, with the values of `ReaderPaper` in the design tokens. The
   ribbon and the controls are drawn without it.
-- **Jumps.** The core counts them and offers the way back. It reports no position before the member turns a page.
+- **Jumps.** The core counts them and offers the way back. It reports no position before the member turns a page or has looked at
+  one for 20 seconds. `ReaderFrame` tells it with `cover` while the panel lies over the pages, which do not count then.
 - **Next issue.** It takes the place of the open one in the stack of pages. The new `ReaderModel` begins before the old
   one is closed, and the core acts on the one that was opened last.
 - **After a restart.** The page keeps where the member stood and since when. The issue opens there, unless the server
@@ -446,7 +447,7 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **Search for words.** `WordsField` asks only when it is submitted. The pages of all issues are a page of their own,
   `Page.PageSearch`, so Back leads from an issue to the results and from there to the start page.
 - **A found page.** `Page.Reader` names it, and the core then reports no position until the member turns to another
-  page. From then on `LeftPage` is there, and after a restart the found page counts no more.
+  page or stays. From then on `LeftPage` is there, and after a restart the found page counts no more.
 - **Shared with books.** `ReaderFrame` has everything around the pages that an issue and a book have in common: the bars and
   buttons that rest, the panel, the keys, the bar over selected words and the notices. It knows a reader by two interfaces:
   `OpenPages`, what the core tells of it, and `PagesModel`, what somebody does with it. `Notes` has the sheet for a note.
