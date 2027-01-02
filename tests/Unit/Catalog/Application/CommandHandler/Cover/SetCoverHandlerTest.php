@@ -80,6 +80,22 @@ final class SetCoverHandlerTest extends CoverTestCase
         self::assertSame($image->getId()->toString(), $this->storedCovers[$artist->getPublicId()->toString()]);
     }
 
+    public function testACoverForAnArtistThatIsMergedMeanwhileIsNotFoundAndLeavesNoFile(): void
+    {
+        $artist = $this->artist();
+        $this->artistGone = true;
+
+        try {
+            ($this->setCoverHandler())(new SetCoverCommand(CoverOwner::Artist, $artist->getPublicId()->toString(), $this->jpeg(5, 5)));
+            self::fail('The artist is gone.');
+        } catch (NotFoundException $exception) {
+            self::assertSame(sprintf('Artist "%s" not found.', $artist->getPublicId()->toString()), $exception->getMessage());
+        }
+
+        self::assertSame([], $this->storedFiles());
+        self::assertSame([], $this->images->records);
+    }
+
     public function testAFailedCleanupOfTheOldCoverStillReportsTheNewCover(): void
     {
         $album = $this->album();

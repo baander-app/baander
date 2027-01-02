@@ -6,11 +6,15 @@ namespace App\Tests\Integration;
 
 use App\Catalog\Application\Command\MusicBrainzMatch\ApplyMatchCommand;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchItemType;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Catalog\ArtistMergeRace;
 use App\Tests\Fixtures\Catalog\MatchApplyRace;
 use App\Tests\Fixtures\Catalog\MatchSelections;
 use App\Tests\Fixtures\Catalog\RetagLockRace;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -19,7 +23,8 @@ use PHPUnit\Framework\TestCase;
  * credited, or absent and uncredited, never credited while deleted. Each test holds one side's
  * transaction open in the test session while the other side runs in a child process, waits until
  * the child waits on a lock, then commits. The tables copy the migrated ones without their
- * PGroonga indexes or triggers; the foreign keys of credits are added back.
+ * PGroonga indexes or triggers; the foreign keys of credits are added back, and those of plays and
+ * images to artists.
  */
 final class MusicBrainzMatchApplyRaceTest extends TestCase
 {
@@ -45,6 +50,9 @@ final class MusicBrainzMatchApplyRaceTest extends TestCase
         $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
         MatchApplyRace::copyTables($this->observer);
+        foreach (['media_activities', 'images'] as $table) {
+            $this->observer->executeStatement("ALTER TABLE {$table} ADD CONSTRAINT fk_{$table}_artist_id FOREIGN KEY (artist_id) REFERENCES artists (id) ON DELETE SET NULL");
+        }
 
         $this->writer = ArtistImportIdentityRace::connect($this->schema);
     }
@@ -148,5 +156,66 @@ final class MusicBrainzMatchApplyRaceTest extends TestCase
             [[MatchApplyRace::postMalone($this->tag), 'primary', MatchApplyRace::duet($this->tag)], [MatchApplyRace::lukeCombs($this->tag), 'featured', MatchApplyRace::lukeCombs($this->tag)]],
             MatchApplyRace::songCredits($this->observer, $seed['duetSong']),
         );
+    }
+
+    /**
+     * The apply has written everything and holds all its locks when a member plays songs of its artists for
+     * the first time. Post Malone, whom it credited and gave his MusicBrainz ID, can be played at once. Only
+     * the combined artist, which it merged into him, has to be waited for.
+     */
+    public function testAMemberPlaysTheArtistsOfAnApplyForTheFirstTimeBeforeItCommits(): void
+    {
+        $seed = MatchApplyRace::seed($this->observer, $this->tag);
+        $manager = ArtistImportIdentityRace::entityManager($this->writer);
+        $lookup = MatchApplyRace::lookup($this->tag);
+        $selection = MatchApplyRace::compare($manager, $lookup, $seed['albumPublicId']) |> MatchSelections::defaults(...);
+        $this->observer->executeStatement("SET lock_timeout = '100ms'");
+        $play = fn (string $artist): int|string => $this->observer->executeStatement(
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, artist_id, play_count, created_at, updated_at) VALUES (gen_random_uuid(), ?, gen_random_uuid(), 'play', ?, ?, 1, now(), now())",
+            [new PublicId()->toString(), $seed['soloSong'], $artist],
+        );
+        $waited = null;
+
+        $result = ApplyMatchCommand::manual(MatchItemType::Album, $seed['albumPublicId'], MatchApplyRace::RELEASE_ID, $selection)
+            |> MatchApplyRace::handler($manager, $lookup, function () use ($play, $seed, &$waited): void {
+                $play($seed['postMalone']);
+                try {
+                    $play($seed['duetArtist']);
+                } catch (DriverException $exception) {
+                    $waited = $exception->getSQLState();
+                }
+            });
+
+        self::assertCount(1, $result->mergedArtists);
+        self::assertSame('55P03', $waited, 'The combined artist is merged away in this transaction.');
+        self::assertSame([$seed['postMalone']], $this->observer->fetchFirstColumn('SELECT artist_id::text FROM media_activities'));
+        self::assertSame(MatchApplyRace::artistId(MatchApplyRace::postMalone($this->tag)), $this->observer->fetchOne('SELECT mbid FROM artists WHERE id = ?', [$seed['postMalone']]));
+    }
+
+    /**
+     * An admin stores a cover for the combined artist while an apply that is going to merge it holds its row.
+     * The image names the artist, so storing it before the row is locked would hold the merge up, while the
+     * save of the artist waits for the apply.
+     */
+    public function testACoverForAnArtistThatAnApplyIsAboutToMergeWaitsBeforeItStoresTheImage(): void
+    {
+        $seed = MatchApplyRace::seed($this->observer, $this->tag);
+        $merges = ArtistImportIdentityRace::entityManager($this->writer) |> ArtistMergeRace::merges(...);
+        $artists = array_map(Uuid::fromString(...), [$seed['duetArtist'], $seed['postMalone']]);
+        $this->writer->beginTransaction();
+        $merges->lockInIdOrder($artists);
+        $this->child = MatchApplyRace::start($this->schema, 'cover', [
+            'artistPublicId' => $this->observer->fetchOne('SELECT public_id FROM artists WHERE id = ?', [$seed['duetArtist']]),
+        ]);
+        RetagLockRace::awaitLockWait($this->observer, $this->child);
+
+        $removal = $merges->merge(...$artists);
+        $this->writer->commit();
+        $cover = ArtistImportIdentityRace::finish($this->child, $this->observer);
+        $this->child = null;
+
+        self::assertSame(['notFound' => true], $cover);
+        self::assertSame([], $removal->imagesToDiscard);
+        self::assertSame(0, $this->observer->fetchOne('SELECT count(*) FROM images'));
     }
 }

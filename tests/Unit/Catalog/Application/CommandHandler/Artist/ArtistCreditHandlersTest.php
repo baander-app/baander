@@ -111,11 +111,7 @@ final class ArtistCreditHandlersTest extends TestCase
         $this->albums = $albums;
 
         $merges = $this->createStub(ArtistMergePortInterface::class);
-        $merges->method('lock')->willReturnCallback(function (array $ids): array {
-            $this->step('artist row ' . self::ids($ids));
-
-            return $this->artistUnderLock === null ? [] : [$this->artist->getId()->toString() => true];
-        });
+        $merges->method('lockInIdOrder')->willReturnCallback(fn (array $ids) => $this->step('artist row ' . self::ids($ids)));
         $this->merges = $merges;
 
         $artists = $this->createStub(ArtistPortInterface::class);

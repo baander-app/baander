@@ -242,7 +242,7 @@ final class ArtistMergeTest extends KernelTestCase
 
         $removal = static::getContainer()->get(TransactionPortInterface::class)->run(
             static function () use ($merges, $artist): ArtistRemoval {
-                self::assertSame([$artist => false], $merges->lock([Uuid::fromString($artist)]));
+                self::assertEquals([Uuid::fromString($artist)], $merges->lockUncredited([Uuid::fromString($artist)]));
 
                 return Uuid::fromString($artist) |> $merges->remove(...);
             },
@@ -296,7 +296,7 @@ final class ArtistMergeTest extends KernelTestCase
 
         return static::getContainer()->get(TransactionPortInterface::class)->run(
             static function () use ($merges, $source, $target): ArtistRemoval {
-                $merges->lock([Uuid::fromString($source), Uuid::fromString($target)]);
+                $merges->lockInIdOrder([Uuid::fromString($source), Uuid::fromString($target)]);
 
                 return $merges->merge(Uuid::fromString($source), Uuid::fromString($target));
             },

@@ -1450,16 +1450,13 @@ final class ApplyMatchHandlerTest extends TestCase
     private function mergePort(): ArtistMergePortInterface
     {
         $merges = $this->createStub(ArtistMergePortInterface::class);
-        $merges->method('lock')->willReturnCallback(function (array $artistIds): array {
+        $merges->method('lockInIdOrder')->willReturnCallback(function (): void {
             $this->calls[] = 'lock artists';
-            $credited = [];
-            foreach ($artistIds as $id) {
-                if ($this->catalogArtist($id) !== null) {
-                    $credited[$id->toString()] = $this->isCredited($id);
-                }
-            }
+        });
+        $merges->method('lockUncredited')->willReturnCallback(function (array $artistIds): array {
+            $this->calls[] = 'lock uncredited artists';
 
-            return $credited;
+            return array_filter($artistIds, fn (Uuid $id): bool => $this->catalogArtist($id) !== null && !$this->isCredited($id)) |> array_values(...);
         });
         $merges->method('lockMemberRows')->willReturnCallback(function (array $artistIds): void {
             $this->calls[] = 'lock plays and loves of ' . implode(', ', array_map(fn (Uuid $id): string => $this->catalogArtist($id)?->getName() ?? $id->toString(), $artistIds));

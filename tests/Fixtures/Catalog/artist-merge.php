@@ -8,9 +8,9 @@ declare(strict_types=1);
  *
  * Arguments: schema, application name, mode, artist ID and a second ID. In mode "credit" it
  * credits the artist on the song the second ID names as featured in one transaction and prints
- * {"credited": true}, or the SQLSTATE of the failure as {"sqlstate": "..."}. In mode "lock" it
- * locks the artist through the merge port in one transaction and prints what lock() returned. In
- * mode "merge" it locks the artist and the target artist the second ID names and merges the
+ * {"credited": true}, or the SQLSTATE of the failure as {"sqlstate": "..."}. In mode "uncredited" it
+ * locks the artist through the merge port's lockUncredited() in one transaction and prints the IDs it returned.
+ * In mode "merge" it locks the artist and the target artist the second ID names and merges the
  * artist into the target through the merge port in one transaction, as a match apply does, and
  * prints {"merged": true, "imagesToDiscard": [...]}, or the SQLSTATE of the failure as
  * {"sqlstate": "..."}. In mode "recommend" it stores a member's recommendation from the artist to the
@@ -54,11 +54,11 @@ if ($mode === 'recommend') {
 }
 
 $connection->beginTransaction();
-if ($mode === 'lock') {
+if ($mode === 'uncredited') {
     $merges = ArtistImportIdentityRace::entityManager($connection) |> ArtistMergeRace::merges(...);
-    $locked = $merges->lock([Uuid::fromString($artistId)]);
+    $locked = $merges->lockUncredited([Uuid::fromString($artistId)]);
     $connection->commit();
-    echo json_encode($locked, JSON_THROW_ON_ERROR);
+    echo json_encode(array_map(static fn (Uuid $id): string => $id->toString(), $locked), JSON_THROW_ON_ERROR);
 
     return;
 }
@@ -66,7 +66,7 @@ if ($mode === 'lock') {
 try {
     if ($mode === 'merge') {
         $merges = ArtistImportIdentityRace::entityManager($connection) |> ArtistMergeRace::merges(...);
-        $merges->lock([Uuid::fromString($artistId), Uuid::fromString($otherId)]);
+        $merges->lockInIdOrder([Uuid::fromString($artistId), Uuid::fromString($otherId)]);
         $removal = $merges->merge(Uuid::fromString($artistId), Uuid::fromString($otherId));
         $connection->commit();
         echo json_encode(

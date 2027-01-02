@@ -22,8 +22,9 @@ interface ArtistRecommendationMergePortInterface
     public function lock(array $artistIds): void;
 
     /**
-     * Points every recommendation from or to $source at $target. One that would then recommend the
-     * target to itself, or duplicate a recommendation the target already has, is deleted.
+     * Points every recommendation from or to $source at $target, after it locked them as lock() does. One
+     * that would then recommend the target to itself, or duplicate a recommendation the target already has,
+     * is deleted.
      */
     public function merge(Uuid $source, Uuid $target): void;
 

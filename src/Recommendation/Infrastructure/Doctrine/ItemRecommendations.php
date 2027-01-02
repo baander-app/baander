@@ -57,15 +57,15 @@ final readonly class ItemRecommendations
      * deletion locks a member's in that order too, so neither holds one that the other waits for.
      *
      * @param list<array{RecommendationType, Uuid}> $items
+     *
+     * @return bool whether there are any
      */
-    public function lock(array $items): void
+    public function lock(array $items): bool
     {
-        if ($items !== []) {
-            $this->connection()->executeQuery(
-                'WITH ' . self::AFFECTED . ' SELECT rec.id FROM recommendations rec WHERE rec.id IN (SELECT id FROM affected) ORDER BY rec.id FOR UPDATE',
-                self::parameters($items),
-            )->free();
-        }
+        return $items !== [] && $this->connection()->fetchFirstColumn(
+            'WITH ' . self::AFFECTED . ' SELECT rec.id FROM recommendations rec WHERE rec.id IN (SELECT id FROM affected) ORDER BY rec.id FOR UPDATE',
+            self::parameters($items),
+        ) !== [];
     }
 
     /**

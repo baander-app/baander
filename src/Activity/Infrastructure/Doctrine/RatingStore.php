@@ -83,10 +83,14 @@ final readonly class RatingStore implements RatingPortInterface
         $this->table($kind)->move($source, $target);
     }
 
-    /** @param list<Uuid> $items */
-    public function lock(RatingKind $kind, array $items): void
+    /**
+     * @param list<Uuid> $items
+     *
+     * @return bool whether a member has one of them
+     */
+    public function lock(RatingKind $kind, array $items): bool
     {
-        $this->table($kind)->lock($items);
+        return $this->table($kind)->lock($items);
     }
 
     private function table(RatingKind $kind): MemberItemTable

@@ -185,7 +185,7 @@ final class LoveSetRaceTest extends TestCase
         $merges = ArtistImportIdentityRace::entityManager($this->writer) |> ArtistMergeRace::merges(...);
 
         $this->writer->beginTransaction();
-        $merges->lock([Uuid::fromString($gone), Uuid::fromString($kept)]);
+        $merges->lockInIdOrder([Uuid::fromString($gone), Uuid::fromString($kept)]);
         $removal = $merged ? $merges->merge(Uuid::fromString($gone), Uuid::fromString($kept)) : $merges->remove(Uuid::fromString($gone));
         self::assertSame([], $removal->imagesToDiscard);
         $set = $this->startSet('artist', $gone, $mark);

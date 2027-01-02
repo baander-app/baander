@@ -122,7 +122,8 @@ of one match apply, on the order that reaches the loves first.
   locking tuple ... in relation "media_activities"`. Where the member's play of a song the album
   move carries had the lower ID, and between two artist merges, the merge held a later play in ID
   order while the deletion held an earlier one that the merge needed next.
-- **Locking an artist's plays in `ArtistMergePortInterface::lock()`.** That method is also the
+- **Locking an artist's plays in `ArtistMergePortInterface::lock()`**, which is `lockInIdOrder()` since
+  2027-01-02. That method is also the
   artist lock of a hand-made credit change, which locks the song's row after it. Holding the plays
   of an artist without credits there, the change waited for an album merge that held the song and
   waited for one of those plays. In `AlbumMergeRaceTest` the change ended with `credit_busy` and a
@@ -201,7 +202,7 @@ locks the rows it will change in that same order before its first write:
 - A party's record of a song (`RecordPartyHistoryHandler`) raises one play row per follower in one
   transaction and locks them in one statement in ID order first.
 - A match apply calls `ArtistMergePortInterface::lockMemberRows()` for every artist it merges
-  or removes, before the first, and `ArtistMergeService::merge()` locks its own source's rows.
+  or removes, before the first, and a merge locks the rows of its own source, kind by kind in that order.
 
 With both sides in one order, the deletion waits for the merge at the first row they share and
 holds none that the merge still needs. All 19 tests of `AccountDeletionMergeLockTest` (16 races and
@@ -280,7 +281,7 @@ member's row, and the love move never asks for it.
   coverage tests show which rows each lock takes. A writer that changes a member's plays or loves in
   more than one statement locks every row it will change, in the deletion's order, before its first
   write. A lock that writers which do not move those rows share, such as
-  `ArtistMergePortInterface::lock()`, takes none of them.
+  `ArtistMergePortInterface::lockInIdOrder()`, takes none of them.
 - The deletion of a title takes the rows of many members, and the departure of an account its rows of
   many titles. Both take one advisory lock first (`DeletionLockInterface`), shared for titles and
   exclusive for an account, so no order between the tables of the two matters. A lock on every account,

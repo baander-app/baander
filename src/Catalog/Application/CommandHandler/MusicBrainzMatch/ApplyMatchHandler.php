@@ -76,8 +76,9 @@ use Throwable;
  * remove, and the rows of the songs it writes. Under those locks it reads the item again, compares
  * once more and, for a manual apply, checks that every ticked row still shows what the admin saw;
  * only then does it resolve the credited artists as an import does, write the fields, IDs and the
- * credits that change, merge or remove the artists those credits leave without any, and record
- * what the match set on each song. A manual album apply also removes the album's match state,
+ * credits that change, and record what the match set on each song. Merging or removing the artists
+ * those credits leave without any comes last, since only the locks for that make a member wait who
+ * plays one of them for the first time. A manual album apply also removes the album's match state,
  * which takes the album off the review list; the album match queue removes the request it claimed
  * itself, after an automatic apply returns. Covers the merges and removals free are discarded
  * after the commit.
@@ -401,7 +402,7 @@ final readonly class ApplyMatchHandler
 
         [$applied, $discard] = $this->transaction->run(function () use ($selection, $artistId, $candidate, $locks): array {
             $this->songs->lockImportIdentities($locks->identities, []);
-            $this->merges->lock($locks->artistIds);
+            $this->merges->lockInIdOrder($locks->artistIds);
             $artist = $this->artists->findFreshByUuid($artistId) ?? throw self::gone(MatchItemType::Artist);
             $ticks = MatchTicks::manual($this->comparisons->artist($artist, $candidate), $selection);
             if (!$locks->covers(self::artistLocks($artist, $candidate, $ticks))) {
@@ -620,19 +621,19 @@ final readonly class ApplyMatchHandler
         }
 
         $sources = array_map($plan->artistIdOf(...), $actions);
-        $credited = $this->merges->lock($sources);
+        $uncredited = $this->merges->lockUncredited($sources);
+        if ($uncredited === []) {
+            return [[], [], []];
+        }
         // Every source the loop may merge or remove, before the first: one at a time, an account
         // deletion could lock a member's plays of a later source between two of them.
-        $uncredited = array_values(array_filter($sources, static fn (Uuid $source): bool => !($credited[$source->toString()] ?? true)));
-        if ($uncredited !== []) {
-            $this->merges->lockMemberRows($uncredited);
-        }
+        $this->merges->lockMemberRows($uncredited);
         $merged = [];
         $removed = [];
         $discard = [];
         foreach ($actions as $index => $action) {
             $sourceId = $sources[$index];
-            if ($credited[$sourceId->toString()] ?? true) {
+            if (!array_any($uncredited, $sourceId->equals(...))) {
                 continue;
             }
             $targetId = $action->kind === ArtistActionKind::Merge && $action->target !== null
@@ -770,7 +771,7 @@ final readonly class ApplyMatchHandler
     private function lock(MatchLocks $locks): void
     {
         $this->songs->lockImportIdentities($locks->identities, $locks->genres);
-        $this->merges->lock($locks->artistIds);
+        $this->merges->lockInIdOrder($locks->artistIds);
         $this->songs->lockInIdOrder($locks->songIds);
     }
 

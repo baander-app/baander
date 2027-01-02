@@ -62,10 +62,14 @@ final readonly class LoveStore implements LovePortInterface
         $this->table($kind)->move($source, $target);
     }
 
-    /** @param list<Uuid> $items */
-    public function lock(LoveKind $kind, array $items): void
+    /**
+     * @param list<Uuid> $items
+     *
+     * @return bool whether a member has one of them
+     */
+    public function lock(LoveKind $kind, array $items): bool
     {
-        $this->table($kind)->lock($items);
+        return $this->table($kind)->lock($items);
     }
 
     private function table(LoveKind $kind): MemberItemTable

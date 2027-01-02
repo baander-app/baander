@@ -168,7 +168,7 @@ final class ArtistSyncRaceTest extends TestCase
 
     private static function merge(ArtistMergePortInterface $merges, string $source, string $target): void
     {
-        $merges->lock([new Uuid($source), new Uuid($target)]);
+        $merges->lockInIdOrder([new Uuid($source), new Uuid($target)]);
         $removal = $merges->merge(new Uuid($source), new Uuid($target));
         self::assertSame([], $removal->imagesToDiscard);
     }

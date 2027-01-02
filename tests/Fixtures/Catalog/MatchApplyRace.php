@@ -124,17 +124,30 @@ final class MatchApplyRace
 
     public static function release(string $tag): MusicBrainzRelease
     {
-        $postMalone = self::postMalone($tag) |> self::credit(...);
-        $tracks = [
-            new MusicBrainzTrack('7a1c0de0-0000-4000-8000-00000000a001', 1, '1', 'Guy For That', 180_000, self::recordingId(1), self::credit(self::postMalone($tag), self::lukeCombs($tag))),
-            new MusicBrainzTrack('7a1c0de0-0000-4000-8000-00000000a002', 2, '2', 'Pour Me A Drink', 200_000, self::recordingId(2), $postMalone),
-        ];
+        return self::releaseOf('F-1 Trillion', '2024-08-16', self::postMalone($tag), [
+            ['Guy For That', 180_000, [self::postMalone($tag), self::lukeCombs($tag)]],
+            ['Pour Me A Drink', 200_000, [self::postMalone($tag)]],
+        ]);
+    }
+
+    /** @param list<array{string, int, list<string>}> $tracks the title, the length in milliseconds and the artists of each track */
+    public static function releaseOf(string $title, string $date, string $artist, array $tracks): MusicBrainzRelease
+    {
+        $tracks = array_map(static fn (array $track, int $index): MusicBrainzTrack => new MusicBrainzTrack(
+            sprintf('7a1c0de0-0000-4000-8000-00000000a%03d', $index + 1),
+            $index + 1,
+            (string) ($index + 1),
+            $track[0],
+            $track[1],
+            self::recordingId($index + 1),
+            self::credit(...$track[2]),
+        ), $tracks, array_keys($tracks));
 
         return new MusicBrainzRelease(
             id: self::RELEASE_ID,
-            title: 'F-1 Trillion',
-            artistCredit: $postMalone,
-            date: '2024-08-16',
+            title: $title,
+            artistCredit: self::credit($artist),
+            date: $date,
             country: null,
             status: 'Official',
             disambiguation: null,
@@ -253,9 +266,10 @@ final class MatchApplyRace
      * resolves an artist by its name alone and credits it on a song in one transaction, as an import
      * does, and prints {"artist": ID}, or {"sqlstate": "..."} when that fails; `retag` takes a
      * retag's locks of a song and the artists its tags name, reads the song as the retag then reads
-     * it, and prints its matched fields and credits.
+     * it, and prints its matched fields and credits; `cover` stores a picture as the cover of an artist
+     * and prints {"stored": true}, or {"notFound": true}.
      *
-     * @param 'apply'|'import'|'retag' $mode
+     * @param 'apply'|'import'|'retag'|'cover' $mode
      * @param array<string, mixed>     $payload
      *
      * @return array{process: resource, output: resource, application: string}

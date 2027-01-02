@@ -32,14 +32,14 @@ final class ArtistMergeRace
     /**
      * Starts the child session. `credit` credits the artist on the song $otherId in one
      * transaction and prints {"credited": true}, or {"sqlstate": "..."} when the insert fails;
-     * `lock` locks the artist through the merge port in one transaction and prints what lock()
-     * returned; `merge` locks the artist and the target $otherId and merges the artist into the
+     * `uncredited` locks the artist through the merge port's lockUncredited() in one transaction and
+     * prints the IDs it returned; `merge` locks the artist and the target $otherId and merges the artist into the
      * target in one transaction, as a match apply does, and prints {"merged": true,
      * "imagesToDiscard": [...]}, or {"sqlstate": "..."} when a statement fails; `recommend` stores a
      * member's recommendation from the artist to the artist $otherId through the handler of the API and
      * prints {"stored": true}, or {"notFound": true} when one of the two is gone.
      *
-     * @param 'credit'|'lock'|'merge'|'recommend' $mode
+     * @param 'credit'|'uncredited'|'merge'|'recommend' $mode
      *
      * @return array{process: resource, output: resource, application: string}
      */

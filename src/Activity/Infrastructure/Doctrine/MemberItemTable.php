@@ -121,13 +121,15 @@ final readonly class MemberItemTable
      * member's rows of a kind (ActivityAccountDeletionLock).
      *
      * @param list<Uuid> $items
+     *
+     * @return bool whether there are any
      */
-    public function lock(array $items): void
+    public function lock(array $items): bool
     {
-        $this->connection->executeQuery(
+        return $this->connection->fetchFirstColumn(
             "SELECT mark.{$this->itemColumn} FROM {$this->name} mark WHERE mark.{$this->itemColumn} IN (:items) ORDER BY mark.{$this->itemColumn}, mark.user_id FOR UPDATE",
             ['items' => array_map(static fn (Uuid $item): string => $item->toString(), $items)],
             ['items' => ArrayParameterType::STRING],
-        )->free();
+        ) !== [];
     }
 }

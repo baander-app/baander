@@ -14,17 +14,28 @@ declare(strict_types=1);
  * - "retag" {"artists": [[tagged name, MusicBrainz IDs], ...], "songId"}: takes a retag's locks of the
  *   song and the artists its tags name, reads the song as the retag reads it then, commits and prints
  *   {"matchedFields": [...], "credits": [[artist name, role, credited name], ...]}.
+ * - "cover" {"artistPublicId"}: stores a picture as the artist's cover, as an admin does, and prints
+ *   {"stored": true}, or {"notFound": true} when the artist is gone.
  */
 
+use App\Catalog\Application\Command\Cover\CoverOwner;
+use App\Catalog\Application\Command\Cover\SetCoverCommand;
 use App\Catalog\Application\Command\MusicBrainzMatch\ApplyMatchCommand;
+use App\Catalog\Application\CommandHandler\Cover\SetCoverHandler;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchItemType;
+use App\Catalog\Application\Service\CoverOwners;
+use App\Filesystem\Mime\MimeDetector;
+use App\Media\Infrastructure\Storage\FlysystemStorage;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\MatchApplyRace;
 use App\Tests\Fixtures\Catalog\MatchSelections;
 use App\Tests\Fixtures\Catalog\RetagLockRace;
 use Doctrine\DBAL\Exception\DriverException;
+use Psr\Log\NullLogger;
+use Symfony\Component\Filesystem\Filesystem;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -52,6 +63,33 @@ if ($mode === 'apply') {
         echo json_encode(['outcome' => $result->outcome->value, 'merged' => $result->mergedArtists, 'removed' => $result->removedArtists], JSON_THROW_ON_ERROR);
     } catch (ConflictException $conflict) {
         echo json_encode(['conflict' => $conflict->details['reason'] ?? null], JSON_THROW_ON_ERROR);
+    }
+
+    return;
+}
+
+if ($mode === 'cover') {
+    $services = MatchApplyRace::services(ArtistImportIdentityRace::entityManager($connection), null);
+    $directory = sys_get_temp_dir() . '/' . $application;
+    mkdir($directory);
+    $picture = $directory . '/cover.png';
+    imagepng(imagecreatetruecolor(2, 2), $picture);
+    $handler = new SetCoverHandler(
+        new CoverOwners($services['albums'], $services['artists']),
+        $services['images'],
+        new FlysystemStorage($directory),
+        new MimeDetector(),
+        $services['transaction'],
+        $services['discarder'],
+        new NullLogger(),
+    );
+    try {
+        $handler(new SetCoverCommand(CoverOwner::Artist, $payload['artistPublicId'], $picture));
+        echo json_encode(['stored' => true], JSON_THROW_ON_ERROR);
+    } catch (NotFoundException) {
+        echo json_encode(['notFound' => true], JSON_THROW_ON_ERROR);
+    } finally {
+        new Filesystem()->remove($directory);
     }
 
     return;

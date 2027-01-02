@@ -161,8 +161,9 @@ final class HandChangeRaceTest extends TestCase
     /**
      * The test holds the song's row. The add waits for it, and by then holds what comes before a
      * song row in the lock order: the import keys of the artist's name and ID, the gate that keeps out an
-     * administrator's change of persons, and the artist's row locked for update. An add that locked the song before the artist would wait here without the
-     * artist's row, and could then wait for an apply that holds the artist and waits for the song.
+     * administrator's change of persons, and the artist's row. An add that locked the song before the artist would wait here without the
+     * artist's row, and could then wait for an apply that holds the artist and waits for the song. Meanwhile
+     * a member plays or loves the artist, which takes the row FOR KEY SHARE.
      */
     public function testAnAddTakesTheArtistsImportKeysAndRowBeforeItWaitsForTheSongsRow(): void
     {
@@ -175,7 +176,8 @@ final class HandChangeRaceTest extends TestCase
 
         self::assertNotSame('advisory', $waiting['waitsOn'], 'The add waits for the song\'s row, not for an import key.');
         self::assertSame(3, $this->advisoryLocksHeldBy($waiting['pid']), 'It took the artist\'s name and ID keys and the gate of the persons before any row.');
-        self::assertTrue($this->isLocked('artists', $seed['postMalone'], 'FOR KEY SHARE'), 'It locked the artist\'s row for update before it waited for the song\'s.');
+        self::assertTrue($this->isLocked('artists', $seed['postMalone'], 'FOR NO KEY UPDATE'), 'It locked the artist\'s row before it waited for the song\'s.');
+        self::assertFalse($this->isLocked('artists', $seed['postMalone'], 'FOR KEY SHARE'), 'Members go on with the artist.');
         $this->writer->commit();
         self::assertSame(['outcome' => 'changed'], $this->finishChild());
     }

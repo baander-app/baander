@@ -31,11 +31,7 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
         if ($artistIds === []) {
             return;
         }
-        $this->entityManager->getConnection()->executeQuery(
-            'SELECT activity.id FROM media_activities activity WHERE activity.artist_id IN (:artists) ORDER BY activity.id FOR UPDATE',
-            ['artists' => array_map(static fn (Uuid $artist): string => $artist->toString(), $artistIds)],
-            ['artists' => ArrayParameterType::STRING],
-        )->free();
+        $this->lockPlays($artistIds);
         $this->loves->lock(LoveKind::Artist, $artistIds);
         $this->ratings->lock(RatingKind::Artist, $artistIds);
     }
@@ -43,13 +39,33 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
     #[\Override]
     public function merge(Uuid $source, Uuid $target): void
     {
-        // The activity's own updated time stays: nothing the listener did changed.
-        $this->entityManager
-            ->createQuery('UPDATE ' . MediaActivityEntity::class . ' activity SET activity.artist = :target WHERE activity.artist = :source')
-            ->setParameter('source', $source)
-            ->setParameter('target', $target)
-            ->execute();
-        $this->loves->move(LoveKind::Artist, $source, $target);
-        $this->ratings->move(RatingKind::Artist, $source, $target);
+        if ($this->lockPlays([$source])) {
+            // The activity's own updated time stays: nothing the listener did changed.
+            $this->entityManager
+                ->createQuery('UPDATE ' . MediaActivityEntity::class . ' activity SET activity.artist = :target WHERE activity.artist = :source')
+                ->setParameter('source', $source)
+                ->setParameter('target', $target)
+                ->execute();
+        }
+        if ($this->loves->lock(LoveKind::Artist, [$source])) {
+            $this->loves->move(LoveKind::Artist, $source, $target);
+        }
+        if ($this->ratings->lock(RatingKind::Artist, [$source])) {
+            $this->ratings->move(RatingKind::Artist, $source, $target);
+        }
+    }
+
+    /**
+     * @param list<Uuid> $artistIds
+     *
+     * @return bool whether there are any
+     */
+    private function lockPlays(array $artistIds): bool
+    {
+        return $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT activity.id FROM media_activities activity WHERE activity.artist_id IN (:artists) ORDER BY activity.id FOR UPDATE',
+            ['artists' => array_map(static fn (Uuid $artist): string => $artist->toString(), $artistIds)],
+            ['artists' => ArrayParameterType::STRING],
+        ) !== [];
     }
 }

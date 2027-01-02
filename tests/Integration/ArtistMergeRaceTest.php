@@ -21,10 +21,11 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * An artist merge or removal deletes the artist's row last, and the database deletes its credits
- * with it. A credit another session inserts for the artist in the meantime must fail rather than
- * be deleted unseen, so the merge port locks the artist's row FOR UPDATE first: the insert's
- * foreign key check waits for the lock and then finds the artist gone. The lock also reports
- * whether the artist still has credits, read after the lock was granted.
+ * with it and clears its plays. A credit or a first play that another session inserts for the artist in
+ * the meantime must move with the merge or fail, rather than be deleted or cleared unseen, so the
+ * merge port locks the artist's row FOR UPDATE before it moves anything. An insert that came first
+ * holds the lock up; a later one waits for it and then finds the artist gone. Until a transaction
+ * comes to its merges, its FOR NO KEY UPDATE lock of the artists lets those inserts pass.
  *
  * Where both artists hold the same love or recommendation, the merge keeps the target's, also one
  * another session stores under the target's key and commits while the merge moves the source's:
@@ -34,7 +35,7 @@ use PHPUnit\Framework\TestCase;
  * ends the transaction.
  *
  * The tables copy the migrated ones with their unique and B-tree indexes but not their PGroonga
- * indexes or triggers; the foreign keys of credits to artists are added back.
+ * indexes or triggers; the foreign keys of credits and plays to artists are added back.
  */
 final class ArtistMergeRaceTest extends TestCase
 {
@@ -62,10 +63,11 @@ final class ArtistMergeRaceTest extends TestCase
         foreach (['artists', 'albums', 'songs', 'artist_song', 'artist_album', 'artist_loves', 'artist_ratings', 'media_activities', 'recommendations'] as $table) {
             ArtistImportIdentityRace::copyTableWithoutPgroonga($this->observer, $table);
         }
-        foreach (['artist_song', 'artist_album'] as $table) {
+        foreach (['artist_song' => 'CASCADE', 'artist_album' => 'CASCADE', 'media_activities' => 'SET NULL'] as $table => $onDelete) {
             $this->observer->executeStatement(sprintf(
-                'ALTER TABLE %1$s ADD CONSTRAINT fk_%1$s_artist_id FOREIGN KEY (artist_id) REFERENCES artists (id) ON DELETE CASCADE',
+                'ALTER TABLE %1$s ADD CONSTRAINT fk_%1$s_artist_id FOREIGN KEY (artist_id) REFERENCES artists (id) ON DELETE %2$s',
                 $table,
+                $onDelete,
             ));
         }
 
@@ -99,20 +101,18 @@ final class ArtistMergeRaceTest extends TestCase
      * the new credit with it.
      */
     #[DataProvider('mergeOrRemoval')]
-    public function testACreditInsertedWhileTheArtistsRowIsLockedFailsInsteadOfBeingDeletedWithIt(bool $merge): void
+    public function testACreditInsertedWhileAnUncreditedArtistIsLockedFailsInsteadOfBeingDeletedWithIt(bool $merge): void
     {
         $album = $this->storeAlbum();
         $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
         $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
-        $creditedSong = $this->storeSong($album, $merge ? [[$source, 'primary', 'HeadHunterz']] : []);
+        $this->storeSong($album, [[$target, 'primary', 'Headhunterz']]);
         $guestSong = $this->storeSong($album, []);
         $merges = ArtistMergeRace::merges($this->manager);
 
         $this->writer->beginTransaction();
-        self::assertEquals(
-            [$source => $merge, $target => false],
-            $merges->lock([Uuid::fromString($source), Uuid::fromString($target)]),
-        );
+        $merges->lockInIdOrder([Uuid::fromString($source), Uuid::fromString($target)]);
+        self::assertEquals([Uuid::fromString($source)], $merges->lockUncredited([Uuid::fromString($source), Uuid::fromString($target)]));
         $child = ArtistMergeRace::start($this->schema, 'credit', $source, $guestSong);
         GenreImportRace::awaitLockWait($this->observer, $child);
         $removal = $merge
@@ -127,7 +127,58 @@ final class ArtistMergeRaceTest extends TestCase
         );
         self::assertSame([], $removal->imagesToDiscard);
         self::assertSame([$target], $this->artistIds());
-        self::assertSame($merge ? [[$creditedSong, $target, 'primary', 'HeadHunterz']] : [], $this->songCredits());
+        self::assertNotContains($guestSong, array_column($this->songCredits(), 0));
+    }
+
+    /**
+     * A transaction that gives artists credits or merges one of them later holds their rows, and a member
+     * plays songs of them for the first time. The plays are stored at once, also that of an artist which
+     * the transaction gives its MusicBrainz ID. The merge that follows waits for a play that is not
+     * committed yet, and takes it along.
+     */
+    public function testAFirstPlayPassesTheLockOfTheArtistsAndMovesWithTheMerge(): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $this->writer->beginTransaction();
+        ArtistMergeRace::merges($this->manager)->lockInIdOrder([Uuid::fromString($source), Uuid::fromString($target)]);
+        $this->writer->executeStatement('UPDATE artists SET mbid = ?, updated_at = now() WHERE id = ?', [new Uuid()->toString(), $target]);
+
+        $this->observer->executeStatement("SET lock_timeout = '100ms'");
+        $played = [$this->storePlay($this->observer, $source), $this->storePlay($this->observer, $target)];
+        $this->writer->commit();
+        $this->writer->beginTransaction();
+        $played[] = $this->storePlay($this->writer, $source);
+        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
+        BlockedLockWait::await($this->observer, $merge, (int) $this->writer->fetchOne('SELECT pg_backend_pid()'));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
+        self::assertSame(
+            array_fill_keys($played, $target),
+            $this->observer->fetchAllKeyValue('SELECT id::text, artist_id::text FROM media_activities ORDER BY created_at'),
+        );
+    }
+
+    /** Without the lock before its first statement, the merge would move the credits that it sees, and its delete take the new one along. */
+    public function testACreditThatIsBeingStoredMovesWithTheMerge(): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $songs = [$this->storeSong($this->storeAlbum(), [[$source, 'primary', 'HeadHunterz']]), $this->storeSong($this->storeAlbum(), [])];
+        sort($songs);
+
+        $this->writer->beginTransaction();
+        $this->writer->executeStatement(
+            "INSERT INTO artist_song (id, artist_id, song_id, role, credited_name) SELECT gen_random_uuid(), ?, id, 'primary', 'HeadHunterz' FROM songs WHERE id NOT IN (SELECT song_id FROM artist_song)",
+            [$source],
+        );
+        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
+        BlockedLockWait::await($this->observer, $merge, (int) $this->writer->fetchOne('SELECT pg_backend_pid()'));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
+        self::assertSame(array_map(static fn (string $song): array => [$song, $target, 'primary', 'HeadHunterz'], $songs), $this->songCredits());
     }
 
     /**
@@ -143,11 +194,11 @@ final class ArtistMergeRaceTest extends TestCase
 
         $this->writer->beginTransaction();
         $this->insertCredit($this->writer, $artist, $song, 'primary', 'Post Malone, Luke Combs');
-        $child = ArtistMergeRace::start($this->schema, 'lock', $artist);
+        $child = ArtistMergeRace::start($this->schema, 'uncredited', $artist);
         GenreImportRace::awaitLockWait($this->observer, $child);
         $this->writer->commit();
 
-        self::assertSame([$artist => true], ArtistImportIdentityRace::finish($child, $this->observer));
+        self::assertSame([], ArtistImportIdentityRace::finish($child, $this->observer));
     }
 
     /** @return iterable<string, array{'source'|'target'}> */
@@ -228,7 +279,8 @@ final class ArtistMergeRaceTest extends TestCase
         $merges = ArtistMergeRace::merges($this->manager);
 
         $this->writer->beginTransaction();
-        $merges->lock([Uuid::fromString($source), Uuid::fromString($target)]);
+        $merges->lockInIdOrder([Uuid::fromString($source), Uuid::fromString($target)]);
+        self::assertCount(1, $merges->lockUncredited([Uuid::fromString($source)]));
         $member = $end === 'source'
             ? ArtistMergeRace::start($this->schema, 'recommend', $source, $other)
             : ArtistMergeRace::start($this->schema, 'recommend', $other, $source);
@@ -328,6 +380,18 @@ final class ArtistMergeRaceTest extends TestCase
         foreach ($credits as [$artistId, $role, $creditedName]) {
             $this->insertCredit($this->observer, $artistId, $id, $role, $creditedName);
         }
+
+        return $id;
+    }
+
+    /** Stores a member's first play of a song of the artist and returns its ID. */
+    private function storePlay(Connection $connection, string $artist): string
+    {
+        $id = new Uuid()->toString();
+        $connection->executeStatement(
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, artist_id, play_count, created_at, updated_at) VALUES (?, ?, gen_random_uuid(), 'play', gen_random_uuid(), ?, 1, clock_timestamp(), clock_timestamp())",
+            [$id, new PublicId()->toString(), $artist],
+        );
 
         return $id;
     }

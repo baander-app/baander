@@ -144,7 +144,7 @@ final class ArtistCreditInput
             $albums->lockInIdOrder([$targetId]);
         }
         $songs->lockImportIdentities([ArtistIdentity::ofStored($artist)], []);
-        $merges->lock([$artistId]);
+        $merges->lockInIdOrder([$artistId]);
         if ($target === CreditTarget::Song) {
             $songs->lockInIdOrder([$targetId]);
         }

@@ -85,6 +85,7 @@ final readonly class SetCoverHandler
         $saved = false;
         try {
             $this->transaction->run(function () use ($image, $owner, &$saved): void {
+                $this->owners->lock($owner);
                 $this->images->save($image);
                 $owner->setCoverImage($image->getId());
                 $this->owners->save($owner);

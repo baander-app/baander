@@ -245,7 +245,7 @@ final class AccountDeletionMergeLockTest extends TestCase
         $applied = $this->outcome(function () use ($merges, $target, $first, $second, $departing): void {
             $this->merger->transactional(function () use ($merges, $target, $first, $second, $departing): void {
                 $sources = [Uuid::fromString($first), Uuid::fromString($second)];
-                $merges->lock($sources);
+                self::assertCount(2, $merges->lockUncredited($sources));
                 $merges->lockMemberRows($sources);
                 $removals = [$merges->merge(Uuid::fromString($first), Uuid::fromString($target))];
                 $this->deletionOf($departing)();
@@ -315,12 +315,40 @@ final class AccountDeletionMergeLockTest extends TestCase
 
         $merged = $this->outcome(function () use ($merges, $source, $target, $afterPlays, $deletion): void {
             $this->merger->transactional(static function () use ($merges, $source, $target, $afterPlays, $deletion): void {
-                $merges->lock([Uuid::fromString($source), Uuid::fromString($target)]);
+                $merges->lockInIdOrder([Uuid::fromString($source), Uuid::fromString($target)]);
                 $removal = $merges->merge(Uuid::fromString($source), Uuid::fromString($target));
                 self::assertSame([], $removal->imagesToDiscard);
                 if (!$afterPlays) {
                     $deletion();
                 }
+            });
+        });
+
+        $this->assertBothComplete('committed', $merged, $departing['id']);
+    }
+
+    /**
+     * The member played a song of the source artist and recommends the artist. The merge takes the play first, as the
+     * deletion does, and has moved it when the deletion starts.
+     *
+     * @param list<string> $cascades
+     */
+    #[DataProvider('cascadeOrders')]
+    public function testADeletionWhileTheArtistMergeMovesTheMembersPlayAndRecommendationBothComplete(array $cascades): void
+    {
+        $this->cascadeFromUsers($cascades);
+        $target = MatchApplyRace::insertArtist($this->observer, 'Headhunterz ' . $this->tag);
+        $source = MatchApplyRace::insertArtist($this->observer, 'HeadHunterz ' . $this->tag);
+        $departing = $this->member();
+        $this->play($departing['id'], artist: $source);
+        $this->recommend($departing['id'], 'artist', $source, 'album', new Uuid()->toString());
+        $this->pauses[self::RECOMMENDATIONS_MOVE] = $this->deletionOf($departing);
+        $merges = ArtistMergeRace::merges($this->manager);
+
+        $merged = $this->outcome(function () use ($merges, $source, $target): void {
+            $this->merger->transactional(static function () use ($merges, $source, $target): void {
+                $removal = $merges->merge(Uuid::fromString($source), Uuid::fromString($target));
+                self::assertSame([], $removal->imagesToDiscard);
             });
         });
 
@@ -396,7 +424,7 @@ final class AccountDeletionMergeLockTest extends TestCase
         $applied = $this->outcome(function () use ($merges, $target, $sources, $departing): void {
             $this->merger->transactional(function () use ($merges, $target, $sources, $departing): void {
                 $ids = array_map(Uuid::fromString(...), $sources);
-                $merges->lock($ids);
+                self::assertCount(2, $merges->lockUncredited($ids));
                 $merges->lockMemberRows($ids);
                 $removals = [$merges->merge($ids[0], Uuid::fromString($target))];
                 $this->deletionOf($departing)();
@@ -576,7 +604,7 @@ final class AccountDeletionMergeLockTest extends TestCase
     }
 
     /**
-     * The artist merge port's lock() takes the artists' rows and none of their plays or loves,
+     * The artist merge port's locks of the artists take their rows and none of their plays or loves,
      * which a hand change to an artist's credits would then hold while it waits for a song's row.
      * lockMemberRows() takes the plays and loves of the artists it names, and no others.
      */
@@ -598,13 +626,14 @@ final class AccountDeletionMergeLockTest extends TestCase
         $merges = ArtistMergeRace::merges($this->manager);
 
         $this->merger->beginTransaction();
-        $merges->lock([Uuid::fromString($merged), Uuid::fromString($kept)]);
+        $merges->lockInIdOrder([Uuid::fromString($merged), Uuid::fromString($kept)]);
+        self::assertCount(1, $merges->lockUncredited([Uuid::fromString($merged)]));
         $afterLock = [$rowsOf($merged), $rowsOf($kept)];
         $merges->lockMemberRows([Uuid::fromString($merged)]);
 
         self::assertSame(
-            ['after lock()' => [[false, false, false], [false, false, false]], 'after lockMemberRows() of one' => [[true, true, true], [false, false, false]]],
-            ['after lock()' => $afterLock, 'after lockMemberRows() of one' => [$rowsOf($merged), $rowsOf($kept)]],
+            ['after the locks of the artists' => [[false, false, false], [false, false, false]], 'after lockMemberRows() of one' => [[true, true, true], [false, false, false]]],
+            ['after the locks of the artists' => $afterLock, 'after lockMemberRows() of one' => [$rowsOf($merged), $rowsOf($kept)]],
         );
     }
 

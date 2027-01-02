@@ -6,15 +6,20 @@ namespace App\Tests\Integration;
 
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Catalog\Application\Command\MusicBrainzMatch\ApplyMatchCommand;
+use App\Catalog\Application\CommandHandler\MusicBrainzMatch\ApplyMatchHandler;
 use App\Catalog\Application\Dto\KnownVideoFiles;
 use App\Catalog\Application\Message\RefreshVideoMatchMessage;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Port\PersonArtistLinkPortInterface;
 use App\Catalog\Application\Port\VideoMatchRefreshStoreInterface;
 use App\Catalog\Application\QueryHandler\MusicBrainzMatch\MatchComparisonBuilder;
+use App\Catalog\Application\QueryHandler\MusicBrainzMatch\MatchSnapshots;
 use App\Catalog\Application\MessageHandler\SyncArtistHandler;
 use App\Catalog\Application\Service\ArtistSyncQueue;
 use App\Catalog\Application\Service\MusicBrainzMatch\ArtistMatchWriter;
+use App\Catalog\Application\Service\MusicBrainzMatch\CandidateScorer;
+use App\Catalog\Application\Service\MusicBrainzMatch\MatchCandidate;
 use App\Catalog\Application\Service\TvLibraryIngest;
 use App\Catalog\Application\Service\VideoFileIngest;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
@@ -37,6 +42,7 @@ use App\Tests\Fixtures\Auth\SessionRequestRaces;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Catalog\ArtistSyncRace;
 use App\Tests\Fixtures\Catalog\InMemoryQueuedArtistSyncs;
+use App\Tests\Fixtures\Catalog\MatchApplyRace;
 use App\Tests\Fixtures\Catalog\SeriesOnDisk;
 use App\Tests\Fixtures\Podcasts\FollowedPodcast;
 use App\Tests\Fixtures\Podcasts\PodcastPublisher;
@@ -181,6 +187,7 @@ final class MembersBesideJobsTest extends TestCase
             );
         }, 1];
         yield 'the details of an artist' => [static fn (self $test) => $test->syncArtist(), 2];
+        yield 'the match of an album' => [static fn (self $test) => $test->matchAlbum(), 1];
         yield 'a scan that misses many songs' => [static fn (self $test) => $test->scanWithoutMostSongs(), 3];
         yield 'the reading of a podcast' => [static fn (self $test) => $test->readFeed(), 3];
     }
@@ -411,6 +418,26 @@ final class MembersBesideJobsTest extends TestCase
         );
     }
 
+    /** The artist that the member loves and plays gets its MusicBrainz ID, and the artist of a duet is merged into it. */
+    private function matchAlbum(): void
+    {
+        [$artist, $album] = [$this->own['artist'][0], $this->own['album']];
+        $this->observer()->executeStatement('UPDATE artists SET mbid = NULL WHERE id = ?', [$artist]);
+        $duet = MatchApplyRace::insertArtist($this->observer(), 'Kai Normann Andersen, Liva Weel');
+        $song = MatchApplyRace::insertSong($this->observer(), $album[0], 'Glemmer du', 1, 180, [$duet, 'Kai Normann Andersen, Liva Weel']);
+        $release = MatchApplyRace::releaseOf('Filmmelodier', '1932-09-12', 'Kai Normann Andersen', [['Glemmer du', 180_000, ['Kai Normann Andersen', 'Liva Weel']]]);
+        $scored = $this->worker->service(CandidateScorer::class)->scoreRelease($release, $this->worker->service(MatchSnapshots::class)->album($album[1])->localAlbum());
+
+        $applied = $this->worker->service(ApplyMatchHandler::class)(
+            ApplyMatchCommand::automatic(Uuid::fromString($album[0]), new MatchCandidate($release, $scored->score, $scored->pairs, [$release])),
+        );
+
+        self::assertCount(1, $applied->mergedArtists);
+        self::assertSame(MatchApplyRace::artistId('Kai Normann Andersen'), $this->observer()->fetchOne('SELECT mbid FROM artists WHERE id = ?', [$artist]));
+        self::assertSame([$artist], $this->observer()->fetchFirstColumn("SELECT artist_id::text FROM artist_song WHERE song_id = ? AND role = 'primary'", [$song]));
+        $this->observer()->executeStatement("DELETE FROM artists WHERE name = 'Liva Weel'");
+    }
+
     /** A folder with 700 songs is gone. Meanwhile another worker imports a song of the same library, and the member plays one that vanishes. */
     private function scanWithoutMostSongs(): void
     {
@@ -500,6 +527,7 @@ final class MembersBesideJobsTest extends TestCase
             ...SeriesOnDisk::SERVICES, VideoMatchRefreshStoreInterface::class, VideoRepositoryInterface::class, LibraryMediaFilesInterface::class,
             TransactionPortInterface::class, TvLibraryIngest::class, ArtistPortInterface::class, MatchComparisonBuilder::class, PersonArtistLinkPortInterface::class,
             MessageBusInterface::class, DbalIntroAnalysisRuns::class, DiscBackupObservationPortInterface::class, LibraryRepositoryInterface::class, MusicScanner::class,
+            ApplyMatchHandler::class, MatchSnapshots::class, CandidateScorer::class,
         ]);
         $kernel->getContainer()->set(PublicDownload::class, $this->publisher->download());
 

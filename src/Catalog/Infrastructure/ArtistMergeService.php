@@ -17,7 +17,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\PersonArtistLinkRepository;
 use App\Recommendation\Application\Port\ArtistRecommendationMergePortInterface;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
-use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -40,22 +40,22 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
     }
 
     #[\Override]
-    public function lock(array $artistIds): array
+    public function lockInIdOrder(array $artistIds): void
     {
         $this->assertTransaction();
-        $locked = $this->lockedArtists($artistIds) |> array_keys(...);
-        if ($locked === []) {
-            return [];
-        }
+        $this->lockRows($artistIds, 'FOR NO KEY UPDATE');
+    }
 
-        // Statements of their own after the lock, so under READ COMMITTED they see the credits
-        // committed while it waited; a credit inserted after it waits for this transaction.
-        $credited = [
-            ...$this->creditedArtists(ArtistSongEntity::class, $locked),
-            ...$this->creditedArtists(ArtistAlbumEntity::class, $locked),
-        ];
+    #[\Override]
+    public function lockUncredited(array $artistIds): array
+    {
+        $this->assertTransaction();
+        $locked = $this->lockRows($this->withoutCredit($artistIds), 'FOR UPDATE')
+            |> array_keys(...)
+            |> (static fn (array $ids): array => array_map(Uuid::fromString(...), $ids));
 
-        return array_combine($locked, array_map(static fn (string $id): bool => in_array($id, $credited, true), $locked));
+        // Under READ COMMITTED, statements of their own after the lock see the credits committed while it waited.
+        return $this->withoutCredit($locked);
     }
 
     #[\Override]
@@ -76,27 +76,32 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
         }
         // The statements below act on the database, so the unit of work's pending changes go first.
         $this->entityManager->flush();
-        $artists = $this->lockedArtists([$sourceId, $targetId]);
-        $source = $artists[$sourceId->toString()] ?? throw self::notFound($sourceId);
-        $target = $artists[$targetId->toString()] ?? throw self::notFound($targetId);
-        // Held already when the caller took them for all its merges through lockMemberRows().
-        $this->activities->lock([$sourceId]);
-        $this->recommendations->lock([$sourceId]);
-
-        $this->personLinks?->beforeArtistMerge($sourceId, $targetId);
-        foreach (self::CREDITS as $link => $item) {
-            $this->moveCredits($link, $item, $sourceId, $targetId);
+        $covers = $this->lockRows([$sourceId, $targetId], 'FOR NO KEY UPDATE');
+        foreach ([$sourceId, $targetId] as $artistId) {
+            if (!array_key_exists($artistId->toString(), $covers)) {
+                throw self::notFound($artistId);
+            }
         }
+        $sourceCover = $covers[$sourceId->toString()];
+        $this->lockRows([$sourceId], 'FOR UPDATE');
+        // First the member's rows, which an account deletion locks in this order.
         $this->activities->merge($sourceId, $targetId);
         $this->recommendations->merge($sourceId, $targetId);
-        $coverTaken = $source['coverId'] !== null && $target['coverId'] === null && $this->giveCover($targetId, $source['coverId']);
+        $this->personLinks?->beforeArtistMerge($sourceId, $targetId);
+        // A match merges artists that it left without one.
+        if ($this->withoutCredit([$sourceId]) === []) {
+            foreach (self::CREDITS as $link => $item) {
+                $this->moveCredits($link, $item, $sourceId, $targetId);
+            }
+        }
+        $coverTaken = $sourceCover !== null && $covers[$targetId->toString()] === null && $this->giveCover($targetId, $sourceCover);
 
         $this->deleteArtist($sourceId, $targetId);
         if ($coverTaken) {
             $this->reread($targetId);
         }
 
-        return new ArtistRemoval($source['coverId'] === null || $coverTaken ? [] : [$source['coverId']]);
+        return new ArtistRemoval($sourceCover === null || $coverTaken ? [] : [$sourceCover]);
     }
 
     #[\Override]
@@ -105,13 +110,16 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
     {
         $this->assertTransaction();
         $this->entityManager->flush();
-        $artist = $this->lockedArtists([$artistId])[$artistId->toString()] ?? throw self::notFound($artistId);
+        $covers = $this->lockRows([$artistId], 'FOR UPDATE');
+        if ($covers === []) {
+            throw self::notFound($artistId);
+        }
 
         $this->lockMemberRows([$artistId]);
         $this->recommendations->remove($artistId);
         $this->deleteArtist($artistId, null);
 
-        return new ArtistRemoval($artist['coverId'] === null ? [] : [$artist['coverId']]);
+        return new ArtistRemoval(array_filter($covers) |> array_values(...));
     }
 
     private function assertTransaction(): void
@@ -123,53 +131,53 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
     }
 
     /**
-     * Locks the rows FOR UPDATE in ID order and reads them; a row the caller already locked is
-     * locked again without waiting.
+     * Locks the rows in ID order and reads their covers. SQL because DQL has no FOR NO KEY UPDATE.
      *
-     * @param list<Uuid> $artistIds
+     * @param list<Uuid>                       $artistIds
+     * @param 'FOR NO KEY UPDATE'|'FOR UPDATE' $strength
      *
-     * @return array<string, array{coverId: ?Uuid}> by ID, in ID order
+     * @return array<string, ?Uuid> the cover of each artist that exists, by ID
      */
-    private function lockedArtists(array $artistIds): array
+    private function lockRows(array $artistIds, string $strength): array
     {
         if ($artistIds === []) {
             return [];
         }
+        $connection = $this->entityManager->getConnection();
         // A merge changes the persons that the artists are, and would otherwise wait for an administrator's change of
         // persons while it holds the artists.
-        PersonWriteLock::shared($this->entityManager->getConnection());
+        PersonWriteLock::shared($connection);
 
-        /** @var list<array{id: Uuid|string, coverId: Uuid|string|null}> $rows */
-        $rows = $this->entityManager
-            ->createQuery(
-                'SELECT artist.id AS id, IDENTITY(artist.coverImage) AS coverId FROM '
-                . ArtistEntity::class . ' artist WHERE artist.id IN (:ids) ORDER BY artist.id',
-            )
-            ->setParameter('ids', array_map(static fn (Uuid $id): string => $id->toString(), $artistIds))
-            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
-            ->getResult();
+        /** @var array<string, ?string> $covers */
+        $covers = $connection->fetchAllKeyValue(
+            'SELECT id, cover_image_id FROM artists WHERE id IN (:ids) ORDER BY id ' . $strength,
+            ['ids' => array_map(static fn (Uuid $id): string => $id->toString(), $artistIds)],
+            ['ids' => ArrayParameterType::STRING],
+        );
 
-        $artists = [];
-        foreach ($rows as $row) {
-            $artists[(string) $row['id']] = ['coverId' => $row['coverId'] === null ? null : Uuid::fromString((string) $row['coverId'])];
-        }
-
-        return $artists;
+        return array_map(static fn (?string $cover): ?Uuid => $cover === null ? null : Uuid::fromString($cover), $covers);
     }
 
     /**
-     * @param class-string<ArtistSongEntity|ArtistAlbumEntity> $link
-     * @param list<string>                                     $artistIds
+     * @param list<Uuid> $artistIds
      *
-     * @return list<string> the artists among them that the link credits
+     * @return list<Uuid> the artists among them that no song and no album credits
      */
-    private function creditedArtists(string $link, array $artistIds): array
+    private function withoutCredit(array $artistIds): array
     {
-        return $this->entityManager
-            ->createQuery('SELECT DISTINCT IDENTITY(credit.artist) FROM ' . $link . ' credit WHERE credit.artist IN (:ids)')
-            ->setParameter('ids', $artistIds)
-            ->getSingleColumnResult()
-            |> (static fn (array $ids): array => array_map(strval(...), $ids));
+        foreach (array_keys(self::CREDITS) as $link) {
+            if ($artistIds === []) {
+                return [];
+            }
+            $credited = $this->entityManager
+                ->createQuery('SELECT DISTINCT IDENTITY(credit.artist) FROM ' . $link . ' credit WHERE credit.artist IN (:ids)')
+                ->setParameter('ids', array_map(static fn (Uuid $id): string => $id->toString(), $artistIds))
+                ->getSingleColumnResult()
+                |> (static fn (array $ids): array => array_map(strval(...), $ids));
+            $artistIds = array_filter($artistIds, static fn (Uuid $id): bool => !in_array($id->toString(), $credited, true)) |> array_values(...);
+        }
+
+        return $artistIds;
     }
 
     /**

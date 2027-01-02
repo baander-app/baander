@@ -36,10 +36,26 @@ final readonly class CoverOwners
             CoverOwner::Artist => $this->artists->findByPublicId($id),
         };
         if ($owner === null) {
-            throw new NotFoundException(sprintf('%s "%s" not found.', $kind->label(), $publicId));
+            throw self::notFound($kind, $publicId);
         }
 
         return $owner;
+    }
+
+    /**
+     * Locks the owner's row FOR NO KEY UPDATE inside the caller's transaction, before an image that names it is stored.
+     * The image's foreign key takes FOR KEY SHARE, which passes the lock of a match that is about to merge the artist.
+     * The save would then wait for the match, and the match for the image.
+     *
+     * @throws NotFoundException when the artist was merged or deleted meanwhile
+     */
+    public function lock(Album|Artist $owner): void
+    {
+        if ($owner instanceof Album) {
+            $this->albums->lockInIdOrder([$owner->getId()]);
+        } elseif (!$this->artists->lockForChange($owner->getId())) {
+            throw self::notFound(CoverOwner::Artist, $owner->getPublicId()->toString());
+        }
     }
 
     public function save(Album|Artist $owner): void
@@ -51,5 +67,10 @@ final readonly class CoverOwners
         }
 
         $this->artists->save($owner);
+    }
+
+    private static function notFound(CoverOwner $kind, string $publicId): NotFoundException
+    {
+        return new NotFoundException(sprintf('%s "%s" not found.', $kind->label(), $publicId));
     }
 }

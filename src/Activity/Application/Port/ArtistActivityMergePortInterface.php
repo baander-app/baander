@@ -26,7 +26,8 @@ interface ArtistActivityMergePortInterface
 
     /**
      * Points every activity, love and rating of $source at $target, inside the caller's transaction, as
-     * statements. Activities are kept per song, so none collide. A member who loves both artists
+     * statements. It locks them as lock() does. The caller holds $source FOR UPDATE, so that no member
+     * stores another one meanwhile. Activities are kept per song, so none collide. A member who loves both artists
      * keeps the love of $target and its time, also one stored and committed by another session
      * while the merge ran; so does a member who rated both with the rating.
      */

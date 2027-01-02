@@ -255,7 +255,11 @@ expressions: PostgreSQL counts only plain unique indexes as keys that a foreign 
 can refer to. A match gives each episode of a series another number while members
 write marks and positions of them, and so `uniq_tv_episodes_season_id_episode_number`
 has the predicate `season_id IS NOT NULL`, which excludes no row that could collide.
-`MembersBesideJobsTest` fails without it on PostgreSQL 18.
+`uniq_artists_mbid` has `mbid IS NOT NULL` for the same reason: a match and an import give
+artists their MusicBrainz ID while members play them for the first time. Lookups by the ID
+still use the index, also under a generic plan, because `mbid = $1` and `mbid IN ($1, $2)`
+exclude null. `MembersBesideJobsTest` fails without the first predicate on PostgreSQL 18, and
+`MusicBrainzMatchApplyRaceTest` without the second.
 
 `LibraryRepository` claims a library in one statement (a `SELECT … FOR UPDATE`
 CTE feeding a conditional `UPDATE`), so a refused claimant reads the winner's

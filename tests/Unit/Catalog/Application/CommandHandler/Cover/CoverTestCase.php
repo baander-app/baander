@@ -42,6 +42,7 @@ abstract class CoverTestCase extends TestCase
     /** @var array<string, string|null> the stored cover image ID, by owner public ID */
     protected array $storedCovers = [];
     protected ?\Throwable $ownerSaveFailure = null;
+    protected bool $artistGone = false;
     /** @var AbstractLogger&object{messages: list<string>} */
     private AbstractLogger $logger;
 
@@ -178,6 +179,7 @@ abstract class CoverTestCase extends TestCase
         $albums->method('save')->willReturnCallback($save);
         $artists = $this->createStub(ArtistPortInterface::class);
         $artists->method('findByPublicId')->willReturnCallback(fn (PublicId $id): ?Artist => ($owner = $find($id)) instanceof Artist ? $owner : null);
+        $artists->method('lockForChange')->willReturnCallback(fn (): bool => !$this->artistGone);
         $artists->method('save')->willReturnCallback($save);
 
         return new CoverOwners($albums, $artists);

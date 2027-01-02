@@ -24,7 +24,9 @@ final readonly class ArtistRecommendationMerge implements ArtistRecommendationMe
     #[\Override]
     public function merge(Uuid $source, Uuid $target): void
     {
-        $this->recommendations->move([[RecommendationType::artist(), $source, $target]]);
+        if ($this->recommendations->lock([[RecommendationType::artist(), $source]])) {
+            $this->recommendations->move([[RecommendationType::artist(), $source, $target]]);
+        }
     }
 
     #[\Override]
