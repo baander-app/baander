@@ -160,6 +160,12 @@ final class InstanceStateStore
         return $this->guard(fn() => FileLock::acquire($this->prepare($instanceId) . '/operation.lock', !$blocking));
     }
 
+    /** Null while another operation holds the instance. */
+    public function tryLock(string $instanceId): ?FileLock
+    {
+        return $this->guard(fn(): ?FileLock => FileLock::tryAcquire($this->prepare($instanceId) . '/operation.lock'));
+    }
+
     /**
      * Resource receipts under an instance directory are settled by their own ledger, which
      * removes what it tracks and then the receipt. A receipt the ledger cannot settle keeps

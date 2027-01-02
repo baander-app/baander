@@ -132,6 +132,8 @@ Seen before and not reproduced:
   capacity exhausted." after 2 ms with 24 requests open: `DatabasePool::request()` refuses at
   once when all its connections are busy. To do: a request waits for a free connection
   until its own deadline, in a queue with a limit.
+- `ApplicationInventoryTest::testInterruptedCollectionReturnsSignalAndCleansOwnedResources`
+  (interrupt) left its staging folder in `tooling-runner-image` of run 53263348596.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
 - "In-flight capacity write failed." in the same contract, in `registry-quality (release)`

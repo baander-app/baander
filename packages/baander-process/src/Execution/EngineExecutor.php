@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Baander\Process\Execution;
 
-final class EngineExecutor implements CommandExecutor
+final class EngineExecutor implements DeadlineExecutor
 {
     private readonly ProcessRunner $runner;
     private readonly SignalScope $signals;
     /** @var \WeakMap<RunningProcess,ProcessSpec> */
     private \WeakMap $commands;
 
-    public function __construct(public readonly ExecutionContext $context, ?ProcessRunner $runner = null)
+    public function __construct(public private(set) ExecutionContext $context, ?ProcessRunner $runner = null)
     {
         $this->runner = $runner ?? new ProcessRunner();
         $this->signals = new SignalScope();
@@ -48,6 +48,19 @@ final class EngineExecutor implements CommandExecutor
             return $this->runner->wait($process);
         } finally {
             unset($this->commands[$process]);
+        }
+    }
+
+    public function outsideDeadline(\Closure $step): mixed
+    {
+        $this->checkpoint();
+        $deadline = $this->context->deadline;
+        $started = hrtime(true) / 1_000_000_000;
+        $this->context = $this->context->withDeadline(null);
+        try {
+            return $step();
+        } finally {
+            $this->context = $this->context->withDeadline($deadline === null ? null : $deadline + hrtime(true) / 1_000_000_000 - $started);
         }
     }
 

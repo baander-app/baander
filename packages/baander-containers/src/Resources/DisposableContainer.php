@@ -8,6 +8,7 @@ use Baander\Containers\Docker\Client;
 use Baander\Filesystem\FileLock;
 use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\ProcessResult;
+use Baander\Process\Execution\ProcessWatch;
 
 /** A single attached container whose ownership survives lost creation or removal replies. */
 final class DisposableContainer
@@ -32,6 +33,7 @@ final class DisposableContainer
         float $terminationGrace = 0.25,
         bool $appendLog = false,
         ?\Closure $onCompletion = null,
+        ?ProcessWatch $watch = null,
     ): ProcessResult {
         $operation = FileLock::acquire(ResourceLedger::operationLock($receipt));
         try {
@@ -41,7 +43,7 @@ final class DisposableContainer
             $name = 'baander-container-' . bin2hex(random_bytes(16));
             $ledger = new ResourceLedger($receipt, $docker, $environment);
             $result = null;
-            $ledger->scoped(function () use ($docker, $ledger, $name, $arguments, $input, $timeout, $check, $logPath, $containerEnvironment, $stderrLogPath, $terminationGrace, $appendLog, $onCompletion, &$result): int {
+            $ledger->scoped(function () use ($docker, $ledger, $name, $arguments, $input, $timeout, $check, $logPath, $containerEnvironment, $stderrLogPath, $terminationGrace, $appendLog, $onCompletion, $watch, &$result): int {
                 $id = null;
                 $failure = null;
                 try {
@@ -51,7 +53,7 @@ final class DisposableContainer
                     }
                     $id = $ledger->create(ResourceKind::Container, $name, $arguments, $containerEnvironment);
                     $start = ['start', '--attach', ...($interactive ? ['--interactive'] : []), $id];
-                    $attached = $docker->run($start, input: $input, timeout: $timeout, check: false, logPath: $logPath, stderrLogPath: $stderrLogPath, terminationGrace: $terminationGrace, appendLog: $appendLog);
+                    $attached = $docker->run($start, input: $input, timeout: $timeout, check: false, logPath: $logPath, stderrLogPath: $stderrLogPath, terminationGrace: $terminationGrace, appendLog: $appendLog, watch: $watch);
                     $status = $attached->exitCode;
                     if ($status === 0) {
                         $observed = trim($docker->run(['inspect', '--format', '{{.State.ExitCode}}', $id])->stdout);

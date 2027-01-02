@@ -27,6 +27,11 @@ final readonly class ExecutionContext
         return new self($environment, $cwd, hrtime(true) / 1_000_000_000 + $seconds, $ignoreCancellation);
     }
 
+    public function withDeadline(?float $deadline): self
+    {
+        return clone($this, ['deadline' => $deadline]);
+    }
+
     public function remaining(): ?float
     {
         if ($this->deadline === null) {

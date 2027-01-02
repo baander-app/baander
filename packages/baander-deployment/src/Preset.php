@@ -34,6 +34,7 @@ use Baander\Deployment\Presets\MediaFoldersRefused;
 use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Deployment\Workers\KillOrder;
 use Baander\Deployment\Profiles\ImageProfile;
+use Baander\Deployment\Database\MigrationProgress;
 use Baander\Deployment\Database\PostgresConfiguration;
 use Baander\Deployment\Database\Pooler;
 use Baander\Deployment\Database\PostgresSettings;
@@ -797,7 +798,11 @@ final readonly class Preset
         DisposableContainer::run($this->docker, $this->store->directory . '/kernel-cache.json', $arguments, array_replace($this->environment, $environment), $this->cleanupSeconds, timeout: 600, containerEnvironment: $environment, onCompletion: $measurement['onCompletion']);
     }
 
-    /** @param array<string,mixed> $state */
+    /**
+     * The migrations run until they end, without a limit, and the operator hears about them.
+     *
+     * @param array<string,mixed> $state
+     */
     private function migrate(PresetConfiguration $configuration, array $state, ApplicationLayout $layout, ImageProfile $profile): void
     {
         $measurement = $this->measurement($configuration->name, $state['owner'], 'migration', $state['images']['application']['id']);
@@ -805,7 +810,16 @@ final readonly class Preset
         $arguments = self::privateHelperArguments($configuration, $layout, $environment);
         $program = $measurement['bootstrap'] . "\n" . self::REQUIRE_SCRIPT;
         array_push($arguments, $state['images']['application']['id'], '-d', 'memory_limit=' . $profile->phpHeapMiB . 'M', '-r', $program, $layout->path('bin/console'), 'doctrine:migrations:migrate', '--no-interaction');
-        DisposableContainer::run($this->docker, $this->store->directory . '/migration.json', $arguments, array_replace($this->environment, $environment), $this->cleanupSeconds, timeout: 600, containerEnvironment: $environment, onCompletion: $measurement['onCompletion']);
+        DisposableContainer::run(
+            $this->docker,
+            $this->store->directory . '/migration.json',
+            $arguments,
+            array_replace($this->environment, $environment),
+            $this->cleanupSeconds,
+            containerEnvironment: $environment,
+            onCompletion: $measurement['onCompletion'],
+            watch: new MigrationProgress(fn(string $sql): ?array => $this->queryPostgres($configuration, $sql, 10), $this->notify(...))->watch(),
+        );
     }
 
     /**
@@ -858,7 +872,7 @@ PHP;
     private static function migrationEnvironment(PresetConfiguration $configuration, ImageProfile $profile): array
     {
         $database = $configuration->environment;
-        return [...self::helperEnvironment($configuration, $profile),
+        return [...self::helperEnvironment($configuration, $profile), ...MigrationProgress::SESSION,
             EnvironmentVariable::DATABASE_URL => Pooler::directUrl($database['DB_USERNAME'], $database['DB_PASSWORD'], $database['DB_DATABASE'], 'postgres')];
     }
 
@@ -906,14 +920,8 @@ PHP;
     private function verifyPostgres(PresetConfiguration $configuration, array $state): void
     {
         $settings = new PostgresSettings($state['postgresConfiguration']);
-        $output = $this->docker->compose($configuration->name, $this->composeFile(), ['exec', '-T', 'postgres', 'psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', Pooler::SUPERUSER, '-d', $configuration->environment['DB_DATABASE']], input: $settings->verificationSql())->stdout;
-        $snapshot = null;
-        foreach (explode("\n", $output) as $line) {
-            if (str_starts_with(trim($line), '{')) {
-                $snapshot = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
-            }
-        }
-        if (!is_array($snapshot)) {
+        $snapshot = $this->queryPostgres($configuration, $settings->verificationSql());
+        if ($snapshot === null) {
             throw new \RuntimeException('PostgreSQL returned no effective configuration snapshot.');
         }
         AtomicFile::writeJson($this->store->directory . '/postgres-effective.json', $snapshot);
@@ -921,6 +929,23 @@ PHP;
         if ($errors !== []) {
             throw new \RuntimeException('PostgreSQL effective settings differ: ' . implode('; ', $errors));
         }
+    }
+
+    /**
+     * Runs SQL as the superuser over PostgreSQL's local socket.
+     *
+     * @return array<string,mixed>|null the last JSON object it wrote
+     */
+    private function queryPostgres(PresetConfiguration $configuration, string $sql, ?float $timeout = null): ?array
+    {
+        $output = $this->docker->compose($configuration->name, $this->composeFile(), ['exec', '-T', 'postgres', 'psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', Pooler::SUPERUSER, '-d', $configuration->environment['DB_DATABASE']], input: $sql, timeout: $timeout)->stdout;
+        $row = null;
+        foreach (explode("\n", $output) as $line) {
+            if (str_starts_with(trim($line), '{')) {
+                $row = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+            }
+        }
+        return is_array($row) ? $row : null;
     }
 
     /** @return array<string,mixed> */

@@ -472,7 +472,7 @@ final class Cli
                 }
                 $configuration = ToolingConfiguration::fromArray($instance['tooling']);
                 $runner = self::executor($configuration->budgets->seconds('backend'), $environment);
-                new Updater($store, $runner, $configuration, $environment)->update('persistent', automatic: true);
+                new Updater($store, $runner, $configuration, $environment, notice: self::notice(...))->update('persistent', automatic: true);
                 return 0;
             }
             [$root, $repository] = self::repositoryContext($runner, getcwd());
@@ -489,7 +489,7 @@ final class Cli
                 }
                 $instance = self::configure($store, $runner, $root, $repository, $options, $environment, $configuration, $local);
                 self::enableSupervisor($store, $runner, $instance);
-                new Updater($store, $runner, $configuration, $environment)->update($instance['id'], retry: true, workersRemoved: $options['workers-removed']);
+                new Updater($store, $runner, $configuration, $environment, notice: self::notice(...))->update($instance['id'], retry: true, workersRemoved: $options['workers-removed']);
                 $url = self::readyUrl($store->load($instance['id']));
                 echo 'Ready: ', $url, "\n";
                 return 0;
@@ -517,12 +517,12 @@ final class Cli
                 if ($instance['kind'] === 'persistent') {
                     new Supervisor($store, $runner)->disable();
                 }
-                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->down($instance['id'], $options['workers-removed']);
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget, notice: self::notice(...))->down($instance['id'], $options['workers-removed']);
                 return 0;
             }
             if ($command === 'remove') {
                 $runner = self::executor(Updater::cleanupBudget($instance), $environment, ignoreCancellation: true);
-                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->remove($instance['id']);
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget, notice: self::notice(...))->remove($instance['id']);
                 echo 'Removed: https://', $instance['hostname'], " and its data\n";
                 return 0;
             }
@@ -534,20 +534,20 @@ final class Cli
                 if ($instance['kind'] === 'persistent') {
                     new Supervisor($store, $runner)->disable();
                 }
-                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->reset($instance['id']);
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget, notice: self::notice(...))->reset($instance['id']);
                 echo 'Reset: https://', $instance['hostname'], " starts empty at its next up\n";
                 return 0;
             }
             if ($command === 'update') {
-                new Updater($store, $runner, $configuration, $environment)->update($instance['id'], retry: $options['retry'] || $options['workers-removed'], workersRemoved: $options['workers-removed']);
+                new Updater($store, $runner, $configuration, $environment, notice: self::notice(...))->update($instance['id'], retry: $options['retry'] || $options['workers-removed'], workersRemoved: $options['workers-removed']);
                 return 0;
             }
             if ($command === 'recover') {
-                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->recover($instance['id'], $options['workers-removed']);
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget, notice: self::notice(...))->recover($instance['id'], $options['workers-removed']);
                 return 0;
             }
             if ($command === 'restart') {
-                $updater = new Updater($store, $runner, $configuration, $environment);
+                $updater = new Updater($store, $runner, $configuration, $environment, notice: self::notice(...));
                 $updater->down($instance['id']);
                 self::enableSupervisor($store, $runner, $instance);
                 $updater->update($instance['id'], retry: true);
@@ -588,6 +588,12 @@ final class Cli
             fwrite(STDERR, $error->getMessage() . "\n");
             return $error instanceof CommandFailure ? $error->getCode() : ($error->getCode() >= 1 && $error->getCode() <= 255 ? $error->getCode() : 1);
         }
+    }
+
+    /** For the person at the terminal, or for the journal of the automatic update's service. */
+    private static function notice(string $line): void
+    {
+        fwrite(STDERR, $line . "\n");
     }
 
     /** @param array<string,mixed> $options
@@ -646,10 +652,13 @@ final class Cli
             'running_revision',
             'detected_revision',
             'target_revision',
+            'failed_revision',
             'last_ready_revision',
             'worker_snapshot',
             'readiness',
             'failure',
+            'failure_cause',
+            'automatic_recovery',
         ] as $key) {
             $data[$key] = $instance[$key] ?? null;
         }

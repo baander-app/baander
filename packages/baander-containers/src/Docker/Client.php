@@ -9,6 +9,7 @@ use Baander\Process\Execution\CommandExecutor;
 use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessSpec;
+use Baander\Process\Execution\ProcessWatch;
 use Baander\Process\Execution\RunningProcess;
 
 final readonly class Client
@@ -60,7 +61,7 @@ final readonly class Client
     /** @param list<string> $arguments
      * @param array<string,string>|null $env
      */
-    public function command(array $arguments, ?string $cwd = null, ?array $env = null, ?string $input = null, ?float $timeout = null, ?string $logPath = null, bool $interactive = false, ?string $stderrLogPath = null, float $terminationGrace = .25, bool $appendLog = false): ProcessSpec
+    public function command(array $arguments, ?string $cwd = null, ?array $env = null, ?string $input = null, ?float $timeout = null, ?string $logPath = null, bool $interactive = false, ?string $stderrLogPath = null, float $terminationGrace = .25, bool $appendLog = false, ?ProcessWatch $watch = null): ProcessSpec
     {
         $this->target->assertSnapshot();
         $environment = self::transportEnvironment(array_replace($this->environment, $env ?? []));
@@ -83,6 +84,7 @@ final readonly class Client
             stderrLogPath: $stderrLogPath,
             terminationGrace: $terminationGrace,
             replaceEnvironment: true,
+            watch: $watch,
         );
     }
 
@@ -135,9 +137,9 @@ final readonly class Client
     /** @param list<string> $arguments
      * @param array<string,string>|null $env
      */
-    public function run(array $arguments, ?string $cwd = null, ?array $env = null, ?string $input = null, ?float $timeout = null, bool $check = true, ?string $logPath = null, bool $interactive = false, ?string $stderrLogPath = null, float $terminationGrace = .25, bool $appendLog = false): ProcessResult
+    public function run(array $arguments, ?string $cwd = null, ?array $env = null, ?string $input = null, ?float $timeout = null, bool $check = true, ?string $logPath = null, bool $interactive = false, ?string $stderrLogPath = null, float $terminationGrace = .25, bool $appendLog = false, ?ProcessWatch $watch = null): ProcessResult
     {
-        return $this->executor->run($this->command($arguments, $cwd, $env, $input, $timeout, $logPath, $interactive, $stderrLogPath, $terminationGrace, $appendLog), new CompletionPolicy($check ? [0] : null));
+        return $this->executor->run($this->command($arguments, $cwd, $env, $input, $timeout, $logPath, $interactive, $stderrLogPath, $terminationGrace, $appendLog, $watch), new CompletionPolicy($check ? [0] : null));
     }
 
     /** @param list<string> $arguments

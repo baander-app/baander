@@ -237,11 +237,13 @@ final class DevelopmentRuntimeTest extends TestCase
     public function testApplicationContainerPreservesSavedMountsAndKeepsSecretsOutOfArguments(): void
     {
         mkdir($this->root . '/media$literal');
+        // The folder that the user saved for the next release is not that of this one.
         $instance = array_replace($this->instance, [
-            'media' => [['source' => $this->root . '/media$literal', 'target' => '/media/movies']],
+            'media' => [['source' => $this->root . '/media-of-the-next-release', 'target' => '/media/movies']],
             'volumes' => ['secrets' => 'retained-secrets'],
         ]);
         $release = $this->release;
+        $release['effective']['media'] = [['source' => $this->root . '/media$literal', 'target' => '/media/movies']];
         $release['layout'] = ['version' => 1, 'root' => '/opt/baander'];
         $container = $this->runtime->applicationContainer($instance, $release, ['php', 'bin/console', 'cache:warmup']);
         self::assertContains('type=bind,src=' . $this->root . '/media$literal,dst=/media/movies,readonly', $container['arguments']);
@@ -484,11 +486,12 @@ final class DevelopmentRuntimeTest extends TestCase
     public function testAnUnresolvedMediaProbeOfTheSameTargetBlocksTheProbe(): void
     {
         mkdir($this->root . '/library');
-        $instance = array_replace($this->instance, ['media' => [['source' => $this->root . '/library', 'target' => '/storage/media']]]);
+        $release = $this->release;
+        $release['effective']['media'] = [['source' => $this->root . '/library', 'target' => '/storage/media']];
         $receipt = $this->store->directory('persistent') . '/runtime-media-probe-' . hash('xxh128', '/storage/media') . '.json';
         AtomicFile::write($receipt, 'retained unresolved receipt');
         $this->expectExceptionMessage('must be recovered before retrying: ' . $receipt);
-        $this->runtime->ensureNetworks($instance, $this->release);
+        $this->runtime->ensureNetworks($this->instance, $release);
     }
 
     public function testPreviewDaemonSourceMismatchPreventsStart(): void

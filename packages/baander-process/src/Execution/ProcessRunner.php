@@ -62,6 +62,10 @@ final class ProcessRunner
                     throw $failure;
                 }
                 $result = $process->result();
+                if ($result === null) {
+                    // Here and not in the timer, whose callback cannot wait for another process.
+                    $process->look();
+                }
             } while ($result === null);
             return $result;
         } catch (\Throwable $error) {

@@ -6,6 +6,7 @@ namespace Baander\DevEnvironment\Tests;
 
 use Baander\Tests\Tooling\Support\DevDataTestCase;
 use Baander\DevEnvironment\Runtime\Database;
+use Baander\DevEnvironment\Tests\Support\DeadlineSpy;
 use Baander\DevEnvironment\WorkflowError;
 use Baander\Filesystem\AtomicFile;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
@@ -129,6 +130,62 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
         self::assertSame('blocked', $saved['phase']);
         self::assertSame('old', $saved['release']['revision']);
         self::assertStringNotContainsString('ready', $saved['failure']);
+    }
+
+    /** The budget of an update, which builds its images too, would roll a long migration back. */
+    public function testOnlyTheMigrationRunsOutsideTheBudgetOfTheUpdate(): void
+    {
+        $this->resourceDatabase(['versions' => ['DoctrineMigrations\\Version20261017000000', 'DoctrineMigrations\\Version20261017130000']]);
+        $executor = new DeadlineSpy();
+        $notices = [];
+        $database = new Database($this->store, $executor, notice: static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+        $database->migrate($this->instance + ['writers_stopped' => true], $this->release);
+
+        self::assertSame([], DeadlineSpy::naming($executor->exempt, 'psql'), 'The checks around the migration keep the budget.');
+        self::assertNotSame([], DeadlineSpy::naming($executor->covered, 'psql'));
+        [$migration] = DeadlineSpy::naming($executor->exempt, '--attach');
+        self::assertNull($migration->timeout);
+        self::assertNotNull($migration->watch);
+        ($migration->watch->look)(60.0);
+        self::assertStringStartsWith('The database migrations have run for 1 minute. ', $notices[0]);
+        $created = array_find($this->resourceCommands(), static fn(array $arguments): bool => $arguments[0] === 'create');
+        self::assertContains('--env=PGAPPNAME', $created);
+    }
+
+    /** A rehearsal that the budget stops would keep the same migrations from ever running. */
+    public function testTheCheckpointAndTheRehearsalRunOutsideTheBudgetAndReportTheirProgress(): void
+    {
+        $this->instance['writers_stopped'] = true;
+        $this->resourceDatabase(['versions' => [], 'objects' => []]);
+        $executor = new DeadlineSpy();
+        $notices = [];
+        $database = new Database($this->store, $executor, notice: static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+        $checkpoint = $database->checkpoint($this->instance, $this->release);
+        $steps = [...DeadlineSpy::naming($executor->exempt, 'pg_dump'), ...DeadlineSpy::naming($executor->exempt, '--attach')];
+        self::assertCount(7, $steps, 'The database and six volumes.');
+
+        $executor->exempt = [];
+        $database->rehearse($this->instance, $this->release, $checkpoint);
+        $rehearsals = DeadlineSpy::naming($executor->exempt, '--attach');
+        self::assertCount(2, $rehearsals);
+        self::assertSame([], $executor->covered);
+
+        foreach ([...$steps, ...DeadlineSpy::naming($executor->exempt, 'pg_restore'), $rehearsals[1]] as $step) {
+            self::assertNull($step->timeout);
+            self::assertNotNull($step->watch);
+            ($step->watch->look)(180.0);
+        }
+        self::assertSame('The database dump for the checkpoint has run for 3 minutes.', $notices[0]);
+        self::assertSame('The checkpoint of the files in redis has run for 3 minutes.', $notices[1]);
+        self::assertSame('The restore of the database for the rehearsal has run for 3 minutes.', $notices[7]);
+        self::assertStringStartsWith('The rehearsal of the database migrations has run for 3 minutes. ', $notices[8]);
+        // It looks at the copy, where the rehearsal runs, and not at the instance's database.
+        [$query] = DeadlineSpy::naming($executor->covered, 'psql');
+        self::assertStringContainsString(' baander-rehearsal-', implode(' ', $query->argv));
     }
 
     public function testPendingMigrationRequiresVerifiedMatchingRehearsal(): void

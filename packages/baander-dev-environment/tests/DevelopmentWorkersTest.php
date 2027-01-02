@@ -1253,7 +1253,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             AtomicFile::writeJson($this->store->directory('persistent') . '/env.json', $applicationEnvironment);
             if (in_array($topology, ['explicit', 'replace', 'overlap'], true)) {
                 mkdir($this->root . '/library');
-                $this->instance['media'] = [['source' => $this->root . '/library', 'target' => match ($topology) {
+                $this->release['effective']['media'] = [['source' => $this->root . '/library', 'target' => match ($topology) {
                     'explicit' => '/media/library', 'replace' => '/storage/media', default => '/storage/media/nested',
                 }]];
             }

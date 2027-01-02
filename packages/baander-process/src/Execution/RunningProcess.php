@@ -23,6 +23,7 @@ final class RunningProcess
     /** @var resource|null */
     private $stderrLog = null;
     private float $started;
+    private float $nextLook;
     private ?float $stopping = null;
     private ?float $exited = null;
     private bool $killed = false;
@@ -42,6 +43,7 @@ final class RunningProcess
     public function __construct(private readonly ProcessSpec $spec)
     {
         $this->started = self::now();
+        $this->nextLook = $this->started + ($spec->watch->everySeconds ?? INF);
         try {
             if ($spec->logPath !== null) {
                 $this->log = $this->openLog($spec->logPath);
@@ -116,6 +118,23 @@ final class RunningProcess
         $this->cancelled = true;
         $this->requestedSignal = $signal;
         $this->stop($signal);
+    }
+
+    /** @internal Calls the watch when it is due. An error in it concerns the looking, and the process goes on. */
+    public function look(): void
+    {
+        $now = self::now();
+        if ($this->spec->watch === null || $now < $this->nextLook || $this->stopping !== null) {
+            return;
+        }
+        // Counted from the end of the look, so that a slow one is not followed by another at once.
+        $this->nextLook = INF;
+        try {
+            ($this->spec->watch->look)($now - $this->started);
+        } catch (\Throwable) {
+        } finally {
+            $this->nextLook = self::now() + $this->spec->watch->everySeconds;
+        }
     }
 
     /** @internal Serviced by the owning runner's local reactor. */

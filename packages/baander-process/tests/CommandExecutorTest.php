@@ -8,8 +8,10 @@ use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessRunner;
 use Baander\Process\Execution\ProcessSpec;
+use Baander\Process\Execution\ProcessWatch;
 use PHPUnit\Framework\TestCase;
 
 final class CommandExecutorTest extends TestCase
@@ -40,6 +42,74 @@ final class CommandExecutorTest extends TestCase
                 $executor->close();
             }
         }
+    }
+
+    public function testAWatchMayRunOtherCommandsAndItsErrorsDoNotEndTheWatchedOne(): void
+    {
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, getenv()));
+        $looks = [];
+        $watch = new ProcessWatch(static function (float $seconds) use ($executor, &$looks): void {
+            $looks[] = [$seconds, $executor->run(new ProcessSpec(['echo', 'seen']))->stdout];
+            throw new \RuntimeException('The look failed.');
+        }, 0.2);
+        try {
+            $result = $executor->run(new ProcessSpec(['bash', '-c', 'sleep 3; echo done'], watch: $watch));
+        } finally {
+            $executor->close();
+        }
+
+        self::assertSame([0, "done\n"], [$result->exitCode, $result->stdout]);
+        self::assertGreaterThan(1, count($looks));
+        self::assertSame(["seen\n"], array_column($looks, 1) |> array_unique(...));
+        self::assertGreaterThanOrEqual(0.2, $looks[0][0]);
+        self::assertGreaterThan($looks[0][0], $looks[1][0]);
+    }
+
+    public function testACommandThatEndsBeforeTheFirstIntervalIsNotWatched(): void
+    {
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, getenv()));
+        $looks = 0;
+        $watch = new ProcessWatch(static function () use (&$looks): void {
+            ++$looks;
+        }, 60);
+        try {
+            self::assertSame(0, $executor->run(new ProcessSpec(['true'], watch: $watch))->exitCode);
+        } finally {
+            $executor->close();
+        }
+        self::assertSame(0, $looks);
+    }
+
+    /** The commands after the step have as much of the budget as before it. */
+    public function testAStepOutsideTheDeadlineRunsToItsEndAndCostsTheOthersNoTime(): void
+    {
+        $executor = new EngineExecutor(ExecutionContext::bounded(3, getenv()));
+        try {
+            $result = $executor->outsideDeadline(static fn(): ProcessResult => $executor->run(new ProcessSpec(['sleep', '3.5'])));
+            self::assertSame(0, $result->exitCode);
+            self::assertSame(0, $executor->run(new ProcessSpec(['true']))->exitCode);
+            try {
+                $executor->run(new ProcessSpec(['sleep', '30']));
+                self::fail('The deadline did not come back.');
+            } catch (CommandFailure $failure) {
+                self::assertSame(124, $failure->getCode());
+            }
+        } finally {
+            $executor->close();
+        }
+    }
+
+    public function testTheDeadlineComesBackWhenTheStepOutsideItFails(): void
+    {
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, getenv()));
+        try {
+            $executor->outsideDeadline(static fn(): never => throw new \DomainException('The step failed.'));
+        } catch (\DomainException) {
+        } finally {
+            $executor->close();
+        }
+        self::assertLessThanOrEqual(60, $executor->context->remaining());
+        self::assertNotNull($executor->context->deadline);
     }
 
     public function testGracefulCancellationRetainsTheRequestedInterruptSignal(): void

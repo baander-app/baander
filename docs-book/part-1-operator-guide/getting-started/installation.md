@@ -192,7 +192,9 @@ Run these commands from the Compose file's directory (`~/baander` for the
 one-command install). `docker compose down` sends the controller a stop signal; it retires
 the worker pair and stops the deployment containers while keeping the volumes, state and
 generated secrets. Change `BAANDER_VERSION` in `.env` and run `docker compose up -d --wait` again
-to replace the deployment with the selected images. Before you go back to an older
+to replace the deployment with the selected images. If the command ends before a long
+database migration does, the controller still completes the update; see
+[Database migrations](../maintenance/upgrading.md#database-migrations). Before you go back to an older
 version, read [Media folders and older versions](../maintenance/upgrading.md#media-folders-and-older-versions).
 Changing `BAANDER_SIZE`, `BAANDER_CAPABILITY`, `BAANDER_MEDIA_FOLDERS` or hardware options
 in `.env` takes effect on the next controller start and replaces the deployment; the

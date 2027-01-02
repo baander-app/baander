@@ -1709,15 +1709,21 @@ final class PresetDeploymentTest extends TestCase
         $actual = new EngineExecutor(ExecutionContext::bounded(30, getenv()));
         $executor = $this->createStub(CommandExecutor::class);
         $created = null;
-        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command, CompletionPolicy $policy) use ($actual, &$created): ProcessResult {
+        $started = null;
+        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command, CompletionPolicy $policy) use ($actual, &$created, &$started): ProcessResult {
             if (in_array('create', $command->argv, true)) {
                 $created = $command;
+            } elseif (in_array('--attach', $command->argv, true)) {
+                $started = $command;
             }
             return $actual->run($command, $policy);
         });
         $target = new Target($directory . '/docker', 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null);
         $configuration = Configuration::fromArray(self::configuration());
-        $deployment = new Preset($store, new Client($executor, $target, getenv()), $executor, getenv());
+        $notices = [];
+        $deployment = new Preset($store, new Client($executor, $target, getenv()), $executor, getenv(), notice: static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
         try {
             new \ReflectionMethod(Preset::class, 'migrate')->invoke(
                 $deployment,
@@ -1727,6 +1733,15 @@ final class PresetDeploymentTest extends TestCase
                 $this->profile(),
             );
             self::assertInstanceOf(ProcessSpec::class, $created);
+            // A limit would roll a long migration back at every start; the operator hears about it instead.
+            self::assertInstanceOf(ProcessSpec::class, $started);
+            self::assertNull($started->timeout);
+            self::assertNotNull($started->watch);
+            ($started->watch->look)(720.0);
+            self::assertCount(1, $notices);
+            self::assertStringStartsWith('The database migrations have run for 12 minutes. ', $notices[0]);
+            self::assertSame('baander-migration', $created->environment['PGAPPNAME']);
+            self::assertContains('PGAPPNAME', $created->argv);
             // The migrations reach PostgreSQL directly, so their session ends with the helper.
             self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@postgres:5432/baander?serverVersion=18&charset=utf8', $created->environment['DATABASE_URL']);
             self::assertSame('postgresql://baander_control:private-database-secret-of-the-preset-tests@pooler:6432/baander_control?serverVersion=18&charset=utf8', $created->environment['DATABASE_CONTROL_URL']);

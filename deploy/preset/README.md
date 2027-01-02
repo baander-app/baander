@@ -298,7 +298,9 @@ identity. Start creates owned named volumes, loads the rendered PostgreSQL
 configuration, gives the database
 role and the pooler's auth file one SCRAM verifier, writes Redis's access control list,
 runs pending schema
-migrations through the pooler, creates a missing [access token key](#access-token-signing), verifies
+migrations over a direct connection to PostgreSQL and
+[without a time limit](../../docs-book/part-1-operator-guide/maintenance/upgrading.md#database-migrations),
+creates a missing [access token key](#access-token-signing), verifies
 effective database settings, starts web services and launches the worker pair.
 See [Connection pooler](../../docs-book/part-1-operator-guide/configuration/deployment-profiles.md#connection-pooler)
 for the pooler's aliases and pools.

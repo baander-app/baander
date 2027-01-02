@@ -9,6 +9,7 @@ use Baander\Containers\Resources\DisposableContainer;
 use Baander\Containers\Resources\ResourceKind;
 use Baander\Containers\Resources\ResourceLedger;
 use Baander\Core\EnvironmentVariable;
+use Baander\Deployment\Database\MigrationProgress;
 use Baander\Deployment\Database\Pooler;
 use Baander\DevEnvironment\Host\CapturedConnections;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
@@ -17,8 +18,11 @@ use Baander\DevEnvironment\WorkflowError;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandExecutor;
+use Baander\Process\Execution\DeadlineExecutor;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessResult;
+use Baander\Process\Execution\ProcessWatch;
 
 class Database
 {
@@ -52,10 +56,12 @@ SQL;
 
     private readonly CapturedConnections $connections;
 
+    /** @param (\Closure(string): void)|null $notice takes a line about a long migration; standard error when null */
     public function __construct(
         private readonly InstanceStateStore $store,
         private readonly CommandExecutor $runner,
         ?CapturedConnections $connections = null,
+        private readonly ?\Closure $notice = null,
     ) {
         $this->connections = $connections ?? new CapturedConnections($runner, ProcessEnvironment::clean());
     }
@@ -254,6 +260,15 @@ SQL;
     public function checkpoint(array $instance, array $release): array
     {
         self::quiescent($instance);
+        return $this->outsideDeadline(fn(): array => $this->createCheckpoint($instance, $release));
+    }
+
+    /** @param array<string,mixed> $instance
+     * @param array<string,mixed> $release
+     * @return array<string,mixed>
+     */
+    private function createCheckpoint(array $instance, array $release): array
+    {
         $receipt = $this->store->directory($instance['id']) . '/checkpoint-resources.json';
         if (file_exists($receipt) || is_link($receipt)) {
             throw new WorkflowError('Recover unresolved checkpoint resources before creating another checkpoint: ' . $receipt);
@@ -275,8 +290,8 @@ SQL;
                 'umask 077; export PGPASSWORD="$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=5; exec pg_dump --format=custom --file="$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
                 'checkpoint',
                 $archive,
-            ], timeout: null);
-            $docker->run(['cp', $container . ':' . $archive, $directory . '/database.dump'], timeout: null);
+            ], watch: $this->watch('The database dump for the checkpoint'));
+            $docker->run(['cp', $container . ':' . $archive, $directory . '/database.dump'], watch: $this->watch('The copy of the database dump'));
             $transferred = true;
         } finally {
             if ($transferred) {
@@ -361,12 +376,12 @@ SQL;
                     '-ec',
                     $command,
                 ]);
-                $docker->run(['start', '--attach', $name], timeout: null);
+                $docker->run(['start', '--attach', $name], watch: $this->watch('The checkpoint of the files in ' . $key));
                 if (trim($docker->run(['inspect', '--format', '{{.State.ExitCode}}', $name])->stdout) !== '0') {
                     throw new WorkflowError('Writable state checkpoint failed; preserve the database archive.');
                 }
                 $target = $directory . '/' . $key . '.tar';
-                $docker->run(['cp', $name . ':/tmp/state.tar', $target], timeout: null);
+                $docker->run(['cp', $name . ':/tmp/state.tar', $target], watch: $this->watch('The copy of the files in ' . $key));
                 chmod($target, 0600);
                 $snapshots[] = $key;
             }
@@ -391,6 +406,16 @@ SQL;
      * @return array<string,mixed>
      */
     public function rehearse(array $instance, array $release, array $checkpoint): array
+    {
+        return $this->outsideDeadline(fn(): array => $this->rehearseOnCopy($instance, $release, $checkpoint));
+    }
+
+    /** @param array<string,mixed> $instance
+     * @param array<string,mixed> $release
+     * @param array<string,mixed> $checkpoint
+     * @return array<string,mixed>
+     */
+    private function rehearseOnCopy(array $instance, array $release, array $checkpoint): array
     {
         $directory = $checkpoint['directory'];
         $receipt = $directory . '/rehearsal-resources.json';
@@ -418,6 +443,7 @@ SQL;
             EnvironmentVariable::DATABASE_CONTROL_URL => $url,
             EnvironmentVariable::REDIS_PASSWORD => $redisPassword,
             EnvironmentVariable::REDIS_URL => 'redis://default:' . $redisPassword . '@rehearsal-redis:6379',
+            ...MigrationProgress::SESSION,
         ]);
         $docker = new Client($docker->executor, $docker->target, $commandEnvironment);
         $ledger = new ResourceLedger($receipt, $docker, $this->connections->environment());
@@ -444,14 +470,14 @@ SQL;
                 '-ec',
                 'for n in $(seq 1 60); do pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" && exit 0; sleep 1; done; exit 1',
             ], timeout: 70);
-            $docker->run(['cp', $directory . '/database.dump', $name . ':/tmp/database.dump'], timeout: null);
+            $docker->run(['cp', $directory . '/database.dump', $name . ':/tmp/database.dump'], watch: $this->watch('The copy of the database dump for the rehearsal'));
             $docker->run([
                 'exec',
                 $name,
                 '/bin/sh',
                 '-ec',
                 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB" /tmp/database.dump',
-            ], timeout: null);
+            ], watch: $this->watch('The restore of the database for the rehearsal'));
             $restored = $this->sql($instance, self::CATALOG_SQL, container: $name);
             foreach (['versions', 'objects', 'extensions', 'owner'] as $key) {
                 if (($restored[$key] ?? null) != ($checkpoint['catalog'][$key] ?? null)) {
@@ -480,7 +506,7 @@ SQL;
                     '--env',
                     'APP_DEBUG=0',
                 ];
-                foreach (['DB_USERNAME', 'DB_PASSWORD', 'DB_DATABASE', EnvironmentVariable::APP_SECRET, EnvironmentVariable::STREAM_URL_HMAC_SECRET, EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY] as $key) {
+                foreach (['DB_USERNAME', 'DB_PASSWORD', 'DB_DATABASE', EnvironmentVariable::APP_SECRET, EnvironmentVariable::STREAM_URL_HMAC_SECRET, EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY, ...array_keys(MigrationProgress::SESSION)] as $key) {
                     array_push($arguments, '--env', $key);
                 }
                 array_push(
@@ -495,8 +521,8 @@ SQL;
                     '--no-interaction',
                 );
                 $ledger->create(ResourceKind::Container, $candidate, $arguments);
-                $docker->run(['cp', $directory . '/secrets.tar', $candidate . ':/tmp/secrets.tar'], timeout: null);
-                $docker->run(['start', '--attach', $candidate], timeout: null);
+                $docker->run(['cp', $directory . '/secrets.tar', $candidate . ':/tmp/secrets.tar']);
+                $docker->run(['start', '--attach', $candidate], watch: $this->migrationWatch($instance, $name));
                 $result = json_decode($docker->run(['inspect', $candidate])->stdout, true, flags: JSON_THROW_ON_ERROR)[0];
                 if ($result['State']['ExitCode'] !== 0) {
                     throw new WorkflowError('Isolated migration rehearsal failed; live migration remains blocked.');
@@ -539,15 +565,17 @@ SQL;
             $container = new ComposeRuntime($this->store, $this->runner, $this->connections)->applicationContainer($instance, $release, [
                 'php', 'bin/console', 'doctrine:migrations:migrate', '--no-interaction',
             ]);
-            DisposableContainer::run(
+            $sessionArguments = array_map(static fn(string $name): string => '--env=' . $name, array_keys(MigrationProgress::SESSION));
+            // The budget of an update is for its builds and checks; a migration that it stops is rolled back.
+            $this->outsideDeadline(fn(): ProcessResult => DisposableContainer::run(
                 $docker,
                 $this->store->directory($instance['id']) . '/' . self::MIGRATION_RECEIPT,
-                $container['arguments'],
+                [...$sessionArguments, ...$container['arguments']],
                 $this->connections->environment(),
                 $release['effective']['budgets']['cleanup'],
-                timeout: null,
-                containerEnvironment: $container['environment'],
-            );
+                containerEnvironment: [...$container['environment'], ...MigrationProgress::SESSION],
+                watch: $this->migrationWatch($instance),
+            ));
         } catch (\Throwable $error) {
             $this->store->save($instance['id'], array_replace($instance, [
                 'phase' => 'blocked',
@@ -563,5 +591,37 @@ SQL;
             'migration_hashes' => $catalog['migration_hashes'],
             'database_mutation_confirmed' => true,
         ]);
+    }
+
+    /**
+     * Runs a step whose duration depends on the size of the library. A rehearsal that the budget
+     * stops would keep the same migrations from ever running.
+     *
+     * @template T
+     * @param \Closure(): T $step
+     * @return T
+     */
+    private function outsideDeadline(\Closure $step): mixed
+    {
+        return $this->runner instanceof DeadlineExecutor ? $this->runner->outsideDeadline($step) : $step();
+    }
+
+    private function watch(string $step): ProcessWatch
+    {
+        return new ProcessWatch(fn(float $seconds) => $this->notify($step . ' has run for ' . MigrationProgress::duration($seconds) . '.'), MigrationProgress::EVERY_SECONDS);
+    }
+
+    /**
+     * @param array<string,mixed> $instance
+     * @param string|null $rehearsal the container with the copy of the database, for a rehearsal
+     */
+    private function migrationWatch(array $instance, ?string $rehearsal = null): ProcessWatch
+    {
+        return new MigrationProgress(fn(string $sql): array => $this->sql($instance, $sql, $rehearsal), $this->notify(...), rehearsal: $rehearsal !== null)->watch();
+    }
+
+    private function notify(string $line): void
+    {
+        $this->notice === null ? fwrite(STDERR, $line . "\n") : ($this->notice)($line);
     }
 }

@@ -128,11 +128,49 @@ selection and keeps the instance's own checkout.
 Updates prepare immutable images before stopping writers. Migration checks run
 before advancing the instance, and readiness includes the worker pair. When the
 update retires the old worker boot, it repeats an operator `status` or `recover`
-whose reply was unconfirmed, up to three attempts in all and 10 seconds apart. A
-blocked migration, or a worker retirement that stays unconfirmed after those
-attempts, requires inspection; repeated timer ticks do not authorize a reset or
-database rollback. The operator log named in the failure gives the class and source
-line where the last attempt stopped.
+whose reply was unconfirmed, up to three attempts in all and 10 seconds apart. The
+operator log named in the failure gives the class and source line where the last
+attempt stopped.
+
+When an activation of the persistent instance fails after the old release has stopped but
+before a migration has begun, the old release starts again, with its own media mounts and
+libraries. `make dev-status` then shows the new revision as `failed_revision` and the
+reason as `failure_cause`. The timer does not try that revision again; it waits for the
+next one, or for `make dev-update OPTIONS=--retry`. Until then it starts the old release
+again whenever that does not run, for example after a restart of the host or after a retry
+whose terminal was closed. A preview is not put back, because its web server runs the
+current worktree with either release.
+
+"Before a migration" does not mean that nothing was written. The new web server starts
+before the worker pair, and once the pair is ready it serves the instance's address for up
+to 90 seconds while its readiness is checked. What it writes in that time stays in the
+database, and the old release reads it. At all other times between the two releases, the
+address serves a maintenance page.
+
+If the old release does not start either, or if a shutdown interrupts the activation,
+the instance stays at the phase `blocked`. As long as no migration has begun, the timer
+recovers it: at its next tick, and after each failure once more, 5, 15 and 45 minutes
+later. That makes four tries for one release. The service's journal has a line for each.
+`make dev-status` shows under `automatic_recovery` how many there were and when the next
+one may start, and after a recovery that succeeded, when and what it had recovered from:
+
+```bash
+journalctl --user --unit 'baander-development-*'
+```
+
+After the fourth failure, the instance stays `blocked` until you run `make dev-recover`.
+An attempt that has begun a migration waits for you from the start, and so does an
+unfinished first setup or adoption. Repeated timer ticks do not authorize a
+reset or a database rollback.
+
+The commands of an update share one hour for builds and checks. The checkpoint, the
+rehearsal of the migrations on a copy and the migrations themselves are exempt, because
+their time depends on the size of the library. After the first minute each of them writes
+a line every minute that says how long it has run; see
+[Database Migrations](../../part-1-operator-guide/maintenance/upgrading.md#database-migrations)
+for what the lines about migrations tell. `make dev-down`, `make dev-update` and
+`make dev-recover` say what they wait for meanwhile, and begin when it has ended. Ctrl-C
+ends the wait.
 
 ### Gateway network
 
@@ -408,8 +446,8 @@ values as single arguments. Use `make exec-bash` when the command needs shell
 operations such as pipes, redirection or variable expansion.
 
 `make dev-update` requests an immediate remote-master check. `--retry` retries a
-failed build after its cause has been corrected. Inspect `make dev-status` before
-using `make dev-recover`; recovery reconciles a blocked attempt after database
+failed build or activation after its cause has been corrected. Inspect `make dev-status`
+before using `make dev-recover`; recovery reconciles a blocked attempt after database
 history has been checked. It does not reverse a migration. When the attempt has not
 changed the database and Docker no longer has its images, for example after
 `docker system prune --all`, recovery builds the release again. `make restart` refreshes
@@ -421,8 +459,12 @@ Before `make dev-down` or `make preview-down` stops anything, it saves the phase
 at `stopping`. Run the down again to finish the stop, or start the instance with
 `make dev-up` or `make preview-up`; neither needs recovery. Recovery is only for an
 interrupted activation. A down of such an instance saves `blocked` in place of
-`stopping` and ends at `blocked` whether its stop succeeds or fails. Startup then
-refuses to start a release until recovery has succeeded.
+`stopping` and ends at `blocked` whether its stop succeeds or fails. `make dev-up`,
+`make dev-update` and `make preview-up` then refuse to start a release until recovery
+has succeeded, and name the command for it. Only the timer recovers by itself, under the
+conditions in [Everyday commands](#everyday-commands). `make dev-up` enables the timer
+before it refuses, so the recovery can follow within a minute. To look at what failed
+first, read `make dev-status` instead of starting the instance.
 
 State defaults to `${XDG_STATE_HOME:-$HOME/.local/state}/baander/development`.
 For an isolated controller test or another state directory, use the dispatcher's

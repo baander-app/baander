@@ -24,6 +24,7 @@ final readonly class ProcessSpec
         public ?string $stderrLogPath = null,
         public float $terminationGrace = 0.25,
         public bool $replaceEnvironment = false,
+        public ?ProcessWatch $watch = null,
     ) {
         if (!is_finite($terminationGrace) || $terminationGrace < 0) {
             throw new \InvalidArgumentException('Process termination grace must be finite nonnegative seconds.');

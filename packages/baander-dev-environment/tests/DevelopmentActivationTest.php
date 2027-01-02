@@ -30,12 +30,15 @@ final class DevelopmentActivationTest extends TestCase
     private string $root;
     private InstanceStateStore $store;
     private Updater $updater;
+    private EngineExecutor $runner;
     /** @var array<string,mixed> */
     private array $instance;
     /** @var array<string,mixed> */
     private array $old;
     /** @var array<string,mixed> */
     private array $new;
+    /** @var list<string> */
+    private array $notices = [];
 
     protected function setUp(): void
     {
@@ -47,7 +50,7 @@ final class DevelopmentActivationTest extends TestCase
             . var_export($this->root, true) . ", ...array_slice(\$_SERVER['argv'], 1)];\nrequire "
             . var_export(dirname(__DIR__, 3) . '/packages/baander-dev-environment/tests/Fixtures/activation-gateway-docker.php', true) . ";\n");
         chmod($executable, 0700);
-        $runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
+        $runner = $this->runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
         $this->old = [
             'revision' => 'old',
             'postgres_image' => 'recorded-postgres',
@@ -80,7 +83,9 @@ final class DevelopmentActivationTest extends TestCase
         $this->instance['release'] = $this->old;
         $this->store->save('persistent', $this->instance);
         $this->store->setEnabled('persistent', true);
-        $this->updater = new class ($this->store, $runner) extends Updater {
+        $this->updater = new class ($this->store, $runner, notice: function (string $line): void {
+            $this->notices[] = $line;
+        }) extends Updater {
             public function head(array $instance): string
             {
                 return 'new';
@@ -147,6 +152,7 @@ final class DevelopmentActivationTest extends TestCase
             'slug' => 'music', 'name' => 'Music', 'type' => 'music',
             'source' => '/host/music', 'target' => '/media/music',
         ]];
+        $this->new['effective']['libraries'] = $this->instance['libraries'];
         $runtimeReady = false;
         $runtime = $this->createStub(ComposeRuntime::class);
         $runtime->method('ready')->willReturnCallback(static function () use (&$runtimeReady): array {
@@ -171,7 +177,13 @@ final class DevelopmentActivationTest extends TestCase
             self::assertSame('activating', $saved['phase']);
             self::assertNull($saved['readiness']);
             self::assertSame('old', $saved['running_revision']);
+            self::assertTrue($this->servesMaintenance(), 'A start that failed does not go on serving.');
         }
+    }
+
+    private function servesMaintenance(): bool
+    {
+        return AtomicFile::readJson($this->updater->gateway->directory . '/routes.json')['baander.test']['maintenance'];
     }
 
     public function testIncompatiblePreflightPreservesPriorRuntimeAndStorageImages(): void
@@ -727,7 +739,11 @@ final class DevelopmentActivationTest extends TestCase
         $this->updater->database = $database;
         $failure = new WorkflowError('Worker preparation failed.');
         $workers = $this->createMock(WorkerDeployment::class);
-        $workers->expects(self::once())->method('prepare')->willThrowException($failure);
+        // With the database as it was, the previous release is started next, and it fails here as well.
+        $workers->expects(self::exactly($mutated ? 1 : 2))->method('prepare')->willReturnOnConsecutiveCalls(
+            $this->throwException($failure),
+            $this->throwException(new WorkflowError('The previous release failed too.')),
+        );
         $workers->expects(self::never())->method('start');
         $this->updater->workers = $workers;
         try {
@@ -762,6 +778,532 @@ final class DevelopmentActivationTest extends TestCase
                 self::assertStringContainsString('Recovery requires a blocked attempt', $error->getMessage());
             }
             self::assertSame($original, file_get_contents($path));
+        }
+    }
+
+    /** @return iterable<string,array{string,list<string>}> */
+    public static function failuresBeforeADatabaseChange(): iterable
+    {
+        yield 'the old workers do not retire' => ['retire', ['old']];
+        yield 'the new workers are not created' => ['start', ['new', 'old']];
+        yield 'the new workers do not become ready' => ['ready', ['new', 'old']];
+    }
+
+    /** @param list<string> $started */
+    #[DataProvider('failuresBeforeADatabaseChange')]
+    public function testAnActivationThatFailsBeforeADatabaseChangeRestartsThePreviousRelease(string $step, array $started): void
+    {
+        $this->withoutPendingMigrations();
+        $failure = new WorkflowError('Worker ' . $step . ' was not confirmed.');
+        $workers = $this->createStub(WorkerDeployment::class);
+        $workers->method('running')->willReturn(true);
+        $workers->method($step)->willReturnOnConsecutiveCalls($this->throwException($failure), null);
+        $this->updater->workers = $workers;
+        $runtime = $this->createStub(ComposeRuntime::class);
+        $runtime->method('write')->willReturnCallback(static fn(array $instance): array => $instance);
+        $runtime->method('ready')->willReturn(['web_ready' => true]);
+        $runtime->method('running')->willReturn(true);
+        $observed = [];
+        $runtime->method('up')->willReturnCallback(static function (array &$instance, array $release) use (&$observed): void {
+            $observed[] = $release['revision'];
+        });
+        $this->updater->runtime = $runtime;
+        try {
+            $this->updater->update('persistent', automatic: true);
+            self::fail('The failed activation was not reported.');
+        } catch (WorkflowError $error) {
+            self::assertSame($failure, $error);
+        }
+
+        self::assertSame($started, $observed);
+        $saved = $this->store->load('persistent');
+        self::assertEquals(['ready', 'old', $this->old, 'new'], [$saved['phase'], $saved['running_revision'], $saved['release'], $saved['failed_revision']]);
+        self::assertStringContainsString('the previous release was restarted without database changes', $saved['failure']);
+        self::assertSame($failure->getMessage(), $saved['failure_cause']);
+        self::assertCount(2, $this->notices);
+        self::assertFalse($this->servesMaintenance());
+
+        // The failed revision waits for a person or for the next one, as a failed build does.
+        $this->updater->update('persistent', automatic: true);
+        self::assertSame($started, $observed);
+    }
+
+    /** The pair of the failed release has to be gone before the former one gets a pair of its own. */
+    public function testTheFailedPairRetiresBeforeTheFormerReleaseStartsItsOwn(): void
+    {
+        $this->withoutPendingMigrations();
+        $steps = [];
+        $workers = $this->createStub(WorkerDeployment::class);
+        $workers->method('running')->willReturn(true);
+        foreach (['retire', 'prepare', 'start', 'ready'] as $step) {
+            $workers->method($step)->willReturnCallback(static function () use (&$steps, $step): void {
+                $steps[] = $step;
+                if ($steps === ['retire', 'prepare', 'start', 'ready']) {
+                    throw new WorkflowError('The new pair did not become ready.');
+                }
+            });
+        }
+        $this->updater->workers = $workers;
+        $this->failUpdate();
+        self::assertSame(['retire', 'prepare', 'start', 'ready', 'retire', 'prepare', 'start', 'ready'], $steps);
+        self::assertSame('old', $this->store->load('persistent')['running_revision']);
+    }
+
+    /** A helper that the failed attempt left behind refuses every later one of its name. */
+    public function testTheFormerReleaseStartsWithoutTheReceiptsOfTheFailedAttempt(): void
+    {
+        $this->withoutPendingMigrations();
+        $receipt = $this->store->directory('persistent') . '/runtime-seed-public.json';
+        $observed = [];
+        $this->updater->runtime = $this->runtime(static function (array $instance, array $release) use ($receipt, &$observed): void {
+            $observed[$release['revision']] = is_file($receipt);
+            if ($release['revision'] === 'new') {
+                AtomicFile::writeJson($receipt, ['version' => 1, 'token' => str_repeat('a', 32), 'target' => $instance['docker'], 'resources' => []]);
+                throw new WorkflowError('Docker did not remove the seed container.');
+            }
+        });
+        $this->failUpdate();
+        self::assertSame(['new' => false, 'old' => false], $observed);
+    }
+
+    /** What the user configured for the new release stays saved for the next one. */
+    public function testTheFormerReleaseRunsWithItsOwnLibrariesAndTheUserKeepsTheNewOnes(): void
+    {
+        $this->withoutPendingMigrations();
+        $libraries = [['slug' => 'music', 'name' => 'Music', 'type' => 'music', 'source' => '/host/music', 'target' => '/media/music']];
+        $media = [['source' => '/host/music', 'target' => '/media/music']];
+        $this->new['effective']['libraries'] = $libraries;
+        $this->new['effective']['media'] = $media;
+        $this->store->save('persistent', array_replace($this->instance, ['libraries' => $libraries]));
+        $ensured = [];
+        $this->updater->libraries = $this->createStub(Libraries::class);
+        $this->updater->libraries->method('ensure')->willReturnCallback(static function (array $instance) use (&$ensured): void {
+            $ensured[] = $instance['libraries'];
+            if ($instance['libraries'] !== []) {
+                throw new WorkflowError('Development library "music" has a conflicting type.');
+            }
+        });
+        $this->failUpdate();
+
+        self::assertEquals([$libraries, []], $ensured);
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'old'], [$saved['phase'], $saved['running_revision']]);
+        self::assertEquals($libraries, $saved['libraries']);
+        self::assertEquals([], $saved['release']['effective']['libraries']);
+    }
+
+    /** A preview serves the worktree as it is, so the image of its former release brings no former code. */
+    public function testAPreviewIsNotPutBackOnItsFormerRelease(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['kind' => 'preview', 'worktree' => $this->root]));
+        $this->withoutPendingMigrations();
+        $started = [];
+        $this->updater->runtime = $this->runtime(static function (array $instance, array $release) use (&$started): void {
+            $started[] = $release['revision'];
+            throw new WorkflowError('The web server did not start.');
+        });
+        $this->failUpdate(automatic: false);
+        self::assertSame(['new'], $started);
+        self::assertSame('blocked', $this->store->load('persistent')['phase']);
+    }
+
+    /** @return iterable<string,array{array<string,mixed>}> */
+    public static function phasesOfAFailedRevision(): iterable
+    {
+        yield 'after a fallback' => [['phase' => 'ready']];
+        yield 'after a failed build' => [['phase' => 'preparation_failed']];
+        yield 'after a retry that was killed during its build' => [['phase' => 'preparing']];
+        yield 'after a start that was killed in its preflight' => [['phase' => 'preflight', 'readiness' => null]];
+        yield 'after a retry of a stopped instance that was killed' => [['phase' => 'preparing', 'running_revision' => null, 'readiness' => null]];
+    }
+
+    /**
+     * Docker starts no container of the instance again after a restart of the host.
+     *
+     * @param array<string,mixed> $state
+     */
+    #[DataProvider('phasesOfAFailedRevision')]
+    public function testTheReleaseThatServesInPlaceOfAFailedOneStartsAgainAfterARestart(array $state): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['failed_revision' => 'new', 'failure_cause' => 'The new pair did not become ready.'], $state));
+        $this->updater->builder = $this->createMock(ReleaseBuilder::class);
+        $this->updater->builder->expects(self::never())->method('prepare');
+        $this->withoutPendingMigrations();
+        $started = [];
+        $running = false;
+        $this->updater->runtime = $this->runtime(static function (array $instance, array $release) use (&$started, &$running): void {
+            $started[] = $release['revision'];
+            $running = true;
+        }, static function () use (&$running): bool {
+            return $running;
+        });
+        foreach ([1, 2] as $tick) {
+            $this->updater->update('persistent', automatic: true);
+            self::assertSame(['old'], $started, 'tick ' . $tick);
+            $saved = $this->store->load('persistent');
+            self::assertSame(['ready', 'old', 'new'], [$saved['phase'], $saved['running_revision'], $saved['failed_revision']]);
+            self::assertSame('Release new failed; release old serves in its place.', $saved['failure']);
+            self::assertSame('The new pair did not become ready.', $saved['failure_cause']);
+        }
+    }
+
+    /** A terminal that closes during `make dev-update OPTIONS=--retry` kills it while the former release serves. */
+    public function testAKilledRetryLeavesTheFormerReleaseServing(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['phase' => 'preparing', 'failed_revision' => 'new', 'failure' => null]));
+        $this->updater->runtime = $this->runtime(static fn(): never => self::fail('A release that serves was started again.'));
+        $this->updater->update('persistent', automatic: true);
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'old', 'Release new failed; release old serves in its place.'], [$saved['phase'], $saved['running_revision'], $saved['failure']]);
+        self::assertSame(['web_ready' => true], $saved['readiness']);
+    }
+
+    /** Containers alone say nothing about a start that was killed before its checks. */
+    public function testAStartThatWasKilledBeforeItsReadinessIsRepeatedBesideRunningContainers(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['phase' => 'preflight', 'failed_revision' => 'new', 'readiness' => null]));
+        $this->withoutPendingMigrations();
+        $started = [];
+        $this->updater->runtime = $this->runtime(static function (array $instance, array $release) use (&$started): void {
+            $started[] = $release['revision'];
+        });
+        $this->updater->update('persistent', automatic: true);
+        self::assertSame(['old'], $started);
+        self::assertSame('ready', $this->store->load('persistent')['phase']);
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function phasesOfAStop(): iterable
+    {
+        yield 'stopped' => ['stopped'];
+        yield 'stopping' => ['stopping'];
+    }
+
+    #[DataProvider('phasesOfAStop')]
+    public function testAStopIsNotUndoneForTheSakeOfAFailedRevision(string $phase): void
+    {
+        $this->store->save('persistent', array_replace($this->stopping(), ['phase' => $phase, 'failed_revision' => 'new']));
+        $this->updater->runtime = $this->runtime(static fn(): never => self::fail('A stopped instance was started.'), static fn(): bool => false);
+        $this->updater->update('persistent', automatic: true);
+        self::assertSame($phase, $this->store->load('persistent')['phase']);
+    }
+
+    /** @return iterable<string,array{array<string,mixed>,list<string>,string}> */
+    public static function failedRevisionsWithoutAFormerRelease(): iterable
+    {
+        yield 'its images are gone' => [[], ['fixture-app_image'], 'the images of the release that served before it are no longer in the Docker daemon'];
+        yield 'there was none' => [['phase' => 'preparing', 'release' => null, 'running_revision' => null, 'readiness' => null], [], 'no release served before it'];
+    }
+
+    /**
+     * @param array<string,mixed> $state
+     * @param list<string> $missing
+     */
+    #[DataProvider('failedRevisionsWithoutAFormerRelease')]
+    public function testAFailedRevisionIsNotBuiltAgainWithoutAFormerReleaseButReported(array $state, array $missing, string $reason): void
+    {
+        file_put_contents($this->root . '/missing-images.json', json_encode($missing, JSON_THROW_ON_ERROR));
+        $this->store->save('persistent', array_replace($this->instance, ['failed_revision' => 'new'], $state));
+        $this->updater->builder = $this->createMock(ReleaseBuilder::class);
+        $this->updater->builder->expects(self::never())->method('prepare');
+        $this->updater->runtime = $this->runtime(static fn(): never => self::fail('A release without images was started.'), static fn(): bool => false);
+        foreach ([1, 2] as $tick) {
+            $this->updater->update('persistent', automatic: true);
+            $saved = $this->store->load('persistent');
+            self::assertSame(['preparation_failed', 'new'], [$saved['phase'], $saved['failed_revision']]);
+            self::assertSame('Release new failed before, and ' . $reason . '. Run make dev-update OPTIONS=--retry.', $saved['failure']);
+            self::assertSame(array_fill(0, $tick, $saved['failure']), $this->notices, 'The journal says why the instance is down.');
+        }
+    }
+
+    /** A migration has no time limit, so a stop beside it can wait for hours. */
+    public function testAStopSaysWhatItWaitsForAndTheWaitCostsNoneOfItsBudget(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['phase' => 'preparing']));
+        $ready = $this->root . '/lock-is-held';
+        $holder = $this->runner->start(new ProcessSpec(['flock', $this->store->directory('persistent') . '/operation.lock', 'sh', '-c', 'touch "$1"; sleep 2', 'holder', $ready]));
+        while (!is_file($ready)) {
+            $this->runner->pump();
+            usleep(1000);
+        }
+        $deadline = $this->runner->context->deadline;
+        $this->updater->down('persistent');
+        $this->runner->wait($holder);
+        self::assertSame(['Waiting for another operation on this instance to end: it builds a release.'], $this->notices);
+        self::assertGreaterThan($deadline + 1, $this->runner->context->deadline);
+        self::assertSame('stopped', $this->store->load('persistent')['phase']);
+    }
+
+    /** Recovering the restart of a former release must not lead back to the revision that failed. */
+    public function testARecoveredRestartOfTheFormerReleaseStillKnowsTheFailedRevision(): void
+    {
+        $this->interrupt(['prepared_release' => $this->old, 'failed_revision' => 'new']);
+        $this->withoutPendingMigrations();
+        $this->updater->update('persistent', automatic: true);
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'old', 'new'], [$saved['phase'], $saved['running_revision'], $saved['failed_revision']]);
+    }
+
+    /** @return iterable<string,array{bool}> */
+    public static function startsOfTheSavedRelease(): iterable
+    {
+        yield 'an update' => [false];
+        yield 'a recovery' => [true];
+    }
+
+    #[DataProvider('startsOfTheSavedRelease')]
+    public function testAReleaseThatFailsIsNotStartedASecondTimeAsItsOwnPredecessor(bool $recovery): void
+    {
+        $updater = $this->stoppedAtRunningRevision($this->createStub(ReleaseBuilder::class));
+        $started = [];
+        $updater->runtime = $this->runtime(static function (array $instance, array $release) use (&$started): void {
+            $started[] = $release['revision'];
+            throw new WorkflowError('The web server did not start.');
+        }, static fn(): bool => false);
+        $this->updater = $updater;
+        $this->withoutPendingMigrations();
+        if ($recovery) {
+            $this->interrupt(['prepared_release' => $this->old]);
+        }
+        $this->failUpdate();
+        self::assertSame(['old'], $started);
+        self::assertSame('blocked', $this->store->load('persistent')['phase']);
+    }
+
+    private function failUpdate(bool $automatic = true): void
+    {
+        try {
+            $this->updater->update('persistent', automatic: $automatic);
+        } catch (WorkflowError) {
+            return;
+        }
+        self::fail('The failed start was not reported.');
+    }
+
+    /**
+     * @param \Closure(array<string,mixed>, array<string,mixed>): void $up
+     * @param (\Closure(): bool)|null $running
+     */
+    private function runtime(\Closure $up, ?\Closure $running = null): ComposeRuntime
+    {
+        $runtime = $this->createStub(ComposeRuntime::class);
+        $runtime->method('write')->willReturnCallback(static fn(array $instance): array => $instance);
+        $runtime->method('ready')->willReturn(['web_ready' => true]);
+        $runtime->method('running')->willReturnCallback($running ?? static fn(): bool => true);
+        $runtime->method('up')->willReturnCallback(static function (array &$instance, array $release) use ($up): void {
+            $up($instance, $release);
+        });
+        return $runtime;
+    }
+
+    /** The former code does not run on a schema that a later release has changed. */
+    public function testAnActivationThatFailsAfterAMigrationDoesNotRestartThePreviousRelease(): void
+    {
+        $this->migrate(static fn(array $instance): array => [
+            ...$instance, 'database_mutation_started' => true, 'database_mutation_confirmed' => true,
+        ]);
+        $workers = $this->createMock(WorkerDeployment::class);
+        $workers->method('running')->willReturn(true);
+        $workers->expects(self::once())->method('start')->willThrowException(new WorkflowError('Worker create was not confirmed.'));
+        $this->updater->workers = $workers;
+        try {
+            $this->updater->update('persistent', automatic: true);
+            self::fail('The failed activation was not reported.');
+        } catch (WorkflowError $error) {
+            self::assertSame('Worker create was not confirmed.', $error->getMessage());
+        }
+        $saved = $this->store->load('persistent');
+        self::assertSame(['blocked', null, true], [$saved['phase'], $saved['running_revision'], $saved['database_mutation_started']]);
+        $this->assertAutomaticUpdateNeedsAPerson();
+        self::assertSame([], $this->notices);
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function phasesBeforeADatabaseChange(): iterable
+    {
+        foreach (['blocked', 'quiescing', 'checkpointing', 'activating'] as $phase) {
+            yield $phase => [$phase];
+        }
+    }
+
+    #[DataProvider('phasesBeforeADatabaseChange')]
+    public function testAnAutomaticUpdateRecoversAnAttemptThatLeftTheDatabaseAsItWas(string $phase): void
+    {
+        $this->interrupt(['phase' => $phase, 'failure_cause' => 'Worker create was not confirmed.']);
+        $this->withoutPendingMigrations();
+        $this->updater->update('persistent', automatic: true);
+
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'new', null], [$saved['phase'], $saved['running_revision'], $saved['failure_cause']]);
+        $recovery = $saved['automatic_recovery'];
+        self::assertSame(['new', 1, 'Worker create was not confirmed.'], [$recovery['revision'], $recovery['attempts'], $recovery['cause']]);
+        self::assertLessThanOrEqual(time(), strtotime($recovery['succeeded_at']));
+        self::assertStringStartsWith('Automatic recovery 1 of 4 for release new starts', $this->notices[0]);
+        self::assertSame('Automatic recovery 1 of 4 for release new succeeded.', $this->notices[1]);
+        $this->store->lock('persistent', blocking: false)->release();
+    }
+
+    public function testAutomaticRecoveriesPauseLongerEachTimeAndEndAfterTheFourth(): void
+    {
+        $this->interrupt();
+        $tries = 0;
+        $runtime = $this->createStub(ComposeRuntime::class);
+        $runtime->method('write')->willReturnCallback(static function () use (&$tries): never {
+            ++$tries;
+            throw new WorkflowError('The network is gone.');
+        });
+        $this->updater->runtime = $runtime;
+        foreach ([300, 900, 2700, null] as $index => $pause) {
+            $before = time();
+            try {
+                $this->updater->update('persistent', automatic: true);
+                self::fail('The failed recovery was not reported.');
+            } catch (WorkflowError $error) {
+                self::assertSame('The network is gone.', $error->getMessage());
+            }
+            $saved = $this->store->load('persistent');
+            $recovery = $saved['automatic_recovery'];
+            self::assertSame(['blocked', 'new', $index + 1, 4], [$saved['phase'], $recovery['revision'], $recovery['attempts'], $recovery['limit']]);
+            self::assertStringContainsString('recovery ' . ($index + 1) . ' of 4 for release new failed', $saved['failure']);
+            self::assertSame($saved['failure'], $this->notices[array_key_last($this->notices)]);
+            self::assertSame('The network is gone.', $saved['failure_cause']);
+            if ($pause === null) {
+                self::assertNull($recovery['next_at']);
+                break;
+            }
+            $next = strtotime($recovery['next_at']);
+            self::assertGreaterThanOrEqual($before + $pause, $next);
+            self::assertLessThanOrEqual(time() + $pause, $next);
+
+            $observed = $tries;
+            $this->updater->update('persistent', automatic: true);
+            self::assertSame($observed, $tries, 'A tick within the pause tries nothing.');
+            $saved['automatic_recovery']['next_at'] = date(DATE_ATOM, time() - 1);
+            $this->store->save('persistent', $saved);
+        }
+        $observed = $tries;
+        $this->assertAutomaticUpdateNeedsAPerson();
+        self::assertSame($observed, $tries);
+        self::assertSame(4, $this->store->load('persistent')['automatic_recovery']['attempts']);
+    }
+
+    /** A recovery that is killed never reports its failure, so it counts from its start. */
+    public function testAnAutomaticRecoveryIsCountedBeforeItStarts(): void
+    {
+        $this->interrupt();
+        $observed = null;
+        $database = $this->createStub(Database::class);
+        $database->method('inspect')->willReturnCallback(function () use (&$observed): array {
+            $observed ??= $this->store->load('persistent')['automatic_recovery'];
+            return ['fresh' => false, 'pending' => []];
+        });
+        $this->updater->database = $database;
+        $this->updater->update('persistent', automatic: true);
+        self::assertSame(1, $observed['attempts']);
+        self::assertGreaterThan(time(), strtotime($observed['next_at']));
+    }
+
+    public function testTriesOfAnEarlierRecoveryThatSucceededDoNotCount(): void
+    {
+        $this->interrupt(['automatic_recovery' => ['revision' => 'new', 'attempts' => 4, 'limit' => 4, 'succeeded_at' => date(DATE_ATOM), 'cause' => 'The network is gone.']]);
+        $this->withoutPendingMigrations();
+        $this->updater->update('persistent', automatic: true);
+        self::assertStringStartsWith('Automatic recovery 1 of 4', $this->notices[0]);
+        self::assertSame('ready', $this->store->load('persistent')['phase']);
+    }
+
+    /** Building the release anew can take many minutes, in which a person can stop the instance. */
+    public function testARecoveryStartsNothingOnceTheInstanceWasStoppedDuringItsBuild(): void
+    {
+        $this->interrupt();
+        file_put_contents($this->root . '/missing-images.json', json_encode([$this->new['images']['app_image']['resolvedId']], JSON_THROW_ON_ERROR));
+        $this->updater->builder = $this->createStub(ReleaseBuilder::class);
+        $this->updater->builder->method('prepare')->willReturnCallback(function (): array {
+            $this->store->setEnabled('persistent', false);
+            return array_replace($this->new, ['revision' => 'rebuilt']);
+        });
+        $this->updater->runtime = $this->runtime(static fn(): never => self::fail('A stopped instance was started.'));
+        $this->updater->update('persistent', automatic: true);
+        self::assertSame('blocked', $this->store->load('persistent')['phase']);
+        self::assertStringContainsString('the instance was stopped meanwhile', $this->notices[1]);
+    }
+
+    public function testARecoveryThatChangesTheDatabaseAndFailsIsNotRepeated(): void
+    {
+        $this->interrupt();
+        $this->migrate(function (array $instance): array {
+            $this->store->save('persistent', array_replace($instance, ['phase' => 'blocked', 'database_mutation_started' => true]));
+            throw new WorkflowError('later migration failed');
+        });
+        try {
+            $this->updater->update('persistent', automatic: true);
+            self::fail('The failed migration was not reported.');
+        } catch (WorkflowError $error) {
+            self::assertSame('later migration failed', $error->getMessage());
+        }
+        $saved = $this->store->load('persistent');
+        self::assertNull($saved['automatic_recovery']['next_at']);
+        self::assertStringContainsString('no other one follows', $saved['failure']);
+        $this->assertAutomaticUpdateNeedsAPerson();
+    }
+
+    /** @return iterable<string,array{array<string,mixed>}> */
+    public static function attemptsForAPerson(): iterable
+    {
+        yield 'the database was changed' => [['database_mutation_started' => true]];
+        yield 'the first setup is unfinished' => [['initialization' => 'initializing']];
+        yield 'an adoption is under way' => [['initialization' => 'adopted', 'adoption' => ['containers' => []]]];
+        yield 'no release was prepared' => [['prepared_release' => null]];
+    }
+
+    /** @param array<string,mixed> $state */
+    #[DataProvider('attemptsForAPerson')]
+    public function testAnAutomaticUpdateLeavesOtherAttemptsToAPerson(array $state): void
+    {
+        $this->interrupt($state);
+        $runtime = $this->createMock(ComposeRuntime::class);
+        $runtime->expects(self::never())->method('write');
+        $this->updater->runtime = $runtime;
+        $this->assertAutomaticUpdateNeedsAPerson();
+        self::assertSame([], $this->notices);
+    }
+
+    /** @param array<string,mixed> $state */
+    private function interrupt(array $state = []): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, [
+            'phase' => 'blocked', 'running_revision' => null, 'readiness' => null,
+            'prepared_release' => $this->new, 'database_mutation_started' => false,
+        ], $state));
+    }
+
+    /** @param \Closure(array<string,mixed>): array<string,mixed> $migration runs the one pending migration */
+    private function migrate(\Closure $migration): void
+    {
+        $database = $this->createStub(Database::class);
+        $database->method('inspect')->willReturn(['fresh' => false, 'pending' => ['next']]);
+        $database->method('checkpoint')->willReturn(['target_revision' => 'new', 'verified' => false]);
+        $database->method('rehearse')->willReturn(['target_revision' => 'new', 'verified' => true]);
+        $database->method('migrate')->willReturnCallback($migration);
+        $this->updater->database = $database;
+    }
+
+    private function withoutPendingMigrations(): void
+    {
+        $database = $this->createMock(Database::class);
+        $database->method('inspect')->willReturn(['fresh' => false, 'pending' => []]);
+        $database->expects(self::never())->method('migrate');
+        $this->updater->database = $database;
+    }
+
+    private function assertAutomaticUpdateNeedsAPerson(): void
+    {
+        try {
+            $this->updater->update('persistent', automatic: true);
+            self::fail('Expected recovery requirement');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('explicit recovery with make dev-recover', $error->getMessage());
+            self::assertSame($error->getMessage(), $this->store->load('persistent')['failure']);
         }
     }
 

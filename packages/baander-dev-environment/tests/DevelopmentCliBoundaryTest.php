@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Baander\DevEnvironment\Tests;
 
+use Baander\Configuration\ToolingConfiguration;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\Containers\Docker\Target;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
+use Baander\Process\Execution\EngineExecutor;
+use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessRunner;
 use Baander\Process\Execution\ProcessSpec;
+use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use PHPUnit\Framework\TestCase;
 
 final class DevelopmentCliBoundaryTest extends TestCase
@@ -62,19 +66,20 @@ final class DevelopmentCliBoundaryTest extends TestCase
     }
 
     /** @return list<string> */
-    private function arguments(string $command): array
+    private function arguments(string $command, string $instance = self::ID): array
     {
-        return [PHP_BINARY, $this->entrypoint, '--state-root', $this->store->root, $command, '--instance', self::ID,
-            ...($command === 'status' ? ['--json'] : [])];
+        $option = ['status' => '--json', 'update' => '--automatic'][$command] ?? null;
+        return [PHP_BINARY, $this->entrypoint, '--state-root', $this->store->root, $command, '--instance', $instance,
+            ...($option === null ? [] : [$option])];
     }
 
-    private function runCli(string $command, string $budget = '10'): ProcessResult
+    private function runCli(string $command, string $budget = '10', string $instance = self::ID, float $timeout = 5): ProcessResult
     {
         return new ProcessRunner()->run(new ProcessSpec(
-            $this->arguments($command),
+            $this->arguments($command, $instance),
             cwd: $this->repository,
             environment: $this->environment($budget),
-            timeout: 5,
+            timeout: $timeout,
             processGroup: true,
         ));
     }
@@ -197,6 +202,33 @@ final class DevelopmentCliBoundaryTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/docker-calls.jsonl');
     }
 
+    /** The automatic update runs as a service, so its journal and the status are all that a person sees of a try. */
+    public function testAnAutomaticRecoveryShowsInTheJournalAndInTheStatus(): void
+    {
+        $instance = array_replace($this->savedInstance(), [
+            'id' => 'persistent', 'kind' => 'persistent', 'phase' => 'blocked', 'media' => [], 'libraries' => [],
+            'initialization' => 'complete', 'database_mutation_started' => false,
+            'tooling' => ToolingConfiguration::resolve()->toArray(),
+        ]);
+        // No release was running, and the Docker of this test starts none.
+        $instance['prepared_release'] = DevelopmentCommandExecutor::release(['revision' => 'interrupted-release'], $instance);
+        AtomicFile::writeJson($this->store->directory('persistent') . '/state.json', $instance);
+        $this->store->setEnabled('persistent', true);
+
+        $update = $this->runCli('update', '60', 'persistent', timeout: 60);
+        self::assertNotSame(0, $update->exitCode, $update->stderr);
+        self::assertStringContainsString('Automatic recovery 1 of 4 for release interrupted-release starts', $update->stderr);
+        self::assertStringContainsString('Automatic recovery 1 of 4 for release interrupted-release failed; the next one follows after', $update->stderr);
+
+        $status = $this->runCli('status', '60', 'persistent', timeout: 60);
+        self::assertSame(0, $status->exitCode, $status->stderr);
+        $shown = json_decode($status->stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('Cannot verify owned Docker network inventory.', $shown['failure_cause']);
+        $recovery = $shown['automatic_recovery'];
+        self::assertSame(['interrupted-release', 1, 4], [$recovery['revision'], $recovery['attempts'], $recovery['limit']]);
+        self::assertGreaterThan(time(), strtotime($recovery['next_at']));
+    }
+
     public function testFutureSchemaRemainsAvailableToRawCliStatus(): void
     {
         $this->savedInstance(version: 99);
@@ -217,6 +249,29 @@ final class DevelopmentCliBoundaryTest extends TestCase
         );
         self::assertTrue(array_any($commands, static fn(array $arguments): bool => in_array('down', $arguments, true)));
         self::assertFalse(array_any($commands, static fn(array $arguments): bool => in_array('pull', $arguments, true) || in_array('build', $arguments, true)));
+    }
+
+    /** A down ignores a cancellation once it stops things; while it waits for its turn it has not begun. */
+    public function testADownThatWaitsForAnotherOperationCanBeInterrupted(): void
+    {
+        $this->savedInstance();
+        $lock = $this->store->lock(self::ID);
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, $this->environment('60')));
+        $log = $this->root . '/down.log';
+        try {
+            $down = $executor->start(new ProcessSpec($this->arguments('down'), cwd: $this->repository, logPath: $log, processGroup: true, terminationGrace: 20));
+            while (!str_contains((string) @file_get_contents($log), 'Waiting for another operation on this instance to end: its phase is stopped.')) {
+                self::assertNull($down->result(), (string) @file_get_contents($log));
+                $executor->pump();
+                usleep(1000);
+            }
+            $result = $executor->stop($down, 2);
+        } finally {
+            $lock->release();
+            $executor->close();
+        }
+        self::assertSame(130, $result->exitCode, (string) file_get_contents($log));
+        self::assertFileDoesNotExist($this->root . '/docker-calls.jsonl');
     }
 
     public function testRemoveRefusesAnInstanceWhoseSavedProjectIsNotItsOwnBeforeAnyDockerCall(): void

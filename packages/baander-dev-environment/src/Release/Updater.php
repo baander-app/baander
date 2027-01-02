@@ -20,15 +20,24 @@ use Baander\DevEnvironment\State\ReleaseContract;
 use Baander\DevEnvironment\State\RetainedState;
 use Baander\DevEnvironment\Worker\WorkerDeployment;
 use Baander\DevEnvironment\WorkflowError;
+use Baander\Filesystem\FileLock;
 use Baander\Images\Build\SourceUnavailable;
 use Baander\Process\Execution\CommandExecutor;
 use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\CompletionPolicy;
+use Baander\Process\Execution\DeadlineExecutor;
 use Baander\Process\Execution\ProcessSpec;
+use Baander\Process\Execution\SignalScope;
 
 class Updater
 {
     private const array INTERRUPTED_PHASES = ['database_mutating', 'quiescing', 'checkpointing', 'activating', 'blocked'];
+    /**
+     * Seconds from a failed automatic recovery to the next one of the same release; after one more
+     * than these a person has to look. They last through an hour of load on the host, and a fault
+     * of the release itself fails the same way each time.
+     */
+    private const array RECOVERY_PAUSES = [300, 900, 2700];
     /** What configuring an instance records before its first release. */
     private const array CONFIGURED_FIELDS = ['id', 'kind', 'hostname', 'project', 'repository', 'worktree', 'version', 'docker', 'tooling', 'media', 'libraries'];
     /** Worker boots that are not retired and active leases; either denies a new boot. */
@@ -48,9 +57,18 @@ class Updater
     private readonly CapturedConnections $connections;
     private readonly ?float $drainSeconds;
 
-    /** @param array<string,string>|null $environment */
-    public function __construct(private readonly InstanceStateStore $store, private readonly CommandExecutor $runner, private readonly ?ToolingConfiguration $configuration = null, ?array $environment = null, ?float $drainSeconds = null)
-    {
+    /**
+     * @param array<string,string>|null $environment
+     * @param (\Closure(string): void)|null $notice takes a line about a step that was not asked for, such as an automatic recovery
+     */
+    public function __construct(
+        private readonly InstanceStateStore $store,
+        private readonly CommandExecutor $runner,
+        private readonly ?ToolingConfiguration $configuration = null,
+        ?array $environment = null,
+        ?float $drainSeconds = null,
+        private readonly ?\Closure $notice = null,
+    ) {
         $this->environment = $environment ?? getenv();
         $this->drainSeconds = $drainSeconds ?? $configuration?->budgets->seconds('process');
         $connections = $this->connections = new CapturedConnections($runner, ProcessEnvironment::clean($this->environment));
@@ -118,7 +136,7 @@ class Updater
             );
         }
         new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity);
-        $lock = $this->store->lock($identity);
+        $lock = $this->lock($identity);
         try {
             $instance = $this->store->load($identity);
             if ($instance === null) {
@@ -131,9 +149,14 @@ class Updater
                 throw new WorkflowError('The persistent instance is disabled; resume it with make dev-up.');
             }
             if (in_array($instance['phase'] ?? null, self::INTERRUPTED_PHASES, true)) {
+                if ($automatic && $this->recoverAutomatically($instance)) {
+                    return;
+                }
                 $this->save($instance, [
                     'phase' => 'blocked',
-                    'failure' => 'An interrupted activation requires explicit recovery; no release was started.',
+                    'failure' => 'An interrupted activation requires explicit recovery with '
+                        . ($instance['kind'] === 'persistent' ? 'make dev-recover' : 'php scripts/dev-environment.php recover')
+                        . '; no release was started.',
                 ]);
                 throw new WorkflowError($instance['failure']);
             }
@@ -162,22 +185,42 @@ class Updater
                     break;
                 }
             }
-            if ($detected && !$retry && ($instance['failed_revision'] ?? null) === $detected) {
+            // A revision that failed before is not tried again. The release that served before it has
+            // to run in its place, whatever a restart of the host or a killed command left behind.
+            $failedBefore = $detected && !$retry && ($instance['failed_revision'] ?? null) === $detected;
+            $phase = $instance['phase'] ?? null;
+            if ($failedBefore && in_array($phase, ['stopped', 'stopping'], true)) {
                 return;
             }
             $retainedRelease = null;
-            if (($instance['phase'] ?? null) === 'ready' && !empty($instance['running_revision'])) {
-                if ($this->runtime->running($instance) && $this->workers->running($instance)) {
-                    if ($detected === $instance['running_revision'] && !$retry) {
-                        return;
+            if ($failedBefore || ($phase === 'ready' && !empty($instance['running_revision']))) {
+                // A start that was killed before its readiness was confirmed does not count as running.
+                $runs = !empty($instance['running_revision'])
+                    && (in_array($phase, ['ready', 'preparation_failed'], true) || !empty($instance['readiness']))
+                    && $this->runtime->running($instance) && $this->workers->running($instance);
+                if ($runs && $failedBefore) {
+                    if (!in_array($phase, ['ready', 'preparation_failed'], true)) {
+                        $this->save($instance, ['phase' => 'ready', 'failure' => self::servesInPlace($detected, $instance['running_revision'])]);
                     }
-                } else {
+                    return;
+                }
+                if ($runs && $detected === $instance['running_revision'] && !$retry) {
+                    return;
+                }
+                if (!$runs) {
                     $this->save($instance, ['readiness' => null]);
                     // No container holds the images of a stopped instance, so the daemon can have
                     // lost them. Its saved release starts again only while they all still resolve;
                     // otherwise a release is prepared anew, which also replaces a lost data image.
-                    if ($detected === $instance['running_revision'] && !$retry && $this->resolves($instance, $instance['release'] ?? null)) {
+                    if (($failedBefore || ($detected === $instance['running_revision'] && !$retry)) && $this->resolves($instance, $instance['release'] ?? null)) {
                         $retainedRelease = $instance['release'];
+                    } elseif ($failedBefore) {
+                        $failure = 'Release ' . $detected . ' failed before, and '
+                            . (empty($instance['release']) ? 'no release served before it' : 'the images of the release that served before it are no longer in the Docker daemon')
+                            . '. Run make dev-update OPTIONS=--retry.';
+                        $this->save($instance, ['phase' => 'preparation_failed', 'failure' => $failure]);
+                        $this->notify($failure);
+                        return;
                     }
                 }
             }
@@ -190,6 +233,7 @@ class Updater
                 'phase' => 'preparing',
                 'target_revision' => $detected,
                 'failure' => null,
+                'failure_cause' => $retainedRelease === null ? null : ($instance['failure_cause'] ?? null),
                 'database_mutation_started' => false,
                 'database_mutation_confirmed' => false,
             ]);
@@ -230,33 +274,15 @@ class Updater
                 $this->activate($instance, $release, $workersRemoved);
             } catch (\Throwable $error) {
                 $current = $this->required($identity);
+                $this->save($current, ['failure_cause' => self::cause($error)]);
                 if (($current['phase'] ?? null) === 'preflight') {
                     $this->save($current, [
                         'phase' => $wasReady ? 'ready' : (in_array($previousPhase, ['stopped', 'stopping'], true) ? $previousPhase : 'preparation_failed'),
-                        'failed_revision' => $retainedRelease !== null ? null : $release['revision'],
+                        'failed_revision' => $retainedRelease !== null ? ($instance['failed_revision'] ?? null) : $release['revision'],
                         'failure' => 'Release preflight failed; existing data and runtime were not changed.',
                     ]);
-                } elseif (($current['phase'] ?? null) === 'checkpointing' && !empty($current['release']) && !$this->resolves($current, $current['release'])) {
-                    // A previous release whose images left the daemon cannot be restarted.
-                    $this->save($current, [
-                        'phase' => 'blocked',
-                        'failure' => 'Checkpoint or rehearsal failed before any database change. The previous release was not restarted because its images are no longer in the Docker daemon; recover to activate the prepared release.',
-                    ]);
-                } elseif (($current['phase'] ?? null) === 'checkpointing' && !empty($current['release'])) {
-                    try {
-                        $current = array_replace($current, $this->runtime->write($current, $current['release']));
-                        $this->startRelease($current, $current['release']);
-                        $this->save($current, [
-                            'failed_revision' => $release['revision'],
-                            'failure' => 'Checkpoint or rehearsal failed; the previous release was restarted without database changes.',
-                        ]);
-                    } catch (\Throwable) {
-                        $this->save($current, [
-                            'phase' => 'blocked',
-                            'failure' => 'Restoring service before migration was not confirmed; inspect the saved attempt.',
-                        ]);
-                    }
-                } elseif (!in_array($current['phase'] ?? null, ['blocked', 'ready'], true)) {
+                } elseif (($retainedRelease !== null || !$this->restartPrevious($current, $release['revision']))
+                    && !in_array($current['phase'] ?? null, ['blocked', 'ready'], true)) {
                     $this->save($current, ['phase' => 'blocked', 'failure' => 'Activation was not confirmed. Inspect the saved attempt before recovery.']);
                 }
                 throw $error;
@@ -289,6 +315,124 @@ class Updater
         $docker = $this->connections->client($instance['docker']);
         $imageIds = array_column($release['images'] ?? [], 'resolvedId');
         return array_all(array_unique($imageIds), $docker->holdsImage(...));
+    }
+
+    /**
+     * Whether the interrupted attempt left the database as it was. An instance without finished
+     * setup, or with an adoption under way, never counts.
+     *
+     * @param array<string,mixed> $instance
+     */
+    private static function databaseUntouched(array $instance): bool
+    {
+        return empty($instance['database_mutation_started'])
+            && in_array($instance['initialization'] ?? null, ['complete', 'adopted'], true)
+            && (empty($instance['adoption']) || !empty($instance['ownership_transferred']));
+    }
+
+    /** The first line of an error, as `status` shows it; the journal has all of it. */
+    private static function cause(\Throwable $error): string
+    {
+        $message = trim($error->getMessage());
+        $line = explode("\n", $message, 2)[0];
+
+        return $line === '' ? $error::class : mb_strimwidth($line, 0, 300, '…');
+    }
+
+    /**
+     * Starts the release that served before, after an activation that stopped it and then failed
+     * before any migration or setup changed the database. The failed release's workers retire first.
+     *
+     * A preview has no such release: its web server runs the worktree as it is now, whatever
+     * image it starts from.
+     *
+     * @param array<string,mixed> $instance
+     * @return bool false when nothing was tried; otherwise the saved phase is ready or blocked
+     */
+    private function restartPrevious(array &$instance, string $failedRevision): bool
+    {
+        $failed = match ($instance['phase'] ?? null) {
+            'quiescing' => 'Stopping for release ' . $failedRevision . ' failed',
+            'checkpointing' => 'Checkpoint or rehearsal for release ' . $failedRevision . ' failed',
+            'activating' => 'Release ' . $failedRevision . ' did not become ready',
+            default => null,
+        };
+        $previous = $instance['release'] ?? null;
+        if ($failed === null || $previous === null || $instance['kind'] !== 'persistent' || !self::databaseUntouched($instance)) {
+            return false;
+        }
+        if (!$this->resolves($instance, $previous)) {
+            $this->save($instance, [
+                'phase' => 'blocked',
+                'failure' => $failed . ' before any database change. The previous release was not restarted because its images are no longer in the Docker daemon; recover to activate the prepared release.',
+            ]);
+            return true;
+        }
+        $this->notify($failed . ' before any database change; the previous release ' . $previous['revision'] . ' starts again.');
+        try {
+            // The helpers of the failed attempt; their receipts refuse the same helpers of this start.
+            $this->store->recoverReceipts($instance['id'], $this->connections->environment(), self::cleanupBudget($instance), workers: false);
+            $this->freeze($instance);
+            $instance = array_replace($instance, $this->runtime->write($instance, $previous));
+            $this->save($instance, ['failed_revision' => $failedRevision]);
+            $this->startRelease($instance, $previous);
+            $this->save($instance, ['failure' => $failed . '; the previous release was restarted without database changes.']);
+            $this->notify('The previous release ' . $previous['revision'] . ' serves again.');
+        } catch (\Throwable $error) {
+            $this->notify('The previous release ' . $previous['revision'] . ' did not start: ' . $error->getMessage());
+            $this->save($instance, [
+                'phase' => 'blocked',
+                'failure' => $failed . ' before any database change, and restarting the previous release was not confirmed; inspect the saved attempt.',
+            ]);
+        }
+        return true;
+    }
+
+    private static function servesInPlace(string $failed, string $running): string
+    {
+        return 'Release ' . $failed . ' failed; release ' . $running . ' serves in its place.';
+    }
+
+    /**
+     * The instance's operation lock. Whoever has to wait for it hears what for: a migration has no
+     * time limit, and the wait costs none of the budget that the command's own steps have.
+     */
+    private function lock(string $identity): FileLock
+    {
+        $lock = $this->store->tryLock($identity);
+        if ($lock !== null) {
+            return $lock;
+        }
+        $this->notify('Waiting for another operation on this instance to end: ' . match ($phase = $this->store->load($identity)['phase'] ?? 'unknown') {
+            'preparing' => 'it builds a release.',
+            'checkpointing' => 'it copies the database and rehearses the migrations on the copy.',
+            'database_mutating' => 'it migrates the database, which must not be interrupted.',
+            'preflight', 'quiescing', 'activating' => 'it replaces the running release.',
+            default => 'its phase is ' . $phase . '.',
+        });
+        $wait = function () use ($identity): FileLock {
+            $signals = new SignalScope();
+            try {
+                while (($lock = $this->store->tryLock($identity)) === null) {
+                    usleep(200_000);
+                    $signals->dispatch();
+                    if (($signal = $signals->receivedSignal()) !== null) {
+                        throw new CommandFailure('Stopped while waiting for another operation on this instance.', 128 + $signal);
+                    }
+                }
+                return $lock;
+            } finally {
+                $signals->close();
+            }
+        };
+        return $this->runner instanceof DeadlineExecutor ? $this->runner->outsideDeadline($wait) : $wait();
+    }
+
+    private function notify(string $line): void
+    {
+        if ($this->notice !== null) {
+            ($this->notice)($line);
+        }
     }
 
     /** @return array<string,mixed> */
@@ -360,8 +504,6 @@ class Updater
     {
         $contract = ReleaseContract::fromArray($release);
         $contract->validateInputs($instance);
-        $instance['media'] = $release['effective']['media'];
-        $instance['libraries'] = $release['effective']['libraries'];
         foreach (['state_mounts', 'volumes', 'postgres_image', 'redis_image'] as $field) {
             $instance[$field] = $release['effective'][$field];
         }
@@ -490,7 +632,11 @@ class Updater
         }
     }
 
-    /** @param array<string,mixed> $instance
+    /**
+     * Mounts and libraries come from the release. The instance keeps those that the user saved,
+     * which a former release may not have yet, for the next release.
+     *
+     * @param array<string,mixed> $instance
      * @param array<string,mixed> $release
      */
     public function startRelease(array &$instance, array $release): void
@@ -502,23 +648,23 @@ class Updater
         $this->workers->start($instance);
         $this->workers->ready($instance);
         $this->gateway->route($instance, maintenance: false);
-        $deadline = hrtime(true) + 90_000_000_000;
-        while (true) {
+        try {
+            $readiness = $this->awaitWeb($instance);
+            $this->libraries->ensure([...$instance, 'libraries' => $release['effective']['libraries']]);
+        } catch (\Throwable $error) {
+            // What failed does not serve until somebody stops it, or a later recovery does.
             try {
-                $readiness = $this->runtime->ready($instance);
-                break;
-            } catch (WorkflowError|CommandFailure $error) {
-                if ($error instanceof CommandFailure && ($error->getCode() === 124 || $error->result?->cancelled || $error->result?->signal !== null)) {
-                    throw $error;
-                }
-                if (hrtime(true) >= $deadline) {
-                    $this->gateway->route($instance, maintenance: true);
-                    throw $error;
-                }
-                usleep(2_000_000);
+                $this->gateway->route($instance, maintenance: true);
+            } catch (\Throwable) {
+                // The error of the start is the one to report.
             }
+            throw $error;
         }
-        $this->libraries->ensure($instance);
+        // The release that served before starts again in place of a newer one, which stays known as failed.
+        $failed = $instance['failed_revision'] ?? null;
+        $failure = $failed !== null && $failed !== $release['revision'] && ($instance['release']['revision'] ?? null) === $release['revision']
+            ? ['failure' => self::servesInPlace($failed, $release['revision'])]
+            : ['failed_revision' => null, 'failure' => null, 'failure_cause' => null];
         $this->save($instance, [
             'phase' => 'ready',
             'release' => $release,
@@ -527,11 +673,31 @@ class Updater
             'readiness' => array_replace($readiness, ['workers_ready' => true]),
             'postgres_image' => $release['images']['postgres_image']['resolvedId'],
             'redis_image' => $release['images']['redis_image']['resolvedId'] ?? null,
-            'failed_revision' => null,
-            'failure' => null,
+            ...$failure,
+            'automatic_recovery' => null,
             'database_mutation_started' => false,
             'database_mutation_confirmed' => false,
         ]);
+    }
+
+    /**
+     * @param array<string,mixed> $instance
+     * @return array<string,mixed>
+     */
+    private function awaitWeb(array $instance): array
+    {
+        $deadline = hrtime(true) + 90_000_000_000;
+        while (true) {
+            try {
+                return $this->runtime->ready($instance);
+            } catch (WorkflowError|CommandFailure $error) {
+                if (hrtime(true) >= $deadline
+                    || ($error instanceof CommandFailure && ($error->getCode() === 124 || $error->result?->cancelled || $error->result?->signal !== null))) {
+                    throw $error;
+                }
+                usleep(2_000_000);
+            }
+        }
     }
 
     /** @param bool $workersRemoved the operator states that the containers of the worker boot were removed outside Baander */
@@ -539,7 +705,7 @@ class Updater
     {
         new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity, activation: false);
         $this->store->setEnabled($identity, false);
-        $lock = $this->store->lock($identity);
+        $lock = $this->lock($identity);
         try {
             $instance = $this->store->load($identity);
             $this->bringDown($instance, $this->retirement($instance['release'] ?? $instance['prepared_release'] ?? [], $workersRemoved), $workersRemoved);
@@ -581,7 +747,7 @@ class Updater
         $assertAllowed($identity, $this->store->load($identity) ?? throw new WorkflowError('Configure this development instance first.'));
         new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity, activation: false);
         $this->store->setEnabled($identity, false);
-        $lock = $this->store->lock($identity);
+        $lock = $this->lock($identity);
         try {
             $instance = $this->store->load($identity) ?? throw new WorkflowError('Development instance state disappeared; retain recovery artifacts.');
             $assertAllowed($identity, $instance);
@@ -676,14 +842,89 @@ class Updater
     public function recover(string $identity, bool $workersRemoved = false): void
     {
         new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity);
-        $lock = $this->store->lock($identity);
-        $recovering = false;
+        $lock = $this->lock($identity);
         try {
             $instance = $this->store->load($identity);
             if ($instance === null || ($instance['phase'] ?? null) !== 'blocked' || empty($instance['prepared_release'])) {
                 throw new WorkflowError('Recovery requires a blocked attempt with retained release artifacts.');
             }
-            $recovering = true;
+            $this->reactivate($instance, $workersRemoved);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Recovers an attempt that left the database as it was, for an automatic update, which nobody
+     * watches. Every try is saved before it starts, so that one that is killed counts as well. The
+     * record of a recovery that succeeded stays until the next release starts.
+     *
+     * @param array<string,mixed> $instance
+     * @return bool false when the attempt needs a person
+     */
+    private function recoverAutomatically(array $instance): bool
+    {
+        $revision = $instance['prepared_release']['revision'] ?? null;
+        if ($revision === null || !self::databaseUntouched($instance)) {
+            return false;
+        }
+        $saved = $instance['automatic_recovery'] ?? null;
+        $failed = ($saved['revision'] ?? null) === $revision && !isset($saved['succeeded_at']) ? $saved['attempts'] : 0;
+        $limit = count(self::RECOVERY_PAUSES) + 1;
+        if ($failed >= $limit) {
+            return false;
+        }
+        if ($failed > 0 && time() < strtotime($saved['next_at'])) {
+            return true;
+        }
+        $attempt = $failed + 1;
+        $name = 'Automatic recovery ' . $attempt . ' of ' . $limit . ' for release ' . $revision;
+        $record = ['revision' => $revision, 'attempts' => $attempt, 'limit' => $limit];
+        $cause = $instance['failure_cause'] ?? 'The activation ended without an error, as when the host shuts down.';
+        $this->save($instance, ['phase' => 'blocked', 'failure_cause' => $cause, 'automatic_recovery' => [...$record, 'next_at' => self::nextRecovery($attempt)]]);
+        $this->notify($name . ' starts. Its activation failed before any database change: ' . $cause);
+        try {
+            $started = $this->reactivate($instance);
+        } catch (\Throwable $error) {
+            $current = $this->required($instance['id']);
+            if ($current['phase'] === 'blocked') {
+                // The pause counts from the end of the try, which can take longer than the pause.
+                $next = self::databaseUntouched($current) ? self::nextRecovery($attempt) : null;
+                $failure = $name . ' failed; ' . ($next === null ? 'no other one follows. Run make dev-recover.' : 'the next one follows after ' . $next . '.');
+                $this->save($current, ['automatic_recovery' => [...$record, 'next_at' => $next], 'failure' => $failure]);
+                $this->notify($failure);
+            }
+            throw $error;
+        }
+        if (!$started) {
+            $this->notify($name . ' ended without a start: the instance was stopped meanwhile.');
+            return true;
+        }
+        $current = $this->required($instance['id']);
+        $this->save($current, ['automatic_recovery' => [...$record, 'succeeded_at' => date(DATE_ATOM), 'cause' => $cause]]);
+        $this->notify($name . ' succeeded.');
+        return true;
+    }
+
+    /** When the try after the given one may start; null after the last. */
+    private static function nextRecovery(int $attempt): ?string
+    {
+        $pause = self::RECOVERY_PAUSES[$attempt - 1] ?? null;
+        return $pause === null ? null : date(DATE_ATOM, time() + $pause);
+    }
+
+    /**
+     * Activates the prepared release of a blocked attempt again, or starts it when the attempt's
+     * database change was confirmed. The caller holds the instance's lock.
+     *
+     * @param array<string,mixed> $instance
+     * @return bool false when the instance was disabled while its release was prepared anew
+     */
+    private function reactivate(array $instance, bool $workersRemoved = false): bool
+    {
+        $identity = $instance['id'];
+        $enabled = $this->store->enabled($identity);
+        try {
             $release = $instance['prepared_release'];
             ReleaseContract::fromArray($release)->validateInputs($instance);
             if ($workersRemoved) {
@@ -698,11 +939,12 @@ class Updater
                 // one whose images left the daemon.
                 $release = $this->prepare($instance);
                 $this->save($instance, ['target_revision' => $release['revision'], 'prepared_release' => $release]);
-                $this->activate($instance, $release, $workersRemoved);
-                return;
+                if ($enabled && !$this->store->enabled($identity)) {
+                    return false;
+                }
+                $this->activateOrRestart($instance, $release, $workersRemoved);
+                return true;
             }
-            $instance['media'] = $release['effective']['media'];
-            $instance['libraries'] = $release['effective']['libraries'];
             foreach (['state_mounts', 'volumes', 'postgres_image', 'redis_image'] as $field) {
                 $instance[$field] = $release['effective'][$field];
             }
@@ -738,8 +980,8 @@ class Updater
                 throw new WorkflowError('Database reconciliation is still required. Preserve the checkpoint; no migration or reset was attempted.');
             }
             if ($adopting || empty($instance['database_mutation_started'])) {
-                $this->activate($instance, $release, $workersRemoved);
-                return;
+                $this->activateOrRestart($instance, $release, $workersRemoved);
+                return true;
             }
             $this->save($instance, ['migration_hashes' => $catalog['migration_hashes']]);
             $this->freeze($instance, retire: $this->retirement($release, $workersRemoved));
@@ -747,17 +989,38 @@ class Updater
                 $instance = array_replace($instance, $this->bootstrap->initialize($instance, $release));
             }
             $this->startRelease($instance, $release);
+            return true;
         } catch (\Throwable $error) {
-            if ($recovering) {
-                try {
-                    $current = $this->required($identity);
-                    $this->save($current, ['phase' => 'blocked', 'failure' => 'Recovery was not confirmed; retain the saved attempt and checkpoint.']);
-                } catch (\Throwable) {
+            try {
+                $current = $this->required($identity);
+                if (($current['phase'] ?? null) !== 'ready') {
+                    $this->save($current, ['phase' => 'blocked', 'failure_cause' => self::cause($error), 'failure' => 'Recovery was not confirmed; retain the saved attempt and checkpoint.']);
                 }
+            } catch (\Throwable) {
             }
             throw $error;
-        } finally {
-            $lock->release();
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $instance
+     * @param array<string,mixed> $release
+     */
+    private function activateOrRestart(array &$instance, array $release, bool $workersRemoved): void
+    {
+        try {
+            $this->activate($instance, $release, $workersRemoved);
+        } catch (\Throwable $error) {
+            try {
+                $current = $this->required($instance['id']);
+                $this->save($current, ['failure_cause' => self::cause($error)]);
+                if (($current['release']['revision'] ?? null) !== $release['revision']) {
+                    $this->restartPrevious($current, $release['revision']);
+                }
+            } catch (\Throwable) {
+                // The error of the activation is the one to report.
+            }
+            throw $error;
         }
     }
 }

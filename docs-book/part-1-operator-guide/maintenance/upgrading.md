@@ -134,6 +134,28 @@ PostgreSQL directly, not through the connection pooler. Every update therefore a
 pending migrations of the new code; they may contain data transformations or index
 additions. Test databases belong to the separate disposable test coordinator.
 
+Migrations on a large library can take a long time, and the deployment has no time limit
+for them. Bånder is not reachable until they end. After the first minute, `start` writes
+a line every minute that says how long they have run and what PostgreSQL does:
+
+```text
+The database migrations have run for 12 minutes. PostgreSQL has worked for 4 minutes on an index and has read 45 % of the table: "CREATE INDEX …".
+The database migrations have run for 3 minutes. For 2 minutes they have waited for a lock of session 812 (pg_dump), whose transaction began 25 minutes ago. The waiting statement: "ALTER TABLE …".
+```
+
+Let them end. The first kind of line shows a migration that works. In the second, the
+migration goes on when the named session ends its transaction; a backup or an open
+`psql` is the usual holder. Each migration runs in a transaction of its own. If you
+interrupt `start`, the migrations that ended stay applied, and PostgreSQL rolls the
+current one back once its running statement has ended. The next `start` begins that one
+again from its beginning.
+
+An installation from the [one-command installer](../getting-started/installation.md#one-command-install)
+writes these lines to the controller log: run `docker compose logs -f controller` beside
+its Compose file. `docker compose up -d --wait` gives up after about six minutes and
+reports the controller as unhealthy. The controller goes on with the update all the same,
+and becomes healthy when the deployment runs.
+
 The migration `Version20261223210000` creates the whole schema and its first scheduled jobs in an
 empty database, in one transaction, and cannot be downgraded. Later schema changes
 arrive as further migrations in `migrations/`. They run in timestamp order after it,

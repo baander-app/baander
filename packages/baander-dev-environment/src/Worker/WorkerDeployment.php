@@ -42,7 +42,7 @@ class WorkerDeployment
             $layout = ApplicationLayout::fromArray($release['layout']);
             $home = $layout->root;
             $mounts = [];
-            foreach ($instance['media'] ?? [] as $item) {
+            foreach ($release['effective']['media'] as $item) {
                 $mounts[] = [
                     'source' => Paths::resolvedPath($item['source']),
                     'target' => $item['target'],

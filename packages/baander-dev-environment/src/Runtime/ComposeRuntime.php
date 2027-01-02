@@ -135,7 +135,7 @@ class ComposeRuntime
             self::volume('transcode_state', $home . '/var/transcode_state'),
             self::volume('public', $home . '/public'),
         ];
-        foreach ($instance['media'] ?? [] as $media) {
+        foreach ($release['effective']['media'] as $media) {
             $source = $media['source'];
             $target = $media['target'];
             if (!str_starts_with($source, '/') || !is_dir($source) || !str_starts_with($target, '/')) {
@@ -562,7 +562,7 @@ class ComposeRuntime
                 throw new WorkflowError('Docker sees different preview source at this path; check daemon path sharing, Unix permissions and SELinux read labels.');
             }
         }
-        foreach ($instance['media'] ?? [] as $media) {
+        foreach ($release['effective']['media'] as $media) {
             $source = $media['source'];
             if (!str_starts_with($source, '/') || !is_dir($source)) {
                 throw new WorkflowError('Configure an existing absolute media directory.');
