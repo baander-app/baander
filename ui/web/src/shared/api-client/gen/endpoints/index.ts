@@ -5512,7 +5512,7 @@ export const BookResourceState = {
  */
 export interface BookProgressResource {
   /**
-     * The share of the book before the member's place; null opens the book at its beginning
+     * The share of the book up to the last character that was in sight at the member's place; null opens the book at its beginning
      * @minimum 0
      * @maximum 1
      * @nullable
@@ -5836,6 +5836,11 @@ export interface BookMarkResource {
      * @nullable
      */
   color: BookMarkResourceColor;
+  /**
+     * The first words behind a bookmark, by which a person knows the place; null for a highlight and at the end of a section
+     * @nullable
+     */
+  words: string | null;
   /**
      * Plain text with line breaks. The notes of joined books can be longer than one that a member sends
      * @nullable

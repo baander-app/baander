@@ -2015,7 +2015,7 @@
       "mapping": "src/Books/Infrastructure/Doctrine/Entity/BookPositionEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["user_id", "book_id", "numbering", "section", "char_index", "characters_before", "read_at"],
+      "relevant_columns": ["user_id", "book_id", "numbering", "section", "char_index", "characters_before", "read_at", "characters_in_sight"],
       "excluded_columns": ["text_before", "text_after", "share", "observed_at"],
       "families": ["activity"],
       "scope_routes": ["user"],

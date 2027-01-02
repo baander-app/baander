@@ -33,9 +33,10 @@ interface BookPositionStoreInterface
     /**
      * Stores a place, unless a newer report is stored. The time at which the book was read before stays.
      *
-     * @param int $charactersBefore how many one reads before the place, for the share of the book in lists
+     * @param int $charactersBefore  how many one reads before the place, for the share of the book in lists
+     * @param int $charactersInSight how many from there to the end of what was in sight, which count as read, too
      */
-    public function recordPlace(Uuid $member, Uuid $book, Anchor $anchor, int $charactersBefore, DateTimeImmutable $observedAt): void;
+    public function recordPlace(Uuid $member, Uuid $book, Anchor $anchor, int $charactersBefore, int $charactersInSight, DateTimeImmutable $observedAt): void;
 
     /** Stores that the book was read, unless a newer report is stored. It opens at its beginning again. */
     public function recordRead(Uuid $member, Uuid $book, DateTimeImmutable $observedAt): void;

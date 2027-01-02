@@ -129,6 +129,7 @@ export async function serveSampleBooks(target: Page | BrowserContext, options: S
 
     return {
       ...stored,
+      words: stored.kind === 'bookmark' ? `${plainText(stored.section).slice(stored.start, stored.start + 40)}…` : null,
       chapter: chapterOf(at),
       progress: shareOf(at),
       createdAt: '2026-12-30T10:00:00Z',

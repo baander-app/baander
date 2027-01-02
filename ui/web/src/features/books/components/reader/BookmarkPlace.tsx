@@ -19,7 +19,7 @@ export function BookmarkPlace({ mark, files, language }: BookmarkPlaceProps) {
   return (
     <>
       <ChapterPlace at={mark} language={language} />
-      {words !== '' && <NoteLines>{words}</NoteLines>}
+      {words !== '' && <NoteLines language={language}>{words}</NoteLines>}
     </>
   )
 }

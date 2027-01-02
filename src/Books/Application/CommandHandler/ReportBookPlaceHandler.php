@@ -44,7 +44,9 @@ final readonly class ReportBookPlaceHandler
             if ($file->layout->isReadAt($end)) {
                 $this->positions->recordRead($command->member, $book, $observedAt);
             } else {
-                $this->positions->recordPlace($command->member, $book, $this->places->anchor($file, $place), $file->layout->charactersBefore($place), $observedAt);
+                $before = $file->layout->charactersBefore($place);
+                $inSight = $file->layout->charactersBefore($end) - $before;
+                $this->positions->recordPlace($command->member, $book, $this->places->anchor($file, $place), $before, $inSight, $observedAt);
             }
 
             return $this->reading->state($this->positions->find($command->member, $book), $file);

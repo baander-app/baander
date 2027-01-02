@@ -9,7 +9,13 @@ const Clamped = styled(Line)`
   white-space: pre-line;
 `
 
-/** The first two lines of a member's note, as text only. */
-export function NoteLines({ children }: { children: string }) {
-  return <Clamped dir="auto">{children}</Clamped>
+interface NoteLinesProps {
+  children: string
+  /** Of words that are not the member's own. */
+  language?: string | null
+}
+
+/** The first two lines of a member's note, or of the words at a place, as text only. */
+export function NoteLines({ children, language }: NoteLinesProps) {
+  return <Clamped dir="auto" lang={language ?? undefined}>{children}</Clamped>
 }

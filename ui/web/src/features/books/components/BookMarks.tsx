@@ -3,6 +3,7 @@ import styled from 'styled-components'
 import { MarkRow } from '@/features/reader/components/MarkRow'
 import { MarksOfMember, type MarkNoteProps } from '@/features/reader/components/MarksOfMember'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
+import { NoteLines } from '@/features/reader/components/NoteLines'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { useAllBookMarks } from '../api/marks'
@@ -32,7 +33,12 @@ function BookMarkRow({ mark, onWriteNote }: { mark: MarkInBook; onWriteNote: () 
       cover={<Cover source={book.coverUrl} />}
       title={title}
       language={language}
-      place={<ChapterPlace at={mark} language={language} />}
+      place={(
+        <>
+          <ChapterPlace at={mark} language={language} />
+          {mark.note === null && mark.words !== null && <NoteLines language={language}>{mark.words}</NoteLines>}
+        </>
+      )}
       onWriteNote={onWriteNote}
       onRemove={() => remove([mark])}
     />

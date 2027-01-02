@@ -38,7 +38,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * @phpstan-type BookRow array{
  *     id: string, public_id: string, library_public_id: string, title: string, authors: string, series: ?string, series_number: ?string,
  *     published_year: ?int, publisher: ?string, language: ?string, description?: ?string, available: bool, condition: string, character_count: int,
- *     cover_public_id: ?string, characters_before: ?int, read_at: ?string, observed_at: ?string, ...
+ *     cover_public_id: ?string, characters_read: ?int, read_at: ?string, observed_at: ?string, ...
  * }
  */
 #[AsAlias(BookCatalogReadInterface::class)]
@@ -63,7 +63,7 @@ final readonly class BookCatalogQuery implements BookCatalogReadInterface
     private const string COLUMNS = <<<'SQL'
         book.id, book.public_id, library.public_id AS library_public_id, book.title, book.authors, book.series, book.series_number,
         book.published_year, book.publisher, book.language, best.available, best.condition, best.character_count, cover.public_id AS cover_public_id,
-        reading.characters_before, reading.read_at, reading.observed_at
+        reading.characters_before + COALESCE(reading.characters_in_sight, 0) AS characters_read, reading.read_at, reading.observed_at
         SQL;
 
     private const string BOOKS = <<<'SQL'
@@ -360,7 +360,7 @@ final readonly class BookCatalogQuery implements BookCatalogReadInterface
             condition: $row['available'] ? BookCondition::from($row['condition']) : null,
             isLoved: isset($loved[$row['id']]),
             reading: new ReadingProgress(
-                share: $row['characters_before'] === null ? null : BookLayout::shareOf($row['characters_before'], $row['character_count']),
+                share: $row['characters_read'] === null ? null : BookLayout::shareOf($row['characters_read'], $row['character_count']),
                 readAt: $row['read_at'] === null ? null : new DateTimeImmutable($row['read_at']),
                 updatedAt: $row['observed_at'] === null ? null : new DateTimeImmutable($row['observed_at']),
             ),

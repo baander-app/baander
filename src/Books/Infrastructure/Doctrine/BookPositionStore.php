@@ -27,7 +27,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(StoredPositionsInterface::class)]
 final readonly class BookPositionStore implements BookPositionStoreInterface, StoredPositionsInterface
 {
-    private const string POSITION = 'SELECT p.numbering, p.section, p.charIndex, p.textBefore, p.textAfter, p.share, p.readAt, p.observedAt FROM ' . BookPositionEntity::class . ' p';
+    private const string POSITION = 'SELECT p.numbering, p.section, p.charIndex, p.textBefore, p.textAfter, p.share, p.charactersInSight, p.readAt, p.observedAt FROM ' . BookPositionEntity::class . ' p';
 
     public function __construct(private EntityManagerInterface $entityManager)
     {
@@ -54,15 +54,18 @@ final readonly class BookPositionStore implements BookPositionStoreInterface, St
     }
 
     #[\Override]
-    public function recordPlace(Uuid $member, Uuid $book, Anchor $anchor, int $charactersBefore, DateTimeImmutable $observedAt): void
+    public function recordPlace(Uuid $member, Uuid $book, Anchor $anchor, int $charactersBefore, int $charactersInSight, DateTimeImmutable $observedAt): void
     {
         $this->transaction()->executeStatement(
             <<<'SQL'
-                INSERT INTO book_positions AS stored (user_id, book_id, numbering, section, char_index, text_before, text_after, share, characters_before, observed_at)
-                VALUES (:member, :book, :numbering, :section, :character, :before, :after, :share, :characters, :observed)
+                INSERT INTO book_positions AS stored (
+                    user_id, book_id, numbering, section, char_index, text_before, text_after, share, characters_before, characters_in_sight, observed_at
+                )
+                VALUES (:member, :book, :numbering, :section, :character, :before, :after, :share, :characters, :sight, :observed)
                 ON CONFLICT (user_id, book_id) DO UPDATE
                 SET numbering = EXCLUDED.numbering, section = EXCLUDED.section, char_index = EXCLUDED.char_index, text_before = EXCLUDED.text_before,
-                    text_after = EXCLUDED.text_after, share = EXCLUDED.share, characters_before = EXCLUDED.characters_before, observed_at = EXCLUDED.observed_at
+                    text_after = EXCLUDED.text_after, share = EXCLUDED.share, characters_before = EXCLUDED.characters_before,
+                    characters_in_sight = EXCLUDED.characters_in_sight, observed_at = EXCLUDED.observed_at
                 WHERE EXCLUDED.observed_at > stored.observed_at
                 SQL,
             [
@@ -75,9 +78,10 @@ final readonly class BookPositionStore implements BookPositionStoreInterface, St
                 'after' => $anchor->after,
                 'share' => $anchor->share,
                 'characters' => $charactersBefore,
+                'sight' => $charactersInSight,
                 'observed' => $observedAt,
             ],
-            ['section' => Types::INTEGER, 'character' => Types::INTEGER, 'characters' => Types::INTEGER, 'observed' => Types::DATETIME_IMMUTABLE],
+            ['section' => Types::INTEGER, 'character' => Types::INTEGER, 'characters' => Types::INTEGER, 'sight' => Types::INTEGER, 'observed' => Types::DATETIME_IMMUTABLE],
         );
     }
 
@@ -101,7 +105,7 @@ final readonly class BookPositionStore implements BookPositionStoreInterface, St
                 VALUES (:member, :book, :observed, :read)
                 ON CONFLICT (user_id, book_id) DO UPDATE
                 SET numbering = NULL, section = NULL, char_index = NULL, text_before = NULL, text_after = NULL, share = NULL, characters_before = NULL,
-                    observed_at = EXCLUDED.observed_at, read_at = EXCLUDED.read_at
+                    characters_in_sight = NULL, observed_at = EXCLUDED.observed_at, read_at = EXCLUDED.read_at
                 WHERE EXCLUDED.observed_at > stored.observed_at
                 SQL,
             ['member' => $member->toString(), 'book' => $book->toString(), 'observed' => $observedAt, 'read' => $readAt],
@@ -152,8 +156,9 @@ final readonly class BookPositionStore implements BookPositionStoreInterface, St
         $this->transaction()->executeStatement(
             <<<'SQL'
                 UPDATE book_positions stored
-                SET (numbering, section, char_index, text_before, text_after, share, characters_before) = (
-                        SELECT later.numbering, later.section, later.char_index, later.text_before, later.text_after, later.share, later.characters_before
+                SET (numbering, section, char_index, text_before, text_after, share, characters_before, characters_in_sight) = (
+                        SELECT later.numbering, later.section, later.char_index, later.text_before, later.text_after, later.share,
+                            later.characters_before, later.characters_in_sight
                         FROM book_positions later
                         WHERE later.user_id = stored.user_id AND later.book_id IN (:from, :into)
                         ORDER BY later.observed_at DESC, later.book_id = :into DESC
@@ -184,6 +189,7 @@ final readonly class BookPositionStore implements BookPositionStoreInterface, St
             $row['numbering'] === null ? null : new Anchor(new Place($row['section'], $row['charIndex']), $row['numbering'], $row['textBefore'], $row['textAfter'], $row['share']),
             $row['readAt'],
             $row['observedAt'],
+            $row['charactersInSight'] ?? 0,
         );
     }
 

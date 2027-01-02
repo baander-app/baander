@@ -12,10 +12,12 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class StoredPosition
 {
+    /** @param int $charactersInSight how many one reads from the place to the end of what was in sight */
     public function __construct(
         public ?Anchor $anchor = null,
         public ?DateTimeImmutable $readAt = null,
         public ?DateTimeImmutable $updatedAt = null,
+        public int $charactersInSight = 0,
     ) {
     }
 }

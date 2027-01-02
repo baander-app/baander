@@ -44,8 +44,9 @@ final class BookMarkTest extends TestCase
     {
         $mark = $this->bookmark(2, 6);
 
-        self::assertSame(['publicId', 'kind', 'section', 'start', 'end', 'text', 'color', 'note', 'chapter', 'progress', 'createdAt', 'updatedAt'], array_keys($mark));
-        self::assertSame(['bookmark', 2, 6, null, null, null, null, 'Anden aften'], array_slice($mark, 1, 8) |> array_values(...));
+        self::assertSame(['publicId', 'kind', 'section', 'start', 'end', 'text', 'color', 'words', 'note', 'chapter', 'progress', 'createdAt', 'updatedAt'], array_keys($mark));
+        $words = mb_substr(self::SECOND, 6);
+        self::assertSame(['bookmark', 2, 6, null, null, null, $words, null, 'Anden aften'], array_slice($mark, 1, 9) |> array_values(...));
         self::assertSame(round((mb_strlen(self::FIRST) + 6) / mb_strlen(self::FIRST . self::SECOND), 4), $mark['progress']);
         self::assertSame([$mark], $this->marks());
         $administrator = $this->createAdminUser();
@@ -73,7 +74,7 @@ final class BookMarkTest extends TestCase
     {
         $mark = $this->highlight(2, 6, 35, ['note' => 'Smukt']);
 
-        self::assertSame(['highlight', 2, 6, 35, "blinkede to gange.\nSå var der", 'yellow', 'Smukt'], array_slice($mark, 1, 7) |> array_values(...));
+        self::assertSame(['highlight', 2, 6, 35, "blinkede to gange.\nSå var der", 'yellow', null, 'Smukt'], array_slice($mark, 1, 8) |> array_values(...));
         self::assertNotSame($mark['publicId'], $this->highlight(2, 6, 35)['publicId'], 'Each request adds one.');
 
         $changed = $this->send('PUT', '/api/books/marks/' . $mark['publicId'], $this->member, ['color' => 'pink']);

@@ -35,14 +35,40 @@ final readonly class Anchor
     public static function in(SectionText $section, Place $place, string $numbering, int $length = 0, ?float $share = null): self
     {
         $start = max(0, $place->character - self::CONTEXT);
-        $behind = $place->character < self::CONTEXT ? self::BEGINNING : self::CONTEXT;
 
         return new self(
             $place,
             $numbering,
             mb_substr($section->text, $start, $place->character - $start),
-            mb_substr($section->text, $place->character + $length, $behind),
+            mb_substr($section->text, $place->character + $length, self::behind($place)),
             $share,
         );
+    }
+
+    private static function behind(Place $place): int
+    {
+        return $place->character < self::CONTEXT ? self::BEGINNING : self::CONTEXT;
+    }
+
+    /**
+     * What a person reads behind the place, which tells a bookmark from the others. It ends with a whole word, or with
+     * any character in a script without spaces.
+     *
+     * @param ?string $chapter the heading that a list names already
+     *
+     * @return ?string null at the end of a section
+     */
+    public function firstWords(?string $chapter): ?string
+    {
+        $words = (string) new SectionText($this->after)->prose();
+        if ($chapter !== null && str_starts_with($words, $chapter)) {
+            $words = mb_substr($words, mb_strlen($chapter)) |> mb_ltrim(...);
+        }
+        if (mb_strlen($this->after) >= self::behind($this->place)) {
+            $space = mb_strrpos($words, ' ');
+            $words = ($space === false ? $words : mb_substr($words, 0, $space)) . '…';
+        }
+
+        return $words === '' || $words === '…' ? null : $words;
     }
 }

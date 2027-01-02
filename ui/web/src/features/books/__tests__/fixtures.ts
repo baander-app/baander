@@ -60,6 +60,7 @@ export function aBookmark(section: number, start: number, changes: Partial<BookM
     end: null,
     text: null,
     color: null,
+    words: null,
     note: null,
     chapter: 'The Road North',
     progress: 0.1,

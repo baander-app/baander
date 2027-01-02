@@ -13,7 +13,7 @@ use OpenApi\Spec as OA;
     description: 'How far the member is in the book',
     type: 'object',
     properties: [
-        'progress' => new OA\Schema(type: 'number', format: 'float', nullable: true, minimum: 0, maximum: 1, description: 'The share of the book before the member\'s place; null opens the book at its beginning'),
+        'progress' => new OA\Schema(type: 'number', format: 'float', nullable: true, minimum: 0, maximum: 1, description: 'The share of the book up to the last character that was in sight at the member\'s place; null opens the book at its beginning'),
         'readAt' => new OA\Schema(type: 'string', format: 'date-time', nullable: true, description: 'When the member reached the back matter or the last page, or marked the book as read'),
         'updatedAt' => new OA\Schema(type: 'string', format: 'date-time', nullable: true, description: 'The time of the newest report'),
     ],

@@ -22,13 +22,14 @@ use OpenApi\Spec as OA;
         'end' => new OA\Schema(type: 'integer', nullable: true, minimum: 1, description: 'The character behind a highlight, in the same section; null for a bookmark'),
         'text' => new OA\Schema(type: 'string', nullable: true, description: 'The passage of a highlight as plain text, with a line for each paragraph; null for a bookmark'),
         'color' => new OA\Schema(type: 'string', nullable: true, enum: self::COLORS, description: 'Null for a bookmark'),
+        'words' => new OA\Schema(type: 'string', nullable: true, description: 'The first words behind a bookmark, by which a person knows the place; null for a highlight and at the end of a section'),
         'note' => new OA\Schema(type: 'string', nullable: true, description: 'Plain text with line breaks. The notes of joined books can be longer than one that a member sends'),
         'chapter' => new OA\Schema(type: 'string', nullable: true, description: 'The title of the innermost chapter; null before the first one'),
         'progress' => new OA\Schema(type: 'number', format: 'float', minimum: 0, maximum: 1, description: 'The share of the book before the mark'),
         'createdAt' => new OA\Schema(type: 'string', format: 'date-time'),
         'updatedAt' => new OA\Schema(type: 'string', format: 'date-time'),
     ],
-    required: ['publicId', 'kind', 'section', 'start', 'end', 'text', 'color', 'note', 'chapter', 'progress', 'createdAt', 'updatedAt'],
+    required: ['publicId', 'kind', 'section', 'start', 'end', 'text', 'color', 'words', 'note', 'chapter', 'progress', 'createdAt', 'updatedAt'],
     component: 'BookMarkResource',
 )]
 final class BookMarkResource extends AbstractResource
@@ -51,6 +52,7 @@ final class BookMarkResource extends AbstractResource
             'end' => $source->end,
             'text' => $source->text,
             'color' => $source->mark->highlight?->color->value,
+            'words' => $source->mark->highlight === null ? $source->mark->anchor->firstWords($source->chapter) : null,
             'note' => $source->mark->note,
             'chapter' => $source->chapter,
             'progress' => $source->share,

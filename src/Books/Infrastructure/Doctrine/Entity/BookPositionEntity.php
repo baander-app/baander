@@ -52,6 +52,10 @@ class BookPositionEntity
         #[ORM\Column(type: 'integer', nullable: true)]
         private ?int $charactersBefore,
 
+        /** How many one reads from the place to the end of what was in sight; null for a place from before this was kept. */
+        #[ORM\Column(type: 'integer', nullable: true)]
+        private ?int $charactersInSight,
+
         /** When the member's device reported this state; an older report changes nothing. */
         #[ORM\Column(type: 'datetime_immutable')]
         private DateTimeImmutable $observedAt,

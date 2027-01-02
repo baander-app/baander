@@ -247,4 +247,17 @@ describe('books among the other things to read', () => {
     expect(mark).toHaveAttribute('href', '/reading/books/lighthouse/read?section=2&character=40')
     expect(router.state.location.search).toBe('?in=books')
   })
+
+  it('name a bookmark without a note by the words that stand there', async () => {
+    const words = 'The boats lay close together…'
+    server.on('GET', '/api/libraries', { data: [library('book')] })
+    server.on('GET', '/api/user/book-marks', pageOf([
+      { ...aBookmark(2, 40, { words }), book: LIGHTHOUSE },
+      { ...aBookmark(3, 7, { words: 'Nobody saw it…', note: 'Ask Ove' }), book: LIGHTHOUSE },
+    ]))
+    renderAt('/reading/bookmarks?in=books', [{ path: '/reading/bookmarks', element: <ReadingMarksPage /> }])
+
+    expect(await screen.findByRole('link', { name: new RegExp(words) })).toHaveAttribute('href', '/reading/books/lighthouse/read?section=2&character=40')
+    expect(screen.getByRole('link', { name: /Ask Ove/ })).not.toHaveTextContent('Nobody saw it')
+  })
 })
