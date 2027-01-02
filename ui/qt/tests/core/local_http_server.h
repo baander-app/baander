@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QDateTime>
+#include <QDebug>
+
 #include <QByteArray>
 #include <QHash>
 #include <QHostAddress>
@@ -116,6 +119,7 @@ private:
                 request.body = buffer->mid(bodyStart, contentLength);
                 *handled = true;
                 requests_.append(request);
+                qInfo().noquote() << QDateTime::currentDateTime().toString("mm:ss.zzz") << request.method << request.path << request.body.left(160);
 
                 Response response = handler_ ? handler_(request) : Response{};
                 bool hasLength = false;
