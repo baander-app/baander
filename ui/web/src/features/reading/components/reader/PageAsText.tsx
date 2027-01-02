@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import styled from 'styled-components'
-import { textSizeInPx, useBookLook } from '@/features/books/stores/book-look-store'
+import { textSizeInPx, useBookLook, type TextSize } from '@/features/books/stores/book-look-store'
 import { Button } from '@/shared/components/ui/button'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole, touchSize } from '@/shared/theme'
@@ -45,11 +45,13 @@ const Text = styled.article`
 
   > h3 {
     margin: 1.2em 0 0.5em;
-    font-size: 1.3em;
     font-weight: 600;
     line-height: 1.25;
   }
 `
+
+/** How much larger than the text a headline is. */
+const HEADLINE = 1.3
 
 const PageName = styled.h2`
   ${textRole('body-sm')}
@@ -78,10 +80,10 @@ const Turns = styled.div`
   > button { ${touchSize} }
 `
 
-function Words({ isHeadline, parts }: Paragraph) {
+function Words({ isHeadline, parts, size }: Paragraph & { size: TextSize }) {
   const words = parts.map(({ text, match }, index) => match === null ? text : <Find key={index}>{text}</Find>)
 
-  return isHeadline ? <h3>{words}</h3> : <p>{words}</p>
+  return isHeadline ? <h3 style={{ fontSize: textSizeInPx(size) * HEADLINE }}>{words}</h3> : <p>{words}</p>
 }
 
 interface PageAsTextProps {
@@ -134,7 +136,7 @@ export function PageAsText({ ref, state, change, words, chosenPage, onTap }: Pag
         {shown.flatMap(({ page, known }) => [
           <PageName key={page}>Page {page}</PageName>,
           ...known?.text
-            ? paragraphsOf(known.text).map((paragraph, index) => <Words key={`${page}-${index}`} {...paragraph} />)
+            ? paragraphsOf(known.text).map((paragraph, index) => <Words key={`${page}-${index}`} size={size} {...paragraph} />)
             : [<p key={`${page}-none`} role="status">{known?.failed ? 'The words of this page could not be read.' : 'Loading the words…'}</p>],
         ])}
         {isEmpty && <p>{pages.length > 1 ? 'These pages have no words.' : 'This page has no words.'}</p>}
