@@ -72,7 +72,7 @@ const ArtistName = styled(ContentText)`
 
 const ArtistMeta = styled.p`
   ${textRole('caption')}
-  color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
+  color: var(--color-muted-foreground);
   margin: 0;
 `
 

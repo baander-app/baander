@@ -16,7 +16,7 @@ import { SortSelect } from '@/shared/components/ui/sort-select'
 import { pageHeading } from '@/shared/hooks/use-corrections'
 import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { usePageParam } from '@/shared/hooks/use-page-param'
-import { textRole } from '@/shared/theme'
+import { textRole, touchSize } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { useContinueReading, usePublication, usePublicationIssues, usePublicationLove } from '../api/hooks'
 import type { IssueSummary, Publication } from '../api/types'
@@ -35,6 +35,8 @@ const Header = styled.header`
   align-items: center;
   gap: var(--space-sm);
   min-width: 0;
+
+  > :is(a, button) { ${touchSize} }
 `
 
 /** One line where the counts fit beside the title; on a phone they go below it. */
@@ -66,6 +68,8 @@ const Tools = styled.div`
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+
+  > :is(a, button) { ${touchSize} }
 `
 
 const Years = styled.div`
@@ -78,6 +82,8 @@ const NothingUnread = styled.div`
   display: grid;
   justify-items: start;
   gap: var(--space-md);
+
+  > button { ${touchSize} }
 `
 
 function counts({ issueCount, unreadCount }: Publication): string {

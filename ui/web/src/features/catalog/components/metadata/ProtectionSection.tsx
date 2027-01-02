@@ -16,7 +16,7 @@ const HeaderLabel = styled.span`
 
 const Description = styled.p`
   ${textRole('caption')}
-  color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
+  color: var(--color-muted-foreground);
   margin-bottom: 0.25rem;
 `
 

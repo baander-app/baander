@@ -12,24 +12,32 @@ const StyledRoot = styled(SliderPrimitive.Root)`
   align-items: center;
   &[data-disabled] { opacity: 0.5; }
   &[data-orientation="vertical"] { height: 100%; min-height: 10rem; width: auto; flex-direction: column; }
+
+  /* A finger finds the line and its thumb over 44 px. */
+  @media (pointer: coarse) {
+    &::before { content: ''; position: absolute; }
+    &[data-orientation="horizontal"]::before { inset-inline: 0; inset-block: calc(50% - 1.375rem); }
+    &[data-orientation="vertical"]::before { inset-block: 0; inset-inline: calc(50% - 1.375rem); }
+  }
 `;
 
+/* No two colors of a mood differ enough from each other and from the surface, so the thickness tells what is filled. */
 const StyledTrack = styled(SliderPrimitive.Track)`
   position: relative;
   flex-grow: 1;
-  overflow: hidden;
   border-radius: 9999px;
   background-color: var(--color-input-boundary);
-  &[data-orientation="horizontal"] { height: 0.25rem; width: 100%; }
-  &[data-orientation="vertical"] { height: 100%; width: 0.25rem; }
+  &[data-orientation="horizontal"] { height: 2px; width: 100%; }
+  &[data-orientation="vertical"] { height: 100%; width: 2px; }
 `;
 
 const StyledRange = styled(SliderPrimitive.Range)`
   position: absolute;
+  border-radius: 9999px;
   background-color: var(--color-accent-text);
   user-select: none;
-  &[data-orientation="horizontal"] { height: 100%; }
-  &[data-orientation="vertical"] { width: 100%; }
+  &[data-orientation="horizontal"] { inset-block: -1px; }
+  &[data-orientation="vertical"] { inset-inline: -1px; }
 `;
 
 const StyledThumb = styled(SliderPrimitive.Thumb)`

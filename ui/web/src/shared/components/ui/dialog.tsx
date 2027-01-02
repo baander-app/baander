@@ -2,7 +2,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import styled, { keyframes, type DataAttributes } from "styled-components"
 import { useFocusReturn } from "@/shared/hooks/use-focus-return"
-import { textRole } from "@/shared/theme"
+import { textRole, touchSize } from "@/shared/theme"
 
 import { Button } from "@/shared/components/ui/button"
 import { XIcon } from "lucide-react"
@@ -140,6 +140,12 @@ const CloseButtonWrapper = styled(DialogPrimitive.Close).attrs<DataAttributes>({
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
+  ${touchSize}
+
+  @media (pointer: coarse) {
+    top: 0.25rem;
+    right: 0.25rem;
+  }
 `
 
 /* ─── Styled Header / Footer ─── */
@@ -148,6 +154,9 @@ const StyledHeader = styled.div.attrs<DataAttributes>({ 'data-slot': 'dialog-hea
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+
+  /* The button that closes is larger for a finger. */
+  @media (pointer: coarse) { padding-inline-end: 2rem; }
 `
 
 const StyledFooter = styled.div.attrs<DataAttributes>({ 'data-slot': 'dialog-footer' })`
@@ -167,6 +176,8 @@ const StyledFooter = styled.div.attrs<DataAttributes>({ 'data-slot': 'dialog-foo
     flex-direction: row;
     justify-content: flex-end;
   }
+
+  > button { ${touchSize} }
 `
 
 /* ─── Styled Title / Description ─── */

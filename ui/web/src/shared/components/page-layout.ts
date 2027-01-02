@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
-import { focusVisibleRing, textRole } from '@/shared/theme'
+import { focusVisibleRing, textRole, touchLine } from '@/shared/theme'
 
 export const Page = styled.div`
   display: flex;
@@ -43,6 +43,7 @@ export const TextLink = styled(Link)`
   color: var(--color-accent-text);
   text-decoration: none;
   ${focusVisibleRing}
+  ${touchLine}
 
   &:hover {
     text-decoration: underline;

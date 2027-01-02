@@ -4,7 +4,7 @@ import * as React from "react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 import styled, { keyframes, type DataAttributes } from "styled-components"
 import { useFocusReturn } from "@/shared/hooks/use-focus-return"
-import { textRole } from "@/shared/theme"
+import { textRole, touchSize } from "@/shared/theme"
 
 import { Button } from "@/shared/components/ui/button"
 import { XIcon } from "lucide-react"
@@ -203,6 +203,12 @@ const CloseButtonWrapper = styled(SheetPrimitive.Close).attrs<DataAttributes>({
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
+  ${touchSize}
+
+  @media (pointer: coarse) {
+    top: 0.25rem;
+    right: 0.25rem;
+  }
 `
 
 /* ─── Styled Header / Footer ─── */
@@ -220,6 +226,8 @@ const StyledFooter = styled.div.attrs<DataAttributes>({ 'data-slot': 'sheet-foot
   flex-direction: column;
   gap: 0.5rem;
   padding: 1rem;
+
+  > button { ${touchSize} }
 `
 
 /* ─── Styled Title / Description ─── */

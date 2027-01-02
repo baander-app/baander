@@ -2,6 +2,7 @@ import type { FormEvent } from 'react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
+import { touchSize } from '@/shared/theme'
 
 const Form = styled.form`
   display: flex;
@@ -9,6 +10,8 @@ const Form = styled.form`
   gap: var(--space-sm);
   min-width: min(100%, 16rem);
   max-width: 32rem;
+
+  > :is(input, button) { ${touchSize} }
 `
 
 interface SearchFormProps {

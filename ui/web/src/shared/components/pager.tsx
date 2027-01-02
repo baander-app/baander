@@ -1,13 +1,15 @@
 import styled from 'styled-components'
 import type { PageResponse } from '@/shared/api-client/answers'
 import { Button } from '@/shared/components/ui/button'
-import { textRole } from '@/shared/theme'
+import { textRole, touchSize } from '@/shared/theme'
 
 const Pages = styled.nav`
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
+
+  > button { ${touchSize} }
 `
 
 const Position = styled.span`

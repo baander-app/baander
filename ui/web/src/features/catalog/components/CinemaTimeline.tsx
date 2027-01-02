@@ -16,8 +16,8 @@ const Timeline = styled.div`
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(50% - 0.125rem);
-    height: 0.25rem;
+    top: calc(50% - 1px);
+    height: 2px;
     background: var(--color-input-boundary);
   }
   [data-slot='slider-track'] {
@@ -56,8 +56,8 @@ const Preview = styled.div`
 const Buffered = styled.div`
   position: absolute;
   left: 0;
-  top: calc(50% - 0.125rem);
-  height: 0.25rem;
+  top: calc(50% - 1px);
+  height: 2px;
   background: var(--color-muted-foreground);
   opacity: 0.5;
   pointer-events: none;

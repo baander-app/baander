@@ -1,18 +1,30 @@
 import { Link } from 'react-router-dom'
 import styled, { css } from 'styled-components'
-import { noTextSelection, textRole } from '@/shared/theme'
+import { noTextSelection, textRole, touchLine } from '@/shared/theme'
+
+/** The edge of a selected card lies over its cover, which reaches both sides of the card. */
+export const cardSelection = css`
+  position: relative;
+
+  &[data-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 2;
+    width: 3px;
+    background-color: var(--color-primary);
+    pointer-events: none;
+  }
+`
 
 export const Card = styled.article`
   min-width: 0;
   overflow: hidden;
   background-color: var(--color-card);
   border-radius: var(--radius-lg);
-  border-inline-start: 3px solid transparent;
+  ${cardSelection}
   ${noTextSelection}
-
-  &[data-selected='true'] {
-    border-inline-start-color: var(--color-primary);
-  }
 `
 
 const coverControl = css`
@@ -54,6 +66,7 @@ export const CardLink = styled(Link)`
   text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
+  ${touchLine}
 
   &:hover {
     text-decoration: underline;

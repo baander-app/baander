@@ -3,7 +3,7 @@ import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
-import { textRole } from '@/shared/theme'
+import { textRole, touchSize } from '@/shared/theme'
 import { MAX_QUERY_LENGTH } from '../lib/search-words'
 import { useLastSearches } from '../stores/last-searches-store'
 import { IconControl } from './IconControl'
@@ -17,8 +17,11 @@ const Panel = styled.div`
 
 const Form = styled.form`
   display: flex;
+  align-items: center;
   gap: var(--space-sm);
   padding: var(--space-md) var(--space-md) 0;
+
+  > input { ${touchSize} }
 `
 
 const Results = styled.div`
@@ -47,6 +50,7 @@ const Words = styled.span`
 
 const Forget = styled(Button)`
   justify-self: start;
+  ${touchSize}
 `
 
 function LastSearches({ onSearch }: { onSearch: (words: string) => void }) {

@@ -583,7 +583,8 @@ Selection is a first-class concept. The selected item is:
 - What the context panel previews
 - What keyboard shortcuts act on
 - What the context menu targets
-- Visually distinct (accent-colored left border or background tint, NOT full-row highlight)
+- Visually distinct (accent-colored left border or background tint, NOT full-row highlight). On a card the border lies
+  over the cover, which reaches both sides of the card, so a cover stands in the middle whether it is selected or not.
 
 In the Qt client a list of songs also has a selection of several rows, as a file manager does: Ctrl+click or Ctrl+Space
 adds or removes one, Shift+click or Shift with Up or Down extends it, Ctrl+A takes all songs that are loaded, and Escape
@@ -684,8 +685,13 @@ styled-components and their accessible interactions retain Radix primitives:
 - `Skeleton` for loading placeholders.
 - `Tooltip` for icon-only button labels.
 - `ScrollArea` for custom scroll containers.
-- `Slider` for volume/seek controls.
+- `Slider` for volume/seek controls. The filled part is 4px thick and the empty one 2px, because no two colors of a mood
+  differ enough to tell them apart. A finger finds the line over 44px.
 - `DropdownMenu` for select-like menus (column config, view mode).
+
+Where the pointer is coarse, the buttons of a dialog or sheet with the one that closes it, a search field with its button,
+the buttons of the page of a title, and links and names of one line take presses over 44px. The mixins `touchSize` and
+`touchLine` from `@/shared/theme` do it; the second one moves nothing around the line.
 
 ### Lists and grids
 - Virtualize any collection > 50 items with `@tanstack/react-virtual`.
@@ -725,7 +731,7 @@ Words only. The open tab has its word in `foreground` and a 2 px line in the acc
 - Never silently show empty state on error.
 
 ### Empty states
-- Short message: one line of text in `var(--color-muted-foreground)`.
+- Short message: one line of text in `var(--color-muted-foreground)`, never dimmed further, which would fall below 4.5:1.
 - No illustrations. No emoji. Just text.
 - If action exists to fix the empty state, show it (e.g., "Add your music library").
 

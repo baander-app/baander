@@ -18,6 +18,30 @@ export const noTextSelection = css`
   user-select: none;
 `;
 
+/** The least size of a control for a finger, which needs more room than a mouse. */
+export const touchSize = css`
+  @media (pointer: coarse) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+`;
+
+/**
+ * Lets a name or a link of one line take presses over the height of a finger, without moving what stands around it.
+ * It is a border, because further lines of a clamped name would show in a padding, and a browser draws a border in
+ * whole pixels.
+ */
+export const touchLine = css`
+  @media (pointer: coarse) {
+    --beyond-line: round(up, calc((2.75rem - 1lh) / 2), 1px);
+    position: relative;
+    margin-block: calc(-1 * var(--beyond-line));
+    border-block: var(--beyond-line) solid transparent;
+
+    &:focus-visible { border-block-color: transparent; }
+  }
+`;
+
 export const interactiveTransition = (
   properties: string[] = ['color', 'background-color', 'border-color', 'opacity', 'box-shadow', 'transform']
 ) => css`

@@ -2,6 +2,7 @@ import { Film } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { useMovieItemActions, type MovieItemProps } from '@/features/movies/hooks/use-movie-item-actions'
+import { cardSelection } from '@/shared/components/media-cards'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -12,11 +13,7 @@ const Card = styled.article`
   overflow: hidden;
   background: var(--color-card);
   border-radius: var(--radius-lg);
-  border-inline-start: 3px solid transparent;
-
-  &[data-selected='true'] {
-    border-inline-start-color: var(--color-primary);
-  }
+  ${cardSelection}
 `
 
 const Poster = styled.button`

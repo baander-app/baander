@@ -31,15 +31,6 @@ const LowSheet = styled(SheetContent)`
   border-top: 1px solid var(--color-border);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   overscroll-behavior: contain;
-
-  @media (pointer: coarse) {
-    [data-slot='sheet-close'] {
-      top: 0.25rem;
-      right: 0.25rem;
-      width: 2.75rem;
-      height: 2.75rem;
-    }
-  }
 `
 
 const SheetHead = styled(SheetHeader)`

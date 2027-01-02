@@ -30,7 +30,7 @@ const EmptyTitle = styled.p`
 const EmptySubtitle = styled.p`
   margin: 0;
   ${textRole('caption')}
-  color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
+  color: var(--color-muted-foreground);
 `
 
 export function DetailsTab() {
