@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Transcode;
 
+use App\Shared\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
@@ -19,7 +20,6 @@ use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\ValueObject\AacImplementation;
-use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use Generator;
 use LogicException;

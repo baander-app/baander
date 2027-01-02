@@ -11,12 +11,14 @@ use App\Shared\Infrastructure\Swoole\Drain\WorkerDrainStartedEvent;
 use App\Shared\Infrastructure\Swoole\Drain\WorkerStreamAborterInterface;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
+use App\Tests\Fixtures\Swoole\Coroutines;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Swoole\Coroutine;
 use Swoole\Timer;
 use Swoole\WebSocket\CloseFrame;
 use Swoole\WebSocket\Server;
@@ -112,6 +114,25 @@ final class WorkerDrainTest extends TestCase
 
         $drain->poll($this->server);
         self::assertTrue($this->state->allWorkersDrained(1));
+    }
+
+    public function testTheWorkerReportsOnlyOnceTheWorkOfItsRequestsHasFinished(): void
+    {
+        $this->concurrency = [0, 0];
+        $this->state->begin($this->nowNs);
+        $drained = [];
+        Coroutine\run(function () use (&$drained): void {
+            $background = Coroutines::background();
+            $background->run(static fn () => Coroutine::sleep(0.05));
+            $drain = new WorkerDrain($this->state, new DrainBudget(10), $this->dispatcher, new NullLogger(), monotonicNs: fn (): int => $this->nowNs, background: $background);
+            $drain->poll($this->server);
+            $drained[] = $this->state->allWorkersDrained(1);
+            Coroutine::sleep(0.1);
+            $drain->poll($this->server);
+            $drained[] = $this->state->allWorkersDrained(1);
+        });
+
+        self::assertSame([false, true], $drained);
     }
 
     public function testARequestOnAKeptAliveConnectionWithdrawsTheReportUntilTheWorkerIsIdleAgain(): void

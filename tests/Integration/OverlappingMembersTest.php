@@ -17,8 +17,8 @@ use Doctrine\DBAL\ArrayParameterType;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Members who use one web worker at the same time while each query lets the others run. They run in a child
- * process (overlapping-members.php).
+ * Members who use one web worker at the same time. They run in a child process: in overlapping-members.php each query
+ * lets the others run, in waiting-members.php only the waits for other servers do.
  */
 final class OverlappingMembersTest extends TestCase
 {
@@ -52,7 +52,7 @@ final class OverlappingMembersTest extends TestCase
 
     public function testEachMemberGetsTheirOwnAnswersAndEachJobStartedByHandIsRecorded(): void
     {
-        self::assertSame(['wrong' => [], 'recorded' => 8], $this->overlap('pooled'));
+        self::assertSame(['wrong' => [], 'recorded' => 8, 'connections' => 1], $this->overlap('pooled'));
     }
 
     public function testASharedTokenStorageMixesTheMembersUp(): void
@@ -60,16 +60,49 @@ final class OverlappingMembersTest extends TestCase
         self::assertNotSame([], $this->overlap('shared')['wrong']);
     }
 
-    /** @return array{wrong: list<string>, recorded: int} */
+    public function testAMemberIsServedWhileOthersWaitForOtherServers(): void
+    {
+        // Only an administrator searches for lyrics.
+        $this->writeMembers(administrator: 'Dirch Passer');
+        $answers = $this->probe('waiting-members.php', slots: 3);
+
+        self::assertSame(['/api/auth/me', 200], $answers[0]);
+        self::assertSame([200, 200, 200, 200], array_column($answers, 1));
+    }
+
+    public function testRequestsToOtherServersOverlapOnEachHttpTransport(): void
+    {
+        $transports = $this->probe('overlapping-http.php', slots: 3);
+
+        self::assertSame(['baander.provider_http_transport', 'http_client'], array_keys($transports));
+        foreach ($transports as $name => $transport) {
+            self::assertSame(['1', '2', '3'], $transport['answers'], $name);
+            self::assertLessThan(1.2, $transport['seconds'], $name . ' sends one request after the other, each of which takes half a second.');
+        }
+    }
+
+    /** @return array{wrong: list<string>, recorded: int, connections: int} */
     private function overlap(string $variant): array
     {
-        $this->openLibrary(LibraryType::Music);
-        $members = array_map($this->member(...), self::MEMBERS);
-        file_put_contents($this->directory . '/members.json', json_encode($members, JSON_THROW_ON_ERROR));
+        $this->writeMembers();
         $jobs = array_map($this->job(...), range(1, 8));
         file_put_contents($this->directory . '/jobs.json', json_encode($jobs, JSON_THROW_ON_ERROR));
-        $probe = CoroutineProbe::create([dirname(__DIR__) . '/Fixtures/Swoole/overlapping-members.php', $this->directory, $variant]);
-        $probe->setEnv([...$probe->getEnv(), 'BAANDER_DEPLOYMENT_PROFILE' => new DeploymentProfile(doctrinePoolSlots: 4)->toJson()]);
+
+        return $this->probe('overlapping-members.php', 4, $variant);
+    }
+
+    private function writeMembers(?string $administrator = null): void
+    {
+        $this->openLibrary(LibraryType::Music);
+        $members = array_map(fn (string $name): array => $this->member($name, $name === $administrator ? ['ROLE_ADMIN'] : []), self::MEMBERS);
+        file_put_contents($this->directory . '/members.json', json_encode($members, JSON_THROW_ON_ERROR));
+    }
+
+    /** @return array<array-key, mixed> what the script prints */
+    private function probe(string $script, int $slots, string ...$arguments): array
+    {
+        $probe = CoroutineProbe::create([dirname(__DIR__) . '/Fixtures/Swoole/' . $script, $this->directory, ...array_values($arguments)]);
+        $probe->setEnv([...$probe->getEnv(), 'BAANDER_DEPLOYMENT_PROFILE' => new DeploymentProfile(doctrinePoolSlots: $slots)->toJson()]);
         YieldingQueries::demandOf($probe);
         $probe->setTimeout(180);
         $probe->run();
@@ -78,11 +111,15 @@ final class OverlappingMembersTest extends TestCase
         return json_decode($probe->getOutput(), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** @return array{id: string, key: string, token: string} */
-    private function member(string $name): array
+    /**
+     * @param list<string> $roles
+     * @return array{id: string, key: string, token: string}
+     */
+    private function member(string $name, array $roles): array
     {
         $member = new UserEntity(new PublicId(), $name, 'member-' . bin2hex(random_bytes(8)) . '@baander.app', 'test-only-unused-password');
         $member->markEmailAsVerified();
+        $member->setRoles($roles);
         $this->manager->persist($member);
         $this->manager->flush();
         $this->memberIds[] = $member->getId()->toString();

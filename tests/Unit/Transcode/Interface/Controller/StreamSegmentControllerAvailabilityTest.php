@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Interface\Controller;
 
+use App\Shared\Application\Port\PooledDatabaseInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Port\LiveDeliveryAccessPort;
@@ -22,6 +23,7 @@ final class StreamSegmentControllerAvailabilityTest extends TestCase
 {
     private string $path;
     private PublicId $job;
+    private int $releases = 0;
 
     protected function setUp(): void
     {
@@ -59,6 +61,7 @@ final class StreamSegmentControllerAvailabilityTest extends TestCase
         self::assertInstanceOf(StreamedResponse::class, $response);
         self::assertSame([200, $contentType, '10'], [$response->getStatusCode(), $response->headers->get('Content-Type'), $response->headers->get('Content-Length')]);
         self::assertSame('0123456789', self::content($response));
+        self::assertSame(1, $this->releases, 'A slow client takes long for the file and holds no database connection.');
     }
 
     #[DataProvider('publishedFiles')]
@@ -109,7 +112,7 @@ final class StreamSegmentControllerAvailabilityTest extends TestCase
         $streaming->expects(self::never())->method('getSegmentPath');
         $ownerAccess = $this->createMock(LiveDeliveryAccessPort::class);
         $ownerAccess->expects(self::never())->method('assertOwnerMayStream');
-        $controller = new StreamSegmentController($streaming, new SignedStreamRequest($signer), $ownerAccess);
+        $controller = new StreamSegmentController($streaming, new SignedStreamRequest($signer), $ownerAccess, $this->database());
 
         $response = $controller->segment($this->job->toString(), MediaTrack::Audio, Request::create(str_replace('/tracks/video/', '/tracks/audio/', $signed)));
 
@@ -120,12 +123,22 @@ final class StreamSegmentControllerAvailabilityTest extends TestCase
     {
         $auth = $this->createStub(StreamAuthPortInterface::class);
         $auth->method('validateUrl')->willReturn(true);
-        $controller = new StreamSegmentController($streaming, new SignedStreamRequest($auth), $ownerAccess ?? $this->createStub(LiveDeliveryAccessPort::class));
+        $controller = new StreamSegmentController($streaming, new SignedStreamRequest($auth), $ownerAccess ?? $this->createStub(LiveDeliveryAccessPort::class), $this->database());
         $request = Request::create('https://baander.app/api/transcode/' . $this->job . '/tracks/' . $track->value . '/' . ($initialization ? 'init.mp4?' : 'segment.m4s?index=7&') . 'generation=3&sig=valid&exp=2000000000');
 
         return $initialization
             ? $controller->initSegment($this->job->toString(), $track, $request)
             : $controller->segment($this->job->toString(), $track, $request);
+    }
+
+    private function database(): PooledDatabaseInterface
+    {
+        $database = $this->createStub(PooledDatabaseInterface::class);
+        $database->method('release')->willReturnCallback(function (): void {
+            ++$this->releases;
+        });
+
+        return $database;
     }
 
     private static function content(Response $response): string

@@ -12,12 +12,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 5) . '/vendor/autoload.php';
 
+use App\Shared\Infrastructure\Doctrine\PooledDatabase;
 use App\Shared\Infrastructure\Swoole\ConnectionOfRequest;
 use App\Tests\Unit\Transcode\Infrastructure\PagePicture\InMemoryPagePictureBatches;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
-use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\BatchWait;
 use App\Transcode\Infrastructure\PagePicture\WaitingClient;
 use Doctrine\Common\EventManager;

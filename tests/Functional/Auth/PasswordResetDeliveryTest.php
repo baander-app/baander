@@ -8,6 +8,7 @@ use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Infrastructure\Mail\AfterResponseMailer;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Shared\Domain\Model\Email as EmailAddress;
+use App\Tests\Fixtures\Swoole\Coroutines;
 use Doctrine\DBAL\Connection;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -132,6 +133,7 @@ final class PasswordResetDeliveryTest extends RateLimitTestCase
             $requestStack,
             new Logger('test', [$logs]),
             'Baander',
+            Coroutines::background(),
         ));
 
         $response = $this->requestReset($user->getEmail());

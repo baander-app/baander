@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace App\Notification\Infrastructure\Webhook;
 
+use App\Notification\Application\Exception\WebhookDestinationUncheckedException;
 use App\Notification\Application\Port\WebhookDestinationPortInterface;
+use App\Shared\Infrastructure\Http\DnsLookupUnavailable;
 use Baander\HttpClient\AddressClassifier;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 final class WebhookDestinationPolicy implements WebhookDestinationPortInterface
 {
+    private const float DNS_SECONDS = 10.0;
     private const array LAN_RANGES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'];
 
     /**
      * @param list<string> $lanAllowlist IP addresses or CIDRs, configured by the operator
-     * @param ?\Closure(string): list<string> $dnsResolver DNS lookup only; every result is validated below
+     * @param ?\Closure(string, float): list<string> $dnsResolver DNS lookup only, until the deadline in seconds of
+     *                                                            hrtime(); every result is validated below.
+     *                                                            Without one no name resolves.
      */
     public function __construct(
         private readonly array $lanAllowlist = [],
@@ -67,20 +72,14 @@ final class WebhookDestinationPolicy implements WebhookDestinationPortInterface
         if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
             return [$host];
         }
-        if ($this->dnsResolver !== null) {
-            return ($this->dnsResolver)($host);
-        }
-        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
-        if ($records === false) {
+        try {
+            $ips = $this->dnsResolver === null ? [] : ($this->dnsResolver)($host, hrtime(true) / 1e9 + self::DNS_SECONDS);
+        } catch (DnsLookupUnavailable $unavailable) {
+            throw new WebhookDestinationUncheckedException('The webhook destination could not be looked up.', previous: $unavailable);
+        } catch (\RuntimeException) {
             return [];
         }
-        $ips = [];
-        foreach ($records as $record) {
-            $ip = $record['ipv6'] ?? $record['ip'] ?? null;
-            if (is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false) {
-                $ips[] = $ip;
-            }
-        }
+
         return array_unique($ips) |> array_values(...);
     }
 }

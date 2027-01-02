@@ -8,14 +8,16 @@ declare(strict_types=1);
  *
  * Arguments: the directory of the kernel with the members and the jobs (members.json, jobs.json), and `shared` when
  * the kernel shares its token storage on purpose. Prints as JSON what a member got that is not theirs or was refused,
- * and how many of the jobs, all started by hand at once, were recorded.
+ * how many of the jobs, all started by hand at once, were recorded, and the most connections open for that at once.
  */
 
-use App\Scheduler\Application\Port\SchedulerManualOccurrenceRecorderInterface;
+use App\Scheduler\Infrastructure\Doctrine\PerCallManualOccurrenceRecorder;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
 use App\Tests\Fixtures\Swoole\OverlappingRequestsKernel;
 use App\Tests\Fixtures\Swoole\YieldingQueries;
 use App\Tests\Fixtures\Transcode\CoroutineRequests;
+use Doctrine\DBAL\Connection;
 use Swoole\Coroutine;
 use Swoole\Coroutine\WaitGroup;
 use Symfony\Component\Dotenv\Dotenv;
@@ -31,13 +33,18 @@ const COROUTINES_PER_MEMBER = 3;
 $kernel = new OverlappingRequestsKernel($directory, (string) getenv('OUTBOX_TEST_DATABASE_URL'), $variant === 'shared');
 $kernel->boot();
 $container = $kernel->getContainer();
-$recorder = $container->get('test.' . SchedulerManualOccurrenceRecorderInterface::class);
-if (!$recorder instanceof SchedulerManualOccurrenceRecorderInterface) {
-    throw new LogicException('The kernel does not expose the recorder of manual occurrences.');
-}
+$opened = [];
+$peak = 0;
+$recorder = new PerCallManualOccurrenceRecorder(static function () use (&$opened, &$peak): Connection {
+    $opened[] = $connection = DedicatedConnectionFactory::fromUrl((string) getenv('OUTBOX_TEST_DATABASE_URL'));
+    $inUse = array_filter($opened, static fn (Connection $one): bool => $one === $connection || $one->isConnected());
+    $peak = max($peak, count($inUse));
+
+    return $connection;
+});
 $read = static fn (string $name): array => json_decode((string) file_get_contents($directory . '/' . $name . '.json'), true, flags: JSON_THROW_ON_ERROR);
 
-Coroutine\run(static function () use ($container, $recorder, $read): void {
+Coroutine\run(static function () use ($container, $recorder, $read, &$peak): void {
     YieldingQueries::startIfDemanded();
     $wrong = [];
     $group = new WaitGroup();
@@ -83,5 +90,5 @@ Coroutine\run(static function () use ($container, $recorder, $read): void {
         });
     }
     $group->wait();
-    echo json_encode(['wrong' => $wrong, 'recorded' => $recorded], JSON_THROW_ON_ERROR);
+    echo json_encode(['wrong' => $wrong, 'recorded' => $recorded, 'connections' => $peak], JSON_THROW_ON_ERROR);
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Transcode\Infrastructure\Transcode;
 
 use App\Shared\Application\Http\PublicOrigins;
+use App\Shared\Application\Port\PooledDatabaseInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
@@ -358,6 +359,7 @@ final class GenerationDeliveryTest extends TestCase
             $service,
             new SignedStreamRequest($auth),
             $this->createStub(LiveDeliveryAccessPort::class),
+            $this->createStub(PooledDatabaseInterface::class),
         );
         $urls = explode("\n", $child) |> (static fn(array $lines): array => array_filter($lines, static fn(string $line): bool => str_starts_with($line, '/api/'))) |> array_values(...);
         $request = $urls[0] |> trim(...) |> Request::create(...);
@@ -466,6 +468,7 @@ final class GenerationDeliveryTest extends TestCase
             $service,
             new SignedStreamRequest($auth),
             $this->createStub(LiveDeliveryAccessPort::class),
+            $this->createStub(PooledDatabaseInterface::class),
         );
         self::assertSame(503, $controller->subtitleSegment((string) $this->job->getPublicId(), $key, 'full', $request)->getStatusCode());
         self::assertInstanceOf(PrepareSubtitleAsset::class, $command);

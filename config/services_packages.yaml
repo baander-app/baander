@@ -36,10 +36,22 @@ services:
         arguments:
             $logger: '@monolog.logger.media'
 
-    baander.provider_http_transport:
+    # Each coroutine has a client of its own: two requests at once on one curl handle end the worker. A response must
+    # not outlive the coroutine that asked for it, because its client goes to the next one.
+    baander.provider_curl_client:
         class: Symfony\Component\HttpClient\CurlHttpClient
         autowire: false
         autoconfigure: false
+        tags: [swoole_bundle.stateful_service]
+
+    # Both HTTP transports give a request's database connection back before they wait.
+    baander.provider_http_transport:
+        class: App\Shared\Infrastructure\Http\WaitingHttpClient
+        arguments: ['@baander.provider_curl_client']
+    baander.http_client.waiting:
+        class: App\Shared\Infrastructure\Http\WaitingHttpClient
+        decorates: http_client
+        arguments: ['@.inner']
 
     baander.provider_dns_resolver:
         class: Closure

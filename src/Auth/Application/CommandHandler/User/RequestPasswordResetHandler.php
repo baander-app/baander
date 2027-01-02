@@ -20,6 +20,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Issues a password reset token for the account that has the requested address and sends it
  * there. The caller answers the same whatever happens here, and no sooner than a fixed time after
  * the lookup began (ResponseFloor), so the timing does not reveal which addresses have accounts.
+ * Nor does the work after the answer: an email is prepared for an unknown address as well.
  *
  * The token is issued under the user's row lock (lockAndFind()), which every writer of a user's
  * token rows takes first, and only while the locked copy still has the requested address. An
@@ -57,12 +58,10 @@ final class RequestPasswordResetHandler
 
         $this->responseFloor->hold(function () use ($command): void {
             $user = $this->userRepository->findByEmail($command->getEmail());
-            if ($user === null) {
-                return;
-            }
-
-            $issued = $this->transaction->run(fn (): ?array => $this->issue($user->getId(), $command->getEmail()));
-            if ($issued !== null) {
+            $issued = $user === null ? null : $this->transaction->run(fn (): ?array => $this->issue($user->getId(), $command->getEmail()));
+            if ($issued === null) {
+                $this->delivery->rehearse($command->getEmail(), $this->expiry());
+            } else {
                 $this->delivery->deliver(...$issued);
             }
         });
@@ -86,9 +85,14 @@ final class RequestPasswordResetHandler
         }
 
         $token = bin2hex(random_bytes(32));
-        $expiresAt = new \DateTimeImmutable(sprintf('+%d minutes', $this->tokenLifetimeMinutes));
+        $expiresAt = $this->expiry();
         $this->passwordResetTokenRepository->issue($user->getId(), $token, $expiresAt);
 
         return [$user, $token, $expiresAt];
+    }
+
+    private function expiry(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable(sprintf('+%d minutes', $this->tokenLifetimeMinutes));
     }
 }

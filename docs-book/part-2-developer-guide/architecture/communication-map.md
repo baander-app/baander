@@ -201,8 +201,9 @@ owns email, push and webhook delivery.
 The web application also calls out directly, which is why the map has an edge
 from the HTTP API to the external services as well. Credential emails for
 password reset and verification go through `AfterResponseMailer`, which sends
-after the response, straight to the mailer transport, so that a request for a
-real account takes as long as one for an unknown address. The on-demand lyrics
+after the response and past the message bus, so that a request for a real account
+takes as long as one for an unknown address. In the web server a child process
+sends them (`MailProcessTransport`). The on-demand lyrics
 fetch, the lyrics search and applying a chosen lyrics result call LRCLIB inside
 the request: `FetchLyricsCommand` has `default` off and `LyricsController`
 dispatches it without a transport stamp, `SearchLyricsHandler` calls the client

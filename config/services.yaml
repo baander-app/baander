@@ -13,6 +13,8 @@ parameters:
     # Files that the server writes itself, such as covers and fetched episodes; the web server and the workers share it.
     app.storage_path: '%kernel.project_dir%/storage'
     swoole_bundle.cache_dir: '%kernel.cache_dir%/swoole_bundle'
+    # A request that waits with unsaved entities loses them; only the tests make that an error.
+    app.request_wait.refuses_unsaved_changes: false
     app.swoole.dbal.ping_interval: 10
     app.swoole.dbal.check_active_transactions: true
     # Seconds between health monitor checks; the web runtime script shortens it.
@@ -115,6 +117,7 @@ services:
     App\Notification\Infrastructure\Webhook\WebhookDestinationPolicy:
         arguments:
             $lanAllowlist: '%env(csv:WEBHOOK_LAN_ALLOWLIST)%'
+            $dnsResolver: '@baander.provider_dns_resolver'
 
     App\Notification\Application\Port\WebhookDestinationPortInterface:
         alias: App\Notification\Infrastructure\Webhook\WebhookDestinationPolicy
@@ -710,6 +713,7 @@ services:
 
     App\Auth\Infrastructure\Mail\AfterResponseMailer:
         arguments:
+            $transport: '@App\Shared\Infrastructure\Mail\MailProcessTransport'
             $appName: '%app.name%'
 
     # --- Email Verification ---
@@ -1265,6 +1269,7 @@ services:
     App\Metadata\Infrastructure\Api\MusicBrainz\MusicBrainzAdapter:
         arguments:
             $musicbrainzLimiter: '@limiter.musicbrainz'
+            $sleep: !closure ['@App\Shared\Infrastructure\Swoole\AsyncSleeper', 'sleepThroughSignals']
 
     App\Metadata\Application\Port\MusicBrainzLookupInterface:
         alias: App\Metadata\Infrastructure\Api\MusicBrainz\MusicBrainzAdapter
@@ -1725,6 +1730,7 @@ services:
         arguments:
             $lrclibLimiter: '@limiter.lrclib'
             $baseUrl: '%env(LRCLIB_BASE_URL)%'
+            $sleep: !closure ['@App\Shared\Infrastructure\Swoole\AsyncSleeper', 'sleepThroughSignals']
 
     App\Shared\Application\Port\SystemSettingsPortInterface:
         alias: App\Shared\Application\Service\SystemSettings
@@ -2180,6 +2186,7 @@ when@dev:
 
 when@test:
     parameters:
+        app.request_wait.refuses_unsaved_changes: true
         notification.push.allowed_domains: ['push.baander.app']
     services:
         # Outside the test bundle's middleware, whose priority is 100, so it sees the application's own transactions.

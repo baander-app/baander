@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Interface\Controller;
 
+use App\Shared\Application\Port\PooledDatabaseInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Exception\SubtitleAssetPending;
@@ -33,6 +34,7 @@ final class StreamSegmentController
         private readonly TranscodeStreamingPortInterface $streamingService,
         private readonly SignedStreamRequest $signedRequest,
         private readonly LiveDeliveryAccessPort $ownerAccess,
+        private readonly PooledDatabaseInterface $database,
     ) {}
 
     #[OA\Operation\Get(
@@ -433,10 +435,12 @@ final class StreamSegmentController
         }
 
         return new StreamedResponse(
-            static function () use ($path, $valid): void {
+            function () use ($path, $valid): void {
                 if ($valid !== null && !$valid()) {
                     return;
                 }
+                // The check has borrowed a connection, and a slow client takes long for the file.
+                $this->database->release();
                 $stream = @fopen($path, 'rb');
                 if ($stream === false) {
                     // File vanished between the stat and the open (race).

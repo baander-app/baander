@@ -38,6 +38,9 @@ final class RequestPasswordResetHandlerTest extends TestCase
     private bool $lockedSet = false;
     private MockClock $clock;
 
+    /** @var list<string> the addresses for which an email was prepared and not sent */
+    private array $rehearsed = [];
+
     protected function setUp(): void
     {
         $this->clock = new MockClock('2026-12-24 12:00:00');
@@ -70,6 +73,7 @@ final class RequestPasswordResetHandlerTest extends TestCase
 
         self::assertSame(['unknown@baander.app'], $this->throttledEmails);
         self::assertSame([], $this->delivered);
+        self::assertSame(['unknown@baander.app'], $this->rehearsed, 'The work of an email does not tell the two apart.');
     }
 
     public function testIssuesNoTokenWhenTheAccountLimitIsReached(): void
@@ -107,6 +111,7 @@ final class RequestPasswordResetHandlerTest extends TestCase
         self::assertLessThanOrEqual($after->getTimestamp(), $expiresAt->getTimestamp());
 
         self::assertCount(2, $this->delivered, 'Every issued token is delivered.');
+        self::assertSame([], $this->rehearsed);
         [[$deliveredTo, $deliveredToken, $deliveredExpiry], [, $secondDelivered]] = $this->delivered;
         self::assertSame($user, $deliveredTo);
         self::assertSame($token, $deliveredToken, 'The delivered token is the one whose hash was stored.');
@@ -219,6 +224,9 @@ final class RequestPasswordResetHandlerTest extends TestCase
         $delivery->method('deliver')->willReturnCallback(function (User $user, string $token, \DateTimeImmutable $expiresAt): void {
             self::assertFalse($this->active, 'The link is sent after the commit.');
             $this->delivered[] = [$user, $token, $expiresAt];
+        });
+        $delivery->method('rehearse')->willReturnCallback(function (Email $address): void {
+            $this->rehearsed[] = $address->toString();
         });
 
         $sleeper = $this->createStub(SleeperInterface::class);

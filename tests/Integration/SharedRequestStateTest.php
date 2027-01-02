@@ -30,7 +30,6 @@ final class SharedRequestStateTest extends TestCase
 
     /** What may differ, by the start of its name: nothing here belongs to one request. */
     private const array SHARED_ON_PURPOSE = [
-        'ArrayObject::default' => 'the time at which a connection is idle for too long, which Symfony sets whenever one is opened',
         'App\Shared\Infrastructure\Redis\RedisClientFactory::idle' => 'the connections that nobody uses at the moment',
         'App\Shared\Infrastructure\OpenTelemetry\HttpSpanCapturePolicy::' => 'the worker looks a setting up every five seconds',
         'App\Tests\Fixtures\Swoole\StatementObserver::' => 'the observer of this test',

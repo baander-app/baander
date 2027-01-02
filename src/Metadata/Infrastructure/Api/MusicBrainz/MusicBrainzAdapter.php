@@ -86,7 +86,14 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
     /** Characters with a meaning in Lucene query syntax; a backslash makes each one plain text. */
     private const string LUCENE_SPECIALS = '/[+\-&|!(){}\[\]^"~*?:\\\\\/]/';
 
-    /** @param list<float> $retryBackOffSeconds seconds to wait before each retry of a request answered with 503 */
+    /** @var \Closure(float): void */
+    private \Closure $sleep;
+
+    /**
+     * @param list<float> $retryBackOffSeconds seconds to wait before each retry of a request answered with 503
+     * @param (\Closure(float): void)|null $sleep how the adapter waits; by default a sleep that yields the
+     *                                            coroutine and lasts although signals arrive
+     */
     public function __construct(
         private LoggerInterface $logger,
         private JsonEncoder $jsonEncoder,
@@ -95,7 +102,9 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
         private CoverArtArchiveAdapter $coverArtArchive,
         private MetadataProviderSwitches $switches,
         private array $retryBackOffSeconds = self::RETRY_BACK_OFF_SECONDS,
+        ?\Closure $sleep = null,
     ) {
+        $this->sleep = $sleep ?? Async::sleepThroughSignals(...);
     }
 
     /** @phpstan-impure */
@@ -372,7 +381,7 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
                 ? $this->unavailable('rate limit', 'the shared rate limiter is unavailable')
                 : new MusicBrainzDisabled();
         }
-        Async::sleepThroughSignals($reservation->getWaitDuration());
+        ($this->sleep)($reservation->getWaitDuration());
 
         return null;
     }
@@ -407,7 +416,7 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
         if ($deadline !== null && microtime(true) + $seconds >= $deadline) {
             return $this->unavailable($endpoint, 'HTTP 503, and no time is left to ask again');
         }
-        Async::sleepThroughSignals($seconds);
+        ($this->sleep)($seconds);
 
         return null;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\PagePicture;
 
+use App\Shared\Infrastructure\Doctrine\PooledDatabase;
 use App\Shared\Infrastructure\Swoole\Async;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureRequest;
@@ -11,7 +12,6 @@ use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
-use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 
 /** Queues a batch for a request of the web server and lets it wait for what the media worker makes of it. */
 final readonly class BatchWait

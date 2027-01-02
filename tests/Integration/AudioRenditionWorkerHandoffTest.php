@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Infrastructure\Doctrine\PooledDatabase;
 use App\Tests\Support\FixedAacImplementationSetting;
 use App\Tests\Support\NativeExecutionFixture;
 use App\Transcode\Application\CommandHandler\SweepTranscodeCacheHandler;
@@ -16,7 +17,6 @@ use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime;
-use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;

@@ -6,7 +6,7 @@ namespace App\Tests\Fixtures\Swoole;
 
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
-use App\Scheduler\Application\Port\SchedulerManualOccurrenceRecorderInterface;
+use App\Shared\Infrastructure\Swoole\BackgroundWork;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Bundle\DependencyInjection\ContainerConstants;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper;
@@ -19,7 +19,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * defects that the tests of overlapping requests must find: all requests share one token storage and one
  * RememberedMember.
  */
-final class OverlappingRequestsKernel extends ProductionOAuthKernel
+class OverlappingRequestsKernel extends ProductionOAuthKernel
 {
     public function __construct(string $directory, string $databaseUrl, private readonly bool $sharesMembers = false)
     {
@@ -34,10 +34,12 @@ final class OverlappingRequestsKernel extends ProductionOAuthKernel
     protected function build(ContainerBuilder $container): void
     {
         parent::build($container);
-        foreach ([CoWrapper::class, LibraryAccessPortInterface::class, LibraryRepositoryInterface::class, SchedulerManualOccurrenceRecorderInterface::class] as $service) {
+        foreach ([CoWrapper::class, LibraryAccessPortInterface::class, LibraryRepositoryInterface::class] as $service) {
             $container->setAlias('test.' . $service, $service)->setPublic(true);
         }
-        $container->setAlias('test.router', 'router')->setPublic(true);
+        foreach (['router', 'baander.provider_http_transport', 'http_client', BackgroundWork::class] as $service) {
+            $container->setAlias('test.' . $service, $service)->setPublic(true);
+        }
         $container->register(StatementObserver::class)->addTag('doctrine.middleware');
         if ($this->sharesMembers) {
             $container->register(RememberedMember::class)

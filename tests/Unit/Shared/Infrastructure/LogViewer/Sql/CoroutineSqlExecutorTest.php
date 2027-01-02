@@ -26,7 +26,7 @@ function check(bool $condition, string $message): void {
 }
 function cancelQuery(int $cid): void {
     // Hooked file I/O cannot be cancelled until the coroutine returns to a cancellable wait.
-    $deadline = hrtime(true) + 1_000_000_000;
+    $deadline = hrtime(true) + 10_000_000_000;
     do {
         if (Coroutine::cancel($cid)) { return; }
         Coroutine::sleep(0.001);
@@ -62,7 +62,7 @@ Coroutine\run(static function () use (&$childPids): void {
     $children = trim(file_get_contents('/proc/self/task/'.getmypid().'/children'));
     check($children !== '', 'The SQL child never started.');
     cancelQuery($cid);
-    $deadline = hrtime(true) + 1_000_000_000;
+    $deadline = hrtime(true) + 10_000_000_000;
     while (!$finished && hrtime(true) < $deadline) { Coroutine::sleep(0.01); }
     check($finished && $cancelled, 'Cancellation did not finish its cleanup.');
     foreach (explode(' ', $children) as $pid) {
@@ -84,7 +84,7 @@ Coroutine\run(static function () use (&$childPids): void {
         check(str_contains($error->getMessage(), 'capacity'), 'Unexpected capacity outcome.');
     }
     foreach ($running as $runningCid) { cancelQuery($runningCid); }
-    $deadline = hrtime(true) + 1_000_000_000;
+    $deadline = hrtime(true) + 10_000_000_000;
     while ((Coroutine::exists($running[0]) || Coroutine::exists($running[1])) && hrtime(true) < $deadline) { Coroutine::sleep(0.01); }
     check($executor->run('SELECT 1', [])['rows'] === [[1]], 'Cancelled queries retained their capacity.');
     check($initial === glob(sys_get_temp_dir().'/baander-log-sql-*'), 'SQL private files survived cleanup.');

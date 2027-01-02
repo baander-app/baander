@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Application\Port;
 
 use App\Auth\Domain\Model\User;
+use App\Shared\Domain\Model\Email;
 
 /**
  * Sends a user the link that carries a newly issued password reset token.
@@ -17,4 +18,7 @@ use App\Auth\Domain\Model\User;
 interface PasswordResetDeliveryInterface
 {
     public function deliver(User $user, string $token, \DateTimeImmutable $expiresAt): void;
+
+    /** Makes the same work as deliver() and sends nothing, for an address without an account. */
+    public function rehearse(Email $address, \DateTimeImmutable $expiresAt): void;
 }

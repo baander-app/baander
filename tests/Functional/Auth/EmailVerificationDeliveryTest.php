@@ -8,6 +8,7 @@ use App\Auth\Application\Settings\UserManagementSettingDefinitions;
 use App\Auth\Domain\Model\User;
 use App\Auth\Infrastructure\Mail\AfterResponseMailer;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
+use App\Tests\Fixtures\Swoole\Coroutines;
 use App\UserPreference\Application\Port\UserSettingStoreInterface;
 use Doctrine\DBAL\Connection;
 use Monolog\Handler\TestHandler;
@@ -117,7 +118,7 @@ final class EmailVerificationDeliveryTest extends RateLimitTestCase
         $this->assertInstanceOf(Environment::class, $twig);
         $requestStack = $container->get(RequestStack::class);
         $this->assertInstanceOf(RequestStack::class, $requestStack);
-        $container->set(AfterResponseMailer::class, new AfterResponseMailer($transport, $twig, $translator, $container->get('test.user_settings_contract'), $requestStack, new Logger('test', [$logs]), 'Baander'));
+        $container->set(AfterResponseMailer::class, new AfterResponseMailer($transport, $twig, $translator, $container->get('test.user_settings_contract'), $requestStack, new Logger('test', [$logs]), 'Baander', Coroutines::background()));
         $address = $this->uniqueEmail();
 
         $response = $this->requestFrom($this->ip(), 'POST', '/api/auth/register', content: [

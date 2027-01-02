@@ -7,6 +7,9 @@ namespace App\Tests\Unit\Auth\Infrastructure\Mail;
 use App\Auth\Domain\Model\User;
 use App\Auth\Infrastructure\Mail\AfterResponseMailer;
 use App\Shared\Domain\Model\Email as EmailAddress;
+use App\Shared\Infrastructure\Swoole\Async;
+use App\Shared\Infrastructure\Swoole\BackgroundWork;
+use App\Tests\Fixtures\Swoole\Coroutines;
 use App\UserPreference\Application\Port\UserSettingsContractInterface;
 use App\UserPreference\Application\Port\UserSettingView;
 use Monolog\Handler\TestHandler;
@@ -37,9 +40,11 @@ abstract class AuthMailTestCase extends TestCase
     protected Translator $translator;
     protected RequestStack $requestStack;
     protected TestHandler $logs;
+    protected BackgroundWork $background;
     /** @var list<Email> */
     protected array $sent = [];
     protected ?\Throwable $failure = null;
+    protected float $secondsToSend = 0.0;
     /** @var array<string, string> email language per user id */
     protected array $languages = [];
     /** @var list<string> user ids whose language was looked up, in order */
@@ -56,6 +61,7 @@ abstract class AuthMailTestCase extends TestCase
         }
         $this->requestStack = new RequestStack();
         $this->logs = new TestHandler();
+        $this->background = Coroutines::background();
     }
 
     protected function mailer(): AfterResponseMailer
@@ -117,7 +123,7 @@ abstract class AuthMailTestCase extends TestCase
             }
         };
 
-        return new AfterResponseMailer($transport, $twig, $this->translator, $settings, $this->requestStack, new Logger('test', [$this->logs]), 'Bånder');
+        return new AfterResponseMailer($transport, $twig, $this->translator, $settings, $this->requestStack, new Logger('test', [$this->logs]), 'Bånder', $this->background);
     }
 
     /**
@@ -140,6 +146,9 @@ abstract class AuthMailTestCase extends TestCase
     {
         if ($this->failure !== null) {
             throw $this->failure;
+        }
+        if ($this->secondsToSend > 0) {
+            Async::sleep($this->secondsToSend);
         }
 
         self::assertInstanceOf(Email::class, $message);

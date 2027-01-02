@@ -6,6 +6,9 @@ namespace App\Tests\Unit\Auth\Infrastructure\Mail;
 
 use App\Auth\Infrastructure\Mail\CredentialEmail;
 use App\Auth\Infrastructure\Mail\MailerPasswordResetDelivery;
+use App\Shared\Domain\Model\Email as EmailAddress;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mailer\Exception\TransportException;
 
@@ -46,6 +49,46 @@ final class AfterResponseMailerTest extends AuthMailTestCase
 
         $mailer->onKernelTerminate($this->terminate($request));
         self::assertSame([$user->getId()->toString()], $this->languageLookups);
+    }
+
+    public function testARehearsalReachesNoOtherTransport(): void
+    {
+        new MailerPasswordResetDelivery($this->mailer(), 'https://baander.app')->rehearse(new EmailAddress('nobody@baander.app'), new \DateTimeImmutable('+60 minutes'));
+
+        self::assertSame([], $this->sent);
+        self::assertSame([], $this->logs->getRecords());
+    }
+
+    /** @return iterable<string, array{float}> */
+    public static function momentsOfTheStop(): iterable
+    {
+        yield 'before it is prepared' => [0.0];
+        yield 'while it is sent' => [1.1];
+    }
+
+    #[DataProvider('momentsOfTheStop')]
+    public function testAStoppingWebWorkerWaitsForTheEmailAndLogsItWhenItsTimeIsOver(float $secondsUntilTheStop): void
+    {
+        $this->secondsToSend = 60.0;
+        Coroutine\run(function () use ($secondsUntilTheStop): void {
+            $mailer = $this->mailer();
+            $request = Request::create('/api/auth/password/reset-request', 'POST');
+            $this->requestStack->push($request);
+            $mailer->send($this->email());
+            $mailer->onKernelTerminate($this->terminate($request));
+            self::assertFalse($this->background->isIdle(), 'The next request of the connection does not wait for the email.');
+
+            if ($secondsUntilTheStop > 0) {
+                Coroutine::sleep($secondsUntilTheStop);
+            }
+            $this->background->abortAll();
+            Coroutine::sleep(0.01);
+            self::assertTrue($this->background->isIdle());
+        });
+
+        self::assertSame([], $this->sent);
+        self::assertTrue($this->logs->hasErrorThatContains('Test email could not be sent.'));
+        $this->assertLogsHoldNeither(self::TOKEN, 'alice@baander.app');
     }
 
     public function testSendsAtOnceOutsideARequest(): void

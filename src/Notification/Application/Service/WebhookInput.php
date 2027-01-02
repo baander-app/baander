@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notification\Application\Service;
 
+use App\Notification\Application\Exception\WebhookDestinationUncheckedException;
 use App\Notification\Application\Port\WebhookDestinationPortInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
@@ -14,6 +15,7 @@ use App\Shared\Domain\Model\PublicId;
 final readonly class WebhookInput
 {
     public const string DESTINATION_REJECTED = 'Webhook destination is not allowed or cannot be resolved.';
+    public const string DESTINATION_UNCHECKED = 'The address of the webhook could not be checked at the moment. Try again.';
     public const string CATEGORY_FILTER_REJECTED = 'category_filter must contain supported notification categories.';
 
     public function __construct(
@@ -36,7 +38,7 @@ final readonly class WebhookInput
     /**
      * @param string $missing the message when the URL is absent, blank or not a string
      *
-     * @throws InvalidInputException when the URL is missing or its destination is not allowed
+     * @throws InvalidInputException when the URL is missing, or its destination is not allowed or cannot be checked now
      */
     public function url(mixed $url, string $missing): string
     {
@@ -44,7 +46,12 @@ final readonly class WebhookInput
             throw new InvalidInputException($missing);
         }
 
-        if ($this->destinations->resolve($url) === null) {
+        try {
+            $destination = $this->destinations->resolve($url);
+        } catch (WebhookDestinationUncheckedException $unchecked) {
+            throw new InvalidInputException(self::DESTINATION_UNCHECKED, previous: $unchecked);
+        }
+        if ($destination === null) {
             throw new InvalidInputException(self::DESTINATION_REJECTED);
         }
 

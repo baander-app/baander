@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Notification\Infrastructure\Webhook;
 
+use App\Notification\Application\Service\WebhookInput;
 use App\Notification\Infrastructure\Webhook\WebhookDestinationPolicy;
+use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Infrastructure\Http\DnsLookupUnavailable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -26,6 +29,18 @@ final class WebhookDestinationPolicyTest extends TestCase
     {
         $policy = new WebhookDestinationPolicy(dnsResolver: static fn (string $host): array => []);
         self::assertNull($policy->resolve('https://missing.baander.app/hook'));
+
+        $policy = new WebhookDestinationPolicy(dnsResolver: static fn (string $host): never => throw new \RuntimeException('DNS lookup failed.'));
+        self::assertNull($policy->resolve('https://missing.baander.app/hook'));
+    }
+
+    public function testALookupThatDidNotTakePlaceIsNoVerdictOnTheAddress(): void
+    {
+        $policy = new WebhookDestinationPolicy(dnsResolver: static fn (string $host): never => throw new DnsLookupUnavailable('DNS lookup capacity exhausted.'));
+
+        $this->expectException(InvalidInputException::class);
+        $this->expectExceptionMessage('The address of the webhook could not be checked at the moment. Try again.');
+        new WebhookInput($policy)->url('https://hooks.baander.app/hook', 'The webhook needs an address.');
     }
 
     /** @return iterable<string, array{string}> */

@@ -8,6 +8,7 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Exception\ServiceUnavailableException;
 use App\Shared\Application\LogViewer\Service\LogNodeClientInterface;
+use App\Shared\Infrastructure\Doctrine\RequestWait;
 use App\Shared\Infrastructure\Swoole\Async;
 use Swoole\Runtime;
 
@@ -16,7 +17,7 @@ final class ConfiguredLogNodeClient implements LogNodeClientInterface
     /** @var array<string, array{url:string,tokenFile:string}> */
     private array $configuration = [];
 
-    public function __construct(string $nodesJson)
+    public function __construct(string $nodesJson, private readonly ?RequestWait $wait = null)
     {
         try {
             $nodes = json_decode($nodesJson, true, 32, JSON_THROW_ON_ERROR);
@@ -74,6 +75,7 @@ final class ConfiguredLogNodeClient implements LogNodeClientInterface
 
             return strlen($chunk);
         }]);
+        $this->wait?->begins();
         $success = curl_exec($curl);
         $status = $success === false ? 0 : curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         unset($curl);

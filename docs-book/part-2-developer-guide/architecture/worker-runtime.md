@@ -48,6 +48,45 @@ A cancelled query reaches the application as `LockWaitExceeded` or
 answers with `503`. A `catch` that turns every failure into a refusal, as a sign-in
 does, has to let a `ServerFault` through.
 
+A web worker has few database connections, two in the smallest preset, and a request
+keeps the one it has borrowed until it ends. A request that waits for something else
+therefore calls
+[RequestWait](../../../src/Shared/Infrastructure/Doctrine/RequestWait.php) first, which
+gives back its entity manager, connection and event manager. The next query borrows them
+again, and entities loaded before are detached. A request therefore saves what it has
+changed before it waits, because unsaved changes are lost. The tests refuse such a wait.
+Elsewhere `RequestWait` only logs entities that were persisted or removed and not flushed;
+it does not look for changed ones. These callers cover most code:
+
+- `WaitingHttpClient` wraps both HTTP transports, that of `PublicHttpClient` and
+  Symfony's `http_client`; `NativeDnsResolver` and the log viewer's node client and SQL
+  process call it themselves.
+- `AsyncSleeper`, the service of `SleeperInterface`, calls it before each sleep. The
+  MusicBrainz and LRCLIB clients wait for their turn through it.
+- `ServerControl` calls it before the other web workers answer.
+
+Inside a transaction `RequestWait` releases nothing and logs the caller at `debug`. Work
+outside a request, such as a job or a command, keeps its connection. A streamed response
+runs in a coroutine of its own, without a request: a callback that reads the database and
+then writes for long calls `PooledDatabaseInterface::release()` in between, as
+`StreamSegmentController` does.
+
+The container builds services one at a time, so a constructor that waits for a pooled
+connection would keep every other request from getting a new service.
+`DatabaseCallInConstructorRule` makes PHPStan report a constructor in `App` code that
+calls an entity manager, a connection or a manager registry. It does not see such a call
+in another method that the constructor calls, nor one that a repository makes for it.
+
+Mail would hold the whole worker, because PHP's network streams do not yield there
+(`HookFlags::webServer()` says why). `MailProcessTransport` sends it from a process of
+its own, `bin/send-mail.php`, one message at a time; a message that has waited five
+minutes for its turn is given up.
+
+`BackgroundWork` runs what a request leaves behind in a coroutine of its own, so that the
+next request on the same connection does not wait for it. A draining worker reports itself
+drained only when that work has ended. Half a second before its window ends it cancels
+what is left, whose next wait throws `CoroutineCanceledException`.
+
 ### Worker units
 
 `bin/worker-supervisor.php` is PID 1 of each worker container;

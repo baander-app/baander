@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureWork;
@@ -12,7 +13,6 @@ use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
 use App\Transcode\Application\Port\Document\DocumentSource;
-use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\BatchWait;
 use App\Transcode\Infrastructure\PagePicture\PagePictures;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;

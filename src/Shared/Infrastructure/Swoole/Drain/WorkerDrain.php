@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Swoole\Drain;
 
+use App\Shared\Infrastructure\Swoole\BackgroundWork;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use Psr\Log\LoggerInterface;
 use Swoole\Server;
@@ -38,7 +39,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  * timer here; DrainWorkerExitSubscriber clears it when the worker stops.
  *
  * "Handling no request" is Swoole's worker_concurrency: the requests this worker is running,
- * including streamed responses. Timer ticks, WebSocket messages already handled and idle
+ * including streamed responses. Work that a request left behind (BackgroundWork) counts as well. Timer ticks, WebSocket messages already handled and idle
  * kept-alive connections do not count.
  */
 final class WorkerDrain implements EventSubscriberInterface
@@ -71,6 +72,7 @@ final class WorkerDrain implements EventSubscriberInterface
         private readonly ?WorkerStreamAborterInterface $streams = null,
         private readonly ?CoWrapper $coWrapper = null,
         ?\Closure $monotonicNs = null,
+        private readonly ?BackgroundWork $background = null,
     ) {
         $this->monotonicNs = $monotonicNs ?? static fn (): int => hrtime(true);
     }
@@ -164,7 +166,7 @@ final class WorkerDrain implements EventSubscriberInterface
             $this->closingWebSockets,
             static fn (int $fd): bool => $server->exist($fd),
         ));
-        if ($this->closingWebSockets !== []) {
+        if ($this->closingWebSockets !== [] || $this->background?->isIdle() === false) {
             return false;
         }
 

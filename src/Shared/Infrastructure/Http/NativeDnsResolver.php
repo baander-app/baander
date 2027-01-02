@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Http;
 
+use App\Shared\Infrastructure\Doctrine\RequestWait;
+use App\Shared\Infrastructure\Process\ChildCommand;
 use App\Shared\Infrastructure\Swoole\Async;
 use App\Shared\Infrastructure\Swoole\CoroutineCanceledException;
 use App\Shared\Infrastructure\Swoole\Drain\SwooleHooks;
@@ -16,15 +18,13 @@ final class NativeDnsResolver
     private const int MAX_OUTPUT_BYTES = 65_536;
     private const float POLL_SECONDS = 0.005;
     private const float CLEANUP_SECONDS = 0.25;
-    private const string CLOSE_DESCRIPTORS = 'for fd in /proc/$$/fd/*; do fd=${fd##*/}; '
-        . 'if [ "$fd" -gt 2 ]; then eval "exec $fd>&-"; fi; done; exec "$@"';
 
     private static int $ownerPid = 0;
     /** @var array<int, array{process: resource, output: resource, buffer: string, abandoned: bool}> */
     private static array $children = [];
 
     /** The optional path is trusted application configuration, never a destination input. */
-    public function __construct(private readonly ?string $helperPath = null)
+    public function __construct(private readonly ?string $helperPath = null, private readonly ?RequestWait $wait = null)
     {
     }
 
@@ -34,15 +34,21 @@ final class NativeDnsResolver
         return $this->resolve(...);
     }
 
-    /** @return list<string> Complete A and AAAA addresses; classification belongs to the caller. */
+    /**
+     * @return list<string> Complete A and AAAA addresses; classification belongs to the caller.
+     *
+     * @throws DnsLookupUnavailable when the lookup did not take place or did not end in time
+     * @throws \RuntimeException    when the name has no address
+     */
     public function resolve(string $hostname, float $deadline): array
     {
         if (!is_finite($deadline) || $deadline <= hrtime(true) / 1e9) {
-            throw new \RuntimeException('DNS lookup deadline exceeded.');
+            throw new DnsLookupUnavailable('DNS lookup deadline exceeded.');
         }
         if (!preg_match('/\A[a-z0-9.-]{1,253}\z/iD', $hostname)) {
             throw new \RuntimeException('DNS lookup failed.');
         }
+        $this->wait?->begins();
         self::resetInheritedOwnership();
         foreach (array_keys(self::$children) as $pid) {
             if (self::$children[$pid]['abandoned']) {
@@ -50,13 +56,13 @@ final class NativeDnsResolver
             }
         }
         if (count(self::$children) >= self::MAX_CHILDREN) {
-            throw new \RuntimeException('DNS lookup capacity exhausted.');
+            throw new DnsLookupUnavailable('DNS lookup capacity exhausted.');
         }
         $pid = $this->start($hostname, $deadline);
         try {
             while (true) {
                 if (hrtime(true) / 1e9 >= $deadline) {
-                    throw new \RuntimeException('DNS lookup deadline exceeded.');
+                    throw new DnsLookupUnavailable('DNS lookup deadline exceeded.');
                 }
                 self::read($pid);
                 $status = self::status($pid);
@@ -97,9 +103,9 @@ final class NativeDnsResolver
         // No yield while hooks are suspended or before ownership is registered.
         return self::native(static function () use ($helper, $hostname, $lifetime): int {
             $process = proc_open(
-                ['/bin/bash', '-c', self::CLOSE_DESCRIPTORS, 'dns-lookup', PHP_BINARY,
+                ChildCommand::withoutInheritedFiles([PHP_BINARY,
                     '-d', 'memory_limit=32M', '-d', 'display_errors=0', '-d', 'log_errors=0',
-                    '-d', 'auto_prepend_file=', '-d', 'auto_append_file=', $helper, $hostname, (string) $lifetime],
+                    '-d', 'auto_prepend_file=', '-d', 'auto_append_file=', $helper, $hostname, (string) $lifetime]),
                 [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
                 $pipes,
                 null,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notification\Infrastructure\Webhook;
 
+use App\Notification\Application\Exception\WebhookDestinationUncheckedException;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Notification\Application\Port\WebhookSecretPortInterface;
 use App\Shared\Application\Http\BaanderHeader;
@@ -103,7 +104,7 @@ final class WebhookDeliveryService
         string $notificationId,
     ): void {
         $url = $webhook->getUrl();
-        $safe = $this->destinations->resolve($url);
+        $safe = $this->destination($url);
 
         if ($safe === null) {
             $this->logger->warning('Webhook blocked: URL failed SSRF validation.', [
@@ -251,7 +252,17 @@ final class WebhookDeliveryService
 
     public function isUrlSafe(string $url): bool
     {
-        return $this->destinations->resolve($url) !== null;
+        return $this->destination($url) !== null;
+    }
+
+    /** @return array{host: string, ips: list<string>}|null null also when the address cannot be looked up now */
+    private function destination(string $url): ?array
+    {
+        try {
+            return $this->destinations->resolve($url);
+        } catch (WebhookDestinationUncheckedException) {
+            return null;
+        }
     }
 
 }

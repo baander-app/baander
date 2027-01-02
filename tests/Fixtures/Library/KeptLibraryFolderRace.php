@@ -7,8 +7,8 @@ namespace App\Tests\Fixtures\Library;
 use App\Library\Application\Service\AbandonedLibraryFolders;
 use App\Library\Infrastructure\Filesystem\KeptLibraryFolders;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
+use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Infrastructure\Swoole\AsyncSleeper;
 use Doctrine\ORM\EntityManager;
 use Psr\Log\NullLogger;
 
@@ -17,7 +17,14 @@ final class KeptLibraryFolderRace
 {
     public static function folders(string $storage): KeptLibraryFolders
     {
-        return new KeptLibraryFolders($storage, new AsyncSleeper());
+        $sleeper = new class implements SleeperInterface {
+            public function sleep(float $seconds): void
+            {
+                usleep((int) ($seconds * 1e6));
+            }
+        };
+
+        return new KeptLibraryFolders($storage, $sleeper);
     }
 
     public static function abandonedFolders(EntityManager $manager, LibraryRepository $libraries, string $storage): AbandonedLibraryFolders

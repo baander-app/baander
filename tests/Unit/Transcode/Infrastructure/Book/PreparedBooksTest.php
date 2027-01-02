@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\Book;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Infrastructure\Doctrine\PooledDatabase;
 use App\Tests\Unit\Transcode\Infrastructure\PagePicture\InMemoryPagePictureBatches;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureWork;
@@ -13,7 +14,6 @@ use App\Transcode\Application\Port\Document\BookFailedException;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Book\PreparedBooks;
-use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\BatchWait;
 use App\Transcode\Infrastructure\PagePicture\WaitingClient;
 use App\Transcode\Infrastructure\Storage\PreparedBookFiles;
