@@ -377,7 +377,8 @@ test.describe('the look', () => {
       await reader.rest()
       expect(await styleOf('p'), `${width} px`).toEqual(['start', hyphens])
       expect(await styleOf('h1')).toEqual(['center', 'manual'])
-      expect(await raggedness()).toBeLessThan(1)
+      // WebKit rounds the place of each word, and a stretched line has several pixels more between its words.
+      expect(await raggedness()).toBeLessThan(2)
       expect(await page.evaluate(() => (
         document.querySelector<HTMLIFrameElement>('[data-section="2"] iframe')!.contentDocument!.documentElement.scrollLeft
       ))).toBe(0)
