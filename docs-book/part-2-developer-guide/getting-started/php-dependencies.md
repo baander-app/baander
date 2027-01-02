@@ -3,7 +3,7 @@
 After changing a Composer manifest, lock, runtime recipe or local dependency fix,
 run the dependency checker before deciding that the stack is current. It separates
 source and lock consistency from upstream currency and from runtime qualification.
-The selected stack is PHP 8.5.14, Swoole 6.2.4 and Composer 2.11.1. Recipes retain
+The selected stack is PHP 8.5.14, Swoole 6.2.8 and Composer 2.11.1. Recipes retain
 their intended ZTS or NTS mode; matching version declarations alone does not prove
 that a rebuilt image has the required native behavior.
 
@@ -200,7 +200,7 @@ named a requirement or conflict that holds 42 of them. The table groups all 57.
 | 54 Symfony components, such as [symfony/framework-bundle](https://repo.packagist.org/p2/symfony/framework-bundle.json) | 8.1.0 to 8.1.15 | 8.2.0 to 8.2.2 | The root manifest requires `~8.1.0` to `~8.1.11` of each component it names, `baander/redis-rate-limiter` requires `~8.1.10` of three components, the 8.2 releases of ten components conflict with the locked 8.1 components, and `extra.symfony.require` is `8.1.*` |
 | [jetbrains/phpstorm-stubs](https://repo.packagist.org/p2/jetbrains/phpstorm-stubs.json) | 2026.3 | 2026.3.1 | Deptrac 4.7.3 requires 2024.3, 2025.3, 2026.1, 2026.2 or 2026.3 |
 | [swoole-bundle/z-engine](https://repo.packagist.org/p2/swoole-bundle/z-engine.json) | 8.5.2 | 8.5.3 | The root manifest requires exactly 8.5.2, which keeps the PHP 8.5 ZTS initialization patch |
-| [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.4 | 6.3.2 | The root manifest requires exactly 6.2.4, the selected Swoole version |
+| [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.8 | 6.3.2 | The root manifest requires exactly 6.2.8, the selected Swoole version |
 
 `why-not --locked` named a holder for 39 of the 54 Symfony components. For the
 other 15, all transitive, it reported that no installed package has a requirement
@@ -248,7 +248,7 @@ A changed upstream reference requests another review; matching metadata does not
 prove that the local behavior is unnecessary.
 
 The exact z-engine 8.5.2 selection retains the PHP 8.5 ZTS initialization patch.
-Swoole runtime declarations, platform metadata and stubs agree on 6.2.4; their
+Swoole runtime declarations, platform metadata and stubs agree on 6.2.8; their
 agreement does not establish the installed extension version. The Redis Messenger
 patch retains bounded, recoverable delayed promotion on Symfony 8.1.15. See the
 [patch guide](../../../patches/README.md) for upstream references, native limits and

@@ -638,7 +638,7 @@ and merges only its new samples back, under an exclusive lock on
 
 ## Coroutine File Backend
 
-The image builds Swoole 6.2.4 without io_uring: the `builder-swoole` stage of the
+The image builds Swoole 6.2.8 without io_uring: the `builder-swoole` stage of the
 [Dockerfile](../../../Dockerfile) passes no io_uring option to `configure`, so
 coroutine file reads and writes use Swoole's asynchronous thread backend. Docker's
 default seccomp profile denies the io_uring system calls, and Swoole offers no

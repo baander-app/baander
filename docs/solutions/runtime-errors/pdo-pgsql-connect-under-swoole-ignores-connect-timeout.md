@@ -1,6 +1,7 @@
 ---
-title: A pdo_pgsql connect under Swoole ignores connect_timeout; libpq's tcp_user_timeout bounds it
+title: A pdo_pgsql connect under Swoole 6.2.4 ignores connect_timeout; libpq's tcp_user_timeout bounds it
 date: 2026-12-16
+last_updated: 2027-01-02
 category: runtime-errors
 module: Shared Doctrine connection setup (BaanderDriverMiddleware) and the web-runtime drill
 problem_type: runtime_error
@@ -13,11 +14,15 @@ symptoms:
 root_cause: wrong_api
 resolution_type: code_fix
 severity: medium
-framework_version: swoole 6.2.4, doctrine/dbal 4.6.0
+framework_version: swoole 6.2.4 (fixed in 6.2.8), doctrine/dbal 4.6.0
 tags: [postgresql, pdo-pgsql, libpq, swoole, connect-timeout, tcp-user-timeout, health-monitor, runtime-drill, docker-dns, flaky-test]
 ---
 
-# A pdo_pgsql connect under Swoole ignores connect_timeout; libpq's tcp_user_timeout bounds it
+# A pdo_pgsql connect under Swoole 6.2.4 ignores connect_timeout; libpq's tcp_user_timeout bounds it
+
+Swoole 6.2.8, which the images load since January 2027, ends a connect at the time limit
+that pdo_pgsql sets. The bound of this page stays, for the reasons under
+"Since Swoole 6.2.8". The other sections describe 6.2.4.
 
 ## Problem
 
@@ -27,7 +32,7 @@ drill's worker diagnostics, so the cause comes from a forced local reproduction 
 e32931ec7: worker 0, which runs the monitor, was held in a pdo_pgsql connect to the
 stopped container's address.
 
-Every Baander process loads the swoole extension, 6.2.4 in the CI image. With it
+Every Baander process loads the swoole extension, 6.2.4 at that time. With it
 loaded, a pdo_pgsql connect does not end at libpq's `connect_timeout`, nor at
 `PDO::ATTR_TIMEOUT`, which pdo_pgsql hands to libpq as `connect_timeout`. A connect
 to an address where nothing answers, such as a just-stopped container's, waits out
@@ -108,6 +113,30 @@ wait; its documentation says `PQconnectPoll` ignores the parameter. The reading 
 not explain everything observed: the blocking branch of `swoole_pgsql_socket_poll`
 polls in 100 ms steps, while the held worker sat in a `poll()` with no timeout.
 Which call waits has not been traced.
+
+### Since Swoole 6.2.8
+
+Measured on 2027-01-02 in the CI image with each version: one connect to a loopback
+listener whose accept queue is full, so that the kernel drops the SYN.
+
+| Setting | Swoole 6.2.4 | Swoole 6.2.8 | without swoole |
+|---|---|---|---|
+| none (pdo_pgsql appends `connect_timeout=30`) | 135.5 s | 30.1 s | 30.0 s |
+| `PDO::ATTR_TIMEOUT => 5` | 135.5 s | 5.0 s | 5.0 s |
+| `connect_timeout=5` in the DSN | 135.4 s | 30.0 s | 30.0 s |
+| `PDO::ATTR_TIMEOUT => 5`, two hosts in the DSN | 135.5 s | 10.0 s | not measured |
+| `tcp_user_timeout=10000` in the DSN | 10.0 s | 10.0 s | not measured |
+
+6.2.8 waits for the connection in `swoole_pgsql_wait_connect`, which reads
+`connect_timeout` from the connection and multiplies it by the number of hosts. The value in
+the DSN still loses against the one that pdo_pgsql appends.
+
+With `SWOOLE_HOOK_PDO_PGSQL` in a coroutine, 6.2.8 gives the same times. 6.2.4 failed after
+0.1 s, whatever the setting, with "could not send SSL negotiation packet: Resource
+temporarily unavailable". The cause was not traced.
+
+`tcp_user_timeout` stays. It ends a connect after 10 seconds and not after 30, and it is the
+only one of these settings that acts on an open connection.
 
 ### An open connection
 
@@ -226,7 +255,8 @@ the bound, then fast failures, inside the drill's 18-second wait.
   ties the drill's 18-second wait, `RuntimeWorkflow::POSTGRES_REPORT_WAIT_SECONDS`,
   to the bound: one bounded connect, two monitor intervals and a 4-second margin.
 - Do not reach for `connect_timeout` or `PDO::ATTR_TIMEOUT` to bound a PostgreSQL
-  wait in a Baander process.
+  wait in a Baander process: neither acts on an open connection, and one in the DSN has no
+  effect.
 - A connection that bypasses `BaanderDriverMiddleware` gets no bound, such as the raw
   `PDO` that `packages/baander-dev-ci/src/Backend/StackIsolation.php` opens.
 

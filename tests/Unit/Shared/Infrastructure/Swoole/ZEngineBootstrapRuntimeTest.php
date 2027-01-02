@@ -19,7 +19,7 @@ final class ZEngineBootstrapRuntimeTest extends TestCase
         self::assertGreaterThanOrEqual(80512, PHP_VERSION_ID);
         self::assertTrue(PHP_ZTS, 'This proof requires the application ZTS runtime.');
         self::assertTrue(extension_loaded('ffi'), 'FFI is required; this proof must not skip.');
-        self::assertSame('6.2.4', phpversion('swoole'));
+        self::assertSame('6.2.8', phpversion('swoole'));
 
         Core::init();
         self::assertNotNull(Core::$executor);

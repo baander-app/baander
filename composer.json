@@ -75,7 +75,7 @@
     "spomky-labs/otphp": "^11.5.1",
     "swoole-bundle/swoole-bundle": "@dev",
     "swoole-bundle/z-engine": "8.5.2",
-    "swoole/ide-helper": "6.2.4",
+    "swoole/ide-helper": "6.2.8",
     "symfony/asset": "~8.1.0",
     "symfony/cache": "~8.1.11",
     "symfony/console": "~8.1.11",
@@ -406,7 +406,7 @@
     },
     "bump-after-update": true,
     "platform": {
-      "ext-swoole": "6.2.4"
+      "ext-swoole": "6.2.8"
     },
     "sort-packages": true
   },

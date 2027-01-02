@@ -90,9 +90,8 @@ The web server runs these checks every 60 seconds and alerts administrators once
 
 A web worker serves nothing else while it waits on PostgreSQL, and while the
 worker that runs these checks waits, the checks wait too. A connect to an address
-where nothing answers, such as a stopped database host's, would wait out the
-kernel's connection retries, about two minutes: with the Swoole extension loaded,
-`connect_timeout` does not end it. Every database connection sets libpq's
+where nothing answers, such as a stopped database host's, would take the 30 seconds
+that PHP's PostgreSQL driver allows. Every database connection sets libpq's
 `tcp_user_timeout` to 10 seconds, so such a connect fails after 10 seconds. The
 same bound closes an established connection once the database host has left its
 sent data unacknowledged for 10 seconds. That catches a host that stopped

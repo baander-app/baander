@@ -398,8 +398,8 @@ RUN chmod +x /usr/bin/composer
 # -----------------------------------------------------------------------------
 FROM toolchain AS builder-swoole
 
-ARG SWOOLE_VERSION=6.2.4
-ARG SWOOLE_SHA256=cb41348708cb3a360672cd4ffe84b9a6b4efee61773be7d76a11c39949b95334
+ARG SWOOLE_VERSION=6.2.8
+ARG SWOOLE_SHA256=a9003af0b68fc5408ef7b3547011b2dd20b94f0ea2b189fc6aa5dec46eb3424c
 
 # Install sockets extension (required by Swoole's --enable-sockets)
 RUN set -xe && \

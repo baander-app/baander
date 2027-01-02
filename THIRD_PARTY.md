@@ -84,7 +84,7 @@ notices belonging to bundled or installed dependencies.
   terms), unchanged. Bånder's own program `baander-comic` links to it to open the archives
   of comics. The copyright file stays at `/usr/share/doc/libarchive13t64/copyright`.
   [Comic reader](packages/baander-disc-runtime/src/comic.c) · [Runtime image](Dockerfile)
-- The application and worker images build Swoole 6.2.4 (Apache-2.0) from its PECL
+- The application and worker images build Swoole 6.2.8 (Apache-2.0) from its PECL
   release with the patches in [docker/swoole/patches/](docker/swoole/patches/), each
   of which states what it changes. [Swoole stage](Dockerfile)
 - The images ship libbluray 1.3.4 (LGPL-2.1-or-later) as a local rebuild of

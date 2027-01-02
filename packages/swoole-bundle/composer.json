@@ -40,7 +40,7 @@
         "symfony/http-foundation": "^8.1",
         "symfony/http-kernel": "^8.1",
         "symfony/process": "^8.1",
-        "upscale/ext-swoole": "6.2.4"
+        "upscale/ext-swoole": "6.2.8"
     },
     "require-dev": {
         "ext-ffi": "^8.3",
@@ -69,7 +69,7 @@
         "slevomat/coding-standard": "^8.22",
         "squizlabs/php_codesniffer": "^4.0",
         "swoole-bundle/z-engine": "8.5.2",
-        "swoole/ide-helper": "6.2.4",
+        "swoole/ide-helper": "6.2.8",
         "symfony/debug-bundle": "^8.1",
         "symfony/doctrine-messenger": "^8.1",
         "symfony/error-handler": "^8.1",
@@ -207,7 +207,7 @@
         "process-timeout": 1200,
         "sort-packages": true,
         "platform": {
-            "ext-swoole": "6.2.4"
+            "ext-swoole": "6.2.8"
         },
         "allow-plugins": {
             "phpstan/extension-installer": true,

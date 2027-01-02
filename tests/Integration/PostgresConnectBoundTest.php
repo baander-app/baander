@@ -14,8 +14,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * A pdo_pgsql connect to an address that does not answer ends within libpq's
  * tcp_user_timeout, on DoctrineBundle's connection and on a dedicated one, in a process that
- * loads the swoole extension, where pdo_pgsql does not apply connect_timeout. An open
- * connection probes its peer, so a wait for a result ends too once the host is gone.
+ * loads the swoole extension. An open connection probes its peer, so a wait for a result ends
+ * too once the host is gone.
  *
  * The address is a loopback listener whose accept queue is full: the kernel drops every
  * further SYN, as nothing answers at a stopped container's address, so the connect stays in

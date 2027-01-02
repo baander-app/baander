@@ -67,11 +67,9 @@ stop. For about a second after the stop, Docker's DNS still returns the stopped
 container's address, where nothing answers. A connect to that address holds worker
 0, its monitor timer included, because a web worker's PostgreSQL I/O does not
 yield. Every database connection sets libpq's `tcp_user_timeout` to 10 seconds, so
-the connect fails after 10 seconds instead of waiting out the kernel's connection
-retries, about two minutes; with the Swoole extension loaded, `connect_timeout`
-does not end it. By then the name is gone and later connects fail at the name
-lookup, so the 18 seconds allow one such connect, plus two monitor intervals and a
-4-second margin. The bound also closes an established connection once the database
+the connect fails after 10 seconds instead of the 30 that pdo_pgsql allows. By then
+the name is gone and later connects fail at the name lookup, so the 18 seconds allow
+one such connect, plus two monitor intervals and a 4-second margin. The bound also closes an established connection once the database
 host has left its sent data unacknowledged for 10 seconds: a host that stopped
 answering, not a slow query. The drill connects to PostgreSQL directly. In a
 deployment PgBouncer answers the connect, and its own bounds in

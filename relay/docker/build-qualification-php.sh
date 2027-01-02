@@ -3,8 +3,8 @@
 set -eu
 php_version=8.5.14
 php_checksum=1aa2b57cb65747377cb76c54c21780b6fb5b1906af431f8e2812e5ab3435e17e
-swoole_version=6.2.4
-swoole_checksum=cb41348708cb3a360672cd4ffe84b9a6b4efee61773be7d76a11c39949b95334
+swoole_version=6.2.8
+swoole_checksum=a9003af0b68fc5408ef7b3547011b2dd20b94f0ea2b189fc6aa5dec46eb3424c
 curl --fail --silent --show-error --location --max-time 180 \
     "https://www.php.net/distributions/php-${php_version}.tar.xz" -o /tmp/php.tar.xz
 printf '%s  /tmp/php.tar.xz\n' "$php_checksum" | sha256sum -c -

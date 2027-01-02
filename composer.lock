@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "203a3ed71b5e597631ff65f1399702e4",
+    "content-hash": "8deebab96f720e09db09741c1160c284",
     "packages": [
         {
             "name": "baander/core",
@@ -5607,7 +5607,7 @@
             "dist": {
                 "type": "path",
                 "url": "./packages/swoole-bundle",
-                "reference": "27de2f3c7fc42bb7c9086f6b4b16c6b365cc2ded"
+                "reference": "848121a59f813cf8919f0cd6c325b49bbad3fceb"
             },
             "require": {
                 "beberlei/assert": "^3.3.3",
@@ -5624,7 +5624,7 @@
                 "symfony/http-foundation": "^8.1",
                 "symfony/http-kernel": "^8.1",
                 "symfony/process": "^8.1",
-                "upscale/ext-swoole": "6.2.4"
+                "upscale/ext-swoole": "6.2.8"
             },
             "conflict": {
                 "amphp/amp": "<3.1.1",
@@ -5693,7 +5693,7 @@
                 "slevomat/coding-standard": "^8.22",
                 "squizlabs/php_codesniffer": "^4.0",
                 "swoole-bundle/z-engine": "8.5.2",
-                "swoole/ide-helper": "6.2.4",
+                "swoole/ide-helper": "6.2.8",
                 "symfony/debug-bundle": "^8.1",
                 "symfony/doctrine-messenger": "^8.1",
                 "symfony/error-handler": "^8.1",
@@ -5873,16 +5873,16 @@
         },
         {
             "name": "swoole/ide-helper",
-            "version": "6.2.4",
+            "version": "6.2.8",
             "source": {
                 "type": "git",
                 "url": "https://github.com/swoole/ide-helper.git",
-                "reference": "7dc4e1d9f532ddab5a78643eb8f0b7990293793b"
+                "reference": "ab2a7ebdb9e242b8e7d8249668f4d4142b4fa0ec"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/swoole/ide-helper/zipball/7dc4e1d9f532ddab5a78643eb8f0b7990293793b",
-                "reference": "7dc4e1d9f532ddab5a78643eb8f0b7990293793b",
+                "url": "https://api.github.com/repos/swoole/ide-helper/zipball/ab2a7ebdb9e242b8e7d8249668f4d4142b4fa0ec",
+                "reference": "ab2a7ebdb9e242b8e7d8249668f4d4142b4fa0ec",
                 "shasum": ""
             },
             "type": "library",
@@ -5899,10 +5899,10 @@
             "description": "IDE help files for Swoole.",
             "support": {
                 "issues": "https://github.com/swoole/ide-helper/issues",
-                "source": "https://github.com/swoole/ide-helper/tree/6.2.4"
+                "source": "https://github.com/swoole/ide-helper/tree/6.2.8"
             },
-            "time": "2026-10-26T02:02:40+00:00",
-            "published-time": "2026-10-26T02:06:57+00:00"
+            "time": "2026-12-27T04:18:36+00:00",
+            "published-time": "2026-12-27T04:28:33+00:00"
         },
         {
             "name": "symfony/asset",
@@ -11709,16 +11709,16 @@
         },
         {
             "name": "upscale/ext-swoole",
-            "version": "v6.2.4",
+            "version": "v6.2.8",
             "source": {
                 "type": "git",
                 "url": "https://github.com/upscalesoftware/ext-swoole.git",
-                "reference": "85b5eaf2ee2cd4c2c7278d440738529d5ee0ac9d"
+                "reference": "9e004cff5016cf1850c53c94dd1bcd7b1d647779"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/upscalesoftware/ext-swoole/zipball/85b5eaf2ee2cd4c2c7278d440738529d5ee0ac9d",
-                "reference": "85b5eaf2ee2cd4c2c7278d440738529d5ee0ac9d",
+                "url": "https://api.github.com/repos/upscalesoftware/ext-swoole/zipball/9e004cff5016cf1850c53c94dd1bcd7b1d647779",
+                "reference": "9e004cff5016cf1850c53c94dd1bcd7b1d647779",
                 "shasum": ""
             },
             "require": {
@@ -11743,10 +11743,10 @@
             ],
             "support": {
                 "issues": "https://github.com/upscalesoftware/ext-swoole/issues",
-                "source": "https://github.com/upscalesoftware/ext-swoole/tree/v6.2.4"
+                "source": "https://github.com/upscalesoftware/ext-swoole/tree/v6.3.3"
             },
-            "time": "2026-10-01T04:07:00+00:00",
-            "published-time": "2026-10-26T02:01:24+00:00"
+            "time": "2026-12-01T14:13:42+00:00",
+            "published-time": "2026-12-26T03:37:09+00:00"
         },
         {
             "name": "web-auth/cose-lib",
@@ -17239,7 +17239,7 @@
         "ext-yaml": "*"
     },
     "platform-overrides": {
-        "ext-swoole": "6.2.4"
+        "ext-swoole": "6.2.8"
     },
     "plugin-api-version": "2.11.0"
 }

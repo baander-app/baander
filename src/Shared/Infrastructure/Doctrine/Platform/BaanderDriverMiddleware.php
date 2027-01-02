@@ -33,12 +33,11 @@ class BaanderDriverMiddleware implements MiddlewareInterface
      * How long a pdo_pgsql socket may hold sent data the server has not acknowledged,
      * the opening SYN included, before the kernel ends the connection.
      *
-     * With the swoole extension loaded, a pdo_pgsql connect does not end at libpq's
-     * connect_timeout (PDO::ATTR_TIMEOUT): one to an address that stopped answering, such as a
-     * stopped database container's, waits out the kernel's SYN retries, about two minutes, and
-     * the PostgreSQL I/O of a Swoole worker does not yield, so the whole worker waits. On an open
-     * connection the bound ends one whose server host stopped acknowledging, not a slow query:
-     * the host acknowledges the query's bytes before it runs it.
+     * Without it, a connect to an address that stopped answering, such as a stopped database
+     * container's, takes the 30 seconds that pdo_pgsql allows, and the PostgreSQL I/O of a Swoole
+     * worker does not yield, so the whole worker waits. On an open connection the bound ends one
+     * whose server host stopped acknowledging, not a slow query: the host acknowledges the
+     * query's bytes before it runs it.
      */
     public const int TCP_USER_TIMEOUT_MILLISECONDS = 10_000;
 
