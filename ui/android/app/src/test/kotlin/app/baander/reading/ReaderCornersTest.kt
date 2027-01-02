@@ -9,10 +9,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -60,7 +63,7 @@ class ReaderCornersTest {
         assertEquals("""{"issueId":"harbour-53","page":13}""", core.last("reading.setBookmark"))
         issue.awaitPages("Pages 12 and 13 of 64, page 13 bookmarked")
         assertEquals("The press is not one on the page.", emptyList<String>(), issue.phases())
-        assertEquals("The bar has its own for the page of the page field.", 2, compose.onAllNodesWithContentDescription("Bookmark page 12").fetchSemanticsNodes().size)
+        assertEquals("For the keys and a screen reader the button in the bar is enough.", 1, compose.onAllNodesWithContentDescription("Bookmark page 12").fetchSemanticsNodes().size)
         ribbon("Remove the bookmark of page 13").performClick()
         issue.awaitPages("Pages 12 and 13 of 64")
         compose.await("The bookmark of page 13 was removed")
@@ -138,7 +141,50 @@ class ReaderCornersTest {
     private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }.also { compose.waitForIdle() }
 
     @Test
-    fun aNoteThatWasLeftWithoutAnAnswerIsThereTheNextTime() {
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun aMouseThatRestsOnARibbonKeepsTheBarsThere() {
+        issue.open("Pages 12 and 13 of 64", controlsRest = 3_000)
+        ribbon("Bookmark page 13").performMouseInput { moveTo(center) }
+        // Compose tells of a resting mouse again after a new layout, which would be a movement at the upper edge for the core.
+        core.answer("reader.pointer") { """{"wakes":false,"near":""}""" }
+        repeat(3) {
+            compose.mainClock.advanceTimeBy(3_500)
+            compose.waitForIdle()
+            assertTrue("They have gone after ${it + 1} rests: ${core.calls.takeLast(5)}", issue.isThere("Pages and bookmarks"))
+        }
+        issue.pages("Pages 12 and 13 of 64").performMouseInput { moveTo(center) }
+        compose.mainClock.advanceTimeBy(3_500)
+        compose.waitUntil("the bars are away", 10_000) { !issue.isThere("Pages and bookmarks") }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun aFingerPressesTheRibbonOfThePageInTheBarToo() {
+        issue.open("Pages 12 and 13 of 64")
+        val other = ribbon("Bookmark page 13").fetchSemanticsNode().boundsInRoot.center
+        val width = compose.activity.window.decorView.width
+        compose.onAllNodes(isRoot()).onFirst().performTouchInput { click(other.copy(x = width - other.x)) }
+        assertEquals("""{"issueId":"harbour-53","page":12}""", core.last("reading.setBookmark"))
+    }
+
+    @Test
+    fun aRibbonWithWritingOpensItsNoteAndRemovesNothing() {
+        reading.bookmarks.getValue("harbour-53")[12] = "Show this to Ove"
+        issue.open("Page 12 of 64, bookmarked")
+        compose.press("Edit the note of page 12")
+        compose.onNodeWithContentDescription("Note").assertTextContains("Show this to Ove")
+        assertEquals(null, core.last("reading.removeMark"))
+        compose.press("Cancel")
+        compose.awaitGone("Save")
+        compose.press("Edit the note of page 12")
+        compose.press("Remove the bookmark")
+        compose.awaitGone("Save")
+        assertEquals("""{"issueId":"harbour-53","page":12,"note":"Show this to Ove"}""", core.last("reading.removeMark"))
+        compose.await("The bookmark of page 12 was removed")
+    }
+
+    @Test
+    fun wordsThatWereNotSavedAreThereTheNextTimeUntilSomebodyDiscardsThem() {
         issue.open()
         val field = compose.onNodeWithContentDescription("Note")
         fun write() {
@@ -148,13 +194,20 @@ class ReaderCornersTest {
             compose.press("Add a note")
         }
         write()
+        compose.onNodeWithText("These words are not saved yet.").assertDoesNotExist()
         field.performTextInput("For Ghita")
-        compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
-        compose.awaitGone("Save")
-        assertEquals("Nothing is sent.", null, core.last("reading.setBookmark"))
-        back()
-        write()
-        field.assertTextContains("For Ghita")
+        for (leave in listOf({ compose.pressKey(KeyEvent.KEYCODE_ESCAPE) }, { compose.press("Cancel") })) {
+            leave()
+            compose.awaitGone("Save")
+            assertEquals("Nothing is sent.", null, core.last("reading.setBookmark"))
+            back()
+            write()
+            field.assertTextContains("For Ghita")
+            compose.onNodeWithText("These words are not saved yet.").assertIsDisplayed()
+        }
+        compose.press("Discard them")
+        field.assert(hasText("For Ghita").not())
+        compose.onNodeWithText("These words are not saved yet.").assertDoesNotExist()
         compose.press("Cancel")
         back()
         write()

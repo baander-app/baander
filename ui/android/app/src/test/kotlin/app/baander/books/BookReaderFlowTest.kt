@@ -258,7 +258,7 @@ class BookReaderFlowTest {
         compose.press("The Bridge")
         awaitPages("The Bridge, 50\u00a0%")
         val back = compose.onNodeWithContentDescription("Back to What the Ferryman Said about the Lamp on the Outer Mole, 37\u00a0%")
-        val share = compose.onNodeWithText(", 37\u00a0%", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val share = compose.onNodeWithText(" 37\u00a0%", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("The share is whole.", share.right <= back.getUnclippedBoundsInRoot().right && share.right - share.left > 30.dp)
         compose.onNodeWithText("The Bridge").assertDoesNotExist()
         compose.onNodeWithText("50\u00a0%").assertIsDisplayed()
@@ -334,6 +334,20 @@ class BookReaderFlowTest {
     }
 
     @Test
+    fun aRibbonWithWritingOpensItsNoteAndRemovesNothing() {
+        books.marks += SampleBooks.Mark("keeper", "bookmark-12", 12, "Read this to Ove")
+        open("$HERE, bookmarked")
+        compose.press("Edit the note of this page")
+        compose.onNodeWithContentDescription("Note").assertTextContains("Read this to Ove")
+        assertEquals(null, core.last("books.switchBookmark"))
+        // The button in the bar below the sheet has that for its name.
+        compose.onNodeWithText("Remove the bookmark").performClick()
+        compose.awaitGone("Save")
+        assertEquals("""{"bookId":"keeper","key":"bookmark-12","markId":"id-bookmark-12"}""", core.last("books.removeMark"))
+        awaitPages(HERE)
+    }
+
+    @Test
     fun theBookmarkInSightGoesAndComesBack() {
         books.pages["keeper"] = 9
         open("The Road North, 22\u00a0%, bookmarked")
@@ -372,7 +386,7 @@ class BookReaderFlowTest {
         books.pressMark("highlight-1")
         compose.press("Pink highlight")
         assertEquals("""{"bookId":"keeper","key":"highlight-1","markId":"id-highlight-1","color":"pink"}""", core.last("books.changeMark"))
-        compose.press("Remove")
+        compose.press("Remove the highlight")
         assertEquals("""{"bookId":"keeper","key":"highlight-1","markId":"id-highlight-1"}""", core.last("books.removeMark"))
         compose.press("Undo")
         compose.waitUntil(10_000) { books.marks.any { it.key == "highlight-1" } }
@@ -632,14 +646,14 @@ class BookReaderFlowTest {
     fun anEnlargedPictureHasTheWindowUntilSomebodyGoesBack() {
         open(withControls = false)
         books.enlarge("picture")
-        compose.await("Back to the page")
+        compose.await("Whole page")
         assertFalse("The bars stay away.", isThere("Contents and bookmarks"))
         back()
         assertEquals("{}", core.last("books.shrink"))
-        compose.awaitGone("Back to the page")
+        compose.awaitGone("Whole page")
         books.enlarge("table")
-        compose.press("Back to the page")
-        compose.awaitGone("Back to the page")
+        compose.press("Whole page")
+        compose.awaitGone("Whole page")
         awaitPages(HERE)
     }
 

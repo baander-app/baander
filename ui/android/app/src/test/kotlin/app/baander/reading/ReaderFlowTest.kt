@@ -61,6 +61,7 @@ import app.baander.openSearch
 import app.baander.pictureOfTop
 import app.baander.playing.SamplePlaying.showSong
 import app.baander.press
+import app.baander.pressKey
 import app.baander.readingOrder
 import app.baander.takes
 import app.baander.turnOnScreenReader
@@ -133,7 +134,7 @@ class ReaderFlowTest {
         open(shown = "Pages 12 and 13 of 64")
         for (page in 12..13) compose.onNodeWithText("${SampleReading.headlineOf(page)}.", substring = true).assertIsDisplayed()
         compose.press("View")
-        compose.press("Shift pairs")
+        compose.press("Move pairs by one page")
         awaitPages("Pages 11 and 12 of 64")
         // The pages have the whole window.
         assertEquals(0, compose.onAllNodes(hasText("Account and settings")).fetchSemanticsNodes().size)
@@ -145,7 +146,7 @@ class ReaderFlowTest {
         open()
         assertFalse(isThere("Pages 12 and 13 of 64"))
         compose.press("View")
-        assertEquals(0, compose.onAllNodes(hasText("Shift pairs")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Move pairs by one page")).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -531,6 +532,47 @@ class ReaderFlowTest {
         assertEquals(null, core.last("reading.goTo"))
         slider.performTouchInput { up() }
         awaitPages("Page 64 of 64")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun aPairIsOneStepOfTheSliderAndOneNameInTheField() {
+        compose.activity.turnOnScreenReader()
+        open(shown = "Pages 12 and 13 of 64")
+        field.assertTextContains("12–13")
+        val slider = compose.onNodeWithContentDescription("Page")
+        slider.performSemanticsAction(SemanticsActions.RequestFocus)
+        slider.performKeyInput { pressKey(Key.DirectionRight) }
+        awaitPages("Pages 14 and 15 of 64")
+        assertEquals("""{"step":8}""", core.last("reading.goTo"))
+        slider.performTouchInput {
+            down(center)
+            // Page 64 stands alone there, and the pair before it is one step away.
+            moveTo(centerRight - Offset(width / 32f, 0f))
+        }
+        compose.waitUntil("the pair under the finger", 10_000) { "62–63" in field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text }
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pages 62 and 63 of 64"))
+        slider.performTouchInput { up() }
+        awaitPages("Pages 62 and 63 of 64")
+        type("20")
+        pages("Pages 62 and 63 of 64").performTouchInput { click(center) }
+        awaitPages("Pages 20 and 21 of 64")
+        assertEquals("A typed number still means one page.", """{"page":20}""", core.last("reading.goTo"))
+    }
+
+    @Test
+    fun theLastEntryOfTheViewTellsWhatAFingerCanDo() {
+        open()
+        compose.press("View")
+        compose.onNodeWithText("Help").performScrollTo()
+        compose.press("Help")
+        assertEquals("""{"kind":"magazine"}""", core.last("reader.gestures"))
+        compose.await("Reading by touch")
+        compose.onNode(hasText("Double tap on a column") and hasText("Fit it to the window, and go back")).assertIsDisplayed()
+        compose.onNodeWithText("Two where they fit").assertDoesNotExist()
+        compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
+        compose.awaitGone("Reading by touch")
+        compose.onNodeWithText("Two where they fit").assertDoesNotExist()
     }
 
     @Test

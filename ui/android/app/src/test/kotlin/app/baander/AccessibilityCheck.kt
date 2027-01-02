@@ -83,6 +83,9 @@ private const val TV_SIZE = 38f
 
 private const val TEXT_CONTRAST = 4.5f
 
+/** The colors that the ring around what has the focus can have. */
+internal val RINGS = Mood.entries.flatMap { mood -> Accent.entries.map { palette(mood, it).ring } }.toSet()
+
 private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, out ComponentActivity>, private val leastSize: Float) {
     val problems = linkedSetOf<String>()
 
@@ -308,6 +311,8 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
     /** Every control has its turn, and shows it. */
     fun walk() {
         val wanted = read.filter { it.isControl && it.isEnabled && !it.waitsBelowPane }
+        // One that its list has thrown away no longer knows where it was.
+        val listed = wanted.filter { it.isListed }.map { it.id }.toSet()
         compose.runOnIdle {
             view.requestFocusFromTouch()
             val hasFocus = ClassParameter.from(Boolean::class.javaPrimitiveType, true)
@@ -316,7 +321,7 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
         val visited = mutableSetOf<Int>()
         val names = mutableSetOf<String>()
         // A list that has scrolled meanwhile makes a row again, which then has another number.
-        fun wasVisited(node: SemanticsNode) = node.id in visited || node.isListed && node.spoken in names
+        fun wasVisited(node: SemanticsNode) = node.id in visited || node.id in listed && node.spoken in names
         var misses = 0
         while (misses < 3 && visited.size < 200) {
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) compose.runOnIdle { view.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_TAB)) }
@@ -385,6 +390,5 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
         /** Compose's name for the number of the node that follows. */
         const val READ_BEFORE = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
         val CONTROLS = listOf(SemanticsActions.OnClick, SemanticsActions.SetProgress, SemanticsActions.SetText, SemanticsActions.CustomActions)
-        val RINGS = Mood.entries.flatMap { mood -> Accent.entries.map { palette(mood, it).ring } }.toSet()
     }
 }

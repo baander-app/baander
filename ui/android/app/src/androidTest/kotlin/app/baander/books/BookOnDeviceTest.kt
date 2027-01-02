@@ -285,15 +285,15 @@ class BookOnDeviceTest {
         open { scenario ->
             compose.waitUntil("the color of the page", 20_000) { shareOf(PAPER) > 0.2f }
             touch { enlargeThePicture() }
-            compose.waitUntil("the way back", 10_000) { words("Back to the page") }
+            compose.waitUntil("the way back", 10_000) { words("Whole page") }
             assertFalse("The bars stay away.", isThere("Contents and bookmarks"))
-            compose.onNode(hasText("Back to the page") and hasClickAction()).performClick()
-            compose.waitUntil("the page", 10_000) { !words("Back to the page") }
+            compose.onNode(hasText("Whole page") and hasClickAction()).performClick()
+            compose.waitUntil("the page", 10_000) { !words("Whole page") }
             // Back does the same, and the book stays open.
             touch { enlargeThePicture() }
-            compose.waitUntil("the way back", 10_000) { words("Back to the page") }
+            compose.waitUntil("the way back", 10_000) { words("Whole page") }
             back(scenario)
-            compose.waitUntil("the page", 10_000) { !words("Back to the page") }
+            compose.waitUntil("the page", 10_000) { !words("Whole page") }
             assertTrue(place().isNotEmpty())
         }
     }

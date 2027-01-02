@@ -3,19 +3,24 @@ package app.baander.reading
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -23,6 +28,7 @@ import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import app.baander.BaanderApplication
 import app.baander.MainActivity
 import app.baander.await
@@ -31,6 +37,7 @@ import app.baander.forgetServer
 import app.baander.platform.TestServer
 import app.baander.platform.json
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -64,6 +71,7 @@ class ReaderOnDeviceTest {
 
     /** The bookmarked pages of the issue. */
     private val bookmarks = CopyOnWriteArrayList<Int>()
+    private val notes = ConcurrentHashMap<Int, String>()
 
     /** What was sent of the highlight on page 5, while it is there. */
     @Volatile
@@ -203,6 +211,55 @@ class ReaderOnDeviceTest {
 
     private fun isThere(label: String) = compose.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty()
 
+    @Test
+    fun aRibbonWithWritingOpensItsNoteAndTheBookmarkGoesFromThere() = open {
+        val here = "Page 5 of $PAGES"
+        press("Bookmark page 5", here)
+        compose.waitUntil("the offer", 10_000) { compose.onAllNodes(hasText("Add a note") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("Add a note") and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("Note").performTextInput("Show this to Ove")
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
+        compose.waitUntil("the note", 10_000) { notes[5] == "Show this to Ove" }
+
+        press("Edit the note of page 5", "$here, bookmarked")
+        compose.onNodeWithContentDescription("Note").assertTextContains("Show this to Ove")
+        assertEquals("Nothing was removed.", listOf(5), bookmarks)
+        compose.onNode(hasText("Remove the bookmark") and hasClickAction()).performClick()
+        awaitPages(here)
+        compose.waitUntil("no bookmark", 10_000) { bookmarks.isEmpty() }
+    }
+
+    @Test
+    fun theWordsOfAPageAreReadInItsPlaceAndBackLeadsToThePage() = open { scenario ->
+        val here = "Page 5 of $PAGES"
+        press("View", here)
+        compose.onNode(hasText("Read as text") and hasClickAction()).performClick()
+        // The sheet has a window of its own, which gets the key.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitUntil("the words", 20_000) { compose.onAllNodes(hasText("harbour")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Page 5").assertExists()
+        back(scenario)
+        compose.waitUntil("the page", 10_000) { compose.onAllNodes(hasText("harbour")).fetchSemanticsNodes().isEmpty() }
+        pages(here).assertExists()
+    }
+
+    @Test
+    fun theTwoPagesOfAPairStandBesideEachOtherInTheOverviewToo() = open {
+        runBlocking { app.core.perform("reading.setView", "layout" to "two") }
+        try {
+            awaitPages("Pages 4 and 5 of $PAGES")
+            press("Pages and bookmarks", "Pages 4 and 5 of $PAGES")
+            fun tile(page: Int) = compose.onNode(hasContentDescription("Page $page") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+            compose.waitUntil("the overview", 10_000) { compose.onAllNodes(hasContentDescription("Page 4") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(tile(4).top, tile(5).top)
+            assertTrue(tile(4).right <= tile(5).left)
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+            assertEquals("Nothing stands beside the cover.", tile(3).left, tile(1).left)
+        } finally {
+            runBlocking { app.core.perform("reading.setView", "layout" to "automatic") }
+        }
+    }
+
     /** The middle of the word "harbour" on a page that fits the window. */
     private fun TouchInjectionScope.onTheWord(): Offset {
         val page = Size(minOf(width.toFloat(), height * 210f / 297), minOf(height.toFloat(), width * 297f / 210))
@@ -228,8 +285,8 @@ class ReaderOnDeviceTest {
         compose.waitUntil("its name", 10_000) { isThere("Green highlight, page 5, harbour") }
 
         pages(here).performTouchInput { click(onTheWord()) }
-        compose.waitUntil("the bar", 10_000) { isThere("Remove") }
-        compose.onNodeWithContentDescription("Remove").performClick()
+        compose.waitUntil("the bar", 10_000) { isThere("Remove the highlight") }
+        compose.onNodeWithContentDescription("Remove the highlight").performClick()
         compose.waitUntil("no highlight", 10_000) { highlight == null }
         compose.await("The highlight on page 5 was removed")
     }
@@ -286,8 +343,10 @@ class ReaderOnDeviceTest {
             path.startsWith("/api/reading/issues/issue-1/bookmarks/") -> {
                 val page = path.substringAfterLast('/').toInt()
                 bookmarks -= page
+                notes -= page
                 if (request.method == "DELETE") return MockResponse(code = 204)
                 bookmarks += page
+                Regex(""""note":"([^"]+)"""").find(request.body?.utf8().orEmpty())?.let { notes[page] = it.groupValues[1] }
                 json("""{"data":${mark(page)}}""")
             }
             path.endsWith("/text") -> json("""{"data":{"page":1,"text":"The harbour library opens its reading room again."}}""")
@@ -298,7 +357,7 @@ class ReaderOnDeviceTest {
     }
 
     private fun mark(page: Int) =
-        """{"publicId":"mark-$page","kind":"bookmark","page":$page,"note":null,"text":null,"color":null,"lines":null,"createdAt":"2026-12-30T20:00:00+00:00","updatedAt":"2026-12-30T20:00:00+00:00"}"""
+        """{"publicId":"mark-$page","kind":"bookmark","page":$page,"note":${notes[page]?.let { "\"$it\"" } ?: "null"},"text":null,"color":null,"lines":null,"createdAt":"2026-12-30T20:00:00+00:00","updatedAt":"2026-12-30T20:00:00+00:00"}"""
 
     private fun green() = """{"publicId":"highlight-1","kind":"highlight","page":5,"note":null,"text":"harbour","color":"green","lines":[[3000,5900,4000,6100]],
         "createdAt":"2026-12-31T10:00:00+00:00","updatedAt":"2026-12-31T10:00:00+00:00"}"""

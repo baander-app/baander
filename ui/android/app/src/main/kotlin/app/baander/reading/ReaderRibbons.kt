@@ -25,18 +25,29 @@ import androidx.compose.ui.unit.dp
 import app.baander.design.Button
 import app.baander.design.Ribbon
 import app.baander.design.RibbonButton
+import app.baander.viewing.Controls
+import app.baander.viewing.keepsThere
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-/** The corner of a page in sight, for its ribbon: [number] is that of the page, and its place is the [sheet] in the window. */
-internal class RibbonCorner(val number: Int, val isSet: Boolean, val label: String, val isAtLeft: Boolean, val sheet: Density.() -> IntRect)
+/**
+ * The corner of a page in sight, for its ribbon: [number] is that of the page, and its place is the [sheet] in the window. Where it
+ * [is a button][isButton], that can do what the one in the upper bar does for the same page, which is a [repetition][isRepeated].
+ */
+internal class RibbonCorner(
+    val number: Int, val isSet: Boolean, val label: String, val isAtLeft: Boolean, val isButton: Boolean, val isRepeated: Boolean, val sheet: Density.() -> IntRect,
+)
 
 private fun Density.ribbonOf(corner: RibbonCorner, width: Int, covered: Dp): Offset? = ribbonOf(corner.sheet(this), width.toFloat(), corner.isAtLeft, covered)
 
-/** Sets or removes the bookmark of each of two pages at its own corner, in front of the tap that turns there. */
+/** Takes the press at the corner of each page that has a button there, in front of the tap that turns. They belong to the [controls]. */
 @Composable
-internal fun RibbonButtons(corners: List<RibbonCorner>, covered: () -> Dp, onToggle: (Int) -> Unit, modifier: Modifier) = Layout(
-    content = { for (corner in corners) key(corner.number) { RibbonButton(corner.label, corner.isSet, { onToggle(corner.number) }) } },
+internal fun RibbonButtons(corners: List<RibbonCorner>, covered: () -> Dp, onPress: (Int) -> Unit, controls: Controls, modifier: Modifier) = Layout(
+    content = {
+        for (corner in corners) key(corner.number) {
+            RibbonButton(corner.label, corner.isSet, { onPress(corner.number) }, Modifier.keepsThere(controls), isRepeated = corner.isRepeated)
+        }
+    },
     modifier.fillMaxSize(),
 ) { buttons, window ->
     val drawn = buttons.map { it.measure(Constraints()) }

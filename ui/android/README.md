@@ -363,6 +363,7 @@ pages lie over it. `Kind.isOnTv` says which kinds a TV offers.
   request ends when nothing on the screen waits for it any more: the core signs one request after the other, and a
   cover that has scrolled away would delay those in sight.
   After an outage it asks again once the live connection is back, and after 30 seconds at the latest.
+  The picture of a page that the server has yet to draw comes with a time, after which it asks again.
 - **Actions.** `MusicActions` and `Viewing` ask the core to play, queue and change something, and `News` tells the
   person once what became of it.
 
@@ -416,16 +417,18 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **Buttons that turn.** A finger taps and swipes, so a `QuietButton` shows only for a screen reader, for the focus and while
   a mouse is at its side. Until then it takes no press from the page. The core says with `reader.pointer` where that side
   begins, and whether the way of the mouse brings the controls. They stay while it rests on one of them.
-- **View.** `ViewSheet` and `BookViewSheet` have the same rows of choices. The sheet takes 70 % of the height at most and
-  darkens nothing, because the page shows each choice.
+- **View.** `ViewSheet` and `BookViewSheet` have the same groups of choices in `EvenColumns`. The sheet takes 70 % of the height
+  at most and darkens nothing, because the page shows each choice. Its last entry, "Help", leads to the gestures of the core.
 - **Pages that scroll.** In the layout `scroll` the core says in `scroll` how high the strip of all pages is, and `sheets` has
   those in sight and four more on each side. `StripScroll` moves the window over them with Android's own throw, in the drawing
   alone, and tells `reading.scrolled` ten times in a second. When the core goes somewhere itself, `orders` grows and the window
   follows. `followFingers` takes a finger from the core once it moves the pages. Two fingers, a tap and words stay the core's.
-- **Read as text.** `PagesAsText` has the words of the shown pages in place of the pages, in the size that the member has chosen
-  for books. The core hears of each finger and turns as on the pages, until the text takes the finger to scroll. Only the app
-  knows whether the start or the end of the text is in sight, so it tells that with each key. While the bars are there the text
-  ends at them, so that nothing that gets the focus lies under them, and it stays where it is when they come or go.
+- **Read as text.** `PagesAsText` has the words of the shown pages in place of the pages, in the size that the member has
+  chosen for books. The core hears of each finger and turns as on the pages, until the text takes the finger to scroll. Only
+  the app knows whether the start or the end of the text is in sight, so it tells that with each key. While the bars are
+  there the text ends at them, so that nothing that gets the focus lies under them, and it stays where it is when they come
+  or go. A paragraph comes in pieces, of which those that a search has found get the outline that they have on the page, and
+  a step to them brings the first one to the middle between the bars.
 - **Panel.** `ReaderPanel` has the small pictures of all pages, the bookmarks and the search. It stands beside the pages,
   which tell the core their smaller room. Where the window has less than 880 dp, they would keep less than 560 dp, and the
   panel covers them. `isPanelOver` decides that for issues and books, and leaves out what Android's bars and the camera take
@@ -433,13 +436,18 @@ are in `app/src/main/kotlin/app/baander/reading`.
   takes 32 dp. The core keeps for the device which of the first two was open last.
 - **Small pictures.** `PageOverview` tells the core with `reading.overviewSight` which pages are in sight, and the core
   loads those while `reading.overview` is followed. The grid follows a turn only while it stands where `Following` has
-  put it, so that it stays where a member has scrolled it.
+  put it, so that it stays where a member has scrolled it. While the reader shows two pages, `InPairs` has an even number of
+  columns, and the rows of the core with the page 0 are empty places.
+- **Steps of the slider.** Two pages beside each other are one of its steps. While a finger holds it, `reading.nameStep` has what
+  the page field and a screen reader say for the step below it.
 - **Bookmarks and highlights.** `Marks` sets and removes them, for the reader and for the section Bookmarks. A note is written in a
-  `NoteSheet` in the shell, because the section Bookmarks needs it too. What was typed stays there until the server has it. Who
-  leaves the sheet with Back finds it at the same mark again, and "Cancel" forgets it.
-- **Ribbon of each page.** While the bars are there, `RibbonButtons` gives each of two pages beside each other a place of 48 dp at
-  its corner, ahead of the tap that turns there. `NoteOfferButton` hangs beside a new bookmark until the core ends the offer, and
-  stays when the bars go.
+  `NoteSheet` in the shell, because the section Bookmarks needs it too. What was typed stays there until the server has it or
+  somebody discards it, also when the sheet is left. A bookmark without a note shows the small picture of its page, and
+  `reading.marksSight` tells the core which rows need one.
+- **Ribbon of each page.** While the bars are there, `RibbonButtons` gives each corner that the core calls a button a place
+  of 48 dp, ahead of the tap that turns there. One with writing opens the note of its bookmark, where that can be removed
+  too. One that does what the button in the upper bar does is for a finger alone. `NoteOfferButton` hangs beside a new
+  bookmark until the core ends the offer, and stays when the bars go.
 - **Marks for other apps.** `MarksAsText` copies or shares all of them as the text that the core makes.
 - **Words.** The core reads the words of the shown pages, decides whether a finger selects, moves or turns, and gives boxes
   in shares of the page. `drawMarks` in `ReaderWords.kt` draws them over the picture: highlights, found words, the selection
@@ -507,12 +515,13 @@ no sections for those: `LibraryModel.sectionsOf` says which ones it has.
   loaded it is empty, because the engine sees that at once and offers to load it again. An error it would hear of after 45
   seconds. The client core ends a file that makes no progress for a minute.
 - **Pictures that take their time.** The browser view reads all files on a few threads, as few as six, and asks for the next
-  section on the same ones. `PictureLine` therefore lets three pictures wait for their bytes for as long as it takes.
-  Once they have for a second, every other one without bytes is given up. The page asks for it again when there is room. Until
-  then the picture has a mark, which the engine has to see within 200 ms, since it takes a picture without one for missing. So
-  when others have come into the line while the page was answering, it is asked again at once. The engine lays a section out for the last time when nothing of it is on its way any more,
-  so a section with pictures in line always has one that waits. When the page no longer has the section of a picture, that one
-  ends too. The pictures of a style sheet cannot be asked for again, and always wait.
+  section on the same ones. `PictureLine` therefore lets three pictures wait for their bytes for as long as it takes. Once
+  they have for a second, every other one without bytes is given up. The page asks for it again when there is room. Until
+  then the picture has a mark, which the engine has to see within 200 ms, since it takes a picture without one for missing.
+  So when others have come into the line while the page was answering, it is asked again at once. The engine lays a section
+  out for the last time when nothing of it is on its way any more, so a section with pictures in line always has one that
+  waits. When the page no longer has the section of a picture, that one ends too. The pictures of a style sheet cannot be
+  asked for again, and always wait.
 - **What the browser view cannot do.** It opens no other page, window or download, reads no file of the device, gets no
   permission, keeps no cookies and no storage, and looks up no address with Google. The scripts of the engine run in the page
   around a book. The book stands in a frame where no script runs, because the headers of its files and the engine's sandbox

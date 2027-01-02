@@ -11,7 +11,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -126,6 +129,19 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             press("Add a note")
             onNodeWithContentDescription("Note").performTextInput(NOTE)
         }),
+        ReaderNoteNotSaved("These words are not saved yet.", {
+            press("Harbour Weekly")
+            press("Edit the note of page 12")
+            onNodeWithContentDescription("Note").performTextInput(", and to Ghita")
+            press("Cancel")
+            press("Edit the note of page 12")
+        }, { bookmarks.getValue("harbour-53")[12] = "Show this to Ove" }),
+        ReaderNoted("of 64", { press("Harbour Weekly") }, { bookmarks.getValue("harbour-53")[12] = "Show this to Ove" }),
+        ReaderHelp("Reading by touch", {
+            press("Harbour Weekly")
+            press("View")
+            onNodeWithText("Help").performScrollTo().performClick()
+        }),
         ReaderNoteOfAHighlight("Cancel", { press("Harbour Weekly"); press("Note") }, { select(12, 0..4) }),
         ReaderPlaceNotSaved("Your place could not be saved yet.", { press("Harbour Weekly") }, { placeProblem = "Your place could not be saved yet." }),
         ReaderAtTheEnd("This is the newest issue.", { press("Harbour Weekly") }, {
@@ -157,6 +173,15 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         ReaderFinds("of 64", { find("harbour library"); press("Page 12") }, opened = Page.Reader("harbour-53", 12, "harbour library")),
         ReaderFindChosen("3 of 8 pages", { press("Harbour Weekly"); openSearch(); find("harbour"); press("Page 13") }),
         ReaderAsText("${SampleReading.headlineOf(12)}.", { press("Harbour Weekly"); press("View"); press("Read as text"); leaveTheSheet() }),
+        ReaderAsTextWithAFind("3 of 8 pages", {
+            press("Harbour Weekly")
+            openSearch()
+            find("harbour")
+            press("Page 13")
+            press("View")
+            press("Read as text")
+            leaveTheSheet()
+        }),
         ReaderAsTextInverted("${SampleReading.headlineOf(12)}.", { press("Harbour Weekly"); press("View"); press("Read as text"); leaveTheSheet() }, { view["paper"] = "inverted" }),
         ReaderScrolled("of 64", { press("Harbour Weekly") }, {
             view["layout"] = "scroll"
@@ -240,14 +265,14 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
                 Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
                 Sample.ReaderSelection, Sample.ReaderHighlights, Sample.ReaderHighlightOpen, Sample.ReaderHighlightRows, Sample.Highlights,
                 Sample.PublicationReadAll, Sample.ReaderComic, Sample.ReaderComicPages, Sample.ReaderPairFailed, Sample.ReaderSmallPicture,
-                Sample.ReaderAfterAJump, Sample.ReaderWithAScreenReader, Sample.ReaderNoteOffered, Sample.ReaderFindChosen, Sample.ReaderAsText, Sample.ReaderScrolled,
+                Sample.ReaderAfterAJump, Sample.ReaderWithAScreenReader, Sample.ReaderNoteOffered, Sample.ReaderFindChosen, Sample.ReaderAsText, Sample.ReaderScrolled, Sample.ReaderNoted,
             )
         private val inLargeText =
             listOf(
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderAfterAJumpToTheEnd, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView,
                 Sample.ReaderSelection, Sample.ReaderSelectionTooLong, Sample.ReaderHighlightRows, Sample.Highlights,
-                Sample.ReaderAsText, Sample.ReaderFindChosen, Sample.ReaderSearchBefore, Sample.ReaderAtTheEnd, Sample.ReaderNoteOffered,
+                Sample.ReaderAsText, Sample.ReaderFindChosen, Sample.ReaderSearchBefore, Sample.ReaderAtTheEnd, Sample.ReaderNoteOffered, Sample.ReaderNoteNotSaved, Sample.ReaderHelp,
                 Sample.PublicationReadAll, Sample.PublicationUnread, Sample.ReaderComic, Sample.ReaderComicView, Sample.Comics,
             )
 

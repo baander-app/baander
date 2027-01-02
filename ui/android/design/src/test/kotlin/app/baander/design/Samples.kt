@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -54,6 +55,7 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     Library(Form.Phone, { WithoutAndWithFocus { LibrarySample() } }),
     Player(Form.Phone, { WithoutAndWithFocus { PlayerSample() } }),
     Reading(Form.Phone, { WithoutAndWithFocus { ReadingSample() } }),
+    Passages(Form.Phone, { WithoutAndWithFocus { PassageSample() } }),
     Marks(Form.Phone, { WithoutAndWithFocus { MarksSample() } }),
     Bar(Form.Phone, { WithoutAndWithFocus { FloatingBarSample() } }),
     Books(Form.Phone, { WithoutAndWithFocus { BookSample() } }),
@@ -280,7 +282,7 @@ private fun LowBar(isAtTop: Boolean) = InLowBar(isAtTop) {
             WordButton("Pages", "Pages and bookmarks", {}, on = true)
             WordButton("View", "View", {})
         } else {
-            BarButton("Back to What the Ferryman Said about the Lamp", {}, Modifier.weight(1f), end = ", 38 %")
+            BarButton("Back to What the Ferryman Said about the Lamp,", {}, Modifier.weight(1f), end = " 38 %")
             BarButton("Next book", {}, name = "Winter Ferries")
             StepSlider(rememberStepChoice(12, 64, {}), "Page", "Page 12 of 64", Modifier.weight(1f))
         }
@@ -288,6 +290,21 @@ private fun LowBar(isAtTop: Boolean) = InLowBar(isAtTop) {
 }
 
 /** Issues of magazines, and the controls over their pages. */
+@Composable
+private fun PassageSample() = Stack {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val passage = listOf(
+            PassagePiece("…after a winter of repairs. The old ", isMatch = false),
+            PassagePiece("harbour", isMatch = true),
+            PassagePiece(" library <b>opens</b> its reading room again…", isMatch = false),
+        )
+        PassageRow("Page 3", passage, {})
+        PassageRow("Page 12", passage, {}, isSelected = true)
+        PassageRow("Page 100", passage, {}, isWide = true)
+        PassageRow("Page 9", emptyList(), {}, beside = { SmallPage(210f / 297, Modifier.width(32.dp)) {} })
+    }
+}
+
 @Composable
 private fun ReadingSample() = Stack {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -301,7 +318,7 @@ private fun ReadingSample() = Stack {
         CardSkeleton(Modifier.width(ArtworkShape.FrontPage.shelfWidth), ArtworkShape.FrontPage)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ToggleButton("Shift pairs", false, {})
+        ToggleButton("Move pairs", false, {})
         ToggleButton("Fit width", true, {})
     }
     StepSlider(rememberStepChoice(12, 64, {}), "Page", "Page 12 of 64")
@@ -311,17 +328,10 @@ private fun ReadingSample() = Stack {
             QuietButton(Lucide.ChevronLeft, "Previous page", {}, isAsked = true)
             NotFocused { QuietButton(Lucide.ChevronRight, "Next page", {}, isAsked = true, enabled = false) }
             RibbonButton("Bookmark page 13", isSet = false, {})
+            val colors = BaanderTheme.colors
+            val ribbon = Modifier.drawBehind { drawRibbon(Offset(14.dp.toPx(), 0f), colors.primary, colors.background, colors.primaryForeground) }
+            RibbonButton("Edit the note of page 14", isSet = true, {}, ribbon)
         }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val passage = listOf(
-            PassagePiece("…after a winter of repairs. The old ", isMatch = false),
-            PassagePiece("harbour", isMatch = true),
-            PassagePiece(" library <b>opens</b> its reading room again…", isMatch = false),
-        )
-        PassageRow("Page 3", passage, {})
-        PassageRow("Page 12", passage, {}, isSelected = true)
-        PassageRow("Page 100", passage, {}, isWide = true)
     }
 }
 
@@ -364,6 +374,11 @@ private fun FloatingBarSample() = Stack {
             }
         }
     }
+    FloatingBar(hasWords = true) {
+        WordButton("Copy", "Copy", {})
+        ColorButton(colors.getValue("Green"), "Green highlight", true, {})
+        WordButton("Note", "Edit the note", {})
+    }
 }
 
 /** What an open book adds: tabs in more than one row, chapters, a place without a number, the slider over all of it, and a note. */
@@ -376,10 +391,14 @@ private fun BookSample() = Stack {
         PassageRow("The Road North, 38 %", listOf(PassagePiece("…the lamp had burned all night", isMatch = false)), {}, role = TextRole.BodySm)
     }
     ShareSlider(rememberShareChoice(0.38f, {}, {}), "Place", "The Road North, 38 %", "")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    EvenColumns {
         OptionButton("Narrow", false, {})
         OptionButton("Normal", true, {})
+        OptionButton("Wide", false, {})
+    }
+    EvenColumns {
         OptionButton("Warm", false, {}, swatch = ReaderPaper.Warm)
+        OptionButton("Inverted, photos too", true, {}, swatch = Color.Black)
     }
     FloatingCard("Note 1", { Button("Go to the note", {}) }) {
         SetText(

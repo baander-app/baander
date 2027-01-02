@@ -34,7 +34,7 @@ data class OpenBook(
     override val leftTurn: Reader.Turn = Reader.Turn(),
     override val rightTurn: Reader.Turn = Reader.Turn(),
     val bookmark: Bookmark = Bookmark(),
-    /** "Back to The Road North" and ", 38 %", or nothing without a jump. */
+    /** "Back to The Road North," and " 38 %", or nothing without a jump. */
     val returnStart: String = "",
     val returnEnd: String = "",
     /** The member has read on from where the book opened. */
@@ -79,7 +79,10 @@ data class OpenBook(
         val height: Float,
         val text: String = "",
         val bookmarked: Boolean = false,
-        /** What its own ribbon does: "Bookmark the right page" */
+        /** Its bookmark when that has a note, as a row of the list of marks. */
+        val noted: Item? = null,
+        /** Whether its corner is a button, and what that does: "Bookmark the right page" */
+        val ribbonButton: Boolean = false,
         val bookmarkLabel: String = "",
         /** The outer corner, where its ribbon hangs, is the left one. */
         val ribbonAtLeft: Boolean = false,
@@ -93,7 +96,7 @@ data class OpenBook(
     @Serializable
     data class NoteOffer(val page: Int, val label: String, val rest: Long, val mark: Item)
 
-    /** "Back to the page" */
+    /** "Whole page" */
     @Serializable
     data class Enlarged(val part: String, val label: String)
 
@@ -101,7 +104,7 @@ data class OpenBook(
     data class Box(val left: Float, val top: Float, val width: Float, val height: Float)
 
     @Serializable
-    data class Bookmark(val set: Boolean = false, val label: String = "")
+    data class Bookmark(val set: Boolean = false, val label: String = "", val page: Int = 0)
 
     /** How every book looks on this device, and the part of the [panel] that was open last. */
     @Serializable

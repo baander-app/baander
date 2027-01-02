@@ -10,16 +10,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -34,7 +37,6 @@ import app.baander.books.MarkInBook
 import app.baander.core.Following
 import app.baander.core.Item
 import app.baander.core.News
-import app.baander.core.Shown
 import app.baander.design.ArtworkShape
 import app.baander.design.Button
 import app.baander.design.ButtonKind
@@ -42,6 +44,7 @@ import app.baander.design.ListRow
 import app.baander.design.MenuItem
 import app.baander.design.PassagePiece
 import app.baander.design.PassageRow
+import app.baander.design.SmallPage
 import app.baander.design.Space
 import app.baander.library.Cover
 import app.baander.library.LongRows
@@ -53,6 +56,7 @@ import app.baander.listening.Browsed
 import app.baander.listening.Browsing
 import app.baander.listening.acrossPage
 import app.baander.start.outdented
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Composable
@@ -113,9 +117,19 @@ internal fun MarksAsText(model: PagesModel, news: News) {
 /** The [bookmarks] and highlights of the open issue, by page. Those of the shown pages are marked. */
 @Composable
 internal fun IssueBookmarks(
-    model: PagesModel, news: News, bookmarks: Shown, marks: Marks, list: LazyListState, onChoose: (page: Int, mark: String?) -> Unit, first: FocusRequester, end: PaddingValues,
+    model: ReaderModel, news: News, marks: Marks, list: LazyListState, onChoose: (page: Int, mark: String?) -> Unit, first: FocusRequester, end: PaddingValues,
 ) {
+    val bookmarks = model.bookmarks
     Following(bookmarks)
+    LaunchedEffect(model, list) {
+        try {
+            snapshotFlow { list.layoutInfo.visibleItemsInfo.let { seen -> if (seen.isEmpty()) null else seen.first().index..seen.last().index } }
+                .distinctUntilChanged()
+                .collect(model::seeMarks)
+        } finally {
+            model.seeMarks(null)
+        }
+    }
     Readable(bookmarks) {
         val message = bookmarks.value?.text("message").orEmpty()
         if (message.isNotEmpty()) return@Readable Nothing(message)
@@ -132,12 +146,18 @@ internal fun IssueBookmarks(
                     lines = 2,
                     swatch = mark.swatch,
                     note = if (mark.isHighlight) mark.text("note") else "",
+                    beside = if (mark.isTrue("showsPage")) ({ PageOfMark(model, mark) }) else null,
                     menu = { markMenu(marks, mark) },
                 )
             }
         }
     }
 }
+
+/** The page of a bookmark without a note, which nothing else tells from the others. */
+@Composable
+private fun PageOfMark(model: ReaderModel, mark: Item) =
+    SmallPage(mark.number("aspect").toFloat(), Modifier.width(32.dp)) { SmallPicture(model, mark.pageToOpen, mark.number("picture").toInt()) }
 
 /** The bookmarks and highlights in all issues, or those in all books, the newest first. The field looks for words in their passages and notes. */
 @Composable
@@ -185,5 +205,5 @@ private fun MarkInIssue(mark: Item, ways: Ways) {
         shape = ArtworkShape.FrontPage,
         // The date of the issue stands at the end of its name.
         wraps = true,
-    ) { Cover(mark.text("coverUrl"), issue, whole = true) }
+    ) { Cover(mark.text("pictureUrl"), issue, whole = true) }
 }

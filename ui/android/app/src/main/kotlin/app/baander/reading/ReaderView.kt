@@ -1,20 +1,30 @@
 package app.baander.reading
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
+import app.baander.design.EvenColumns
 import app.baander.design.OptionButton
 import app.baander.design.ReaderMarks
 import app.baander.design.ReaderPaper
@@ -47,7 +57,7 @@ internal fun ViewSheet(model: ReaderModel, onDismiss: () -> Unit) {
     val reader = model.reader
     val choices = reader.viewChoices
     val headings = reader.viewHeadings
-    Sheet(stringResource(R.string.reader_view), onDismiss, showsPage = true) {
+    ViewOrHelp(model, onDismiss) {
         Options(headings.layout, choices.layout, reader.layout, { model.setView("layout", it) })
         if (reader.twoPages) ViewSwitch(stringResource(R.string.reader_shift_pairs), reader.shifted) { model.shiftPairs() }
         if (reader.offersText) ViewSwitch(stringResource(R.string.reader_as_text), reader.text != null, model::readAsText)
@@ -59,12 +69,38 @@ internal fun ViewSheet(model: ReaderModel, onDismiss: () -> Unit) {
     }
 }
 
+/** The sheet with the [choices] for what is open. Its last entry leads to what a finger can do there, in a sheet in its place. */
+@Composable
+internal fun ViewOrHelp(model: PagesModel, onDismiss: () -> Unit, choices: @Composable () -> Unit) {
+    var helps by rememberSaveable { mutableStateOf(false) }
+    if (helps) return GesturesSheet(model, onDismiss)
+    Sheet(stringResource(R.string.reader_view), onDismiss, showsPage = true) {
+        choices()
+        Box(Modifier.padding(start = 12.dp, top = 16.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth().height(1.dp).background(BaanderTheme.colors.border))
+        Button(stringResource(R.string.reader_help), { helps = true }, Modifier.padding(horizontal = 12.dp))
+    }
+}
+
+@Composable
+private fun GesturesSheet(model: PagesModel, onDismiss: () -> Unit) {
+    val gestures by produceState<Gestures?>(null, model) { value = model.gestures() }
+    val shown = gestures ?: return
+    Sheet(shown.title, onDismiss, showsPage = true) {
+        for ((hand, effect) in shown.rows) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}) {
+                Text(hand, TextRole.Body, weight = 500)
+                Text(effect, TextRole.Body, color = BaanderTheme.colors.mutedForeground)
+            }
+        }
+    }
+}
+
 /** Buttons that belong together, below their [title]. They stand beside each other, so that the page above them can be seen. */
 @Composable
 internal fun ViewGroup(title: String, modifier: Modifier = Modifier, buttons: @Composable () -> Unit) {
     val quiet = BaanderTheme.colors.mutedForeground
     Text(title, TextRole.BodySm, Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 4.dp), quiet, weight = 600, heading = true)
-    FlowRow(modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { buttons() }
+    EvenColumns(modifier.padding(horizontal = 12.dp).fillMaxWidth(), buttons)
 }
 
 @Composable

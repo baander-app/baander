@@ -49,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
@@ -109,6 +110,11 @@ class Covers(private val core: ClientCore, private val scope: CoroutineScope, li
                 val bytes = core.take("library.image", parametersOf("address" to key.address, "pixels" to key.size.width))
                 return withContext(Dispatchers.Default) { decode(bytes, key.size) }.also { pictures.put(key, it) }
             } catch (failure: ClientFailure) {
+                // The picture of a page that the server has yet to draw, which it says with the time that this takes.
+                failure.retryAfterSeconds?.takeIf { failure.status == 503 }?.let {
+                    delay(it.seconds.coerceAtMost(LIMIT))
+                    continue
+                }
                 // As the core tells an outage: no answer, or that of a gateway, which gives no reason.
                 val isAway = failure.status == null || failure.status in 502..504 && failure.reason == null
                 if (!isAway) return null

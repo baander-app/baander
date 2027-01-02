@@ -15,10 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -51,44 +53,58 @@ private fun DrawScope.ribbonAt(topLeft: Offset, scale: Float): Path {
     }
 }
 
-/** Draws a ribbon with [topLeft] as its corner. It is [scale] times as large as on a page of the reader. */
-fun DrawScope.drawRibbon(topLeft: Offset, fill: Color, edge: Color, scale: Float = 1f) {
+/**
+ * Draws a ribbon with [topLeft] as its corner. It is [scale] times as large as on a page of the reader. That of a bookmark with a
+ * note has three lines of [writing] in this color.
+ */
+fun DrawScope.drawRibbon(topLeft: Offset, fill: Color, edge: Color, writing: Color? = null, scale: Float = 1f) {
     val ribbon = ribbonAt(topLeft, scale)
     drawPath(ribbon, edge, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
     drawPath(ribbon, fill)
+    if (writing == null) return
+    for ((index, end) in Lines.withIndex()) {
+        fun at(x: Float) = topLeft + Offset(x.dp.toPx(), (8 + 5 * index).dp.toPx()) * scale
+        drawLine(writing, at(5.5f), at(end), 2.dp.toPx() * scale, StrokeCap.Round)
+    }
 }
 
-/** The place of one that is not there yet. It shows on white and on black paper, and the page through it. */
-private fun DrawScope.drawFaintRibbon(topLeft: Offset, fill: Color, line: Color) {
+/** Where the lines of writing end, in dp. */
+private val Lines = listOf(14.5f, 14.5f, 11f)
+
+/** The place of one that is not there yet, as its outline, so that it covers nothing of the page. It shows on white and on black paper. */
+private fun DrawScope.drawPlaceOfRibbon(topLeft: Offset, line: Color, edge: Color) {
     val ribbon = ribbonAt(topLeft, scale = 1f)
-    drawPath(ribbon, fill, alpha = 0.45f)
-    drawPath(ribbon, fill, style = Stroke(4.dp.toPx(), join = StrokeJoin.Round))
-    drawPath(ribbon, line, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+    drawPath(ribbon, edge, style = Stroke(4.dp.toPx(), join = StrokeJoin.Round))
+    drawPath(ribbon, line, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round))
 }
 
 /**
- * Sets or removes the bookmark of a page at the corner where its ribbon hangs, which the page draws below this while the
- * bookmark [isSet]. Without one a faint ribbon says where it would be.
+ * Takes the press at the corner of a page where the ribbon of its bookmark hangs, which the page draws below this while the
+ * bookmark [isSet]. Without one an outline says where it would be. One that [isRepeated] does what a button elsewhere does, which
+ * is enough for the keys and for a screen reader.
  */
 @Composable
-fun RibbonButton(label: String, isSet: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun RibbonButton(label: String, isSet: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, isRepeated: Boolean = false) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
     Box(
         modifier
             .size(TouchSize)
             .returnsHere()
+            .focusProperties { canFocus = !isRepeated }
+            .then(if (isRepeated) Modifier.clearAndSetSemantics {} else Modifier)
             .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             // The page shows through in every state.
             .states(interactions, Look.of(colors).copy(hover = Color.Transparent, pressed = Color.Transparent), ringOffset = -Ring.Width)
-            .drawBehind { if (!isSet) drawFaintRibbon(Offset((size.width - Ribbon.Size.width.toPx()) / 2, 0f), colors.background, colors.foreground) },
+            .drawBehind { if (!isSet) drawPlaceOfRibbon(Offset((size.width - Ribbon.Size.width.toPx()) / 2, 0f), colors.foreground, colors.background) },
     )
 }
 
 /**
  * A page of a publication among the others: a small picture in the proportions of the page, [aspect] wide by high, over its
- * [number]. [label] is its name for a screen reader. A page that [isMarked] has the ribbon of a bookmark.
+ * [number]. [label] is its name for a screen reader. A page that [isMarked] has the ribbon of a bookmark, with writing on it where
+ * that [has a note][hasNote].
  */
 @Composable
 fun PageTile(
@@ -99,6 +115,7 @@ fun PageTile(
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
     isMarked: Boolean = false,
+    hasNote: Boolean = false,
     picture: @Composable BoxScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors
@@ -117,18 +134,14 @@ fun PageTile(
         Arrangement.spacedBy(4.dp),
         Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspect)
-                .drawBehind { drawRect(colors.border, Offset(-1.dp.toPx(), -1.dp.toPx()), Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx())) }
-                .background(colors.muted)
-                .drawWithContent {
-                    drawContent()
-                    val width = (Ribbon.Size.width + Ribbon.Inset) * TILE_SCALE
-                    if (isMarked) drawRibbon(Offset(size.width - width.toPx(), 0f), colors.primary, colors.background, TILE_SCALE)
-                },
-            content = picture,
+        SmallPage(
+            aspect,
+            Modifier.fillMaxWidth().drawWithContent {
+                drawContent()
+                val width = (Ribbon.Size.width + Ribbon.Inset) * TILE_SCALE
+                if (isMarked) drawRibbon(Offset(size.width - width.toPx(), 0f), colors.primary, colors.background, colors.primaryForeground.takeIf { hasNote }, TILE_SCALE)
+            },
+            picture,
         )
         val quiet = if (interactions.isFilled(isSelected)) colors.stateMutedForeground else colors.mutedForeground
         Text(number, TextRole.MonoSm, Modifier.clearAndSetSemantics {}, if (isSelected) colors.foreground else quiet)
@@ -136,3 +149,16 @@ fun PageTile(
 }
 
 private const val TILE_SCALE = 0.6f
+
+/** The small [picture] of a page in its proportions, [aspect] wide by high. Until it is there the place shows its own surface. */
+@Composable
+fun SmallPage(aspect: Float, modifier: Modifier = Modifier, picture: @Composable BoxScope.() -> Unit) {
+    val colors = BaanderTheme.colors
+    Box(
+        modifier
+            .aspectRatio(aspect)
+            .drawBehind { drawRect(colors.border, Offset(-1.dp.toPx(), -1.dp.toPx()), Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx())) }
+            .background(colors.muted),
+        content = picture,
+    )
+}

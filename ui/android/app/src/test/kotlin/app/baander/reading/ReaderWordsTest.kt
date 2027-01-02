@@ -25,7 +25,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -100,7 +102,7 @@ class ReaderWordsTest {
         assertFalse(isThere("Copy"))
         select(1..3)
         val copy = compose.onNodeWithContentDescription("Copy").assertIsDisplayed().assertIsNotFocused()
-        assertFalse("Nothing is there to be removed.", isThere("Remove"))
+        assertFalse("Nothing is there to be removed.", isThere("Remove the highlight"))
         assertTrue("It covers no word.", copy.fetchSemanticsNode().boundsInRoot.bottom < placeOf(reader.selection!!.box).top)
     }
 
@@ -167,16 +169,16 @@ class ReaderWordsTest {
 
         compose.onNodeWithContentDescription("Green highlight, page 12, library opens its").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals("""{"key":"highlight-12-0"}""", core.last("reading.openHighlight"))
-        compose.waitUntil(10_000) { isThere("Remove") }
+        compose.waitUntil(10_000) { isThere("Remove the highlight") }
         compose.onNodeWithContentDescription("Copy").assertIsFocused()
         compose.onNodeWithContentDescription("Green highlight").assertIsSelected()
         compose.press("Pink highlight")
         assertEquals("""{"issueId":"harbour-53","markId":"highlight-12-0","color":"pink"}""", core.last("reading.changeMark"))
         compose.onNodeWithContentDescription("Pink highlight").assertIsSelected()
 
-        compose.press("Remove")
+        compose.press("Remove the highlight")
         compose.await("The highlight on page 12 was removed")
-        assertFalse(isThere("Remove"))
+        assertFalse(isThere("Remove the highlight"))
         compose.press("Undo")
         compose.waitUntil(10_000) { isThere("Pink highlight, page 12, library opens its") }
     }
@@ -230,6 +232,22 @@ class ReaderWordsTest {
         for (button in listOf("Yellow highlight", "Pink highlight", "Note")) compose.onNodeWithContentDescription(button).assertIsNotEnabled()
         compose.press("Copy")
         assertEquals("{}", core.last("reading.selectedText"))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun whereThePagesHaveTheRoomTheBarSaysWhatItDoesInWords() {
+        reading.highlight(12, "blue", 0..2)
+        compose.setContent { app.Content() }
+        compose.press("Reading")
+        compose.press("Harbour Weekly")
+        awaitPages("Pages 12 and 13 of 64")
+        compose.onNodeWithContentDescription("Blue highlight, page 12, library opens its").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil("the bar", 10_000) { isThere("Yellow highlight") }
+        for (word in listOf("Copy", "Note", "Remove")) compose.onNodeWithText(word).assertIsDisplayed()
+        assertEquals("It is in the upper bar, too.", 2, compose.onAllNodesWithText("Search").fetchSemanticsNodes().size)
+        // A screen reader still hears the whole of it.
+        for (name in listOf("Add a note", "Remove the highlight")) compose.onNodeWithContentDescription(name).assertIsDisplayed()
     }
 
     @Test

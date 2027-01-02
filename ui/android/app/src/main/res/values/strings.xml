@@ -200,8 +200,9 @@
     <string name="reader_search">Search this issue</string>
     <!-- How the pages look: the button, and the title of its sheet. -->
     <string name="reader_view">View</string>
+    <string name="reader_help">Help</string>
     <!-- Two pages stand side by side, and this moves the pairs by one page. -->
-    <string name="reader_shift_pairs">Shift pairs</string>
+    <string name="reader_shift_pairs">Move pairs by one page</string>
     <!-- Shows the words of a page in place of the page. -->
     <string name="reader_as_text">Read as text</string>
     <!-- Lead through what a search has found in an open issue or book, for a screen reader. -->
@@ -212,7 +213,6 @@
     <string name="reader_page">Page</string>
     <string name="reader_page_number">Page number</string>
     <!-- Page 12 of 64, while the slider is held. -->
-    <string name="reader_page_of">Page %1$d of %2$d</string>
     <!-- Stands behind the field with the number of a page: of 64 -->
     <string name="reader_of">of %1$d</string>
     <!-- The button on a page that could not be loaded. The client core names the page for a screen reader: Retry page 2 -->
@@ -236,6 +236,8 @@
     <!-- The title of the sheet in which a note is written: Page 40 -->
     <string name="note_page">Page %1$d</string>
     <string name="note_save">Save</string>
+    <string name="note_unsaved">These words are not saved yet.</string>
+    <string name="note_discard">Discard them</string>
 
     <!-- EPUB books. -->
     <string name="books_hint">Search books</string>

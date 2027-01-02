@@ -39,8 +39,12 @@ class BookMarks(private val core: ClientCore, private val news: News, private va
     fun highlight(color: String) = news.work { core.perform("books.highlight", "color" to color) }
     fun recolor(which: WhichMark, color: String) = news.work { core.perform("books.changeMark", *which.parameters, "color" to color) }
 
-    fun write(mark: Item) = write(mark.which, mark.title, mark.text("note"), if (mark.isHighlight) mark.text("text") else "")
-    fun write(which: WhichMark, title: String, note: String, passage: String) = notes.writeAt(which.name, title, note, passage) { core.call("books.changeMark", *which.parameters, "note" to it) }
+    fun write(mark: Item) =
+        if (mark.isHighlight) write(mark.which, mark.title, mark.text("note"), mark.text("text")) else write(mark.which, mark.title, mark.text("note"), "") { remove(mark) }
+
+    /** That of a bookmark can go with it, for which there is [onRemove]. */
+    fun write(which: WhichMark, title: String, note: String, passage: String, onRemove: (() -> Unit)? = null) =
+        notes.writeAt(which.name, title, note, passage, onRemove) { core.call("books.changeMark", *which.parameters, "note" to it) }
 
     /** For the words that are selected in the open book, which are called [title]. With the note they become a highlight in the first color. */
     fun writeForSelected(book: String, title: String, passage: String) = notes.writeAt("$book/$title/$passage", title, "", passage) { core.call("books.highlight", "color" to "yellow", "note" to it) }

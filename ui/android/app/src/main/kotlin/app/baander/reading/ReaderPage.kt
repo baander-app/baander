@@ -159,7 +159,7 @@ private fun OpenIssue(
             onChosen()
         }
         when (tab) {
-            PanelTab.Bookmarks -> IssueBookmarks(model, personal.news, model.bookmarks, personal.reading.marks, bookmarks, choose, first, end)
+            PanelTab.Bookmarks -> IssueBookmarks(model, personal.news, personal.reading.marks, bookmarks, choose, first, end)
             PanelTab.Search -> ReaderSearchList(
                 model,
                 found,
@@ -182,37 +182,37 @@ private fun OpenIssue(
     if (isChoosingView) ViewSheet(model) { isChoosingView = false }
 }
 
-/** Two pages beside each other have a ribbon each. What is offered for a new bookmark hangs at its page in every layout. */
+/** What is offered for a new bookmark hangs at its page in every layout, also where the corner is no button. */
 private fun cornersOf(reader: Reader, strip: StripScroll): PageCorners {
     if (reader.text != null) return PageCorners(emptyList(), null)
-    val shown = reader.sheets.filter { it.side == 0 }.flatMap { it.pages }
-    val corners = shown.map { page ->
-        RibbonCorner(page.page, page.bookmarked, page.bookmarkLabel, page.ribbonAtLeft) { placeOf(page.page, reader, strip.at)?.roundToIntRect() ?: IntRect.Zero }
+    val corners = reader.sheets.filter { it.side == 0 }.flatMap { it.pages }.map { page ->
+        val isRepeated = page.noted == null && page.page == reader.bookmark?.page
+        RibbonCorner(page.page, page.bookmarked, page.bookmarkLabel, page.ribbonAtLeft, page.ribbonButton, isRepeated) {
+            placeOf(page.page, reader, strip.at)?.roundToIntRect() ?: IntRect.Zero
+        }
     }
     val offer = reader.noteOffer
     val offered = corners.firstOrNull { it.number == offer?.page }
-    return PageCorners(
-        corners.takeIf { shown.size == 2 && reader.scroll == null }.orEmpty(), if (offer == null || offered == null) null else NoteOffer(offered, offer.label, offer.rest),
-    )
+    return PageCorners(corners.filter { it.isButton }, if (offer == null || offered == null) null else NoteOffer(offered, offer.label, offer.rest))
 }
 
-/** The way back after a jump, the slider, the page field and what leads through the finds. While the slider is held, it and the field tell the page that it would open. */
+/** The way back after a jump, the slider, the page field and what leads through the finds. While the slider is held, it and the field tell where it would lead. */
 @Composable
 private fun BottomBar(model: ReaderModel, room: ReaderRoom, back: String?, onDone: () -> Unit, modifier: Modifier) = LowerBar(room, modifier) {
     val reader = model.reader
-    val choice = rememberStepChoice(reader.page, reader.pageCount, model::goTo)
+    val choice = rememberStepChoice(reader.step, reader.stepCount, model::goToStep)
+    var named by remember { mutableStateOf<NamedStep?>(null) }
+    LaunchedEffect(model, choice.held) { named = choice.held?.let { model.nameStep(it) ?: named } }
     Row(
         Modifier.fillMaxWidth().padding(vertical = if (room.isLow) 0.dp else 6.dp), Arrangement.spacedBy(16.dp, Alignment.End), Alignment.CenterVertically,
     ) {
         if (reader.pageCount > 1) {
             // Its place stays free without a jump, so that the slider keeps its length below a finger.
             if (back != null) Box(Modifier.width(BackPlace)) { if (back.isNotEmpty()) WayBack(back, model::goBack) }
-            val held = choice.held
-            val state = if (held == null) reader.shownText else stringResource(R.string.reader_page_of, held, reader.pageCount)
-            StepSlider(choice, stringResource(R.string.reader_page), state, Modifier.weight(1f), mirrored = reader.rightToLeft)
+            StepSlider(choice, stringResource(R.string.reader_page), named?.shownText ?: reader.shownText, Modifier.weight(1f), mirrored = reader.rightToLeft)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PageField(choice.shown, if (choice.held == null) reader.pageText else "${choice.shown}", reader, model::goTo, onDone)
+            PageField(named?.page ?: reader.page, named?.pageText ?: reader.pageText, reader, model::goTo, onDone)
             Text(stringResource(R.string.reader_of, reader.pageCount), TextRole.MonoSm)
         }
         if (back != null) reader.findStrip?.let { FindStrip(it, model) }
@@ -236,7 +236,9 @@ private fun PageField(page: Int, shown: String, reader: Reader, onChoose: (Int) 
     }
     // As wide as the digits of the last page, or of the last two, and the edges of the field.
     val digits = "${reader.pageCount}".length.coerceAtLeast(2)
-    val width = with(LocalDensity.current) { (11 * if (reader.twoPages) 2 * digits + 1 else digits).sp.toDp() } + 34.dp
+    val count = if (reader.twoPages) 2 * digits + 1 else digits
+    // Android enlarges large type less than small type, so the digits are counted after that.
+    val width = with(LocalDensity.current) { 11.sp.toDp() } * count + 34.dp
     Field(
         field,
         stringResource(R.string.reader_page_number),

@@ -412,6 +412,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             for (mark in gone) removed[mark.key] = mark
             return """{"message":"$message","restore":{"bookId":"${gone.first().book}","marks":[${gone.joinToString { "\"${it.key}\"" }}]}}"""
         }
+        core.answer("reader.gestures") { """{"title":"Reading by touch","rows":[{"hand":"Swipe","effect":"Turn the page"},{"hand":"Tap on a picture or a table","effect":"Make it larger, and go back"}]}""" }
         change("switchBookmark") { asked ->
             val meant = asked["page"]?.jsonPrimitive?.int?.let { index -> inSight().elementAt(index) }
             val inSight = marks.filter { it.book == open.id && !it.isHighlight && if (meant == null) it.page in inSight() else it.page == meant }
@@ -458,6 +459,8 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     }
 
     private fun noteText(mark: Mark) = if (mark.note.isEmpty()) "Add a note" else "Edit the note"
+    private fun notedOn(page: Int) = marks.firstOrNull { it.book == open.id && !it.isHighlight && it.page == page && it.note.isNotEmpty() }
+    private fun labelOf(page: Int, name: String) = if (notedOn(page) != null) "Edit the note of $name" else if (isBookmarked(page)) "Remove the bookmark" else "Bookmark $name"
     private fun isBookmarked(page: Int) = marks.any { it.book == open.id && !it.isHighlight && it.page == page }
 
     private fun state(): String {
@@ -469,8 +472,8 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         val sheets = seen.joinToString { at ->
             val isRight = hasPair && (at % 2 == 1) != isMirrored
             """{"left":${if (isRight) wide else 0},"top":0,"width":$wide,"height":$height,"text":"${textOf(at)}",
-                "bookmarked":${isBookmarked(at)},
-                "bookmarkLabel":"${if (isBookmarked(at)) "Remove the bookmark" else if (hasPair) "Bookmark the ${if (isRight) "right" else "left"} page" else "Bookmark this page"}","ribbonAtLeft":${hasPair && !isRight}}"""
+                "bookmarked":${isBookmarked(at)},"noted":${notedOn(at)?.let(::row) ?: "null"},"ribbonButton":${hasPair || notedOn(at) != null},
+                "bookmarkLabel":"${labelOf(at, if (!hasPair) "this page" else if (isRight) "the right page" else "the left page")}","ribbonAtLeft":${hasPair && !isRight}}"""
         }
         val isMarked = seen.any(::isBookmarked)
         fun turn(goesOn: Boolean) =
@@ -480,7 +483,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         return """{$facts,"chapterText":"${titleAt(page)}","shareText":"${percent(seen.last)}","timeLeftText":"12 minutes left in this chapter",
             "share":${page / COUNT.toFloat()},"placeText":"${nameOf(page)}","shownText":"${nameOf(page)}${if (isMarked) ", bookmarked" else ""}","shownCount":$shownCount,
             "pages":[${if (width > 0) sheets else ""}],"rightToLeft":$isMirrored,"leftTurn":${turn(goesOn = isMirrored)},"rightTurn":${turn(goesOn = !isMirrored)},
-            "bookmark":{"set":$isMarked,"label":"${if (isMarked) "Remove the bookmark" else "Bookmark this page"}"},
+            "bookmark":{"page":0,"set":$isMarked,"label":"${if (isMarked) "Remove the bookmark" else "Bookmark this page"}"},
             ${returnName()},"controlsRest":$controlsRest,"turned":$turned,"fixed":$isFixed,"failedText":"$failedText",
             "wordCursor":$hasCursor,"viewChoices":{$CHOICES},
             "view":{${view.entries.joinToString { (name, value) -> "\"$name\":\"$value\"" }}},
@@ -489,7 +492,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
                 {"size":100,"label":"Back to 100 %","possible":${view["size"] != "100"}}],
             "selection":${selection(box)},"note":${if (hasNote) """{"title":"Note 1","goText":"Go to the note","box":$box,"paragraphs":$NOTE}""" else "null"},
             "link":$question,"taps":$taps,"wakes":${wakes + if (seen.last >= NOTES) 1 else 0},
-            "findStrip":$findStrip,"wayOn":$wayOn,"placeProblem":"$placeProblem","enlarged":${if (enlarged.isEmpty()) "null" else """{"part":"$enlarged","label":"Back to the page"}"""},
+            "findStrip":$findStrip,"wayOn":$wayOn,"placeProblem":"$placeProblem","enlarged":${if (enlarged.isEmpty()) "null" else """{"part":"$enlarged","label":"Whole page"}"""},
             "noteOffer":${offered?.takeIf { it in marks && it.page in seen }?.let { """{"page":${seen.indexOf(it.page)},"label":"Add a note","rest":8000,"mark":${row(it)}}""" }},"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
             "highlightColors":[{"value":"yellow","label":"Yellow highlight"},{"value":"green","label":"Green highlight"},{"value":"blue","label":"Blue highlight"},
                 {"value":"pink","label":"Pink highlight"}]}"""
@@ -499,7 +502,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     private fun returnName(): String {
         val before = jumps.lastOrNull() ?: return """"returnLabel":"","returnStart":"","returnEnd":"""""
         val label = "Back to ${nameOf(before)}"
-        val end = if (titleAt(before).isEmpty()) "" else ", ${percent(before)}"
+        val end = if (titleAt(before).isEmpty()) "" else " ${percent(before)}"
         return """"returnLabel":"$label","returnStart":"${label.removeSuffix(end)}","returnEnd":"$end""""
     }
 

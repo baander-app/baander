@@ -2,22 +2,32 @@ package app.baander.reading
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import app.baander.await
 import app.baander.barWith
+import app.baander.design.ReaderMarks
+import app.baander.openSearch
+import app.baander.pictureOfTop
 import app.baander.press
 import app.baander.pressKey
 import org.junit.Assert.assertEquals
@@ -61,6 +71,37 @@ class PagesAsTextTest {
         assertFalse("They have buttons of their own at their end.", compose.onAllNodesWithContentDescription("Next page").fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithText("Next page").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Page 13").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFindHasItsOutlineInTheTextAndAStepBringsItToTheMiddle() {
+        issue.open()
+        compose.openSearch()
+        compose.onNodeWithContentDescription("Words on the pages").performTextInput("harbour")
+        compose.press("Search the pages")
+        compose.press("Close")
+        compose.press("View")
+        compose.press("Read as text")
+        compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
+        fun hasOutline() = compose.pictureOfTop().run { (0..<height step 2).any { y -> (0..<width step 2).any { Color(getPixel(it, y)) == ReaderMarks.Light.find } } }
+        assertFalse("It stands below the edge of the window.", hasOutline())
+        compose.press("Next find")
+        assertEquals("""{"step":1}""", core.last("reading.stepFind"))
+        compose.waitUntil("the find", 10_000) { moved() > 0 }
+        compose.waitForIdle()
+        assertTrue(hasOutline())
+        val paragraph = compose.onAllNodesWithText("${SampleReading.WORDS}.")[SampleReading.FOUND_IN].getUnclippedBoundsInRoot()
+        // What leads to the next find stands on the lower bar.
+        val free = compose.barWith("Back").getUnclippedBoundsInRoot().bottom to compose.onNodeWithContentDescription("Next find").getUnclippedBoundsInRoot().top
+        // The word is in the first line of its paragraph, which is 29 dp high.
+        assertEquals(((free.first + free.second) / 2).value, paragraph.top.value + 14.5f, 2f)
+    }
+
+    @Test
+    fun aHeadlineIsOneForAScreenReaderToo() {
+        openText()
+        compose.onNode(hasText("${SampleReading.headlineOf(12)}.") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
+        compose.onAllNodes(hasText("${SampleReading.WORDS}.") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertCountEquals(0)
     }
 
     @Test

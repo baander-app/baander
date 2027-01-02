@@ -173,6 +173,7 @@ class SampleReading(private val core: FakeCore) {
         serveMarks()
         serveSearches()
         for (issue in issues) core.pictures["/fronts/${issue.id}"] = front(issue)
+        for ((issue, marked) in bookmarks) for (page in marked.keys) core.pictures["/api/reading/issues/$issue/pages/$page"] = picture(page)
         core.pageOf = { page, width ->
             val whole = if (issues.any { it.isComic && it.id == open?.text("issueId") }) comicPicture(page) else picture(page)
             if (page !in undrawn) whole else if (width == SMALL) smaller(whole) else null
@@ -280,8 +281,14 @@ class SampleReading(private val core: FakeCore) {
         }
         act("turn") { turn(it.text("step").toInt()) }
         serveWords()
+        answer("reading.nameStep") {
+            val pages = spreads()[it.text("step").toInt() - 1]
+            """{"page":${pages.first()},"pageText":"${pages.joinToString("–")}","shownText":"${if (pages.size == 1) "Page ${pages[0]}" else "Pages ${pages[0]} and ${pages[1]}"} of $COUNT"}"""
+        }
+        answer("reader.gestures") { """{"title":"Reading by touch","rows":[{"hand":"Swipe","effect":"Turn the page"},{"hand":"Double tap on a column","effect":"Fit it to the window, and go back"}]}""" }
+        act("marksSight") {}
         act("goTo") {
-            val wanted = it.text("page").toInt().coerceIn(1, COUNT)
+            val wanted = (it["step"]?.jsonPrimitive?.int?.let { step -> spreads()[step - 1].first() } ?: it.text("page").toInt()).coerceIn(1, COUNT)
             if (it["jump"]?.jsonPrimitive?.content == "false") {
                 turned = turned || wanted != page
             } else if (wanted !in inSight()) {
@@ -502,6 +509,14 @@ class SampleReading(private val core: FakeCore) {
     }
 
     private fun labelOf(page: Int, isMarked: Boolean) = if (isMarked) "Remove the bookmark of page $page" else "Bookmark page $page"
+
+    /** The ribbon of a [page], which opens a note where there is one. Of two pages each has a button, and of one only for that. */
+    private fun ribbonOf(page: Int, isPair: Boolean, marked: Set<Int>): String {
+        val note = bookmarks[openIssue.id].orEmpty()[page].orEmpty()
+        val noted = if (note.isEmpty()) "null" else bookmarkRow(openIssue.id, page, note)
+        val label = if (note.isEmpty()) labelOf(page, page in marked) else "Edit the note of page $page"
+        return """"bookmarked":${page in marked},"noted":$noted,"ribbonButton":${!isScrolled && (isPair || note.isNotEmpty())},"bookmarkLabel":"$label""""
+    }
     private fun labelOf(mark: Highlight) = "${mark.color.replaceFirstChar(Char::uppercase)} highlight, page ${mark.page}, ${textOf(mark.page, mark.words)}"
 
     private fun selection(): String {
@@ -525,16 +540,21 @@ class SampleReading(private val core: FakeCore) {
     private fun serveMarks() = with(core) {
         serve("reading.overview") { asked ->
             val marked = bookmarks[asked.text("issueId")].orEmpty()
-            val rows = (1..COUNT).joinToString {
-                val label = "Page $it${if (it in marked) ", bookmarked" else ""}"
-                """{"key":"$it","page":$it,"number":"$it","aspect":${if (it == WIDE) 2 * A4 else A4},"shown":${it in inSight()},"bookmarked":${it in marked},"label":"$label",
-                    "picture":${if (it in failed) 0 else 240},"failed":${it in failed}}"""
+            fun row(page: Int): String {
+                val label = "Page $page${if (page in marked) ", bookmarked" else ""}"
+                return """{"key":"$page","page":$page,"number":"$page","aspect":${if (page == WIDE) 2 * A4 else A4},"shown":${page in inSight()},"bookmarked":${page in marked},
+                    "hasNote":${marked[page].orEmpty().isNotEmpty()},"label":"$label","picture":${if (page in failed) 0 else 240},"failed":${page in failed}}"""
             }
-            """{"loading":false,"current":$page,"rightToLeft":$isMirrored,"pages":[$rows]}"""
+            fun beside(page: Int) = """{"key":"beside-$page","page":0}"""
+            val isPaired = hasPairs && !isScrolled
+            val rows = if (!isPaired) (1..COUNT).map(::row) else spreads().flatMap { pages ->
+                if (pages.size == 2) pages.map(::row) else if (pages[0] == 1) listOf(beside(1), row(1)) else listOf(row(pages[0]), beside(pages[0]))
+            }
+            """{"loading":false,"current":$page,"rightToLeft":$isMirrored,"paired":$isPaired,"pages":[${rows.joinToString()}]}"""
         }
         serve("reading.marks") { asked ->
             val id = asked.text("issueId")
-            val rows = bookmarks[id].orEmpty().map { (page, note) -> page to mark(id, page, note, "Bookmark, page $page") } +
+            val rows = bookmarks[id].orEmpty().map { (page, note) -> page to bookmarkRow(id, page, note) } +
                 highlights.filter { it.issue == id }.map { it.page to highlight(it, labelOf(it)) }
             marks(rows.sortedBy { it.first }.map { it.second }, NO_MARKS)
         }
@@ -544,10 +564,11 @@ class SampleReading(private val core: FakeCore) {
             val rows = found.map { (issue, bookmark) ->
                 val (page, note) = bookmark
                 val name = nameOf(issue)
-                mark(issue.id, page, note, "$name, page $page", ""","issueName":"$name","coverUrl":"/fronts/${issue.id}"""")
+                val picture = if (note.isEmpty()) "/api/reading/issues/${issue.id}/pages/$page" else "/fronts/${issue.id}"
+                mark(issue.id, page, note, "$name, page $page", ""","issueName":"$name","coverUrl":"/fronts/${issue.id}","pictureUrl":"$picture"""")
             } + highlights.filter { words in textOf(it.page, it.words) + it.note }.map {
                 val name = nameOf(issues.first { issue -> issue.id == it.issue })
-                highlight(it, "$name, ${labelOf(it)}", ""","issueName":"$name","coverUrl":"/fronts/${it.issue}"""")
+                highlight(it, "$name, ${labelOf(it)}", ""","issueName":"$name","coverUrl":"/fronts/${it.issue}","pictureUrl":"/fronts/${it.issue}"""")
             }
             marks(rows, if (words.isEmpty()) NO_MARKS else "No bookmark has these words.")
         }
@@ -594,6 +615,10 @@ class SampleReading(private val core: FakeCore) {
         """{"key":"${mark.id}","markId":"${mark.id}","issueId":"${mark.issue}","page":${mark.page},"openPage":${mark.page},"kind":"highlight","color":"${mark.color}",
             "title":"Page ${mark.page}","note":"${mark.note}","text":"${textOf(mark.page, mark.words)}","label":"$label",
             "shown":${mark.issue == open?.text("issueId") && mark.page in inSight()}$more}"""
+
+    /** One without a note has the small picture of its page. */
+    private fun bookmarkRow(id: String, page: Int, note: String) =
+        mark(id, page, note, "Bookmark, page $page", if (note.isEmpty()) ""","showsPage":true,"aspect":$A4,"picture":240,"failed":false""" else "")
 
     private fun mark(id: String, page: Int, note: String, label: String, more: String = "") =
         """{"key":"$id/bookmark-$page","markId":"$id-$page","issueId":"$id","page":$page,"openPage":${minOf(page, COUNT)},"kind":"bookmark","title":"Page $page",
@@ -741,7 +766,7 @@ class SampleReading(private val core: FakeCore) {
         val sheets = if (width == 0f) emptyList() else if (isScrolled) {
             (shown.first() - 4..shown.last() + 4).filter { it in 1..COUNT }.map { stripSheet(it, if (it in shown) 0 else if (it < shown.first()) -1 else 1, marked.keys) }
         } else (-1..1).mapNotNull { side -> all.getOrNull(at + side)?.let { sheet(it, side, marked.keys) } }
-        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageText":"${if (shown.size == 1 || isScrolled) "$page" else shown.joinToString("–")}","pageCount":$COUNT,"shownText":"$text of $COUNT$sign","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
+        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageText":"${if (shown.size == 1 || isScrolled) "$page" else shown.joinToString("–")}","pageCount":$COUNT,"step":${if (isScrolled) page else at + 1},"stepCount":${if (isScrolled) COUNT else all.size},"shownText":"$text of $COUNT$sign","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
             "bookmark":{"page":$page,"set":${page in marked},"note":"${marked[page].orEmpty()}","label":"$label","pending":false},
             "returnPage":${jumps.lastOrNull() ?: 0},"returnLabel":"${jumps.lastOrNull()?.let { "Back to page $it" }.orEmpty()}",
             "direction":"${if (issue.isMirrored) "rightToLeft" else "leftToRight"}","rightToLeft":${issue.isMirrored},
@@ -770,8 +795,16 @@ class SampleReading(private val core: FakeCore) {
     /** The words of the shown pages as paragraphs. */
     private fun textOf(shown: List<Int>): String {
         val pages = shown.joinToString { page ->
-            val paragraphs = if (page in wordless) emptyList() else listOf(headlineOf(page)) + List(12) { WORDS }
-            """{"page":$page,"title":"Page $page","paragraphs":[${paragraphs.joinToString { "\"$it.\"" }}],"message":""}"""
+            // What was searched for is found once, far down on the page.
+            fun pieces(text: String, isFound: Boolean): String {
+                val at = if (isFound && words.isNotEmpty() && page in foundPages) text.indexOf(words, ignoreCase = true) else -1
+                if (at < 0) return """{"text":"$text"}"""
+                return """{"text":"${text.take(at)}"},{"text":"${text.substring(at, at + words.length)}","match":true},{"text":"${text.drop(at + words.length)}"}"""
+            }
+            val paragraphs = if (page in wordless) emptyList() else {
+                listOf("""{"headline":true,"pieces":[${pieces("${headlineOf(page)}.", false)}]}""") + List(12) { """{"pieces":[${pieces("$WORDS.", it == FOUND_IN)}]}""" }
+            }
+            """{"page":$page,"title":"Page $page","paragraphs":[${paragraphs.joinToString()}],"message":"","findsChosen":${chosenFind == page}}"""
         }
         val sizes = """"sizeHeading":"Text size, $textSize\u00a0%","sizeSteps":[{"size":110,"label":"Larger","possible":true},{"size":90,"label":"Smaller","possible":true},
             {"size":100,"label":"Back to 100 %","possible":${textSize != 100}}]"""
@@ -798,7 +831,7 @@ class SampleReading(private val core: FakeCore) {
             }
             val words = if (side == 0 && !openIssue.isComic) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
             val place = if (isMirrored) pages.lastIndex - index else index
-            """{"page":$page,"left":${place * each},"width":$each,"bookmarked":${page in marked},"bookmarkLabel":"${labelOf(page, page in marked)}","ribbonAtLeft":${pages.size > 1 && place == 0},${marksOn(page)}$picture$words}"""
+            """{"page":$page,"left":${place * each},"width":$each,${ribbonOf(page, pages.size > 1, marked)},"ribbonAtLeft":${pages.size > 1 && place == 0},${marksOn(page)}$picture$words}"""
         }
         return """{"key":"${pages.joinToString("-")}","side":$side,"offset":${(if (isMirrored) -side else side) * (width + 16)},"left":${(width - wide) / 2},"top":${maxOf(0f, (height - high) / 2)},
             "width":$wide,"height":$high,"pages":[$drawn]$lost}"""
@@ -873,7 +906,10 @@ class SampleReading(private val core: FakeCore) {
             Triple("…says the new ", "harbourmaster", ", who counts the masts <b>every</b> morning before the ferry leaves…"),
             Triple("", "Harbour", " news: the lighthouse is painted, and the mail boat sails at noon on weekdays…"),
         )
-        private const val WORDS = "The harbour library opens its reading room again after a winter of repairs and volunteers carried every shelf back by hand while the town band played on the quay"
+        /** The paragraph that has the words of a search, when a page is read as text. */
+        const val FOUND_IN = 8
+
+        const val WORDS = "The harbour library opens its reading room again after a winter of repairs and volunteers carried every shelf back by hand while the town band played on the quay"
 
         private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
 

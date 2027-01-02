@@ -226,12 +226,16 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
     }
 }
 
-/** Two pages beside each other have a ribbon each. What is offered for a new bookmark hangs at its page in every layout. */
+/** What is offered for a new bookmark hangs at its page in every layout, also where the corner is no button. */
 private fun cornersOf(book: OpenBook, inset: StageInset): PageCorners {
-    val corners = book.pages.mapIndexed { index, page -> RibbonCorner(index, page.bookmarked, page.bookmarkLabel, page.ribbonAtLeft) { page.sheetIn(this, inset) } }
+    val corners = book.pages.mapIndexed { index, page ->
+        RibbonCorner(index, page.bookmarked, page.bookmarkLabel, page.ribbonAtLeft, page.ribbonButton, isRepeated = page.noted == null && index == book.bookmark?.page) {
+            page.sheetIn(this, inset)
+        }
+    }
     val offer = book.noteOffer
     val offered = corners.getOrNull(offer?.page ?: -1)
-    return PageCorners(corners.takeIf { it.size == 2 }.orEmpty(), if (offer == null || offered == null) null else NoteOffer(offered, offer.label, offer.rest))
+    return PageCorners(corners.filter { it.isButton }, if (offer == null || offered == null) null else NoteOffer(offered, offer.label, offer.rest))
 }
 
 /** Leads back from what is enlarged, at the lower edge where a thumb is. */

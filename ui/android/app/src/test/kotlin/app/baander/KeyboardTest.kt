@@ -3,6 +3,7 @@ package app.baander
 import android.view.KeyEvent
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -559,6 +560,32 @@ class KeyboardTest {
         compose.await("Continue reading")
     }
 
+    /** Whether a ring runs along the left edge of the window. */
+    private fun hasRingAroundThePages(): Boolean {
+        compose.waitForIdle()
+        val picture = compose.pictureOfTop()
+        val at = (3 * compose.density.density).toInt()
+        val heights = picture.height / 4..picture.height / 2
+        return heights.count { Color(picture.getPixel(at, it)) in RINGS } > heights.count() / 2
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theRingAroundThePagesIsForTheTabKeyAndGoesWhenSomebodyReadsOn() {
+        openIssue()
+        assertFalse("Nobody has used the key.", hasRingAroundThePages())
+        fun toThePages() = generateSequence { tab().let { focused } }.take(60).first { it.startsWith("Page ") && it.endsWith(" of 64") }
+        assertEquals("Page 12 of 64", toThePages())
+        assertTrue(hasRingAroundThePages())
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.waitForIdle()
+        assertFalse(compose.onAllNodes(hasContentDescription("Next page")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("It stays when the bars go.", hasRingAroundThePages())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Page 13 of 64", focused)
+        assertFalse(hasRingAroundThePages())
+    }
+
     @Test
     @Config(qualifiers = PHONE)
     fun theNoteOfANewBookmarkWaitsWhileItHasTheFocus() {
@@ -603,6 +630,9 @@ class KeyboardTest {
         tab()
         tab()
         assertEquals("Save", focused)
+        tab()
+        assertEquals("What takes the bookmark away comes last.", "Remove the bookmark", focused)
+        press(KeyEvent.KEYCODE_TAB, isShift = true)
         enter()
         compose.awaitGone("Save")
         assertTrue(focused, focused.endsWith(bookmark))
@@ -653,7 +683,7 @@ class KeyboardTest {
         enter()
         assertEquals("Copy", focused)
         repeat(7) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        assertEquals("Remove", focused)
+        assertEquals("Remove the highlight", focused)
         enter()
         compose.await("The highlight on page 12 was removed")
         assertEquals("Page 12 of 64", focused)

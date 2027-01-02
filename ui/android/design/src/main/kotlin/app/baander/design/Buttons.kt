@@ -350,7 +350,7 @@ fun ToggleButton(label: String, on: Boolean, onClick: () -> Unit, modifier: Modi
 
 /** A [word] in a bar that does what an [IconButton] does, with its whole [name] for a screen reader. */
 @Composable
-fun WordButton(word: String, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean? = null) {
+fun WordButton(word: String, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean? = null, enabled: Boolean = true) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
     val isOn = on == true
@@ -358,10 +358,11 @@ fun WordButton(word: String, name: String, onClick: () -> Unit, modifier: Modifi
     val reach = LocalReach.current
     Box(
         modifier
+            .alpha(if (enabled) 1f else DisabledAlpha)
             .reaching(reach)
             .defaultMinSize(TouchSize, TouchSize)
             .returnsHere()
-            .press(interactions, on, enabled = true, onClick)
+            .press(interactions, on, enabled, onClick)
             .then(if (name == word) Modifier else Modifier.semantics { contentDescription = name })
             .within(reach)
             .states(interactions, Look.of(colors, isSelected = isOn)),
@@ -383,7 +384,8 @@ fun OptionButton(label: String, isChosen: Boolean, onChoose: () -> Unit, modifie
             .defaultMinSize(TouchSize, TouchSize)
             .selectable(isChosen, interactions, indication = null, role = Role.RadioButton, onClick = onChoose)
             .states(interactions, Look.of(colors, rest = colors.secondary, isSelected = isChosen)),
-        contentAlignment = Alignment.Center,
+        // Swatches below each other stand in line.
+        contentAlignment = if (swatch == null) Alignment.Center else Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (swatch != null) Swatch(swatch, 16.dp)

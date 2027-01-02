@@ -1315,7 +1315,7 @@ console. A device that the system calls a TV has the TV's.
   apps shows the window.
 - Placeholders hold still while content loads, because a pulse takes longer than the
   120ms that a motion may.
-- The Android app bundles Geist and Geist Mono. Text in other scripts uses the system's
+- The Android app bundles Geist and Geist Mono, and for books Literata and Atkinson Hyperlegible Next. Text in other scripts uses the system's
   Noto fonts for now.
 
 ### Phone

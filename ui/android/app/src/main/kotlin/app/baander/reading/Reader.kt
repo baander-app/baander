@@ -40,6 +40,9 @@ data class Reader(
     /** "12", or "12–13" for two pages. */
     val pageText: String = "",
     val pageCount: Int = 1,
+    /** Where the slider stands, from 1 on. Two pages beside each other are one step of it. */
+    val step: Int = 1,
+    val stepCount: Int = 1,
     /** "Pages 2 and 3 of 64" */
     val shownText: String = "",
     /** Pages, sheets and their names keep the order of reading, also in an issue that is read from right to left. */
@@ -152,7 +155,10 @@ data class Reader(
         override val retryLabel: String = "",
         val text: String = "",
         val bookmarked: Boolean = false,
-        /** What its own ribbon does: "Bookmark page 41" */
+        /** Its bookmark when that has a note, as a row of the list of marks. */
+        val noted: Item? = null,
+        /** Whether its corner is a button, and what that does: "Bookmark page 41" */
+        val ribbonButton: Boolean = false,
         val bookmarkLabel: String = "",
         /** The outer corner, where its ribbon hangs, is the left one. */
         val ribbonAtLeft: Boolean = false,
@@ -235,9 +241,16 @@ data class Reader(
     @Serializable
     data class SizeStep(val size: Int, val label: String, val possible: Boolean = false)
 
-    /** Those of "Page 12", or a [message] while there are none. */
+    /** Those of "Page 12", or a [message] while there are none. Somebody has stepped to its finds when they are [chosen][findsChosen]. */
     @Serializable
-    data class PageText(val page: Int, val title: String, val paragraphs: List<String> = emptyList(), val message: String = "")
+    data class PageText(val page: Int, val title: String, val paragraphs: List<Paragraph> = emptyList(), val message: String = "", val findsChosen: Boolean = false)
+
+    @Serializable
+    data class Paragraph(val headline: Boolean = false, val pieces: List<Piece> = emptyList())
+
+    /** One that is a [match] is what somebody has searched for. */
+    @Serializable
+    data class Piece(val text: String, val match: Boolean = false)
 
     /** There is no [direction] to choose for most magazines. */
     @Serializable
@@ -255,17 +268,26 @@ data class Reader(
     data class ViewChoice(val value: String, val label: String)
 }
 
-/** The state `reading.overview`: every page of the issue, also before its small picture is there. */
+/** What the step of the slider under a finger leads to: "20–21" for the page field, and "Pages 20 and 21 of 64". */
 @Serializable
-data class Overview(val pages: List<Page> = emptyList(), val current: Int = 0, val rightToLeft: Boolean = false) {
+data class NamedStep(val page: Int, val pageText: String, val shownText: String)
+
+/**
+ * The state `reading.overview`: every page of the issue, also before its small picture is there. While the reader shows two pages,
+ * they are [paired]: the two of a pair stand beside each other, and a row with the page 0 is a place beside one that stands alone.
+ */
+@Serializable
+data class Overview(val pages: List<Page> = emptyList(), val current: Int = 0, val rightToLeft: Boolean = false, val paired: Boolean = false) {
     /** The server has drawn the [picture] that wide. It is 0 for one that is not there. */
     @Serializable
     data class Page(
         val page: Int,
+        val key: String = "$page",
         val number: String = "$page",
-        val aspect: Float,
+        val aspect: Float = 1f,
         val shown: Boolean = false,
         val bookmarked: Boolean = false,
+        val hasNote: Boolean = false,
         val label: String = "",
         val picture: Int = 0,
     )
@@ -377,6 +399,13 @@ class ReaderModel(
 
     /** To a page, where the highlight with the id of a [mark] comes into sight. */
     fun goTo(page: Int, mark: String? = null) = act("goTo", "page" to page, "markId" to mark)
+    fun goToStep(step: Int) = act("goTo", "step" to step)
+
+    suspend fun nameStep(step: Int): NamedStep? = try {
+        core.call<NamedStep>("reading.nameStep", "step" to step)
+    } catch (_: ClientFailure) {
+        null
+    }
 
     /** The keys that are pressed while the [text][Reader.text] is there. Only who shows it knows what of it is in sight. */
     val textKeys = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -404,11 +433,10 @@ class ReaderModel(
         if (bookmark.set) marks.remove(id, bookmark.page, bookmark.note) else marks.set(id, bookmark.page)
     }
 
-    /** The same for one of the shown pages, whose note comes back with it. */
-    override fun toggleBookmarkOf(page: Int) {
+    override fun pressRibbon(page: Int) {
         val shown = reader.sheets.firstNotNullOfOrNull { sheet -> sheet.pages.firstOrNull { it.page == page } } ?: return
-        val note = bookmarks.rows.firstOrNull { !it.isHighlight && it.pageNumber == page }?.text("note").orEmpty()
-        if (shown.bookmarked) marks.remove(id, page, note) else marks.set(id, page)
+        val noted = shown.noted
+        if (noted != null) marks.write(id, page, noted.text("note")) else if (shown.bookmarked) marks.remove(id, page, "") else marks.set(id, page)
     }
 
     override fun writeOfferedNote() {
@@ -424,6 +452,9 @@ class ReaderModel(
 
     /** The pages from [first] to [last] are in sight. */
     fun seeOverview(first: Int, last: Int) = act("overviewSight", "first" to first, "last" to last)
+
+    /** The rows of the bookmarks that are in [sight], for their small pictures, or none of them. */
+    fun seeMarks(sight: IntRange?) = act("marksSight", "first" to sight?.first, "last" to sight?.last)
     fun touch(phase: String, finger: Long, x: Float, y: Float, time: Long, isMouse: Boolean) =
         act("touch", "phase" to phase, "id" to finger, "x" to x, "y" to y, "time" to time, "mouse" to isMouse)
 
@@ -470,6 +501,7 @@ class ReaderModel(
     override fun stepFind(step: Int) = act("stepFind", "step" to step)
     fun goToFind(page: Int) = act("goToFind", "page" to page)
     override suspend fun marksText() = core.textOrNull("reading.marksText")
+    override suspend fun gestures() = core.gesturesOn(reader.issue?.text("kind").orEmpty())
 
     /** Chooses how large the type of the words is, which books have as well. */
     fun setTextSize(size: Int) {

@@ -19,6 +19,7 @@ import app.baander.core.watch
 import app.baander.reading.LastSearches
 import app.baander.reading.MouseOverPages
 import app.baander.reading.PagesModel
+import app.baander.reading.gesturesOn
 import app.baander.reading.stepped
 import app.baander.reading.textOrNull
 import kotlinx.coroutines.CompletableDeferred
@@ -192,8 +193,9 @@ class BookReaderModel(
         marks.switchBookmark()
     }
 
-    override fun toggleBookmarkOf(page: Int) {
-        marks.switchBookmark(page)
+    override fun pressRibbon(page: Int) {
+        val noted = book.pages.getOrNull(page)?.noted
+        if (noted != null) marks.write(noted) else marks.switchBookmark(page)
     }
 
     override fun writeOfferedNote() {
@@ -205,6 +207,7 @@ class BookReaderModel(
     override fun endNoteOffer() = act("endNoteOffer")
     override suspend fun selectedText() = core.textOrNull("books.selectedText")
     override suspend fun marksText() = core.textOrNull("books.marksText")
+    override suspend fun gestures() = core.gesturesOn("book")
 
     /** Back from an enlarged picture or table to its page. */
     fun shrink() = act("shrink")

@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -72,19 +73,24 @@ fun Text(
     )
 }
 
-/** A paragraph to read at length, in type of the [size] that somebody has chosen for that, and not in a role. */
+/**
+ * A paragraph to read at length, in type of the [size] that somebody has chosen for that, and not in a role. A [headline] in it is
+ * larger and bolder. [onLayout] hears where the words stand.
+ */
 @Composable
-fun ReadingText(text: String, size: Dp, color: Color, modifier: Modifier = Modifier, heading: Boolean = false) {
+fun ReadingText(
+    text: String, size: Dp, color: Color, modifier: Modifier = Modifier, heading: Boolean = false, headline: Boolean = false, onLayout: (TextLayoutResult) -> Unit = {},
+) {
     val rules = remember(text) { scriptRules(text) }
-    val high = with(LocalDensity.current) { size.toSp() }
+    val high = with(LocalDensity.current) { (if (headline) size * 1.3f else size).toSp() }
+    val line = maxOf(if (headline) 1.25f else 1.6f, rules.lineHeight)
     BasicText(
         text,
-        if (heading) modifier.semantics { heading() } else modifier,
-        TextRole.Body.style(rules).copy(color = color, fontSize = high, lineHeight = high * maxOf(READING_LINE, rules.lineHeight)),
+        if (heading || headline) modifier.semantics { heading() } else modifier,
+        TextRole.Body.style(rules).run { copy(color = color, fontSize = high, lineHeight = high * line, fontWeight = if (headline) FontWeight(600) else fontWeight) },
+        onTextLayout = onLayout,
     )
 }
-
-private const val READING_LINE = 1.6f
 
 /** A text in pieces, of which those that match are bold and stand out of the quiet [color]. */
 @Composable

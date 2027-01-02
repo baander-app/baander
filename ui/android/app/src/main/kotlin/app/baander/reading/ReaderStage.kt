@@ -29,7 +29,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
@@ -66,6 +65,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.baander.R
+import app.baander.design.Palette
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
 import app.baander.design.Ribbon
@@ -101,7 +101,7 @@ internal fun ReaderStage(
             }
             .drawWithContent {
                 drawContent()
-                if (reader.scroll != null) drawRibbons(reader, strip, covered(), colors.primary, colors.background)
+                if (reader.scroll != null) drawRibbons(reader, strip, covered(), colors)
                 for (handle in handlesIn(reader, strip.at, currentFree(IntSize(size.width.roundToInt(), size.height.roundToInt())))) {
                     drawHandle(handle, colors.primary, colors.background)
                 }
@@ -144,12 +144,12 @@ internal fun Density.handlesIn(reader: Reader, moved: Offset, free: Rect): List<
 }
 
 /** Those of the pages in sight that scroll, in the part of each page that the window shows. */
-private fun DrawScope.drawRibbons(reader: Reader, strip: StripScroll, covered: Dp, color: Color, edge: Color) {
+private fun DrawScope.drawRibbons(reader: Reader, strip: StripScroll, covered: Dp, colors: Palette) {
     for (sheet in reader.sheets) for (page in sheet.pages) {
         if (!page.bookmarked || sheet.side != 0) continue
         val place = placeOf(page.page, reader, strip.at) ?: continue
         val at = ribbonOf(IntRect(place.left.roundToInt(), place.top.roundToInt(), place.right.roundToInt(), place.bottom.roundToInt()), size.width, page.ribbonAtLeft, covered) ?: continue
-        if (at.y + Ribbon.Size.height.toPx() < place.bottom) drawRibbon(at, color, edge)
+        if (at.y + Ribbon.Size.height.toPx() < place.bottom) drawRibbon(at, colors.primary, colors.background, colors.primaryForeground.takeIf { page.noted != null })
     }
 }
 
@@ -338,7 +338,9 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
                 drawContent()
                 for (page in sheet.pages) {
                     if (!page.bookmarked) continue
-                    ribbonOf(sheet.placeOf(page, place()), size.width, page.ribbonAtLeft, covered())?.let { drawRibbon(it, colors.primary, colors.background) }
+                    ribbonOf(sheet.placeOf(page, place()), size.width, page.ribbonAtLeft, covered())?.let {
+                        drawRibbon(it, colors.primary, colors.background, colors.primaryForeground.takeIf { page.noted != null })
+                    }
                 }
             }
             .below(!isShown)

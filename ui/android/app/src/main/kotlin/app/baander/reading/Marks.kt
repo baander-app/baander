@@ -33,7 +33,7 @@ class Marks(private val core: ClientCore, private val news: News, private val no
         news.work { core.perform("reading.changeMark", "issueId" to issue, "markId" to id, "color" to color) }
 
     fun write(issue: String, page: Int, note: String) =
-        notes.writeOnPage("$issue/$page", page, note) { core.call("reading.setBookmark", "issueId" to issue, "page" to page, "note" to it) }
+        notes.writeOnPage("$issue/$page", page, note, remove = { remove(issue, page, note) }) { core.call("reading.setBookmark", "issueId" to issue, "page" to page, "note" to it) }
 
     /** For the highlight [id] of a [passage]. */
     fun write(issue: String, page: Int, id: String, note: String, passage: String) =

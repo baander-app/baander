@@ -90,7 +90,9 @@ internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPl
                 drawContent()
                 for (page in book.pages) {
                     if (!page.bookmarked) continue
-                    ribbonOf(page.sheetIn(this, inset), size.width, page.ribbonAtLeft, covered())?.let { drawRibbon(it, colors.primary, colors.background) }
+                    ribbonOf(page.sheetIn(this, inset), size.width, page.ribbonAtLeft, covered())?.let {
+                        drawRibbon(it, colors.primary, colors.background, colors.primaryForeground.takeIf { page.noted != null })
+                    }
                 }
             },
     ) {

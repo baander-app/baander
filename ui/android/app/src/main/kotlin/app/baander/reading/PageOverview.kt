@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -24,6 +25,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -53,28 +55,37 @@ internal fun PageOverview(model: ReaderModel, onChoose: (Int) -> Unit, first: Fo
     LaunchedEffect(model, state) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.let { seen -> seen.firstOrNull()?.let { it.index to seen.last().index } } }
             .filterNotNull()
-            .map { (from, to) -> model.overview.pages.getOrNull(from)?.page to model.overview.pages.getOrNull(to)?.page }
+            .map { (from, to) -> model.overview.pages.run { subList(from.coerceAtMost(size), (to + 1).coerceAtMost(size)) }.map { it.page }.filter { it > 0 } }
             .distinctUntilChanged()
-            .collect { (from, to) -> if (from != null && to != null) model.seeOverview(from, to) }
+            .collect { seen -> if (seen.isNotEmpty()) model.seeOverview(seen.first(), seen.last()) }
     }
     CompositionLocalProvider(LocalLayoutDirection provides if (model.overview.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         LazyVerticalGrid(
-            GridCells.Adaptive(LeastTileWidth),
+            if (model.overview.paired) InPairs else GridCells.Adaptive(LeastTileWidth),
             Modifier.fillMaxSize(),
             state,
             end,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(pages, { it.page }) { page ->
+            items(pages, { it.key }) { page ->
+                if (page.page == 0) return@items Spacer(Modifier)
                 val choose = {
                     following.stay()
                     onChoose(page.page)
                 }
                 val place = if (page.page == model.overview.current) Modifier.focusRequester(first) else Modifier
-                PageTile(page.number, page.label, page.aspect, choose, place, page.shown, page.bookmarked) { SmallPicture(model, page) }
+                PageTile(page.number, page.label, page.aspect, choose, place, page.shown, page.bookmarked, page.hasNote) { SmallPicture(model, page.page, page.picture) }
             }
         }
+    }
+}
+
+/** As many columns as have room, and always an even number of them, so that the two pages of a pair stand beside each other. */
+private object InPairs : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val pairs = ((availableSize + spacing) / (LeastTileWidth.roundToPx() + spacing) / 2).coerceAtLeast(1)
+        return GridCells.Fixed(2 * pairs).run { calculateCrossAxisCellSizes(availableSize, spacing) }
     }
 }
 
@@ -105,10 +116,11 @@ private class Following(private val state: LazyGridState) {
     }
 }
 
+/** Fills its place with the small picture of a [page], once the server has [drawn] it. */
 @Composable
-private fun BoxScope.SmallPicture(model: ReaderModel, page: Overview.Page) {
+internal fun BoxScope.SmallPicture(model: ReaderModel, page: Int, drawn: Int) {
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val picture = pictureOf(model, page.page, page.picture, size)
+    val picture = pictureOf(model, page, drawn, size)
     val paper = Paper.of(model.reader.paper)
     Box(Modifier.matchParentSize().onSizeChanged { size = it }.drawBehind { drawPage(picture, paper) })
 }

@@ -75,6 +75,7 @@ import app.baander.reading.Part
 import app.baander.reading.ReaderRoom
 import app.baander.reading.SearchField
 import app.baander.reading.TextSizes
+import app.baander.reading.ViewOrHelp
 import app.baander.reading.WayBack
 import app.baander.reading.lastSearches
 import app.baander.reading.placeBar
@@ -252,7 +253,7 @@ internal fun BookViewSheet(model: BookReaderModel, onDismiss: () -> Unit) {
     val view = book.view
     val choices = book.viewChoices
     val headings = book.viewHeadings
-    Sheet(stringResource(R.string.reader_view), onDismiss, showsPage = true) {
+    ViewOrHelp(model, onDismiss) {
         Options(headings.pages, choices.pages, view.pages, { model.setView("pages", it) })
         if (!book.fixed) {
             TextSizes(headings.size, book.sizeSteps) { model.setView("size", it) }

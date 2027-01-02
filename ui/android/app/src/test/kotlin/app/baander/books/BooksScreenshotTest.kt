@@ -98,7 +98,7 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
         ReaderSearchBefore("Last searches", { openKeeper(); openSearch("Contents and bookmarks") }),
         ReaderFindChosen("3 of 4", { openKeeper(); openSearch("Contents and bookmarks"); find("the lamp"); press("The Bridge, 55\u00a0%") }),
         ReaderAtTheEnd("Winter Ferries", { openKeeper() }, prepare = { pages["keeper"] = 39 }),
-        ReaderEnlarged("Back to the page", { openKeeper() }, then = { enlarge("picture") }),
+        ReaderEnlarged("Whole page", { openKeeper() }, then = { enlarge("picture") }),
         ReaderTypefaces("Easy to read", { openKeeper(); press("View") }, prepare = { view["typeface"] = "readable" }),
         ReaderAfterAJump("50\u00a0%", { openKeeper(); press("Contents and bookmarks"); press("The Bridge") }),
         ReaderSlider("12 minutes left in this chapter", {

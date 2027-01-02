@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
@@ -138,9 +140,44 @@ class ReaderPanelTest {
             field.performTextClearance()
             leave()
             compose.awaitGone("Save")
+            // What was typed stays here, and the server has the note as it was.
+            compose.hold("Bookmark, page 48, ${SampleReading.NOTE}")
+            compose.press("Edit the note")
+            compose.press("Discard them")
+            compose.press("Cancel")
+            compose.awaitGone("Save")
         }
         assertEquals(null, core.last("reading.setBookmark"))
         assertTrue("The panel is still open.", isThere("Bookmark, page 48, ${SampleReading.NOTE}"))
+    }
+
+    @Test
+    fun aBookmarkWithoutANoteShowsItsPageWhichIsAskedForWhileItIsInSight() {
+        open()
+        compose.press("Pages and bookmarks")
+        tab("Bookmarks").performClick()
+        compose.waitUntil(10_000) { core.last("reading.marksSight") == """{"first":0,"last":1}""" }
+        val rows = listOf("Bookmark, page 9", "Bookmark, page 48, ${SampleReading.NOTE}").map { compose.onNodeWithContentDescription(it).getUnclippedBoundsInRoot() }
+        // 32 dp wide and as high as the page, with the edges of the row.
+        assertTrue("$rows", rows[0].bottom - rows[0].top > 56.dp && rows[0].bottom - rows[0].top < 60.dp)
+        compose.press("Close")
+        compose.waitUntil(10_000) { core.last("reading.marksSight") == "{}" }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theTwoPagesOfAPairStandBesideEachOtherInTheOverview() {
+        open("Pages 12 and 13 of 64")
+        compose.press("Pages")
+        compose.waitUntil(10_000) { core.last("reading.overviewSight") != null }
+        fun tile(page: Int) = compose.onNodeWithContentDescription("Page $page").getUnclippedBoundsInRoot()
+        assertEquals(tile(12).top, tile(13).top)
+        assertTrue(tile(12).right < tile(13).left)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.waitUntil("the first pages", 10_000) { isThere("Page 1") }
+        assertEquals("The cover stands alone, where the second page of a pair does.", tile(3).left, tile(1).left)
+        compose.waitForIdle()
+        assertTrue("An empty place is no page: ${core.last("reading.overviewSight")}", core.last("reading.overviewSight")!!.startsWith("""{"first":1,"""))
     }
 
     @Test
@@ -404,7 +441,7 @@ class ReaderPanelTest {
         for (choice in listOf("Two pages", "Fit width", "Inverted, photos too")) compose.press(choice)
         assertEquals(listOf("""{"layout":"two"}""", """{"fit":"width"}""", """{"paper":"inverted"}"""), views())
         for (choice in listOf("Two pages", "Fit width", "Inverted, photos too")) compose.onNodeWithText(choice).assertIsSelected()
-        compose.press("Shift pairs")
+        compose.press("Move pairs by one page")
         compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
         awaitPages("Pages 11 and 12 of 64")
     }

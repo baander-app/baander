@@ -203,8 +203,8 @@ interface PagesModel {
     fun goBack()
     fun toggleBookmark()
 
-    /** The same for the page with this number among those in sight. */
-    fun toggleBookmarkOf(page: Int)
+    /** The ribbon at the corner of the page with this number: opens the note of its bookmark, or sets or removes one without a note. */
+    fun pressRibbon(page: Int)
 
     /** Writes the note that is offered beside a new bookmark, or lets the offer go. */
     fun writeOfferedNote()
@@ -222,6 +222,9 @@ interface PagesModel {
 
     /** All bookmarks and highlights as one text, with the sentence about its copy. */
     suspend fun marksText(): Item?
+
+    /** What a finger can do on these pages. */
+    suspend fun gestures(): Gestures?
 
     /** Which part of the panel comes first the next time, on this device. */
     fun keepTab(key: String)
@@ -300,6 +303,19 @@ internal suspend fun ClientCore.textOrNull(name: String): Item? = try {
     null
 }
 
+/** "Reading by touch", and what each movement of the [hand][Row.hand] does. */
+@Serializable
+data class Gestures(val title: String, val rows: List<Row>) {
+    @Serializable
+    data class Row(val hand: String, val effect: String)
+}
+
+internal suspend fun ClientCore.gesturesOn(kind: String): Gestures? = try {
+    call<Gestures>("reader.gestures", "kind" to kind)
+} catch (_: ClientFailure) {
+    null
+}
+
 /** Whether a search has gone on to another find. */
 internal suspend fun ClientCore.stepped(name: String, vararg parameters: Pair<String, Any?>): Boolean = try {
     call<Item>(name, *parameters).isTrue("stepped")
@@ -327,6 +343,9 @@ internal class ReaderRoom(width: Dp, height: Dp) {
     /** Below this width the lower bar has no room for everything in one row. */
     val isNarrow = width < 720.dp
 
+    /** From here on what can be done with selected words is said in words. */
+    val hasWords = width >= 480.dp
+
     /** As on a phone that is held sideways. Both bars are lower then, and have one row. */
     val isLow = height > 0.dp && height < 480.dp
 }
@@ -345,10 +364,7 @@ internal class PanelPlace(
 /** What is in the upper bar beside the title and the way back: the names of its buttons. Before the pages are there it is nothing. */
 internal class ReaderBar(val bookmark: String, val isBookmarked: Boolean, @param:StringRes val search: Int, @param:StringRes val panel: Int, val onView: () -> Unit)
 
-/**
- * What belongs to the corners of the pages in sight: the ribbons of two pages beside each other, each of which has its own
- * [button][corners], and what is [offered] beside a new bookmark.
- */
+/** What belongs to the corners of the pages in sight: the ribbons that are [buttons][corners], and what is [offered] beside a new bookmark. */
 internal class PageCorners(val corners: List<RibbonCorner>, val offered: NoteOffer?)
 
 /** The place of the pages below everything else, and what they tell the frame around them. */
@@ -415,7 +431,7 @@ internal fun ReaderFrame(
     LaunchedEffect(model) { snapshotFlow { model.mouse.wakes }.drop(1).collect { controls.touch() } }
     var isUsingBar by remember { mutableStateOf(false) }
     var isOnPages by remember { mutableStateOf(false) }
-    // Somebody uses the Tab key, and has pressed nothing since.
+    // Somebody uses the Tab key, and has neither read on nor pressed anything since.
     var isByTab by remember { mutableStateOf(false) }
     // The keys belong to the pages while neither a control nor the panel has them, and once the panel is closed.
     var isUsingOffer by remember { mutableStateOf(false) }
@@ -499,6 +515,7 @@ internal fun ReaderFrame(
                     val name = nameOf(event.plainKey) ?: return@onKeyEvent false
                     // From a highlight they lead back to the pages, which can be others then.
                     if (isOnPages) place.requestFocus()
+                    if (name != "enter") isByTab = false
                     if (event.type == KeyEventType.KeyDown) model.press(name, extends = event.isShiftPressed && (selection != null || shown.wordCursor))
                     true
                 },
@@ -557,7 +574,7 @@ internal fun ReaderFrame(
                             TurnButton(shown.leftTurn, model::turn, controls, isLeft = true, isAsked = isHeard || model.mouse.near == "left")
                             TurnButton(shown.rightTurn, model::turn, controls, isLeft = false, isAsked = isHeard || model.mouse.near == "right")
                         }
-                        RibbonButtons(corners.corners, { covered }, model::toggleBookmarkOf, Modifier.readAsPart(Part.Ribbons))
+                        RibbonButtons(corners.corners, { covered }, model::pressRibbon, controls, Modifier.readAsPart(Part.Ribbons))
                     }
                     Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
                         OnPaper { waysOn(controls, Modifier.readAsPart(Part.WaysOn)) }
@@ -575,12 +592,12 @@ internal fun ReaderFrame(
                     }
                 }
                 val using = Modifier.onFocusChanged { if (it.hasFocus || model.pages.selection?.moving == false) isUsingBar = it.hasFocus }
-                SelectionBar(model, personal.news, selection, stringResource(bar?.search ?: R.string.reader_search), searchSelected, buttons, using.readAsPart(Part.OverPages)) { window ->
+                SelectionBar(model, personal.news, selection, stringResource(bar?.search ?: R.string.reader_search), searchSelected, room.hasWords, buttons, using.readAsPart(Part.OverPages)) { window ->
                     barPlace(window, free(window))
                 }
             }
             // Nothing else tells that the keys belong to the pages.
-            if (isByTab && isOnPages && showsControls) PagesRing()
+            if (isByTab && isOnPages) PagesRing()
             over(free, place::requestFocus)
             if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (showsControls) below else 0.dp).readAsPart(Part.Notice))
         }

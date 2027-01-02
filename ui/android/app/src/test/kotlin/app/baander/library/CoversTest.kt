@@ -22,13 +22,18 @@ import app.baander.awaitPictures
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import java.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -72,6 +77,24 @@ class CoversTest {
                 items(addresses.size) { Box(Modifier.size(100.dp)) { Cover(addresses[it], "Low Tide Radio") } }
             }
         }
+    }
+
+    /** As for the page of a bookmark that the server has yet to draw. */
+    @Test
+    fun aPictureThatIsNotReadyIsAskedForAgainAfterTheTimeThatTheServerSays() = runBlocking {
+        core.pictures["/covers/1"] = SampleLibrary.picture(20f, 100, 100)
+        var asked = 0
+        val core = object : ClientCore by core {
+            override suspend fun take(name: String, parameters: JsonObject): ByteArray {
+                if (asked++ == 0) throw ClientFailure("This page is not drawn yet.", "server_error", 503, "page_not_ready", retryAfterSeconds = 1)
+                return this@CoversTest.core.take(name, parameters)
+            }
+        }
+        val begun = System.nanoTime()
+        val picture = withTimeout(10.seconds) { Covers(core, this, limit = 200_000).load("/covers/1", IntSize(100, 100)) }
+        assertNotNull(picture)
+        assertEquals(2, asked)
+        assertTrue((System.nanoTime() - begun).nanoseconds >= 1.seconds)
     }
 
     @Test
