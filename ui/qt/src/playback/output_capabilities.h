@@ -49,6 +49,8 @@ struct MpvOutputPlan
     QMap<QString, QString> options;
 };
 
+/** What a window of mpv's own draws with on a computer that has no Vulkan driver, as mpv's `gpu-api`. */
+QString graphicsApiWithoutVulkan();
 QString defaultMpvInputConfPath();
 MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities,
                                  const QString &inputConfPath = {});

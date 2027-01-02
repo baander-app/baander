@@ -73,7 +73,7 @@ private slots:
         capabilities.vulkan = false;
         const MpvOutputPlan plan = buildMpvOutputPlan(capabilities);
         QVERIFY(!plan.hdr);
-        QCOMPARE(plan.options.value(u"gpu-api"_s), u"opengl"_s);
+        QCOMPARE(plan.options.value(u"gpu-api"_s), graphicsApiWithoutVulkan());
         QCOMPARE(plan.options.value(u"target-colorspace-hint"_s), u"no"_s);
         QVERIFY(informationLineHeadline(capabilities, false).contains(u"Vulkan unavailable"_s));
     }

@@ -126,6 +126,16 @@ QVariantMap downloadDeviceCapabilities(const QStringList &decoderCodecs, const O
     return core::mapToQt(device);
 }
 
+QString graphicsApiWithoutVulkan()
+{
+#ifdef Q_OS_MACOS
+    // A window of mpv's own has nothing but Vulkan there, and mpv refuses the name of anything else.
+    return QStringLiteral("auto");
+#else
+    return QStringLiteral("opengl");
+#endif
+}
+
 QString defaultMpvInputConfPath()
 {
     return QString::fromUtf8(qgetenv("BAANDER_QT_INPUT_CONF"));
@@ -148,7 +158,7 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const Q
     QMap<QString, QString> options;
     options.insert(QStringLiteral("config"), QStringLiteral("no"));
     options.insert(QStringLiteral("vo"), QStringLiteral("gpu-next"));
-    options.insert(QStringLiteral("gpu-api"), capabilities.vulkan ? QStringLiteral("vulkan") : QStringLiteral("opengl"));
+    options.insert(QStringLiteral("gpu-api"), capabilities.vulkan ? QStringLiteral("vulkan") : graphicsApiWithoutVulkan());
     options.insert(QStringLiteral("target-colorspace-hint"),
                    capabilities.hdrAvailable() ? QStringLiteral("yes") : QStringLiteral("no"));
     options.insert(QStringLiteral("hwdec"), QStringLiteral("auto"));
