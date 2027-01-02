@@ -159,7 +159,7 @@ if [ -z "$macdeployqt_tool" ]; then
     macdeployqt_tool=$(command -v macdeployqt 2>/dev/null || true)
 fi
 [ -n "$macdeployqt_tool" ] && [ -x "$macdeployqt_tool" ] || fail "macdeployqt not found; set MACDEPLOYQT"
-for tool in codesign otool install_name_tool hdiutil ditto file realpath; do
+for tool in codesign otool install_name_tool lipo hdiutil ditto file realpath; do
     require_tool "$tool"
 done
 
@@ -215,6 +215,50 @@ add_rpath_if_missing() {
     fi
 }
 
+# What a program or library loads at its start.
+dependencies_of() {
+    otool -L "$1" | awk '/^\t/ { sub(/ \(compat.*/, ""); sub(/^\t/, ""); print }'
+}
+
+# Qt's libraries hold the code for both kinds of Mac, and a package is for one.
+keep_own_architecture() {
+    local target="$1"
+    case "$(lipo -archs "$target")" in
+        "$arch"|"$arch ") ;;
+        *"$arch"*)
+            lipo "$target" -thin "$arch" -output "$work_dir/thin"
+            # In place, so that the file keeps its permissions.
+            cat "$work_dir/thin" > "$target"
+            rm "$work_dir/thin"
+            ;;
+        *) fail "$target has no code for $arch" ;;
+    esac
+}
+
+# The name under which a library of the media prefix is loaded, for any of its names.
+media_library_name() {
+    local original="$media_lib_dir/$1"
+    [ -e "$original" ] || return 1
+    basename "$(otool -D "$original" | tail -1)"
+}
+
+# macdeployqt leads the program to its libraries through the name of the bundle, which a user may change, and to the media
+# libraries by another name than they use among themselves, so that two copies of FFmpeg would be in one process.
+name_dependencies() {
+    local target="$1"
+    local dependency wanted
+    while IFS= read -r dependency; do
+        case "$dependency" in
+            *QtWebEngineProcess.app/*) continue ;;
+            @loader_path/*.app/Contents/Frameworks/*) wanted="${dependency##*.app/Contents/Frameworks/}" ;;
+            @rpath/*.dylib) wanted="${dependency#@rpath/}" ;;
+            *) continue ;;
+        esac
+        wanted="@rpath/$(media_library_name "$wanted" || printf '%s' "$wanted")"
+        [ "$dependency" = "$wanted" ] || install_name_tool -change "$dependency" "$wanted" "$target"
+    done < <(dependencies_of "$target")
+}
+
 # A package works on another computer only when nothing in it names a folder of this one.
 remove_build_rpaths() {
     local target="$1"
@@ -236,8 +280,17 @@ bundle_binaries() {
 
 app_executable="$app/Contents/MacOS/baander"
 [ -f "$app_executable" ] || fail "no executable inside $app/Contents/MacOS"
+for library in "$frameworks"/*.dylib; do
+    own_name=$(media_library_name "$(basename "$library")") || continue
+    if [ "$(basename "$library")" != "$own_name" ]; then
+        [ -e "$frameworks/$own_name" ] || mv "$library" "$frameworks/$own_name"
+        rm -f "$library"
+    fi
+done
 while IFS= read -r binary; do
+    keep_own_architecture "$binary"
     remove_build_rpaths "$binary"
+    name_dependencies "$binary"
     # A library from Homebrew or MacPorts names itself by its place there.
     case "$binary" in
         "$frameworks"/*.dylib) install_name_tool -id "@rpath/${binary#"$frameworks"/}" "$binary" ;;
@@ -273,7 +326,7 @@ check_binary() {
             echo "build-macos.sh: $label needs $dependency, which the bundle lacks" >&2
             return 1
         fi
-    done < <(otool -L "$target" | awk '/^\t/ { sub(/ \(compat.*/, ""); sub(/^\t/, ""); print }')
+    done < <(dependencies_of "$target")
     minimum=$(otool -l "$target" | awk '
         $1 == "cmd" { build = ($2 == "LC_BUILD_VERSION"); older = ($2 == "LC_VERSION_MIN_MACOSX") }
         (build && $1 == "minos") || (older && $1 == "version") { print $2; exit }')

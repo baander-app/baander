@@ -46,13 +46,13 @@ mounted="$work_dir/dmg"
 app=$(find "$mounted" -maxdepth 1 -type d -name '*.app' -print -quit)
 [ -n "$app" ] || fail "no app in $1"
 codesign --verify --deep --strict "$app" || fail "the signature of the app is not valid"
-# Under its own name, as the user has it.
-ditto "$app" "$work_dir/Bånder.app"
+# Under the name that Finder gives to a second copy: a user may rename the app.
+ditto "$app" "$work_dir/Bånder 2.app"
 
 report="$work_dir/report.txt"
 status=0
 # Nothing of the build's environment reaches the app. QSG_INFO names the renderer.
 env -i HOME="$HOME" USER="${USER:-}" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin QSG_INFO=1 ${software:+"$software"} \
-    "$work_dir/Bånder.app/Contents/MacOS/baander" --check-start "$report" || status=$?
+    "$work_dir/Bånder 2.app/Contents/MacOS/baander" --check-start "$report" || status=$?
 [ ! -f "$report" ] || cat "$report"
 [ "$status" -eq 0 ] || fail "the packaged app ended its check with $status"
