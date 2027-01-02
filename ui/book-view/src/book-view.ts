@@ -4,7 +4,7 @@ import { Enlarging, LARGEST } from './enlarging.ts'
 import type { Flow, FlowHost, Goal, Sight } from './flow.ts'
 import { around, distanceTo, middleOf, moved, overlaps, type Point, type Size } from './geometry.ts'
 import { Hands, type HandTasks } from './hands.ts'
-import { noteAt, type Link } from './links.ts'
+import type { Link } from './links.ts'
 import { inksOf, LINES_OF_A_SIGN, pageRoom } from './look.ts'
 import type {
   BookCommand,
@@ -24,6 +24,7 @@ import type {
   Target,
   Wording,
 } from './messages.ts'
+import { looksLikeNote, noteAt, noteNumber, wayBack } from './notes.ts'
 import { PagesFlow } from './pages-flow.ts'
 import { ScrollFlow } from './scroll-flow.ts'
 import type { SectionPicture } from './section-pictures.ts'
@@ -806,7 +807,8 @@ export class BookView implements FlowHost {
       hand,
     }
     const { to } = link
-    const target = link.isNote && 'section' in to && to.element !== null ? this.book.section(to.section) : null
+    const isNote = link.isNote || looksLikeNote(link, content)
+    const target = isNote && 'section' in to && to.element !== null ? this.book.section(to.section) : null
     if (!target) return this.tell({ type: 'link', to, ...pressed })
     this.note = { ...pressed, link, sheet: this.sheet(target) }
     if (this.note.sheet.state === 'loading') this.flow?.load(this.note.sheet)
@@ -816,13 +818,16 @@ export class BookView implements FlowHost {
   /** Says what the pressed note holds. One that is not there is a link like any other. */
   private showNote(): void {
     if (!this.note) return
-    const { link: { to }, sheet: { content, section: { number: section } }, from, label, box, hand } = this.note
+    const { link, sheet: { content, section: { number: section } }, from, label, box, hand } = this.note
+    const { to } = link
     this.note = null
     if (!('section' in to)) return
     const element = to.element === null ? null : content?.elementNamed(to.element)
-    const paragraphs = element && content ? noteAt(element, content.text) : []
+    const pressed = this.open.get(from.section)?.content
+    const back = element && content && pressed ? wayBack(link, pressed, element, content) : null
+    const paragraphs = element && content && (link.isNote || back) ? noteAt(element, content.text, back) : []
     this.tell(element && content && paragraphs.length > 0
-      ? { type: 'note', from, to: { section, character: content.text.placeOf(element) }, content: paragraphs, label, box, hand }
+      ? { type: 'note', from, to: { section, character: content.text.placeOf(element) }, content: paragraphs, label: noteNumber(label), box, hand }
       : { type: 'link', from, to, label, box, hand })
   }
 

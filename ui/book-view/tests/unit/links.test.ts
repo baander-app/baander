@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { noteAt, SectionLinks } from '../../src/links.ts'
-import { SectionText } from '../../src/section-text.ts'
+import { SectionLinks } from '../../src/links.ts'
 import { sectionOf } from './documents.ts'
 
 function linkIn(body: string) {
@@ -51,44 +50,5 @@ describe('the links of a section', () => {
     ['', false],
   ])('knows a note by %s', (attribute, isNote) => {
     expect(linkIn(`<p><a href="#n1" ${attribute}>1</a></p>`).link?.isNote).toBe(isNote)
-  })
-})
-
-describe('what a note says', () => {
-  const noteIn = (body: string) => {
-    const document = sectionOf(body)
-
-    return noteAt(document.getElementById('n1') as Element, new SectionText(document.body))
-      .map(paragraph => paragraph.map(({ text }) => text).join(''))
-  }
-
-  it('has its paragraphs, without the link back', () => {
-    expect(noteIn('<p>Before</p><aside id="n1"><p><a role="doc-backlink" href="#r1">1</a> See <i>Snow</i>.</p><p>Twice.</p></aside>'))
-      .toEqual(['See Snow.', 'Twice.'])
-  })
-
-  it('takes the paragraph around an empty anchor', () => {
-    expect(noteIn('<p><a id="n1"/>1. The first note.</p><p>2. Another.</p>')).toEqual(['1. The first note.'])
-  })
-
-  it('takes the text beside a term', () => {
-    expect(noteIn('<dl><dt id="n1">1</dt><dd>The first note.</dd></dl>')).toEqual(['The first note.'])
-  })
-
-  it('says what a picture shows', () => {
-    expect(noteIn('<p id="n1">Like <img src="r/1.png" alt="a star"/> above</p>')).toEqual(['Like a star above'])
-  })
-
-  it('keeps bold, italic and raised words', () => {
-    const document = sectionOf('<p id="n1">E<sup>2</sup> <b>is</b> <em>so</em></p>')
-
-    expect(noteAt(document.getElementById('n1') as Element, new SectionText(document.body))).toEqual([[
-      { text: 'E', bold: false, italic: false, raised: false },
-      { text: '2', bold: false, italic: false, raised: true },
-      { text: ' ', bold: false, italic: false, raised: false },
-      { text: 'is', bold: true, italic: false, raised: false },
-      { text: ' ', bold: false, italic: false, raised: false },
-      { text: 'so', bold: false, italic: true, raised: false },
-    ]])
   })
 })

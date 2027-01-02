@@ -461,98 +461,6 @@
     }
   };
 
-  // src/links.ts
-  var EPUB = "http://www.idpf.org/2007/ops";
-  var XLINK = "http://www.w3.org/1999/xlink";
-  var FRAGMENT = "#baander-link-";
-  var OUTSIDE = /^(?:https?|mailto):/i;
-  var LONGEST_NOTE = 2e4;
-  function marks(element2, attribute, values) {
-    const named = attribute === "role" ? element2.getAttribute("role") : element2.getAttributeNS(EPUB, "type");
-    return (named ?? "").split(/\s+/).some((value) => values.includes(value));
-  }
-  var isNoteLink = (link) => marks(link, "role", ["doc-noteref"]) || marks(link, "type", ["noteref"]);
-  var isBackLink = (link) => marks(link, "role", ["doc-backlink"]) || marks(link, "type", ["backlink"]);
-  function placeIn(address, section) {
-    const parts = /^(?:(\d+)\.xhtml)?(?:#(.*))?$/s.exec(address);
-    if (!parts) return null;
-    const [, file, fragment] = parts;
-    let element2 = fragment ?? null;
-    try {
-      element2 &&= decodeURIComponent(element2);
-    } catch {
-    }
-    return { section: file ? Number(file) : section, element: element2 === "" ? null : element2 };
-  }
-  var SectionLinks = class {
-    links = [];
-    constructor(document2, section) {
-      for (const element2 of document2.querySelectorAll("a, area")) {
-        const address = element2.getAttribute("href") ?? element2.getAttributeNS(XLINK, "href");
-        const outside = element2.getAttribute("data-outside");
-        const to = outside ? OUTSIDE.test(outside) ? { address: outside } : null : address === null ? null : placeIn(address, section);
-        if (!to) continue;
-        element2.removeAttributeNS(XLINK, "href");
-        element2.setAttribute("href", FRAGMENT + this.links.length);
-        element2.setAttribute("tabindex", "-1");
-        this.links.push({ element: element2, to, isNote: isNoteLink(element2) });
-      }
-    }
-    /** The link that holds an element, if one does. */
-    holding(element2) {
-      const holder = element2?.closest("a, area");
-      return holder ? this.named(holder.getAttribute("href") ?? "") : null;
-    }
-    /** The link that holds a part of some words. */
-    over(text, start, end) {
-      for (const { node } of text.leavesOf(start, end)) {
-        const link = this.holding(node.parentElement);
-        if (link) return link;
-      }
-      return null;
-    }
-    /** The link that an address leads to. */
-    named(address) {
-      const at2 = address.indexOf(FRAGMENT);
-      return at2 === -1 ? null : this.links[Number(address.slice(at2 + FRAGMENT.length))] ?? null;
-    }
-  };
-  function holderOf(target) {
-    const inline = "a, span, sup, sub, b, i, em, strong, small";
-    let holder = target;
-    while (holder.matches(inline) && holder.parentElement && holder.parentElement.localName !== "body") {
-      holder = holder.parentElement;
-    }
-    return holder.localName === "dt" && holder.nextElementSibling ? holder.nextElementSibling : holder;
-  }
-  function noteAt(target, text) {
-    const holder = holderOf(target);
-    const start = text.placeOf(holder);
-    const end = Math.min(text.endOf(holder), start + LONGEST_NOTE);
-    const paragraphs = [];
-    let paragraph = -1;
-    for (const { node, paragraph: own, text: said } of text.pieces(start, end)) {
-      const parent = node.parentElement;
-      const link = parent?.closest("a") ?? null;
-      if (!parent || said === "" || link && isBackLink(link)) continue;
-      if (own !== paragraph) paragraphs.push([]);
-      paragraph = own;
-      paragraphs.at(-1)?.push({
-        text: said,
-        bold: parent.closest("b, strong") !== null,
-        italic: parent.closest("i, em, cite") !== null,
-        raised: parent.closest("sup") !== null
-      });
-    }
-    return paragraphs.map(trimmed).filter((runs) => runs.length > 0);
-  }
-  function trimmed(runs) {
-    return runs.map((run, index) => ({
-      ...run,
-      text: (index === 0 ? run.text.trimStart() : run.text).replace(index === runs.length - 1 ? /\s+$/ : /$^/, "")
-    })).filter(({ text }) => text !== "");
-  }
-
   // ../design-tokens/tokens/reader.json
   var reader_default = {
     paper: {
@@ -971,7 +879,7 @@
   };
 
   // src/section-pictures.ts
-  var XLINK2 = "http://www.w3.org/1999/xlink";
+  var XLINK = "http://www.w3.org/1999/xlink";
   var GIVE_UP_MS = 45e3;
   var FAILED = "data-baander-failed";
   var isImage = (element2) => "naturalWidth" in element2;
@@ -1029,7 +937,7 @@
     }
     /** WebKit takes the address that it has once more only after that was gone. */
     load() {
-      for (const [namespace, name] of [[null, "src"], [null, "href"], [XLINK2, "xlink:href"]]) {
+      for (const [namespace, name] of [[null, "src"], [null, "href"], [XLINK, "xlink:href"]]) {
         const address = this.element.getAttributeNS(namespace, name.replace("xlink:", ""));
         if (address === null) continue;
         this.element.removeAttributeNS(namespace, name.replace("xlink:", ""));
@@ -1172,6 +1080,149 @@
     ${look.simple ? SIMPLE(look.simpleFont ?? "system-ui, sans-serif") : ""}
     ${spacing ? SPACING(spacing) + LINES_FROM_START : ""}
   `;
+  }
+
+  // src/links.ts
+  var EPUB = "http://www.idpf.org/2007/ops";
+  var XLINK2 = "http://www.w3.org/1999/xlink";
+  var FRAGMENT = "#baander-link-";
+  var OUTSIDE = /^(?:https?|mailto):/i;
+  function marks(element2, attribute, values) {
+    const named = attribute === "role" ? element2.getAttribute("role") : element2.getAttributeNS(EPUB, "type");
+    return (named ?? "").split(/\s+/).some((value) => values.includes(value));
+  }
+  var isNoteLink = (link) => marks(link, "role", ["doc-noteref"]) || marks(link, "type", ["noteref"]);
+  var isBackLink = (link) => marks(link, "role", ["doc-backlink"]) || marks(link, "type", ["backlink"]);
+  function placeIn(address, section) {
+    const parts = /^(?:(\d+)\.xhtml)?(?:#(.*))?$/s.exec(address);
+    if (!parts) return null;
+    const [, file, fragment] = parts;
+    let element2 = fragment ?? null;
+    try {
+      element2 &&= decodeURIComponent(element2);
+    } catch {
+    }
+    return { section: file ? Number(file) : section, element: element2 === "" ? null : element2 };
+  }
+  var SectionLinks = class {
+    links = [];
+    constructor(document2, section) {
+      for (const element2 of document2.querySelectorAll("a, area")) {
+        const address = element2.getAttribute("href") ?? element2.getAttributeNS(XLINK2, "href");
+        const outside = element2.getAttribute("data-outside");
+        const to = outside ? OUTSIDE.test(outside) ? { address: outside } : null : address === null ? null : placeIn(address, section);
+        if (!to) continue;
+        element2.removeAttributeNS(XLINK2, "href");
+        element2.setAttribute("href", FRAGMENT + this.links.length);
+        element2.setAttribute("tabindex", "-1");
+        this.links.push({ element: element2, to, isNote: isNoteLink(element2) });
+      }
+    }
+    /** The links in an element. */
+    within(element2) {
+      return this.links.filter((link) => element2.contains(link.element));
+    }
+    /** The link that holds an element, if one does. */
+    holding(element2) {
+      const holder = element2?.closest("a, area");
+      return holder ? this.named(holder.getAttribute("href") ?? "") : null;
+    }
+    /** The link that holds a part of some words. */
+    over(text, start, end) {
+      for (const { node } of text.leavesOf(start, end)) {
+        const link = this.holding(node.parentElement);
+        if (link) return link;
+      }
+      return null;
+    }
+    /** The link that an address leads to. */
+    named(address) {
+      const at2 = address.indexOf(FRAGMENT);
+      return at2 === -1 ? null : this.links[Number(address.slice(at2 + FRAGMENT.length))] ?? null;
+    }
+  };
+
+  // src/notes.ts
+  var LONGEST_NOTE = 2e4;
+  var NUMBER = /^\d{1,4}$/;
+  var SIGN = /^[*†‡§¶‖]{1,4}$/;
+  var IN_BRACKETS = new RegExp("^[[({]\\s*(?:\\d{1,4}|\\p{L}|[*†‡§¶‖]{1,4})\\s*[\\])}]$", "u");
+  var SHORT_NOTE = 3e3;
+  var AT_START = 12;
+  var NEAR = 200;
+  function isRaised(link) {
+    if (link.closest("sup") || link.querySelector("sup")) return true;
+    const view2 = link.ownerDocument.defaultView;
+    const inline = [link, link.firstElementChild, link.parentElement].filter((element2) => element2 !== null);
+    return inline.some((element2) => {
+      const { verticalAlign = "", display = "" } = view2?.getComputedStyle(element2) ?? {};
+      return display.startsWith("inline") && (verticalAlign === "super" || verticalAlign === "text-top" || parseFloat(verticalAlign) > 0);
+    });
+  }
+  function labelOf({ element: element2 }) {
+    const label = element2.textContent?.trim() ?? "";
+    const before = element2.previousSibling?.textContent?.trimEnd().at(-1) ?? "";
+    const behind = element2.nextSibling?.textContent?.trimStart().at(0) ?? "";
+    return "[({".includes(before || " ") && "])}".includes(behind || " ") ? before + label + behind : label;
+  }
+  function looksLikeNote(link, { text }) {
+    if (!("section" in link.to) || link.to.element === null || isBackLink(link.element) || link.element.closest("nav")) return false;
+    const label = labelOf(link);
+    if (!SIGN.test(label) && !IN_BRACKETS.test(label) && !(NUMBER.test(label) && isRaised(link.element))) return false;
+    const place = text.placeOf(link.element);
+    return new RegExp("\\p{L}", "u").test(text.slice(text.paragraphOf(place).start, place));
+  }
+  function wayBack(link, from, target, { text, links }) {
+    const holder = holderOf(target);
+    const heading = "h1, h2, h3, h4, h5, h6";
+    const start = text.placeOf(holder);
+    const isShort = text.endOf(holder) - start <= SHORT_NOTE && text.placeOf(target) - start <= AT_START;
+    if (!isShort || holder.localName === "body" || holder.closest(heading) || holder.querySelector(heading)) return null;
+    const number = from.text.placeOf(link.element);
+    const paragraph = from.text.paragraphOf(number);
+    const leadsBack = ({ to }) => {
+      const named = "section" in to && to.section === from.number && to.element !== null ? from.elementNamed(to.element) : null;
+      if (!named) return false;
+      const place = from.text.placeOf(named);
+      return place >= paragraph.start && place < paragraph.end || Math.abs(place - number) <= NEAR;
+    };
+    return links.within(holder).find((other) => other.element !== link.element && leadsBack(other))?.element ?? null;
+  }
+  var noteNumber = (label) => label.replaceAll(/^[[({]\s*|\s*[\])}]$/g, "");
+  function holderOf(target) {
+    const inline = "a, span, sup, sub, b, i, em, strong, small";
+    let holder = target;
+    while (holder.matches(inline) && holder.parentElement && holder.parentElement.localName !== "body") {
+      holder = holder.parentElement;
+    }
+    return holder.localName === "dt" && holder.nextElementSibling ? holder.nextElementSibling : holder;
+  }
+  function noteAt(target, text, back = null) {
+    const holder = holderOf(target);
+    const start = text.placeOf(holder);
+    const end = Math.min(text.endOf(holder), start + LONGEST_NOTE);
+    const paragraphs = [];
+    let paragraph = -1;
+    for (const { node, paragraph: own, text: said } of text.pieces(start, end)) {
+      const parent = node.parentElement;
+      const link = parent?.closest("a") ?? null;
+      if (!parent || said === "" || link && (link === back || isBackLink(link))) continue;
+      if (own !== paragraph) paragraphs.push([]);
+      paragraph = own;
+      paragraphs.at(-1)?.push({
+        text: said,
+        bold: parent.closest("b, strong") !== null,
+        italic: parent.closest("i, em, cite") !== null,
+        raised: parent.closest("sup") !== null
+      });
+    }
+    return paragraphs.map(trimmed).filter((runs) => runs.length > 0);
+  }
+  function trimmed(runs) {
+    return runs.map((run, index) => ({
+      ...run,
+      text: (index === 0 ? run.text.trimStart() : run.text).replace(index === runs.length - 1 ? /\s+$/ : /$^/, "")
+    })).filter(({ text }) => text !== "");
   }
 
   // src/flow.ts
@@ -3985,7 +4036,8 @@
         hand
       };
       const { to } = link;
-      const target = link.isNote && "section" in to && to.element !== null ? this.book.section(to.section) : null;
+      const isNote = link.isNote || looksLikeNote(link, content);
+      const target = isNote && "section" in to && to.element !== null ? this.book.section(to.section) : null;
       if (!target) return this.tell({ type: "link", to, ...pressed });
       this.note = { ...pressed, link, sheet: this.sheet(target) };
       if (this.note.sheet.state === "loading") this.flow?.load(this.note.sheet);
@@ -3994,12 +4046,15 @@
     /** Says what the pressed note holds. One that is not there is a link like any other. */
     showNote() {
       if (!this.note) return;
-      const { link: { to }, sheet: { content, section: { number: section } }, from, label, box, hand } = this.note;
+      const { link, sheet: { content, section: { number: section } }, from, label, box, hand } = this.note;
+      const { to } = link;
       this.note = null;
       if (!("section" in to)) return;
       const element2 = to.element === null ? null : content?.elementNamed(to.element);
-      const paragraphs = element2 && content ? noteAt(element2, content.text) : [];
-      this.tell(element2 && content && paragraphs.length > 0 ? { type: "note", from, to: { section, character: content.text.placeOf(element2) }, content: paragraphs, label, box, hand } : { type: "link", from, to, label, box, hand });
+      const pressed = this.open.get(from.section)?.content;
+      const back = element2 && content && pressed ? wayBack(link, pressed, element2, content) : null;
+      const paragraphs = element2 && content && (link.isNote || back) ? noteAt(element2, content.text, back) : [];
+      this.tell(element2 && content && paragraphs.length > 0 ? { type: "note", from, to: { section, character: content.text.placeOf(element2) }, content: paragraphs, label: noteNumber(label), box, hand } : { type: "link", from, to, label, box, hand });
     }
     /** Finds what a screen reader did in a frame: a link that it followed, or a page that it scrolled to. */
     watch() {

@@ -1,6 +1,6 @@
 import { test } from '@playwright/test'
 import { expect, Reader } from './reader.ts'
-import { ARABIC, book, LOOK, PLATE, STORY, VERTICAL } from './sample.ts'
+import { ARABIC, book, ENDNOTES, LOOK, PLATE, STORY, UNMARKED, VERTICAL } from './sample.ts'
 
 const TWO = { ...LOOK, pages: 'two' } as const
 
@@ -221,6 +221,30 @@ test.describe('links', () => {
     await reader.click(2, ['udgiveren'])
     expect(await reader.next('link')).toMatchObject({ to: { address: 'https://books.baander.app/svovlstikker?side=2' } })
     expect(page.url()).toMatch(/^http:\/\/127\.0\.0\.1/)
+  })
+
+  test('a note that the book does not mark comes with its words, and its chapters and ways back are jumps', async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([UNMARKED, ENDNOTES]))
+    const say = async (words: readonly string[]) => {
+      await reader.forget()
+      await page.waitForTimeout(450)
+      await reader.click(13, words)
+    }
+    const wordsOf = async () => (await reader.next('note')).content.map(runs => runs.map(({ text }) => text).join(''))
+
+    await say(['hjemmefra,', '[2]'])
+    expect(await wordsOf()).toEqual(['Hendes mor havde sidst brugt dem.'])
+    expect(await reader.next('note')).toMatchObject({ label: '2', to: { section: 13 } })
+    await say(['meget store.', '3'])
+    expect(await wordsOf()).toEqual(['Ove Sprogøe læste det op.'])
+    expect((await reader.next('note')).to.section).toBe(14)
+
+    await say(['meget store.', '[2]'])
+    expect(await reader.next('link')).toMatchObject({ to: { section: 13, element: 'FNanchor_2_2' } })
+    await say(['[1]'])
+    expect(await reader.next('link')).toMatchObject({ to: { section: 13, element: 'chapter' } })
+    expect(await reader.events('note')).toEqual([])
   })
 
   test('a finger finds the small number of a note beside it', async ({ page }) => {

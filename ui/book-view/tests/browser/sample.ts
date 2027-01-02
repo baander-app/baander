@@ -57,6 +57,10 @@ export const NOTES = section(11)
 /** A cover as many programs write it: a drawing that holds one picture. */
 export const DRAWN_COVER = section(12)
 
+/** Notes that nothing marks but their numbers and the ways back, one of them in the section behind it. */
+export const UNMARKED = section(13)
+export const ENDNOTES = section(14, { linear: false })
+
 export function book(sections: readonly BookSection[], more: Partial<BookCommandOf<'open'>> = {}): BookCommandOf<'open'> {
   return {
     type: 'open',

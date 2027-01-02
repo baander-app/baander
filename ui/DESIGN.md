@@ -1176,6 +1176,8 @@ Links keep the look that the publisher gives them.
 
 - A press on a link goes ahead of a highlight below it. Enter on a link under the word cursor presses it.
 - A link inside of the book is a jump, with the way back.
+- A note is what the book marks as one. Many free books mark none, so a raised number, one in brackets and a sign such
+  as * lead to a note, too, when their target is a short paragraph that leads back. In a list of chapters they jump.
 - A note opens in a panel on `card` beside its number, 12px away and at most 360px wide. It has the text in the role
   `body` and the button "Go to the note". It is as high as its text, up to half of the reader, and scrolls beyond
   that. Below 768px it is a sheet from below, which darkens nothing. Escape, a press elsewhere and a turn close it, and

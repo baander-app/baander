@@ -385,7 +385,8 @@ A highlight was pressed. The app opens its bar beside `box` and sends `choose`.
 
 ### `note`
 
-A link was pressed that the book marks as a note. `content` is the note as paragraphs of runs, without the design of the
+A link was pressed that leads to a note: one that the book marks, or a number or sign that is raised or stands in
+brackets, whose target is a short paragraph with a link back. `label` has no brackets. `content` is the note as paragraphs of runs, without the design of the
 book, so that each app shows it in its own type. `to` is its place, for "Go to the note". A note that cannot be found
 comes as a `link`.
 
