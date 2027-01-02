@@ -11,8 +11,9 @@ export interface Column {
   /** The sides, in ten-thousandths of the page's width. */
   readonly left: number
   readonly right: number
-  /** The middle of the line under the point, in ten-thousandths of the page's height. */
+  /** The middle and the height of the line under the point, in ten-thousandths of the page's height. */
   readonly line: number
+  readonly lineHeight: number
 }
 
 function paragraphs({ words }: PageText): Box[] {
@@ -54,5 +55,5 @@ export function columnUnder(text: PageText, point: Point): Column | null {
     if (isWithin(box, column)) column = { left: Math.min(column.left, box[0]), right: Math.max(column.right, box[2]) }
   }
 
-  return { ...column, line: (top + bottom) / 2 }
+  return { ...column, line: (top + bottom) / 2, lineHeight: bottom - top }
 }

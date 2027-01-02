@@ -6,6 +6,7 @@ import {
   chooseLayout,
   dragPage,
   endFindRun,
+  endZoom,
   goBack,
   goToFind,
   goToPage,
@@ -26,6 +27,7 @@ import {
   returnPage,
   scrollStage,
   shiftPairs,
+  showFind,
   showsTwoPages,
   sideOfTap,
   sightOf,
@@ -396,6 +398,33 @@ describe('fitting and zooming', () => {
     const zoomed = zoomInOrOut({ x: 100, y: 200 })(reader(PHONE))
     expect(zoomed.view.zoom).toBe(2.5)
     expect(zoomInOrOut({ x: 300, y: 500 })(zoomed).view).toEqual({ zoom: 1, across: 0, down: 0 })
+  })
+
+  it('goes back to the size that was chosen, and keeps the line in the middle where the page is still higher', () => {
+    const wide = after(reader(PHONE, 3), chooseFit('width'), resizeStage({ width: 390, height: 300 }))
+    const middle = (state: ReaderState) => pointOnPage(state, 3, { x: 195, y: 150 }).y
+    const larger = after(wide, zoomTo(2, { x: 195, y: 290 }, { x: 195, y: 150 }))
+    const back = endZoom()(larger)
+    expect(back.view.zoom).toBe(1)
+    expect(middle(back)).toBeCloseTo(middle(larger), 0)
+  })
+
+  it('fits the column of a find whose lines are too low to be read, and leaves others alone', () => {
+    const phone = after(reader(PHONE, 3), goToPage(6))
+    const column = { left: 5200, right: 9200, line: 4050, lineHeight: 100 }
+    const find = [7000, 4000, 7600, 4100] as [number, number, number, number]
+    const found = showFind(6, find, column)(phone)
+    const fitted = placeBox(found, 6, [column.left, 4000, column.right, 4100])
+    expect(fitted.left).toBeCloseTo(390 * 0.04, 0)
+    expect(fitted.width).toBeCloseTo(390 * 0.92, 0)
+    expect(fitted.top + fitted.height / 2).toBeCloseTo(350, 0)
+    // It is still a look, and the next find has the width of its own column.
+    expect([found.isLook, found.turned]).toEqual([true, false])
+    const narrower = showFind(6, [1000, 2000, 1400, 2100], { left: 800, right: 3300, line: 2050, lineHeight: 100 })(found)
+    expect(narrower.view.zoom).toBeGreaterThan(found.view.zoom)
+
+    expect(showFind(6, find, { ...column, lineHeight: 400 })(phone)).toBe(phone)
+    expect(after(reader(DESKTOP, 6), showFind(6, find, { ...column, lineHeight: 120 })).view.zoom).toBe(1)
   })
 
   it('stops a moved page at its edges', () => {

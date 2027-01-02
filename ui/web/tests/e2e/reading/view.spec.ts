@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { announced, box, leaveFixture, openIssue, PHONE, picture, reachFixture, reader, wake } from './reader-page'
+import { announced, box, leaveFixture, openIssue, PHONE, picture, reachFixture, reader, restingBox, wake } from './reader-page'
 
 test.beforeEach(reachFixture)
 test.afterEach(leaveFixture)
@@ -37,6 +37,20 @@ test('names an enlarged page by its size, and leads back to the fitted one', asy
   await expect(size.getByRole('radio', { checked: true })).toHaveCount(0)
   await size.getByRole('radio', { name: 'Fit page' }).click()
   await expect(page.getByRole('radiogroup', { name: 'Size', exact: true }).getByRole('radio', { name: 'Fit page' })).toBeChecked()
+})
+
+test('leads from an enlarged page to the fitted one with Escape, before it leaves the issue', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  const fitted = await restingBox(picture(page, 4))
+  await page.keyboard.press('+')
+  await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeGreaterThan(fitted.width * 1.2)
+  // It is for a finger, which has no Escape key.
+  await expect(button(page, 'Back to the page')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeCloseTo(fitted.width, 0)
+  await expect(reader(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(reader(page)).toHaveCount(0)
 })
 
 test('has words in the upper bar of a wide reader, and icons that name their keys in a narrower one', async ({ page }) => {
@@ -131,6 +145,71 @@ test.describe('by touch', () => {
     for (let step = 0; step < 40 && await text.getByRole('heading', { name: 'Page 4' }).count() > 0; step++) await page.keyboard.press('PageDown')
     await expect(announced(page)).toHaveText('Page 5 of 12')
     await expect.poll(() => text.evaluate(element => element.scrollTop)).toBe(0)
+  })
+
+  test('turns the text with a finger as it does the pages, and has the size of the text in the panel', async ({ page, browserName }) => {
+    await openIssue(page, { readPage: 4 })
+    await button(page, 'View').tap()
+    await panel(page).getByRole('switch', { name: 'Read as text' }).tap()
+    await expect(panel(page).getByRole('radiogroup', { name: 'Size' })).toHaveCount(0)
+    await panel(page).getByRole('button', { name: 'Larger' }).tap()
+    await page.touchscreen.tap(195, 120)
+    await expect(panel(page)).toHaveCount(0)
+    const text = page.locator('[data-page-text]')
+    await expect(text.getByRole('heading', { name: 'The harbour reads again', level: 3 })).toHaveCount(1)
+    await expect(text.getByRole('heading')).toHaveCount(2)
+    expect(await text.locator('p').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeCloseTo(19.8, 1)
+
+    await page.touchscreen.tap(375, 500)
+    await expect(announced(page)).toHaveText('Page 5 of 12')
+    await page.touchscreen.tap(15, 500)
+    await expect(announced(page)).toHaveText('Page 4 of 12')
+    await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
+    await page.touchscreen.tap(195, 500)
+    await expect(page.locator('[data-rested]')).toHaveCount(0)
+    await expect(announced(page)).toHaveText('Page 4 of 12')
+    if (browserName !== 'chromium') return
+
+    // Playwright moves fingers through the DevTools protocol of Chromium alone.
+    const session = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) => (
+      session.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+    )
+    await touch('touchStart', [{ x: 200, y: 600 }])
+    for (let y = 580; y >= 300; y -= 20) await touch('touchMove', [{ x: 200, y }])
+    await touch('touchEnd', [])
+    await expect.poll(() => text.evaluate(element => element.scrollTop)).toBeGreaterThan(150)
+    await expect(announced(page)).toHaveText('Page 4 of 12')
+    await touch('touchStart', [{ x: 300, y: 500 }])
+    for (let x = 285; x >= 180; x -= 15) await touch('touchMove', [{ x, y: 500 }])
+    await touch('touchEnd', [])
+    await expect(announced(page)).toHaveText('Page 5 of 12')
+    await expect.poll(() => text.evaluate(element => element.scrollTop)).toBe(0)
+  })
+
+  test('opens a find with its column as wide as the window, and leads back to the page with a button', async ({ page }) => {
+    await openIssue(page, { readPage: 2 })
+    const fitted = await restingBox(picture(page, 2))
+    await button(page, 'Search this issue').click()
+    await page.keyboard.type('harbourmaster')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: /^Page 4/ }).click()
+    await expect(announced(page)).toHaveText('Page 4 of 12')
+    const find = page.locator('[data-page="4"] [data-find]').first()
+    await expect.poll(async () => (await restingBox(picture(page, 4))).width / fitted.width).toBeGreaterThan(1.5)
+    const at = await box(find)
+    expect(at.height).toBeGreaterThan(12)
+    expect(Math.abs(at.y + at.height / 2 - PHONE.height / 2)).toBeLessThan(20)
+
+    // The button stays when the bars go.
+    await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
+    const back = button(page, 'Back to the page')
+    await expect(back).toHaveCSS('opacity', '1')
+    expect((await box(back)).height).toBe(44)
+    await back.click()
+    await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeCloseTo(fitted.width, 0)
+    await expect(back).toHaveCount(0)
+    await expect(announced(page)).toHaveText('Page 4 of 12')
   })
 
   test('comes from below, with everything in sight and room for a finger', async ({ page }) => {

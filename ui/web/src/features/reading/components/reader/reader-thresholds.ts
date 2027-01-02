@@ -10,6 +10,9 @@ export const COLUMN_SHARE = 0.92
 /** A column that is hardly larger when it is fitted is no use, and the double tap zooms as on a picture. */
 export const WORTH_FITTING = 1.15
 
+/** The lines of a find that are lower than this cannot be read, in px. */
+export const LEAST_LINE = 9
+
 /** One press of `+` or `-`. */
 export const KEY_ZOOM = 1.25
 

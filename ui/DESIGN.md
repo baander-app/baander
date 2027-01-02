@@ -864,7 +864,8 @@ bar, on Android with the system's media controls. Every client uses the values b
   the pointer or the fingers in its place. A double tap on words fits their column, with 4 % of the window free at each
   side and the line under the finger in the middle; the next one leads back. On a picture, in a comic, and while the
   words are on their way it leads to 250 %. The zoom stays when the
-  page turns.
+  page turns. Escape leads back to the page that fits before it leaves the issue, and for a finger "Back to the page"
+  stands above the lower bar, also while the bars are away.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
   global shortcuts while the reader is open.
@@ -1012,6 +1013,8 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
 - The strip stands at the end of the lower bar, in the place of the minutes. In narrow pages of a book it has the lower
   row of the bar but for the share; in those of an issue it stands on the bar, below the way back and the offers.
 - All steps together are one jump, so one way back leads to where the search began.
+- Where a whole page would show the line of a find lower than 9px, as on a phone, its column fills the window instead, with
+  the line in the middle.
 - The button at the end of the strip takes the finds away. Escape does the same when no panel and no bar is open.
 - With an empty field the panel lists the last ten searches of this account on this device, and can forget them.
 
@@ -1075,7 +1078,11 @@ A title has a direction. One that is read from right to left turns the reader ro
 - "Read as text" is there for an issue with words. The paragraphs of the shown pages take the place of the pages then, on
   the chosen paper, in the interface's font and the text size of the books. Page keys and Space move through them and turn
   at their ends, and two buttons at the end turn as well. A turn passes over pages without words. The choice ends with the
-  open issue.
+  open issue, and with Escape.
+- As text, paragraphs whose letters are at least 1.4 times as high as the ordinary ones of the page are headlines, up to
+  160 characters. Finds have the outline that they have on the page; highlights are not shown there. A tap at the edge and
+  a swipe turn as on the pages, and up and down the browser scrolls. The panel has "Text size" in the place of the size,
+  the same one as for books, also on the keys `+`, `-` and `0`.
 - A group is one stop of the Tab key, and its arrows choose. Escape and a press outside close the panel, and that
   press does nothing else.
 - While a page is enlarged the group is called "Size, 156 %" and none of its choices is on. Either of them leads back.

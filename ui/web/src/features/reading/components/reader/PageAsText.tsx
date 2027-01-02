@@ -1,21 +1,26 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import styled from 'styled-components'
 import { textSizeInPx, useBookLook } from '@/features/books/stores/book-look-store'
 import { Button } from '@/shared/components/ui/button'
+import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole } from '@/shared/theme'
 import type { PageWords } from '../../services/use-reader-queries'
-import { passageText, type PageText } from './word-selection'
+import { paragraphsOf, type Paragraph } from './page-paragraphs'
+import { spreadsAround, turnPage, type ReaderChange, type ReaderState } from './reader-state'
+import { useTextGestures } from './use-text-gestures'
 
 /** Over the pages and below the bars, on the paper that the reader says in `data-paper`. */
 const Sheet = styled.div`
   position: absolute;
   inset: 0;
   padding: calc(var(--upper-bar) + var(--space-lg)) var(--space-lg) calc(var(--lower-bar) + var(--space-xl));
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   outline: none;
   background-color: #fff;
   color: #000;
+  /* The browser scrolls up and down, and a finger that goes sideways turns. */
+  touch-action: pan-y;
 
   [data-paper='warm'] & { background-color: var(--reader-paper-warm); }
   [data-paper='dimmed'] & { background-color: var(--reader-paper-dimmed); }
@@ -26,7 +31,7 @@ const Sheet = styled.div`
   }
 `
 
-/** A line has as many letters as in a book. */
+/** A line has as many letters as in a book. It follows a finger that may turn. */
 const Text = styled.article`
   max-width: 38em;
   margin: 0 auto;
@@ -34,7 +39,16 @@ const Text = styled.article`
   line-height: 1.6;
   overflow-wrap: break-word;
 
+  &[data-settles] { transition: transform 120ms ease-out; }
+
   > p { margin: 0 0 1em; }
+
+  > h3 {
+    margin: 1.2em 0 0.5em;
+    font-size: 1.3em;
+    font-weight: 600;
+    line-height: 1.25;
+  }
 `
 
 const PageName = styled.h2`
@@ -42,7 +56,16 @@ const PageName = styled.h2`
   margin: 0 0 var(--space-md);
   opacity: 0.7;
 
-  p + & { margin-top: var(--space-xl); }
+  &:not(:first-child) { margin-top: var(--space-xl); }
+`
+
+/** The outline that a find has on a page, in the same colors. */
+const Find = styled.mark`
+  border-radius: 2px;
+  outline: 2px solid var(--mark-find);
+  outline-offset: 1px;
+  background: none;
+  color: inherit;
 `
 
 const Turns = styled.div`
@@ -53,60 +76,70 @@ const Turns = styled.div`
   margin: var(--space-xl) auto 0;
 `
 
-const paragraphsOf = (text: PageText) => text.words.length === 0
-  ? []
-  : passageText(text, { first: 0, last: text.words.length - 1 }).split('\n')
+function Words({ isHeadline, parts }: Paragraph) {
+  const words = parts.map(({ text, match }, index) => match === null ? text : <Find key={index}>{text}</Find>)
+
+  return isHeadline ? <h3>{words}</h3> : <p>{words}</p>
+}
 
 interface PageAsTextProps {
   ref: RefObject<HTMLDivElement | null>
-  pages: readonly number[]
+  state: ReaderState
+  change: (change: ReaderChange) => void
   words: ReadonlyMap<number, PageWords>
-  /** The direction of the last turn. */
-  forward: boolean
-  /** Whether a turn led to the pages, and no jump. */
-  byTurn: boolean
-  hasPrevious: boolean
-  hasNext: boolean
-  onTurn: (step: 1 | -1) => void
+  /** The page whose finds somebody has stepped to. */
+  chosenPage: number | null
   onTap: () => void
 }
 
 /** The words of the shown pages as paragraphs that flow into the window, for small print on a small screen. */
-export function PageAsText({ ref, pages, words, forward, byTurn, hasPrevious, hasNext, onTurn, onTap }: PageAsTextProps) {
+export function PageAsText({ ref, state, change, words, chosenPage, onTap }: PageAsTextProps) {
   const { look: { size } } = useBookLook()
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const gestures = useTextGestures({ state, change, onTap })
+  const { before, shown: pages, after } = spreadsAround(state)
+  const { forward } = state
   const [first] = pages
   const openedAt = useRef<number | null>(first)
   const shown = pages.map(page => ({ page, known: words.get(page) }))
   const isEmpty = shown.every(({ known }) => known?.text?.words.length === 0)
 
   useLayoutEffect(() => { if (ref.current) ref.current.scrollTop = 0 }, [ref, first])
+  const hasChosenFind = chosenPage !== null
+    && words.get(chosenPage)?.text?.words.some(({ match }) => match !== null) === true
+  useLayoutEffect(() => {
+    if (hasChosenFind) ref.current?.querySelector('mark')?.scrollIntoView({ block: 'center' })
+  }, [ref, first, hasChosenFind])
   // Pages without words, such as advertisements, are passed over at a turn. The one that was opened stays.
   const passOver = useEffectEvent(() => {
-    if (first === openedAt.current || !byTurn) return
+    if (first === openedAt.current || state.turnsSinceJump === 0) return
     openedAt.current = null
-    if (forward ? hasNext : hasPrevious) onTurn(forward ? 1 : -1)
+    if (forward ? after : before) change(turnPage(forward ? 1 : -1))
   })
   useEffect(() => { if (isEmpty) passOver() }, [isEmpty, first])
 
-  const tap = ({ target }: MouseEvent) => {
-    const isPressed = target instanceof Element && target.closest('button')
-    if (!isPressed && document.getSelection()?.isCollapsed !== false) onTap()
-  }
-
   return (
-    <Sheet ref={ref} data-page-text="" onClick={tap}>
-      <Text style={{ fontSize: textSizeInPx(size) }}>
+    <Sheet ref={ref} data-page-text="" {...gestures}>
+      {/* Another page is another text, which comes at once instead of from where the finger left the last one. */}
+      <Text
+        key={first}
+        data-settles={(state.settles && !reducedMotion) || undefined}
+        style={{
+          fontSize: textSizeInPx(size),
+          transform: state.swipe !== 0 && !reducedMotion ? `translateX(${state.swipe}px)` : undefined,
+        }}
+      >
         {shown.flatMap(({ page, known }) => [
           <PageName key={page}>Page {page}</PageName>,
           ...known?.text
-            ? paragraphsOf(known.text).map((paragraph, index) => <p key={`${page}-${index}`}>{paragraph}</p>)
+            ? paragraphsOf(known.text).map((paragraph, index) => <Words key={`${page}-${index}`} {...paragraph} />)
             : [<p key={`${page}-none`} role="status">{known?.failed ? 'The words of this page could not be read.' : 'Loading the words…'}</p>],
         ])}
         {isEmpty && <p>{pages.length > 1 ? 'These pages have no words.' : 'This page has no words.'}</p>}
       </Text>
       <Turns>
-        <Button variant="secondary" disabled={!hasPrevious} onClick={() => onTurn(-1)}>Previous page</Button>
-        <Button variant="secondary" disabled={!hasNext} onClick={() => onTurn(1)}>Next page</Button>
+        <Button variant="secondary" disabled={!before} onClick={() => change(turnPage(-1))}>Previous page</Button>
+        <Button variant="secondary" disabled={!after} onClick={() => change(turnPage(1))}>Next page</Button>
       </Turns>
     </Sheet>
   )

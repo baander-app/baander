@@ -24,18 +24,13 @@ import {
   DOUBLE_TAP_MS,
   DOUBLE_TAP_REACH,
   DRAG_FROM,
-  FLICK_WINDOW_MS,
   LONG_PRESS_MS,
   SELECT_FROM,
   WHEEL_NOTCH,
   WHEEL_ZOOM,
 } from './reader-thresholds'
+import { speedAtEnd, withMoment, type Moment } from './swipe-trail'
 import type { WordHands } from './use-word-selection'
-
-interface Moment {
-  at: Point
-  time: number
-}
 
 type Gesture =
   | { kind: 'press'; start: Point; byMouse: boolean }
@@ -217,9 +212,7 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
       change(dragPage({ x: at.x - current.last.x, y: at.y - current.last.y }))
       gesture.current = { kind: 'move', last: at }
     } else if (current.kind === 'swipe') {
-      const time = event.timeStamp
-      const trail = [...current.trail.filter(moment => time - moment.time < FLICK_WINDOW_MS), { at, time }]
-      gesture.current = { ...current, trail }
+      gesture.current = { ...current, trail: withMoment(current.trail, { at, time: event.timeStamp }) }
       change(swipePage(at.x - current.start.x))
     }
   }
@@ -238,9 +231,7 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
     const at = pointAt(event)
 
     if (done.kind === 'swipe') {
-      const [first] = done.trail
-      const time = first ? event.timeStamp - first.time : 0
-      change(completed ? releaseSwipe(time > 0 ? (at.x - first.at.x) / time : 0) : swipePage(0))
+      change(completed ? releaseSwipe(speedAtEnd(done.trail, { at, time: event.timeStamp })) : swipePage(0))
     } else if (done.kind === 'press' && completed) {
       tap(at, event.timeStamp, done.byMouse)
     }

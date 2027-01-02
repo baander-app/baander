@@ -1,4 +1,6 @@
+import { DEFAULT_LOOK, nextSize, useBookLook } from '@/features/books/stores/book-look-store'
 import { paperSample } from '@/features/reader/components/PaperSample'
+import { TextSizeSteps } from '@/features/reader/components/TextSizeSteps'
 import { OnOff, Options, ViewPanel, type PanelEntry } from '@/features/reader/components/ViewPanel'
 import { PAGE_LAYOUTS } from '@/features/reader/lib/page-layouts'
 import { PAPERS } from '@/features/reader/lib/paper'
@@ -17,6 +19,20 @@ const DIRECTIONS: { value: ReadingDirection; name: string }[] = [
 
 /** A page is one picture, so its photos are inverted with the paper. */
 const PICTURE_PAPERS = PAPERS.map(paper => paper.value === 'inverted' ? { ...paper, name: 'Inverted, photos too' } : paper)
+
+/** The same size as in the books. */
+function TextSize() {
+  const { look: { size }, chooseLook } = useBookLook()
+
+  return (
+    <TextSizeSteps
+      size={size}
+      ordinary={DEFAULT_LOOK.size}
+      nextSize={nextSize}
+      onChoose={chosen => chooseLook({ size: chosen })}
+    />
+  )
+}
 
 interface IssueViewPanelProps {
   view: Pick<ReaderView, 'layout' | 'fit' | 'paper'>
@@ -66,8 +82,9 @@ export function IssueViewPanel({
           onChoose={direction => onChooseDirection(direction === 'rightToLeft')}
         />
       )}
+      {asText && <TextSize />}
       {/* While a page is enlarged none of them is on, and each leads back. Pages that scroll have one size. */}
-      {view.layout !== 'scroll' && (
+      {!asText && view.layout !== 'scroll' && (
         <Options
           label={percent === 100 ? 'Size' : `Size, ${percent}\u00a0%`}
           value={percent === 100 ? view.fit : null}

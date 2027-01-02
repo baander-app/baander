@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { DEFAULT_LOOK, nextSize, useBookLook } from '@/features/books/stores/book-look-store'
 import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
 import { BackOffer } from '@/features/reader/components/BackOffer'
 import { FindStrip } from '@/features/reader/components/FindStrip'
@@ -23,6 +24,7 @@ import { copyWords } from '@/features/reader/lib/copy-text'
 import { markRefusal, NOT_HIGHLIGHTED, NOTE_BUTTON, noteLabel } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
+import { sizeStepOf } from '@/features/reader/lib/size-keys'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import type { Highlight, IssueDetail, PageMark } from '../../api/types'
 import { usePageMarks } from '../../hooks/use-page-marks'
@@ -45,11 +47,13 @@ import {
   chooseFit,
   chooseLayout,
   endFindRun,
+  endZoom,
   goBack,
   goToFind,
   goToPage,
   hangsAtLeft,
   isAtEnd,
+  isEnlarged,
   isScrolled,
   openReader,
   placeBox,
@@ -172,6 +176,7 @@ export function IssueReader({
   const [noted, setNoted] = useState<Noted | null>(null)
   /** Whether the words of the pages are read in their place. */
   const [asText, setAsText] = useState(false)
+  const { look: { size: textSize }, chooseLook } = useBookLook()
   const text = useRef<HTMLDivElement>(null)
   const { spoken, speak } = useSpoken()
   const coversPages = useSize(reader).width < WIDE_READER
@@ -218,7 +223,7 @@ export function IssueReader({
     },
     onAskBar: () => barButtons.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(),
   })
-  const seek = useSought(asked, { state, change, finds, highlights })
+  const seek = useSought(asked, { state, change, words, finds, arePagesRead: !asText, highlights })
   const stoodAt = readPage(state)
   // A look at the last page is no reason to call the issue read. One that opens there has nowhere to turn.
   const opensAtEnd = !state.isLook && state.jumps.length === 0 && stoodAt === pageCount
@@ -333,6 +338,8 @@ export function IssueReader({
     onFullScreen: () => onSwitchFull?.(!full),
     onEscape: () => {
       if (panel.tab) panel.close()
+      else if (asText) setAsText(false)
+      else if (isEnlarged(state)) change(endZoom())
       else if (pagesWithFinds.length > 0) onSearch('')
       else if (full) onSwitchFull?.(false)
       else onLeave()
@@ -342,10 +349,19 @@ export function IssueReader({
     onSearch: issue.kind === 'comic' ? null : panel.openSearch,
     onFindStep: pagesWithFinds.length > 0 ? steps.step : null,
     onGoBack: () => change(goBack()),
-    onText: key => asText && moveText(text.current, key, {
-      rightToLeft: state.rightToLeft,
-      turn: step => change(turnPage(step)),
-    }),
+    onText: key => {
+      if (!asText) return false
+      const step = sizeStepOf(key)
+      if (step === null) {
+        return moveText(text.current, key, {
+          rightToLeft: state.rightToLeft,
+          turn: by => change(turnPage(by)),
+        })
+      }
+      chooseLook({ size: step === 0 ? DEFAULT_LOOK.size : nextSize(textSize, step) })
+
+      return true
+    },
     onWords: (key, isShifted) => {
       if (asText) return false
       const isTaken = hands.onKey(key, isShifted)
@@ -409,13 +425,10 @@ export function IssueReader({
         {asText && (
           <PageAsText
             ref={text}
-            pages={shown}
+            state={state}
+            change={change}
             words={words}
-            forward={state.forward}
-            byTurn={state.turnsSinceJump > 0}
-            hasPrevious={before !== undefined}
-            hasNext={after !== undefined}
-            onTurn={step => change(turnPage(step))}
+            chosenPage={chosenPage}
             onTap={toggle}
           />
         )}
@@ -493,6 +506,10 @@ export function IssueReader({
             isEndOfTitle={showsEnd && issue.next === null}
             rightToLeft={state.rightToLeft}
             strip={isNarrow && strip}
+            onShrink={isEnlarged(state) && !asText ? () => {
+              change(endZoom())
+              focusPages()
+            } : null}
             onGoBack={() => change(goBack())}
             onOpenIssue={onOpenIssue}
             onOpenTitle={onOpenTitle}

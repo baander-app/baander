@@ -94,6 +94,88 @@ describe('reading a page as text', () => {
     expect(text()).toBeNull()
   })
 
+  it('has the text size of the books in the panel View and on the keys, in the place of the size of the page', async () => {
+    await openWords()
+    await switchText()
+    const size = () => text().querySelector('article')!.style.fontSize
+    expect(size()).toBe('18px')
+    press('+')
+    expect(size()).toBe('19.8px')
+    press('-')
+    press('-')
+    expect(size()).toBe('16.2px')
+    press('0')
+    expect(size()).toBe('18px')
+
+    await userEvent.click(screen.getByRole('button', { name: 'View' }))
+    expect(screen.queryByRole('radiogroup', { name: /^Size/ })).toBeNull()
+    await userEvent.click(within(screen.getByRole('group', { name: /^Text size, 100\s%$/ })).getByRole('button', { name: 'Larger' }))
+    expect(size()).toBe('19.8px')
+    expect(screen.getByRole('group', { name: /^Text size, 110\s%$/ })).toBeVisible()
+    await userEvent.click(screen.getByRole('switch', { name: 'Read as text' }))
+    // The page behind the text is as large as it was.
+    expect(screen.getByRole('radiogroup', { name: 'Size' })).toBeVisible()
+  })
+
+  it('leads back to the page with Escape, and from an enlarged one to the fitted page, before it leaves the issue', async () => {
+    await openWords()
+    press('+')
+    await switchText()
+    expect(text()).not.toBeNull()
+    const width = () => parseFloat(document.querySelector<HTMLElement>('[data-page="4"]')!.parentElement!.style.width)
+    expect(width()).toBe(750)
+    press('Escape')
+    expect(text()).toBeNull()
+    expect(width()).toBe(750)
+    press('Escape')
+    expect(width()).toBe(600)
+    expect(pages()).toBeInTheDocument()
+    press('Escape')
+    expect(await screen.findByText('Reading home')).toBeInTheDocument()
+  })
+
+  it('turns at once for a tap at the edge and for a swipe, and brings the bars for a tap in the middle', async () => {
+    await openWords()
+    await switchText()
+    const touch = (kind: 'pointerDown' | 'pointerMove' | 'pointerUp', clientX: number, clientY: number) => (
+      fireEvent[kind](text(), { clientX, clientY, pointerType: 'touch', pointerId: 1, isPrimary: true, button: 0 })
+    )
+    const tap = (x: number) => {
+      touch('pointerDown', x, 400)
+      touch('pointerUp', x, 400)
+      fireEvent.click(text(), { clientX: x, clientY: 400 })
+    }
+    const isRested = () => pages().hasAttribute('data-rested')
+    expect(isRested()).toBe(false)
+    tap(580)
+    expect(announced()).toHaveTextContent('Page 5 of 12')
+    expect(isRested()).toBe(false)
+    tap(20)
+    expect(announced()).toHaveTextContent('Page 4 of 12')
+    tap(300)
+    expect(announced()).toHaveTextContent('Page 4 of 12')
+    expect(isRested()).toBe(true)
+
+    touch('pointerDown', 400, 400)
+    touch('pointerMove', 380, 402)
+    touch('pointerMove', 200, 404)
+    expect(text().querySelector('article')!.style.transform).toBe('translateX(-200px)')
+    touch('pointerUp', 200, 404)
+    expect(announced()).toHaveTextContent('Page 5 of 12')
+    // The browser scrolls with a finger that goes up or down first.
+    touch('pointerDown', 400, 400)
+    touch('pointerMove', 398, 300)
+    touch('pointerMove', 200, 300)
+    touch('pointerUp', 200, 300)
+    expect(announced()).toHaveTextContent('Page 5 of 12')
+  })
+
+  it('marks the finds of a search in the text', async () => {
+    await openWords({}, '?q=harbour')
+    await switchText()
+    await waitFor(() => expect([...text().querySelectorAll('mark')].map(({ textContent }) => textContent)).toEqual(['harbour']))
+  })
+
   it('says so on a page without words that was opened, and is no choice without any words', async () => {
     reader.words.set(4, [])
     await openWords()

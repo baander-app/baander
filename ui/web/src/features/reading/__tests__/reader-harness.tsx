@@ -5,6 +5,7 @@ import MockAdapter from 'axios-mock-adapter'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { afterEach, beforeEach, vi } from 'vitest'
+import { useBookLookStore } from '@/features/books/stores/book-look-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { OwnedQueryClient } from '@/shared/live/query-client'
@@ -237,6 +238,7 @@ export function readerHarness() {
     harness.client.dispose()
     usePlayerStore.setState(usePlayerStore.getInitialState())
     useReaderViewStore.setState(useReaderViewStore.getInitialState())
+    useBookLookStore.setState(useBookLookStore.getInitialState())
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })

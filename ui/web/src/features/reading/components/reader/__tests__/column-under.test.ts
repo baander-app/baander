@@ -51,7 +51,7 @@ describe('the column under a finger', () => {
   it('is as wide as its paragraphs, whichever of them the finger is on', () => {
     expect(columnUnder(COLUMNS, { x: 1000, y: 1550 })).toMatchObject(FIRST)
     expect(columnUnder(COLUMNS, { x: 1000, y: 3250 })).toMatchObject(FIRST)
-    expect(columnUnder(COLUMNS, { x: 4000, y: 2150 })).toEqual({ ...SECOND, line: 2150 })
+    expect(columnUnder(COLUMNS, { x: 4000, y: 2150 })).toEqual({ ...SECOND, line: 2150, lineHeight: 100 })
     expect(columnUnder(COLUMNS, { x: 9000, y: 4000 })).toMatchObject(THIRD)
   })
 

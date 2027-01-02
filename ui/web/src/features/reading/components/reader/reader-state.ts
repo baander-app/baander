@@ -22,6 +22,7 @@ import {
   COLUMN_SHARE,
   FLICK_SPEED,
   KEY_ZOOM,
+  LEAST_LINE,
   MAX_ZOOM,
   PAGE_STEP,
   TAP_ZOOM,
@@ -656,6 +657,19 @@ export function zoomBy(factor: number, at: Point): ReaderChange {
   return state => zoomTo(state.view.zoom * factor, at, at)(state)
 }
 
+/** Whether the page is larger than the member chose. */
+export const isEnlarged = ({ view }: ReaderState): boolean => view.zoom > 1
+
+/** Leads back from an enlarged page, with what is in the middle of the stage kept there as far as the page reaches. */
+export function endZoom(): ReaderChange {
+  return state => {
+    const { width, height } = state.stage
+    const middle = { x: width / 2, y: height / 2 }
+
+    return { ...zoomTo(1, middle, middle)(state), settles: true }
+  }
+}
+
 /** A double tap: into the page at the point, and back to the page that fits. */
 export function zoomInOrOut(at: Point): ReaderChange {
   return state => ({
@@ -673,6 +687,17 @@ export function fitColumn(page: number, { left, right, line }: Column, at: Point
     const from = { x: box.left + box.width / 2, y: box.top }
 
     return { ...zoomTo(zoom, from, { x: state.stage.width / 2, y: state.stage.height / 2 })(state), settles: true }
+  }
+}
+
+/** Leads to a find. Where the lines of a page that fits are too low to be read, the column of the find fills the width. */
+export function showFind(page: number, find: Box, column: Column): ReaderChange {
+  return state => {
+    const fitted = isEnlarged(state) ? endZoom()(state) : state
+    if (placeBox(fitted, page, [0, 0, 0, column.lineHeight]).height >= LEAST_LINE) return bringIntoSight(page, find)(state)
+    const { left, top, width, height } = placeBox(fitted, page, find)
+
+    return fitColumn(page, column, { x: left + width / 2, y: top + height / 2 })(fitted)
   }
 }
 
