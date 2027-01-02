@@ -102,6 +102,45 @@ test.describe('by touch', () => {
       Close: note.getByRole('button', { name: 'Close' }),
     })
   })
+
+  test('has 44 px for a finger at the way back, the end of a text and the button of a notice', async ({ page }) => {
+    await openIssue(page, { readPage: 4, marks: [{ page: 4, note: null }] })
+    await button(page, 'Remove the bookmark of page 4').tap()
+    await expectRoomForAFinger({ Undo: button(page, 'Undo') })
+    await button(page, 'Undo').tap()
+    await page.getByRole('textbox', { name: 'Page number' }).fill('9')
+    await page.keyboard.press('Enter')
+    await wake(page)
+    await expectRoomForAFinger({ 'the way back': button(page, 'Back to page 4') })
+
+    await button(page, 'View').tap()
+    await page.getByRole('switch', { name: 'Read as text' }).tap()
+    await page.touchscreen.tap(195, 120)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expectRoomForAFinger({ 'the page before': button(page, 'Previous page'), 'the next page': button(page, 'Next page') })
+  })
+})
+
+test.describe('by touch in a low window', () => {
+  const viewport = { width: 844, height: 390 }
+  test.use({ hasTouch: true, viewport })
+
+  test('has bars of 44 px, each of which a finger still hits', async ({ page }) => {
+    await openIssue(page, { readPage: 4 })
+    await wake(page)
+    const back = button(page, 'Back')
+    const [upper, lower] = [
+      await box(back.locator('xpath=..')),
+      await box(page.getByRole('textbox', { name: 'Page number' }).locator('xpath=ancestor::form/..')),
+    ]
+    expect([upper.height, lower.height]).toEqual([44, 44])
+    expect(lower.y + lower.height).toBe(viewport.height)
+    await expectRoomForAFinger({
+      'the way out': back,
+      'the panel View': button(page, 'View'),
+      'the slider': reader(page).getByRole('slider'),
+    })
+  })
 })
 
 test('has the cover of a card as far from its left edge as from its right one, selected or not', async ({ page }) => {

@@ -887,7 +887,8 @@ bar, on Android with the system's media controls. Every client uses the values b
   page field says "20–21". A typed number still opens one page.
 - A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
   motion a turn has none either.
-- The controls lie on `card` over the upper and lower edge of the page. They go away after three seconds
+- The controls lie on `card` over the upper and lower edge of the page, each bar 48px high, 52px for a finger and 44px in
+  a window lower than 480px. They go away after three seconds
   without input and return for a tap, the focus, and a mouse that moves 40px within a second or at all within 96px
   of the upper or lower edge. A hand that only rests on the mouse does not bring them. They stay while one of them
   has the focus or the mouse on it.
@@ -934,9 +935,10 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 - While the reader shows two pages, the two of a pair stand beside each other there, too. A cover that stands alone has an
   empty place before it, and any other page that stands alone one after it. "Shift pairs" and the direction move them along.
 - **Bookmarks** lists the bookmarks and highlights of the issue in the order of its pages, each with a More
-  button. A bookmark has the first two lines of its note, and without one the small picture of its page, 32px wide. A highlight has the first two lines of its passage
-  beside a bar in its color, and its note below. The page Bookmarks in the navigation lists those of all issues
-  with the same menu, the last changed first. There the picture of the page takes the place of the cover. After a removed one the focus is on the next.
+  button. A bookmark has the first two lines of its note, and without one the small picture of its page, 32px wide. A
+  highlight has the first two lines of its passage beside a bar in its color, and its note below. The page Bookmarks in
+  the navigation lists those of all issues with the same menu, the last changed first. There the picture of the page takes
+  the place of the cover. After a removed one the focus is on the next.
 - **Search** has the page number and one line of the text for each result, with the found words in bold.
   Emptying the field ends the marks on the pages.
 - An empty list names a key only where there is a mouse.
@@ -951,7 +953,8 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   "bookmarked". A bookmark with a note has three lines of writing on its ribbon, in `primary-foreground`.
 - A press shows at once. When the server refuses it, the bookmark goes back to what it was and a notice says
   why.
-- Of two pages side by side each has its own ribbon while the bars are shown, a faint one where no bookmark is. A press
+- Of two pages side by side each has its own ribbon while the bars are shown, and only its outline where no bookmark is:
+  1.5px in `foreground` with an edge in `background`, so that it shows on white and on black. A press
   there, over 44px, sets or removes the bookmark of that page. At rest the corner belongs to the tap that turns.
 - A press on a ribbon with writing removes nothing. It opens the note, also on a page that stands alone, and the dialog has
   "Remove the bookmark" at the other end of its buttons.

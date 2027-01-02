@@ -3,13 +3,12 @@ import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import type { Point } from '../lib/geometry'
 import { SIGN_WIDTH } from '../lib/thresholds'
-import { BookmarkSign } from './BookmarkSign'
+import { BookmarkOutline } from './BookmarkSign'
 import { ringOnPaper } from './reader-frame'
 
 /** The side of the button, which a finger has to hit, in px. */
 const ROOM = 44
 
-/** The ribbon of a page that has none yet: it shows on white and on black paper without hiding the page. */
 const Ribbon = styled(Button)`
   position: absolute;
   top: max(var(--sign-y), var(--upper-bar));
@@ -27,11 +26,8 @@ const Ribbon = styled(Button)`
   && svg {
     width: ${SIGN_WIDTH}px;
     height: auto;
-    fill: color-mix(in srgb, var(--color-background) 45%, transparent);
-    stroke: var(--color-foreground);
   }
   &:hover svg { fill: color-mix(in srgb, var(--color-primary) 60%, transparent); }
-  &[data-on] svg { visibility: hidden; }
 `
 
 interface RibbonControlProps {
@@ -55,14 +51,13 @@ export function RibbonControl({ at, label, on, opensNote = false, isRepeated, on
       aria-label={label}
       aria-pressed={opensNote ? undefined : on}
       aria-haspopup={opensNote ? 'dialog' : undefined}
-      data-on={on || undefined}
       aria-hidden={isRepeated || undefined}
       tabIndex={isRepeated ? -1 : undefined}
       data-ribbon=""
       style={{ '--sign-x': `${at.x - (ROOM - SIGN_WIDTH) / 2}px`, '--sign-y': `${at.y}px` } as CSSProperties}
       onClick={({ detail, currentTarget }: MouseEvent<HTMLButtonElement>) => onPress(detail === 0 ? currentTarget : null)}
     >
-      <BookmarkSign />
+      {!on && <BookmarkOutline />}
     </Ribbon>
   )
 }

@@ -3,7 +3,7 @@ import styled from 'styled-components'
 import { textSizeInPx, useBookLook } from '@/features/books/stores/book-look-store'
 import { Button } from '@/shared/components/ui/button'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
-import { textRole } from '@/shared/theme'
+import { textRole, touchSize } from '@/shared/theme'
 import type { PageWords } from '../../services/use-reader-queries'
 import { paragraphsOf, type Paragraph } from './page-paragraphs'
 import { spreadsAround, turnPage, type ReaderChange, type ReaderState } from './reader-state'
@@ -74,6 +74,8 @@ const Turns = styled.div`
   justify-content: space-between;
   gap: var(--space-sm);
   margin: var(--space-xl) auto 0;
+
+  > button { ${touchSize} }
 `
 
 function Words({ isHeadline, parts }: Paragraph) {

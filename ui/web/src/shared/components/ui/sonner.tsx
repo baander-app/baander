@@ -16,6 +16,14 @@ const ThemedToaster = styled(Sonner)`
     font-weight: 500;
   }
 
+  /* The button of a notice is its only way back, such as Undo. */
+  @media (pointer: coarse) {
+    &&& [data-button] {
+      height: 2.75rem;
+      padding-inline: var(--space-md);
+    }
+  }
+
   &&& [data-description] {
     ${textRole('caption')}
     color: var(--color-muted-foreground);

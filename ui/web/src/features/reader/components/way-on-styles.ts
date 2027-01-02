@@ -34,7 +34,6 @@ export const BackPlace = styled.div`
 `
 
 export const Offer = styled(Button)`
-  position: relative;
   min-width: 0;
   height: auto;
   min-height: 2.25rem;
@@ -50,14 +49,7 @@ export const Offer = styled(Button)`
 
   [data-rested] & { pointer-events: none; }
 
-  /* A finger gets 44 px, also in a bar whose rows are no higher. */
-  @media (pointer: coarse) {
-    &::after {
-      content: '';
-      position: absolute;
-      inset: -0.25rem 0;
-    }
-  }
+  @media (pointer: coarse) { min-height: 2.75rem; }
 `
 
 /** The name of an offer, with what it leads to below. */

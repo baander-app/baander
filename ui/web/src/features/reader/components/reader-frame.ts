@@ -19,6 +19,12 @@ export const Reader = styled.section`
     --upper-bar: calc(3.25rem + 1px);
     --lower-bar: calc(3.25rem + 1px);
   }
+
+  /* In a phone held sideways the pages are low already. The bars keep room for a finger. */
+  @media (max-height: 479px) {
+    --upper-bar: 2.75rem;
+    --lower-bar: 2.75rem;
+  }
 `
 
 /** The ring of a control that lies on a page. Its edges tell it from paper of any color. */
