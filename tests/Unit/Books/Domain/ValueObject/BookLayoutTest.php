@@ -78,15 +78,17 @@ final class BookLayoutTest extends TestCase
         yield 'an empty document behind the last page' => [null, new Place(4, 0), true];
         yield 'a note that only a link reaches' => [null, new Place(3, 50), false];
         yield 'the first words of the back matter' => [new Place(2, 120), new Place(2, 121), true];
-        yield 'the last words before the back matter' => [new Place(2, 120), new Place(2, 120), false];
+        yield 'the last words before the back matter' => [new Place(2, 120), new Place(2, 120), true];
+        yield 'the last words before the back matter but one character' => [new Place(2, 120), new Place(2, 119), false];
         yield 'back matter that only a link reaches, and the last page' => [new Place(3, 0), new Place(2, 200), true];
         yield 'back matter that only a link reaches, and an earlier page' => [new Place(3, 0), new Place(2, 199), false];
-        yield 'back matter that begins a section, seen up to the section' => [new Place(2, 0), new Place(1, 100), false];
+        yield 'back matter that begins a section, seen up to the section' => [new Place(2, 0), new Place(1, 100), true];
+        yield 'back matter that begins a section, and an earlier page' => [new Place(2, 0), new Place(1, 99), false];
         yield 'back matter that begins a section, seen into it' => [new Place(2, 0), new Place(2, 1), true];
     }
 
     #[DataProvider('endsInSight')]
-    public function testABookIsReadWhenItsBackMatterOrItsLastPageIsInSight(?Place $backMatter, Place $end, bool $isRead): void
+    public function testABookIsReadWhenAllOfItsTextHasBeenInSight(?Place $backMatter, Place $end, bool $isRead): void
     {
         $layout = new BookLayout([new Section(100), new Section(200), new Section(50, isLinear: false), new Section(0)], backMatter: $backMatter);
 

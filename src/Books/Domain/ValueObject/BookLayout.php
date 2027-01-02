@@ -107,9 +107,9 @@ final readonly class BookLayout
     }
 
     /**
-     * Whether a member has read the book who sees it up to a place: something of its back matter is in sight, or
-     * else its last page. A note that only a link reaches can stand behind both, and back matter that only a link
-     * reaches is never in sight.
+     * Whether a member has read the book who sees it up to a place, which stands behind the last character in sight:
+     * nothing is left before the back matter, or else before the end of the last section. A note that only a link
+     * reaches can stand behind both, and back matter that only a link reaches is never in sight.
      */
     public function isReadAt(Place $end): bool
     {
@@ -117,7 +117,7 @@ final readonly class BookLayout
             return false;
         }
         if ($this->backMatter !== null && ($this->sections[$this->backMatter->section - 1] ?? null)?->isLinear === true) {
-            return $this->backMatter->isBefore($end);
+            return $this->charactersBefore($end) >= $this->charactersBefore($this->backMatter);
         }
         // Empty documents at the end show nothing that one could reach.
         $last = array_find_key(array_reverse($this->sections, true), static fn (Section $section): bool => $section->isLinear && $section->length > 0);

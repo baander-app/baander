@@ -67,12 +67,12 @@ final class BookPositionTest extends TestCase
         self::assertSame(['Fyrmesteren'], array_column($this->read('/api/user/continue-reading/books', $this->member), 'title'));
     }
 
-    public function testABookIsReadOnceItsBackMatterIsInSight(): void
+    public function testABookIsReadOnceAllOfItsTextHasBeenInSight(): void
     {
         $this->book = $this->book($this->library, new BookFacts('Havnefogeden'), [self::FIRST, self::SECOND, 'Noter'], backMatter: new Place(2, 53));
 
-        self::assertNull($this->report(2, 0, [2, 53])['readAt']);
-        self::assertNotNull($this->report(2, 30, [2, 54])['readAt']);
+        self::assertNull($this->report(2, 0, [2, 52])['readAt']);
+        self::assertNotNull($this->report(2, 30, [2, 53])['readAt']);
     }
 
     public function testAMarkSetsAndForgetsWhatWasRead(): void

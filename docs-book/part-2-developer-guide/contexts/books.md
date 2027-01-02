@@ -106,7 +106,7 @@ Within one book of 500,000 characters a search took 35 to 75 ms, and 0.2 s for *
 
 `book_positions` holds one row per member and book. A report names two places: the first character in sight, where the book opens again, and `end`, the place behind the last one. The newest report wins, and one from the future counts as now.
 
-A book is read when `end` reaches its back matter, or the end of its last section in reading order when nothing says where the back matter begins (`BookLayout::isReadAt()`). Notes, which are often a section outside of the reading order, never end a book. Back matter that only a link reaches says nothing about that and is ignored. A read book has no place, so it opens at its beginning. A mark as unread keeps its time, so that a report from before it, which arrives late, changes nothing.
+A book is read when `end` leaves no text before its back matter, or before the end of its last section in reading order when nothing says where the back matter begins (`BookLayout::isReadAt()`). The last page of the text is therefore enough. Notes, which are often a section outside of the reading order, never end a book. Back matter that only a link reaches says nothing about that and is ignored. A read book has no place, so it opens at its beginning. A mark as unread keeps its time, so that a report from before it, which arrives late, changes nothing.
 
 `GET /api/user/continue-reading/books` lists the books with a place, the last one first, also those that a member reads for the second time.
 
