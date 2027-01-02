@@ -338,7 +338,14 @@ jobs:
                     for package in $(pacman -Sp mingw-w64-ucrt-x86_64-mesa | sed 's|.*/||'); do
                       tar -xf "/var/cache/pacman/pkg/$package" -C "$(cygpath "$RUNNER_TEMP")/mesa" ucrt64/bin
                     done
-                    ls "$(cygpath "$RUNNER_TEMP")/mesa/ucrt64/bin" | head -40
+                    # The packaged app is started without MSYS2 on the search path, so the renderer needs its libraries beside it.
+                    cd "$(cygpath "$RUNNER_TEMP")/mesa/ucrt64/bin"
+                    while missing=$(objdump -p ./*.dll | sed -n 's/^\s*DLL Name: //p' | sort -u | while read -r name; do
+                      if [ ! -e "$name" ] && [ -e "/ucrt64/bin/$name" ]; then echo "/ucrt64/bin/$name"; fi
+                    done); [ -n "$missing" ]; do
+                      cp $missing .
+                    done
+                    ls
 
             -   name: Name the toolchain of the media libraries
                 # The Windows build copies MSYS2's libraries into the prefix, where old ones would win over those that the
