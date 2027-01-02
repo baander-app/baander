@@ -241,8 +241,7 @@ export function BookReader({
     },
   })
 
-  // A section of one character is a picture.
-  useOpenReader(book.sections.every(({ length }) => length <= 1) ? 'pictureBook' : 'book')
+  useOpenReader(hasWords(book) ? 'book' : 'pictureBook')
   /** Only a cover that is a picture has a small one that can stand in for it. */
   const beginsWithPicture = book.sections.find(({ linear }) => linear)?.length === 1
   const { src: cover } = useImageBlob(beginsWithPicture ? book.coverUrl : null)
