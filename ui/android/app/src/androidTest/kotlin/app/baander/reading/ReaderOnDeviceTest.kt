@@ -265,19 +265,20 @@ class ReaderOnDeviceTest {
         fun hasPanel() = compose.onAllNodes(hasText("Bookmarks") and isSelectable()).fetchSemanticsNodes().isNotEmpty()
         // The ring is 2 dp wide, within an edge of 2 dp.
         fun atTheEdge(): Int {
-            Thread.sleep(500)
             val at = 3 * app.resources.displayMetrics.density
             return instrumentation.uiAutomation.takeScreenshot().run { copy(Bitmap.Config.ARGB_8888, false).getPixel(at.toInt(), height / 2) }
         }
-        val page = atTheEdge()
+        fun awaitThePage() = compose.waitUntil("the white page", 20_000) { atTheEdge() == Color.WHITE }
+        awaitThePage()
         press(KeyEvent.KEYCODE_O)
         compose.waitUntil("the panel", 10_000) { hasPanel() }
         press(KeyEvent.KEYCODE_ESCAPE)
         compose.waitUntil("no panel", 10_000) { !hasPanel() }
-        assertNotEquals(page, atTheEdge())
+        Thread.sleep(500)
+        assertNotEquals(Color.WHITE, atTheEdge())
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         awaitPages("Page 6 of $PAGES")
-        assertEquals(page, atTheEdge())
+        awaitThePage()
     }
 
     @Test
