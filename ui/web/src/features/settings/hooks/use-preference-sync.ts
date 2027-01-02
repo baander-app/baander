@@ -21,6 +21,11 @@ interface UsePreferenceSyncOptions<T> {
   onRemoteUpdate: (data: T, version: number) => void
   isActive?: () => boolean
   canPush?: () => boolean
+  /**
+   * Whether a conflict goes to the stored value without a question when both sides agree, and when nobody has chosen
+   * the local value by hand.
+   */
+  settlesQuietly?: boolean
   /** Called once, when the first read of this session has finished, whatever it found. */
   onFirstRead?: () => void
 }
@@ -57,6 +62,7 @@ const alwaysActive = () => true
 
 export function usePreferenceSync<T>({
   baseUrl, toPayload, fromPayload, onRemoteUpdate, isActive = alwaysActive, onFirstRead, canPush = alwaysActive,
+  settlesQuietly = false,
 }: UsePreferenceSyncOptions<T>) {
   const coordinator = useLiveCoordinator()
   const versionRef = useRef(0)
@@ -65,6 +71,8 @@ export function usePreferenceSync<T>({
   const saving = useRef(false)
   const conflicted = useRef(false)
   const latestState = useRef<T | undefined>(undefined)
+  /** Whether a change that is not saved yet was made by hand. */
+  const isChosen = useRef(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retryAttempt = useRef(0)
@@ -126,6 +134,34 @@ export function usePreferenceSync<T>({
     }
   }, [fromPayload, onRemoteUpdate])
 
+  /** Takes the stored value over a local one that nobody would miss, and says whether it did. */
+  const settle = useCallback((payload: Record<string, unknown>, version: number): boolean => {
+    if (!settlesQuietly) return false
+    const isSame = latestState.current !== undefined
+      && JSON.stringify(toPayload(fromPayload(payload))) === JSON.stringify(toPayload(latestState.current))
+    if (isChosen.current && !isSame) return false
+    cancelRetry()
+    if (debounceRef.current !== null) clearTimeout(debounceRef.current)
+    debounceRef.current = null
+    applyRemote(payload, version)
+    remoteVersionRef.current = version
+    acknowledgedRevision.current = localRevision.current
+    isChosen.current = false
+    conflicted.current = false
+    return true
+  }, [settlesQuietly, toPayload, fromPayload, applyRemote, cancelRetry])
+
+  /** Reads what another page has saved in the meantime, and settles with it where that needs no question. */
+  const settleWithServer = useCallback(async (signal: AbortSignal): Promise<boolean> => {
+    if (!settlesQuietly) return false
+    try {
+      const data = readData((await AXIOS_INSTANCE.get<unknown>(baseUrl, { signal })).data)
+      return !signal.aborted && isRecord(data.payload) && isVersion(data.version) && settle(data.payload, data.version)
+    } catch {
+      return false
+    }
+  }, [settlesQuietly, baseUrl, settle])
+
   const readFromServer = useCallback(async (signal?: AbortSignal, force = false): Promise<PreferenceReadResult> => {
     const request = beginRequest()
     if (!request) return 'failed'
@@ -142,6 +178,7 @@ export function usePreferenceSync<T>({
       remoteVersionRef.current = data.version
       const dirty = acknowledgedRevision.current !== localRevision.current
       if (!force && !saving.current && dirty && data.version > versionRef.current) {
+        if (settle(data.payload, data.version)) return 'applied'
         cancelRetry()
         conflicted.current = true
         if (debounceRef.current !== null) clearTimeout(debounceRef.current)
@@ -164,7 +201,7 @@ export function usePreferenceSync<T>({
         onFirstReadRef.current?.()
       }
     }
-  }, [baseUrl, beginRequest, applyRemote, cancelRetry])
+  }, [baseUrl, beginRequest, applyRemote, settle, cancelRetry])
 
   const fetchFromServer = useCallback(async (signal?: AbortSignal) =>
     await readFromServer(signal) === 'applied', [readFromServer])
@@ -185,6 +222,7 @@ export function usePreferenceSync<T>({
       if (!request.current() || !isVersion(data.version) || data.version < versionRef.current) return false
       versionRef.current = data.version
       acknowledgedRevision.current = revision
+      if (revision === localRevision.current) isChosen.current = false
       cancelRetry()
       conflicted.current = false
       setConflict({ type: 'none', serverVersion: null })
@@ -197,7 +235,8 @@ export function usePreferenceSync<T>({
         conflicted.current = true
         if (debounceRef.current !== null) clearTimeout(debounceRef.current)
         debounceRef.current = null
-        setConflict({ type: 'conflict', serverVersion })
+        const isSettled = await settleWithServer(request.signal)
+        if (!isSettled && request.current()) setConflict({ type: 'conflict', serverVersion })
       } else if (request.current() && !conflicted.current && revision === localRevision.current && retryableSaveError(error)) {
         const owner = captureOwnership()
         const delay = Math.max(1000, Math.min(30000,
@@ -217,14 +256,16 @@ export function usePreferenceSync<T>({
       release?.()
       if (request.current()) setSyncing(false)
     }
-  }, [baseUrl, beginRequest, toPayload, coordinator, cancelRetry])
+  }, [baseUrl, beginRequest, toPayload, coordinator, settleWithServer, cancelRetry])
   useEffect(() => { retrySave.current = save }, [save])
 
-  const pushToServer = useCallback((state: T) => {
+  /** @param byHand whether somebody chose the change, instead of causing it with something else */
+  const pushToServer = useCallback((state: T, byHand = true) => {
     if (!mounted.current || !isActive() || !canPush() || applyingRemote.current) return
     cancelRetry()
     const owner = captureOwnership()
     latestState.current = state
+    isChosen.current ||= byHand
     localRevision.current++
     if (debounceRef.current !== null) clearTimeout(debounceRef.current)
     if (conflicted.current) return

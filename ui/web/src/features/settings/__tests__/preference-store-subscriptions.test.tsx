@@ -322,6 +322,81 @@ describe('the layout preference\'s first read', () => {
   })
 })
 
+describe('a layout that another open page has saved meanwhile', () => {
+  /** The saved layout, and the version that a write has to name. */
+  let stored: { payload: { mode: string; activeTab: string }; version: number }
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+    localStorage.clear()
+    localStorage.setItem('baander-theme-mood', 'dark')
+    usePlayerStore.setState(initialPlayer, true)
+    useContextPanelStore.setState(initialLayout, true)
+    authenticate('account-a')
+    stored = { payload: { mode: 'expanded', activeTab: 'queue' }, version: 6 }
+    http.get.mockImplementation((url: string) => Promise.resolve(url === layoutUrl ? { data: { data: { ...stored } } } : { data: {} }))
+    http.put.mockImplementation((_url: string, { version, payload }: { version: number; payload: typeof stored.payload }) => {
+      if (version !== stored.version) {
+        const response = { status: 409, data: { error: { code: 409, details: { currentVersion: stored.version } } } }
+        return Promise.reject(Object.assign(new AxiosError('Conflict'), { response }))
+      }
+      stored = { payload, version: version + 1 }
+      return Promise.resolve({ data: { data: { ...stored } } })
+    })
+    await mountShell()
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    useAuthStore.setState({ isAuthenticated: false, user: null })
+  })
+
+  const saveElsewhere = (activeTab: string) => { stored = { payload: { mode: 'expanded', activeTab }, version: stored.version + 1 } }
+  const play = (publicId: string) => act(() => usePlayerStore.setState({ currentTrack: { publicId, title: 'Song', available: true } }))
+  const asks = () => screen.queryByText('Settings conflict') !== null
+
+  it('asks nothing when a track has led both pages to the same tab, and saves the next change on that version', async () => {
+    saveElsewhere('details')
+    play('song-1')
+    await flushSave()
+    expect(http.put).toHaveBeenCalledOnce()
+    expect(asks()).toBe(false)
+    expect(useContextPanelStore.getState().activeTab).toBe('details')
+
+    act(() => useContextPanelStore.getState().setActiveTab('lyrics'))
+    await flushSave()
+    expect(asks()).toBe(false)
+    expect(stored).toEqual({ payload: { mode: 'expanded', activeTab: 'lyrics' }, version: 8 })
+  })
+
+  it('takes the tab that was chosen there, when only a track has led to another one here', async () => {
+    saveElsewhere('lyrics')
+    play('song-1')
+    await flushSave()
+    expect(asks()).toBe(false)
+    expect(useContextPanelStore.getState().activeTab).toBe('lyrics')
+    expect(stored).toEqual({ payload: { mode: 'expanded', activeTab: 'lyrics' }, version: 7 })
+  })
+
+  it('asks nothing when the same tab was chosen by hand in both', async () => {
+    saveElsewhere('info')
+    act(() => useContextPanelStore.getState().setActiveTab('info'))
+    await flushSave()
+    expect(asks()).toBe(false)
+  })
+
+  it('still asks when another tab was chosen by hand here', async () => {
+    saveElsewhere('lyrics')
+    act(() => useContextPanelStore.getState().setActiveTab('info'))
+    play('song-1')
+    await flushSave()
+    expect(asks()).toBe(true)
+  })
+})
+
 describe('the player preference\'s first read', () => {
   beforeEach(() => {
     vi.clearAllMocks()

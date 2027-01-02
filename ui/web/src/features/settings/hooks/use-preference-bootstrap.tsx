@@ -187,7 +187,9 @@ function PreferenceSyncSession({ userPublicId }: { userPublicId: string }) {
 
     const unsubLayout = useContextPanelStore.subscribe((state, prevState) => {
       if (state.mode !== prevState.mode || state.activeTab !== prevState.activeTab) {
-        layoutPushRef.current(state)
+        // A track that begins to play switches the tab in every open page of the account.
+        const followsSelection = state.mode === prevState.mode && state.selectedItem !== prevState.selectedItem
+        layoutPushRef.current(state, !followsSelection)
       }
     })
 

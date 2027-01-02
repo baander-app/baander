@@ -11,6 +11,7 @@ export function useLayoutPreferences(isActive?: () => boolean, onFirstRead?: () 
   const sync = usePreferenceSync<LayoutPreferences>({
     isActive,
     onFirstRead,
+    settlesQuietly: true,
     baseUrl: '/api/user/layout-preferences/',
     toPayload: (state) => ({
       mode: state.mode,
