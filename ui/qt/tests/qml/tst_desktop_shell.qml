@@ -481,6 +481,7 @@ TestCase {
         const shell = createShell([{ id: "own", label: "Own", type: "navigation", items: [
             { id: "home", type: "page_link", label: "Home", icon: "home", config: { route: "/music" } },
             { id: "queue", type: "panel_action", label: "Queue", icon: "list-music", config: { tab: "queue" } }] }]).shell;
+        tryCompare(shell.sidebar.sectionsRepeater, "count", 1);
         const items = shell.sidebar.sectionsRepeater.itemAt(0).itemsRepeater;
         const settings = shell.sidebar.footerRepeater.itemAt(0);
         const hears = (item, role, name, current) => {

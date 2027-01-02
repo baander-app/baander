@@ -1,6 +1,7 @@
 #include "playback/encoded_track_streams.h"
 #include "playback/music_engine.h"
 
+#include "../private_file.h"
 #include "music_fixture.h"
 
 #include <QCryptographicHash>
@@ -58,7 +59,7 @@ private slots:
         engine.setAccount(kAccount);
         QVERIFY(queue->startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s)}));
         QTRY_VERIFY(QFile::exists(path));
-        QCOMPARE(QFile::permissions(path) & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther), QFile::Permissions());
+        QVERIFY(baander::tests::isPrivateFile(path));
 
         // The engine outlives a queue without writing an empty one.
         const QDateTime written = QFileInfo(path).lastModified();

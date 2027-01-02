@@ -63,7 +63,7 @@ class ScriptedBookView : public QObject, private books::ViewModule
 
 public:
     explicit ScriptedBookView(QObject *parent = nullptr) : QObject(parent) { setBookViewModule(this); }
-    ~ScriptedBookView() override { setBookViewModule(nullptr); }
+    ~ScriptedBookView() override { setBookViewModule(std::nullopt); }
 
     QQuickItem *pages() const { return pages_; }
     bool installed() const { return installed_; }

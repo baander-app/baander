@@ -528,8 +528,8 @@ private slots:
 #if defined(Q_OS_WIN)
     void winCredentialManagerBackendRoundTripsRotatesAndDeletes()
     {
-        WinCredKeyStorage store(u"app.baander.dpop.test."_s
-                                + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QString prefix = u"app.baander.dpop.test."_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        WinCredKeyStorage store(prefix);
         QString detail;
         if (!store.isAvailable(&detail)) QSKIP(qPrintable(detail));
         QCOMPARE(store.backend(), KeyBackend::WinCred);
@@ -544,7 +544,7 @@ private slots:
         QVERIFY(dpopProofVerifiesAgainstExportedJwk(*key));
         QVERIFY(store.contains(keyId));
 
-        WinCredKeyStorage second;
+        WinCredKeyStorage second(prefix);
         const auto loaded = second.loadKey(keyId, &error);
         QVERIFY2(loaded != nullptr, qPrintable(error));
         QVERIFY(loaded->publicJwk() == key->publicJwk());

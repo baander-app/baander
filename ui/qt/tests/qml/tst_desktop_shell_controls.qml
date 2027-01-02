@@ -206,6 +206,7 @@ TestCase {
         });
         verify(shell !== null);
         tryVerify(() => shell.routeView.currentScreen !== null);
+        tryCompare(shell, "layoutReady", true);
         wait(0);
         shell.focusInitial();
         return { host: host, controller: controller, engine: controller.musicEngine, queue: controller.playbackQueue,
