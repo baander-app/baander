@@ -185,6 +185,20 @@ describe('the search in all issues', () => {
     expect(page.querySelector('b')).toBeNull()
   })
 
+  it('marks the found words with the language of their title, and with none where it is not known', async () => {
+    const { publication } = anIssueOf('2026-12-17')
+    const danish = anIssueOf('2026-12-17', { publication: { ...publication, language: 'da' } })
+    server.found = {
+      total: 2,
+      issues: [{ issue: danish, pages: [{ page: 12, line }] }, { issue: anIssueOf('2026-12-10'), pages: [{ page: 3, line }] }],
+    }
+    renderAt('/reading?q=harbour', PAGES)
+
+    const language = async (page: RegExp) => (await screen.findByRole('link', { name: page })).querySelector('mark')!.closest('[lang]')
+    expect(await language(/^Page 12/)).toHaveAttribute('lang', 'da')
+    expect(await language(/^Page 3/)).toHaveAttribute('lang', '')
+  })
+
   it('says how many pages there are when it shows the best of them', async () => {
     server.found = { total: 312, issues: [{ issue: anIssueOf('2026-12-17'), pages: [{ page: 12, line }] }] }
     renderAt('/reading?q=harbour', PAGES)

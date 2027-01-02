@@ -5,6 +5,7 @@ import { Button } from '@/shared/components/ui/button'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole, touchSize } from '@/shared/theme'
 import type { PageWords } from '../../services/use-reader-queries'
+import { usePageLang } from './page-language'
 import { paragraphsOf, type Paragraph } from './page-paragraphs'
 import { pageAspect } from './page-spreads'
 import { spreadsAround, turnPage, type ReaderChange, type ReaderState } from './reader-state'
@@ -105,6 +106,7 @@ export function PageAsText({ ref, state, change, words, chosenPage, onTap }: Pag
   const { look: { size } } = useBookLook()
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const gestures = useTextGestures({ state, change, onTap })
+  const lang = usePageLang()
   const { before, shown: pages, after } = spreadsAround(state)
   const { forward } = state
   const [first] = pages
@@ -131,12 +133,11 @@ export function PageAsText({ ref, state, change, words, chosenPage, onTap }: Pag
   useEffect(() => { if (isEmpty) passOver() }, [isEmpty, first])
 
   return (
-    // The server does not tell the language of an issue, and the one of the application would be a wrong one.
     <Sheet ref={ref} data-page-text="" {...gestures}>
       {/* Another page is another text, which comes at once instead of from where the finger left the last one. */}
       <Text
         key={first}
-        lang=""
+        lang={lang}
         data-settles={(state.settles && !reducedMotion) || undefined}
         style={{
           fontSize: textSizeInPx(size),

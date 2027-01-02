@@ -1,3 +1,4 @@
+import { use } from 'react'
 import { MatchLine } from '@/features/reader/components/MatchLine'
 import { FoundPlaces, LoadingPlace, PlaceButton, PlaceName } from '@/features/reader/components/place-entry'
 import { SearchPanel } from '@/features/reader/components/SearchPanel'
@@ -5,6 +6,7 @@ import { RetryNotice } from '@/shared/components/load-notices'
 import { PageMessage } from '@/shared/components/page-layout'
 import { foundPagesText } from '../../lib/search-text'
 import { useFreshSearch, useIssueSearch } from '../../services/use-reader-queries'
+import { PageLanguage } from './page-language'
 
 interface FoundPagesProps {
   issueId: string
@@ -18,6 +20,7 @@ interface FoundPagesProps {
 
 function FoundPages({ issueId, query, shown, chosen, onChoose }: FoundPagesProps) {
   const { data, isPending, isLoadingError, refetch } = useIssueSearch(issueId, query)
+  const language = use(PageLanguage)
 
   if (isPending) {
     return <div role="status" aria-label="Searching the pages"><LoadingPlace /></div>
@@ -37,7 +40,7 @@ function FoundPages({ issueId, query, shown, chosen, onChoose }: FoundPagesProps
               onClick={({ detail }) => onChoose(page, detail > 0)}
             >
               <PlaceName>Page {page}</PlaceName>
-              <MatchLine line={line} />
+              <MatchLine line={line} language={language} />
             </PlaceButton>
           </li>
         ))}

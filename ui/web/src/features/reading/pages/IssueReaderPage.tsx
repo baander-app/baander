@@ -9,6 +9,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import type { IssueDetail } from '../api/types'
 import { IssueReader } from '../components/reader/IssueReader'
+import { PageLanguage } from '../components/reader/page-language'
 import { UnreadableIssue } from '../components/reader/UnreadableIssue'
 import type { AskedPlace } from '../components/reader/use-sought'
 import { issueFullName } from '../lib/issue-label'
@@ -54,19 +55,21 @@ function OpenedIssue({ issueId, full, onSwitchFull }: RoomOfReader & { issueId: 
     const pageCount = pagesOf(issue)
     if (pageCount > 0) {
       return (
-        <IssueReader
-          issue={issue}
-          pageCount={pageCount}
-          asked={asked}
-          searched={searched}
-          onSearch={search}
-          full={full}
-          onSwitchFull={onSwitchFull}
-          onTurn={forgetPlace}
-          onLeave={leave}
-          onOpenIssue={nextId => openInPlace(issueRoute(nextId))}
-          onOpenTitle={() => openInPlace(publicationRoute(issue.publication.publicId))}
-        />
+        <PageLanguage value={issue.publication.language}>
+          <IssueReader
+            issue={issue}
+            pageCount={pageCount}
+            asked={asked}
+            searched={searched}
+            onSearch={search}
+            full={full}
+            onSwitchFull={onSwitchFull}
+            onTurn={forgetPlace}
+            onLeave={leave}
+            onOpenIssue={nextId => openInPlace(issueRoute(nextId))}
+            onOpenTitle={() => openInPlace(publicationRoute(issue.publication.publicId))}
+          />
+        </PageLanguage>
       )
     }
 

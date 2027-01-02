@@ -49,7 +49,7 @@ function FoundBook({ book, passageCount, finds, query }: MatchingBook & { query:
               <li key={`${place.section}:${place.character}`}>
                 <FoundLink to={bookPlaceRoute(publicId, { place, words: query })}>
                   <ChapterPlace at={find} language={language} />
-                  <MatchLine line={find.line} />
+                  <MatchLine line={find.line} language={language} />
                 </FoundLink>
               </li>
             )

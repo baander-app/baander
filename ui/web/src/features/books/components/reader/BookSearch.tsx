@@ -51,7 +51,7 @@ function Finds({ found, language, isShown, chosen, onChoose }: Omit<BookSearchPr
                 onClick={({ detail }) => onChoose(index, detail > 0)}
               >
                 <ChapterPlace at={find} language={language} />
-                <MatchLine line={find.line} />
+                <MatchLine line={find.line} language={language} />
               </PlaceButton>
             </li>
           )

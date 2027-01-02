@@ -30,7 +30,7 @@ const PageLink = styled(FoundLink)`
 `
 
 function FoundIssue({ issue, pages, query }: MatchingIssue & { query: string }) {
-  const { title } = issue.publication
+  const { title, language } = issue.publication
   const { name, caption } = issueLabel(issue)
   const facts = [name === title ? null : name, caption].filter(fact => fact !== null)
 
@@ -49,7 +49,7 @@ function FoundIssue({ issue, pages, query }: MatchingIssue & { query: string }) 
             <li key={page}>
               <PageLink to={issuePageRoute(issue.publicId, { page, words: query })}>
                 <PlaceName>Page {page}</PlaceName>
-                <MatchLine line={line} />
+                <MatchLine line={line} language={language} />
               </PageLink>
             </li>
           ))}

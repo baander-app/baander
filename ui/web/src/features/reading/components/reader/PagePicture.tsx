@@ -8,6 +8,7 @@ import { textRole } from '@/shared/theme'
 import type { PagePictures } from '../../services/page-pictures'
 import { usePagePicture } from '../../services/use-page-pictures'
 import { usePageText } from '../../services/use-reader-queries'
+import { usePageLang } from './page-language'
 import { invertedPaper, PaperTint } from './page-paper'
 
 const Page = styled.div`
@@ -71,11 +72,12 @@ function NamedWait({ page }: { page: number }) {
   return <Waiting aria-live="polite">{isLong && `Drawing page ${page}…`}</Waiting>
 }
 
-/** The page's words, which a picture cannot give to a screen reader. The server does not tell their language. */
+/** The page's words, which a picture cannot give to a screen reader. */
 function PageText({ issueId, page }: { issueId: string; page: number }) {
   const { data: text } = usePageText(issueId, page)
+  const lang = usePageLang()
 
-  return text ? <VisuallyHidden.Root lang="">{text}</VisuallyHidden.Root> : null
+  return text ? <VisuallyHidden.Root lang={lang}>{text}</VisuallyHidden.Root> : null
 }
 
 /** The stored cover, which is there at once, while the server draws the first page. */

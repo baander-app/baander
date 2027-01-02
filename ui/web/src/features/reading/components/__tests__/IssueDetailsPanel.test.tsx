@@ -222,6 +222,68 @@ describe('correcting a title', () => {
   })
 })
 
+describe('correcting the language of a title', () => {
+  beforeEach(() => {
+    // jsdom has neither, and the list of languages asks for both when it opens.
+    Element.prototype.hasPointerCapture = () => false
+    Element.prototype.scrollIntoView = () => undefined
+  })
+
+  const inLanguage = (language: string | null) => {
+    const { publication } = server.issue
+    server.issue = details(anIssueOf('2026-12-17', { publication: { ...publication, language } }), { copies: COPIES })
+    patch.mockResolvedValue({ data: null })
+  }
+  const choose = async ({ user, dialog }: Awaited<ReturnType<typeof openCorrection>>, name: string) => {
+    await user.click(dialog.getByRole('combobox', { name: 'Language' }))
+    await user.click(screen.getByRole('option', { name }))
+  }
+
+  it('offers languages that the server cannot find, and sends the chosen one alone', async () => {
+    inLanguage(null)
+    const opened = await openCorrection('Correct title')
+    expect(opened.dialog.getByRole('combobox', { name: 'Language' })).toHaveTextContent('No language')
+    expect(opened.dialog.getByText(/^The title, the direction and the language count/)).toBeInTheDocument()
+
+    await choose(opened, 'Icelandic')
+    await opened.user.click(opened.dialog.getByRole('button', { name: 'Save' }))
+
+    expect(patch).toHaveBeenCalledWith('/api/admin/reading/publications/harbour', { language: 'is' })
+  })
+
+  it('gives the title back to the server with an empty language, and sends nothing for one that was taken back', async () => {
+    inLanguage('da')
+    const opened = await openCorrection('Correct title')
+    const save = opened.dialog.getByRole('button', { name: 'Save' })
+    await opened.user.click(opened.dialog.getByRole('combobox', { name: 'Language' }))
+    expect(screen.getByRole('option', { name: 'Danish' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('option', { name: 'No language' })).toBeNull()
+    await opened.user.click(screen.getByRole('option', { name: 'Norwegian' }))
+    await choose(opened, 'Danish')
+    expect(save).toBeDisabled()
+
+    await choose(opened, 'Let the server find it')
+    await opened.user.click(save)
+
+    expect(patch).toHaveBeenCalledWith('/api/admin/reading/publications/harbour', { language: '' })
+  })
+
+  it('names a language that the list does not have', async () => {
+    inLanguage('mi')
+    const { dialog } = await openCorrection('Correct title')
+
+    expect(dialog.getByRole('combobox', { name: 'Language' })).toHaveTextContent('M\u0101ori')
+  })
+
+  it('is not there for a comic', async () => {
+    server.issue = details(aComic('2026-12-17', { number: 12 }), { copies: COPIES })
+    const { dialog } = await openCorrection('Correct title')
+
+    expect(dialog.queryByRole('combobox', { name: 'Language' })).toBeNull()
+    expect(dialog.getByText(/^The title and the direction count/)).toBeInTheDocument()
+  })
+})
+
 describe('correcting a comic', () => {
   const NIGHT = { number: 12, year: 2019, name: 'The Long Night' }
   const show = (designation: Partial<IssueDesignation>) => {
