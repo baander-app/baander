@@ -61,6 +61,25 @@ test('sets the bookmark of each of two pages at its own corner, and offers its n
   expect((await box(sign(page))).x).toBeCloseTo(hung.x, 0)
 })
 
+test('opens the note of a bookmark at its ribbon, which has lines of writing', async ({ page }) => {
+  const server = await openBook(page, { place: { section: 2, character: 0 } })
+  await page.keyboard.press('b')
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  const note = page.getByRole('dialog')
+  await note.getByRole('textbox', { name: 'Note' }).fill('For Ghita Nørby')
+  await page.keyboard.press('Control+Enter')
+  await expect(note).toHaveCount(0)
+  await expect(sign(page).locator('path')).toHaveCount(2)
+
+  await wake(page)
+  await page.getByRole('button', { name: 'Edit the note of the left page' }).click()
+  await expect(note.getByRole('textbox', { name: 'Note' })).toHaveValue('For Ghita Nørby')
+  expect(server.marks).toHaveLength(1)
+  await note.getByRole('button', { name: 'Remove the bookmark' }).click()
+  await expect(sign(page)).toHaveCount(0)
+  await expect.poll(() => server.marks).toEqual([])
+})
+
 test('hangs the ribbon at the outer corner of a page that ends its chapter alone', async ({ page }) => {
   await openBook(page, { place: { section: 2, character: 0 } })
   await page.keyboard.press('ArrowRight')

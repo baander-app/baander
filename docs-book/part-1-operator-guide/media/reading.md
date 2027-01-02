@@ -103,7 +103,7 @@ In the web app and the desktop app `B` sets or removes a bookmark, `O` opens and
 
 ## Bookmarks
 
-**Bookmark** in the upper bar marks the page whose number the page field shows, and removes the mark again. A bookmark can carry a note. Bookmarks belong to the member who set them: nobody else sees them, administrators included. A device that has the issue open shows a bookmark from another one at once.
+**Bookmark** in the upper bar marks the open page, and removes the mark again. Of two pages it marks the first one, or the one that a jump led to; each page has a bookmark at its own corner as well. A bookmark can carry a note. Bookmarks belong to the member who set them: nobody else sees them, administrators included. A device that has the issue open shows a bookmark from another one at once.
 
 The page **Bookmarks** under **Reading** lists the bookmarks of all issues, the last changed first, and finds them by the words of their notes. A note can be edited and a bookmark removed there too. Bookmarks of an issue that the member cannot open at the moment are kept and come back with it.
 

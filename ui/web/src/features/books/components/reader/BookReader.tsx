@@ -45,7 +45,7 @@ import { useBookMarkActions } from '../../hooks/use-book-marks'
 import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '../../lib/book-marks'
 import { isPlaceToRead, isReadAt } from '../../lib/book-end'
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
-import { pagesInSight } from '../../lib/book-pages'
+import { pagesInSight, type BookPage } from '../../lib/book-pages'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
 import { holds, isBeginning, isBehind, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
 import { placeOfFind } from '../../lib/book-finds'
@@ -133,8 +133,16 @@ type Selected = NonNullable<BookEventOf<'selection'>['selected']>
 
 /** What the open note belongs to. For words that are not highlighted yet it makes the highlight. */
 type Noted =
-  | { kind: 'mark'; mark: BookMark }
+  /** With the button that a key pressed, which gets the focus back. */
+  | { kind: 'mark'; mark: BookMark; button?: HTMLElement | null }
   | { kind: 'words'; passage: BookPassage; at: NamedPlace }
+
+function ribbonLabel({ isLeft, bookmarks, annotated }: BookPage, isPair: boolean): string {
+  const page = isPair ? `the ${isLeft ? 'left' : 'right'} page` : 'this page'
+  if (annotated) return `Edit the note of ${page}`
+
+  return bookmarks.length > 0 ? `Remove the bookmark of ${page}` : `Bookmark ${page}`
+}
 
 /** What is marked now: selected words, or a highlight that was pressed. */
 interface Marked {
@@ -275,6 +283,8 @@ export function BookReader({
   const pages = sight ? pagesInSight(sight, marks.marks, stageSize.width) : []
   /** Of two pages the button and the key concern the one that a jump led to, or the first. */
   const barPage = pages.find(({ isHeld }) => isHeld) ?? pages.at(0)
+  // A page alone leaves its bookmark to the button in the upper bar, until there is a note to open.
+  const ribbons = pages.filter(({ annotated }) => pages.length === 2 || annotated)
   const findsInSight = found.finds.filter(({ section, words }) => (
     words.some(([character]) => isShown({ section, character }))
   )).length
@@ -501,7 +511,7 @@ export function BookReader({
     >
       <Pages inert={panel.tab !== null && coversPages} {...pointer}>
         <Stage ref={stage} lang={language ?? undefined} {...byTab} />
-        <BookRibbons places={pages.filter(({ bookmarks }) => bookmarks.length > 0).map(({ ribbonAt }) => ribbonAt)} />
+        <BookRibbons pages={pages} />
         <SpokenText spoken={{ count: moves, text: shownName + (pages.some(({ bookmarks }) => bookmarks.length > 0) ? ', bookmarked' : '') }} />
         <SpokenText
           spoken={{
@@ -558,14 +568,18 @@ export function BookReader({
               onFocusPages={focusPages}
             />
           </TopBar>
-          {pages.length === 2 && pages.map(page => (
+          {ribbons.map(page => (
             <RibbonControl
               key={page.ribbonAt.x}
               at={page.ribbonAt}
-              label={`${page.bookmarks.length > 0 ? 'Remove the bookmark of' : 'Bookmark'} the ${page.isLeft ? 'left' : 'right'} page`}
+              label={ribbonLabel(page, pages.length === 2)}
               on={page.bookmarks.length > 0}
-              isRepeated={page === barPage}
-              onPress={() => toggleBookmark(page)}
+              opensNote={page.annotated !== undefined}
+              isRepeated={page === barPage && !page.annotated}
+              onPress={button => {
+                if (page.annotated) setNoted({ kind: 'mark', mark: page.annotated, button })
+                else toggleBookmark(page)
+              }}
             />
           ))}
           <TurnButtons
@@ -675,12 +689,16 @@ export function BookReader({
           passage={noted.kind === 'mark' ? noted.mark.text : noted.passage.text}
           overPages
           draftKey={noted.kind === 'mark' ? noted.mark.publicId : JSON.stringify(noted.passage)}
+          remove={noted.kind === 'mark' && noted.mark.kind === 'bookmark' ? {
+            label: 'Remove the bookmark',
+            run: () => actions.remove([noted.mark]),
+          } : undefined}
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={text => saveNote(noted, text)}
           onClose={() => setNoted(null)}
           restoreFocus={() => panel.focusBehindNote(
             noted.kind === 'mark' ? noted.mark.publicId : undefined,
-            barButtons.current?.querySelector(NOTE_BUTTON),
+            (noted.kind === 'mark' ? noted.button : null) ?? barButtons.current?.querySelector(NOTE_BUTTON),
           )}
         />
       )}

@@ -1,5 +1,6 @@
 import { paperSample } from '@/features/reader/components/PaperSample'
-import { Options, Steps, ViewPanel, type PanelEntry } from '@/features/reader/components/ViewPanel'
+import { TextSizeSteps } from '@/features/reader/components/TextSizeSteps'
+import { Options, ViewPanel, type PanelEntry } from '@/features/reader/components/ViewPanel'
 import { PAGE_LAYOUTS } from '@/features/reader/lib/page-layouts'
 import { PAPERS } from '@/features/reader/lib/paper'
 import { DEFAULT_LOOK, nextSize, type BookLook } from '../../stores/book-look-store'
@@ -35,24 +36,16 @@ interface BookViewPanelProps {
 
 /** How the pages stand, how the text looks and on what paper. */
 export function BookViewPanel({ look, isFixed, entries, onChoose, onDone }: BookViewPanelProps) {
-  const sizes = [
-    { name: 'Larger', size: nextSize(look.size, 1) },
-    { name: 'Smaller', size: nextSize(look.size, -1) },
-    { name: 'Back to 100\u00a0%', size: DEFAULT_LOOK.size },
-  ]
-
   return (
     <ViewPanel entries={entries} onDone={onDone}>
       <Options label="Pages" value={look.pages} choices={PAGE_LAYOUTS} onChoose={pages => onChoose({ pages })} />
       {!isFixed && (
         <>
-          <Steps
-            label={`Text size, ${look.size}\u00a0%`}
-            steps={sizes.map(({ name, size }) => ({
-              name,
-              disabled: size === look.size,
-              press: () => onChoose({ size }),
-            }))}
+          <TextSizeSteps
+            size={look.size}
+            ordinary={DEFAULT_LOOK.size}
+            nextSize={nextSize}
+            onChoose={size => onChoose({ size })}
           />
           <Options
             label="Typeface"

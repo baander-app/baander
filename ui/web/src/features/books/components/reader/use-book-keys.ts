@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 import { isIn, isTaken, OPENS_OVER, TAKES_EVERY_KEY, TEXT_FIELD } from '@/features/reader/lib/key-owners'
 import { takeSearchKey, type SearchKeyActions } from '@/features/reader/lib/search-keys'
+import { sizeStepOf } from '@/features/reader/lib/size-keys'
 
 interface BookKeyActions extends SearchKeyActions {
   /** The element whose engine takes the keys of the pages while it has the focus. */
@@ -19,7 +20,6 @@ interface BookKeyActions extends SearchKeyActions {
 }
 
 const PAGES_KEYS = /^(?:Arrow(?:Left|Right|Up|Down)|Page(?:Up|Down)|Home|End|Enter| )$/
-const SIZES: Partial<Record<string, 1 | -1 | 0>> = { '+': 1, '=': 1, '-': -1, '0': 0 }
 
 /**
  * The keys of the open book. It listens on the document while the event goes down, ahead of the global
@@ -57,8 +57,8 @@ export function useBookKeys({ stage, ...actions }: BookKeyActions): void {
     }
 
     if (isTaken(key, target)) return
-    const size = SIZES[key]
-    if (size !== undefined) actions.onSize(size)
+    const step = sizeStepOf(key)
+    if (step !== null) actions.onSize(step)
     else if (key.toLowerCase() === 'f') { if (!event.repeat) actions.onFullScreen() }
     else if (PAGES_KEYS.test(key) && !isOnPages) actions.onPagesKey(key, false)
     else if (key === 'Escape' && !isOnPages) actions.onEscape()

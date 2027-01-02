@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import styled from 'styled-components'
 import { BookmarkSign } from '@/features/reader/components/BookmarkSign'
-import type { Point } from '@/features/reader/lib/geometry'
+import type { BookPage } from '../../lib/book-pages'
 
 /** Stays below the upper bar while that is shown. */
 const Sign = styled.div`
@@ -14,14 +14,14 @@ const Sign = styled.div`
 `
 
 interface BookRibbonsProps {
-  places: readonly Point[]
+  pages: readonly BookPage[]
 }
 
 /** The ribbons of the bookmarks in sight, at the upper outer corners of their pages. */
-export function BookRibbons({ places }: BookRibbonsProps) {
-  return places.map(({ x, y }) => (
+export function BookRibbons({ pages }: BookRibbonsProps) {
+  return pages.filter(({ bookmarks }) => bookmarks.length > 0).map(({ ribbonAt: { x, y }, annotated }) => (
     <Sign key={x} data-sign="" style={{ '--sign-x': `${x}px`, '--sign-y': `${y}px` } as CSSProperties}>
-      <BookmarkSign />
+      <BookmarkSign hasNote={annotated !== undefined} />
     </Sign>
   ))
 }
