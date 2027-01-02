@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import styled from 'styled-components'
 import type { Size } from '@/features/reader/lib/geometry'
+import { useDrawableImage } from '@/shared/hooks/use-drawable-image'
 import { invertedPaper, PaperTint } from './page-paper'
 
 /** The place keeps the page's proportions whether the picture is there or not. */
@@ -28,10 +29,12 @@ interface SmallPageProps {
 }
 
 /** A page as large as a thumb, on the paper of the reader. */
-export function SmallPage({ src, size, children }: SmallPageProps) {
+export function SmallPage({ src: arrived, size, children }: SmallPageProps) {
+  const { src, onError } = useDrawableImage(arrived)
+
   return (
     <Place style={size}>
-      {src && <Picture src={src} alt="" draggable={false} />}
+      {src && <Picture src={src} alt="" draggable={false} onError={onError} />}
       {src && <PaperTint />}
       {children}
     </Place>

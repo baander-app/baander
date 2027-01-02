@@ -72,6 +72,37 @@ beforeEach(() => {
 
 afterEach(() => { vi.restoreAllMocks() })
 
+describe('a picture that arrives and cannot be drawn', () => {
+  it('is a failure of its page, which can be tried again', async () => {
+    show([12])
+    await small(12).answer()
+    await request(12).answer()
+    const { src } = pictures.picture(12)
+    pictures.reject(src!)
+    expect(pictures.picture(12)).toMatchObject({ src: null, failure: 'failed' })
+    expect(alive).not.toContain(src)
+
+    pictures.retry(12)
+    expect(asked().filter(page => page === 12)).toHaveLength(2)
+    await request(12).answer()
+    expect(pictures.picture(12)).toMatchObject({ failure: null })
+    expect(pictures.picture(12).src).not.toBeNull()
+  })
+
+  it('leaves the usual one where only the sharper one is bad, and nothing where the small one is', async () => {
+    show([12], { large: [12] })
+    await small(12).answer()
+    pictures.reject(pictures.picture(12).smallSrc!)
+    expect(pictures.picture(12)).toMatchObject({ smallSrc: null, failure: null })
+
+    await requests.find(({ width }) => width === 1600)!.answer()
+    await requests.find(({ width }) => width !== 1600)!.answer()
+    pictures.reject(pictures.picture(12).largeSrc!)
+    expect(pictures.picture(12)).toMatchObject({ largeSrc: null, failure: null })
+    expect(pictures.picture(12).src).not.toBeNull()
+  })
+})
+
 describe('the small pictures of the shown pages', () => {
   it('stand in until the usual ones are there, and are let go then', async () => {
     show([12, 13])

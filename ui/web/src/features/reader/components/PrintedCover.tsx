@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 import { BookOpen } from 'lucide-react'
 import styled from 'styled-components'
+import { useDrawableImage } from '@/shared/hooks/use-drawable-image'
 import { useVisibleImageBlob } from '@/shared/hooks/use-visible-image-blob'
 
 /** Mastheads run to the edge of the page, so the cell shows all of it instead of cropping it. */
@@ -29,9 +30,11 @@ interface PrintedPictureProps {
 }
 
 export function PrintedPicture({ ref, src, className }: PrintedPictureProps) {
+  const picture = useDrawableImage(src)
+
   return (
     <Cell ref={ref} className={className} aria-hidden="true">
-      {src ? <img src={src} loading="lazy" alt="" /> : <BookOpen size={28} strokeWidth={1.5} />}
+      {picture.src ? <img src={picture.src} loading="lazy" alt="" onError={picture.onError} /> : <BookOpen size={28} strokeWidth={1.5} />}
     </Cell>
   )
 }

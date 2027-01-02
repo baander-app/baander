@@ -909,10 +909,11 @@ bar, on Android with the system's media controls. Every client uses the values b
   the lower bar, until one comes through.
 - A button that turns the page lies on the picture, so it shows only while the mouse is in the outer eighth of its
   side, and for the focus. A screen reader finds both at all times.
-- The place of a page has the page's proportions before its picture is there, so nothing jumps. Its small picture
-  stands there enlarged until the usual one comes. Where there is none either, the place says "Drawing page 61…"
-  after one second. A page that fails says so in its place, with Retry, and the other pages still turn. A pair of
-  which neither page came says it once, with one Retry for both.
+- The place of a page has the page's proportions before its picture is there, so nothing jumps. Its small picture stands
+  there enlarged until the usual one comes. Where there is none either, the place says "Drawing page 61…" after one
+  second. A page that fails says so in its place, with Retry, and the other pages still turn. One whose picture arrives
+  and cannot be drawn has failed as well, and a cover like that has the sign of a missing one. A pair of which neither
+  page came says it once, with one Retry for both.
 - The text of the shown page stands beside its picture for screen readers, and every turn announces the
   page.
 - A page that a link, a search result or a jump opens becomes the reading position when the member turns to another

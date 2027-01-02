@@ -14,6 +14,7 @@ import {
   withNavigation,
 } from './reader-page'
 import { ISSUE_PATH, serveSampleIssue, type PositionReport } from './sample-issue'
+import { serveSampleTitles, TITLE_PATH } from './sample-titles'
 
 test.beforeEach(reachFixture)
 test.afterEach(leaveFixture)
@@ -168,6 +169,26 @@ test('offers a failed page again in its place, and goes on turning', async ({ pa
   server.failing.clear()
   await retry.click()
   await expect(picture(page, 1)).toBeVisible()
+})
+
+test('says so of a page whose picture is none, and has the sign of a missing cover for one', async ({ page }) => {
+  await serveSampleIssue(page)
+  const torn = { contentType: 'image/jpeg', body: 'no picture' }
+  await page.route(/\/pages\/1\?width=/, route => route.fulfill(torn))
+  await page.goto(ISSUE_PATH)
+  await expect(page.getByRole('alert')).toContainText('This page could not be loaded.')
+  await expect(page.locator('[data-page="1"] img')).toHaveCount(0)
+  await page.unroute(/\/pages\/1\?width=/)
+  await page.getByRole('button', { name: 'Retry page 1' }).click()
+  await expect(picture(page, 1)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  await serveSampleTitles(page)
+  await page.route('**/api/covers/*', route => route.fulfill(torn))
+  await page.goto(TITLE_PATH)
+  const card = page.getByRole('article').first()
+  await expect(card.locator('svg')).toBeVisible()
+  await expect(card.locator('img')).toHaveCount(0)
 })
 
 test('opens a page that the search in all issues found, and returns to the results', async ({ page }) => {

@@ -90,6 +90,11 @@ export class PagePictures extends PictureLine {
     this.needPages()
   }
 
+  override reject(src: string): void {
+    super.reject(src)
+    this.small.reject(src)
+  }
+
   /** The next `show` starts again. */
   override clear(): void {
     this.shown = []

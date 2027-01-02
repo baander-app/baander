@@ -110,6 +110,16 @@ describe('reading an issue', () => {
     expect(await screen.findByRole('img', { name: 'Page 1' })).toBeVisible()
   })
 
+  it('says so of a page whose picture arrived and cannot be drawn, and tries it again', async () => {
+    await openIssue()
+    fireEvent.error(await screen.findByRole('img', { name: 'Page 1' }))
+    expect(screen.queryByRole('img', { name: 'Page 1' })).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent('This page could not be loaded.')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry page 1' }))
+    expect(await screen.findByRole('img', { name: 'Page 1' })).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('asks for the large picture when the page is wider than the usual one', async () => {
     vi.stubGlobal('devicePixelRatio', 3)
     await openIssue()

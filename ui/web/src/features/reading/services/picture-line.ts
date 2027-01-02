@@ -44,6 +44,17 @@ export abstract class PictureLine {
     this.need([])
   }
 
+  /** Counts a picture as failed that has arrived and that the browser cannot draw. */
+  reject(src: string): void {
+    const slot = this.held().find(other => other.src === src)
+    if (!slot) return
+    URL.revokeObjectURL(src)
+    slot.src = null
+    slot.state = 'failed'
+    slot.failure = 'failed'
+    this.publish()
+  }
+
   /** Called when the slots changed; ends in `notify` when somebody has to know. */
   protected abstract publish(): void
 

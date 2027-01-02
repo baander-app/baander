@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { VisuallyHidden } from 'radix-ui'
 import styled, { css } from 'styled-components'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { useDrawableImage } from '@/shared/hooks/use-drawable-image'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
 import type { PagePictures } from '../../services/page-pictures'
@@ -79,13 +80,13 @@ function PageText({ issueId, page }: { issueId: string; page: number }) {
 
 /** The stored cover, which is there at once, while the server draws the first page. */
 function Cover({ url }: { url: string }) {
-  const { src } = useImageBlob(url)
+  const { src, onError } = useDrawableImage(useImageBlob(url).src)
 
   if (!src) return null
 
   return (
     <>
-      <Picture src={src} alt="" draggable={false} />
+      <Picture src={src} alt="" draggable={false} onError={onError} />
       <Tint />
     </>
   )
@@ -108,11 +109,12 @@ interface PagePictureProps {
 export function PagePicture({ issueId, coverUrl, page, width, pictures, readsText, isShown, children }: PagePictureProps) {
   const { smallSrc, src, largeSrc, failure } = usePagePicture(pictures, page)
   const isOnItsWay = !src && !failure
+  const rejected = (arrived: string) => ({ onError: () => pictures.reject(arrived) })
 
   return (
     <Page style={{ width }} data-page={page}>
-      {src && <Picture src={src} alt={`Page ${page}`} draggable={false} />}
-      {largeSrc && <Picture src={largeSrc} alt="" decoding="async" draggable={false} />}
+      {src && <Picture src={src} alt={`Page ${page}`} draggable={false} {...rejected(src)} />}
+      {largeSrc && <Picture src={largeSrc} alt="" decoding="async" draggable={false} {...rejected(largeSrc)} />}
       {src && <Tint />}
       {src && children}
       {isOnItsWay && <Blank aria-hidden />}
@@ -120,7 +122,7 @@ export function PagePicture({ issueId, coverUrl, page, width, pictures, readsTex
       {isOnItsWay && !coverUrl && !smallSrc && isShown && <NamedWait page={page} />}
       {isOnItsWay && smallSrc && (
         <>
-          <Picture src={smallSrc} alt="" draggable={false} />
+          <Picture src={smallSrc} alt="" draggable={false} {...rejected(smallSrc)} />
           <Tint />
         </>
       )}
