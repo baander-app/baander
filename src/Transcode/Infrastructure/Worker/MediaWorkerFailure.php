@@ -23,6 +23,7 @@ final class MediaWorkerFailure
      * carry credentials. An encoder qualification failure names its reason, the encoder, a hardware
      * encoder's device and the test encode's output, which hold none. A refused bitrate multiplier
      * names the variable and its value; a numeric variable that does not parse names the variable.
+     * Silent queues say for how long they were.
      *
      * @return array<string, string>
      */
@@ -36,6 +37,7 @@ final class MediaWorkerFailure
                 'reason' => SoftwareEncoderUnavailable::REASON, 'encoder' => $error->encoder, 'detail' => $error->getMessage(),
             ],
             $error instanceof InvalidBitrateMultiplier => ['reason' => InvalidBitrateMultiplier::REASON, 'detail' => $error->getMessage()],
+            $error instanceof MediaQueuesSilent => ['reason' => MediaQueuesSilent::REASON, 'detail' => $error->getMessage()],
             self::isNumericEnvCast($error) => ['reason' => self::INVALID_ENVIRONMENT_VARIABLE, 'detail' => $error->getMessage()],
             default => [],
         };

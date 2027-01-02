@@ -9,6 +9,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionClient;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionProtocol;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Swoole\Coroutine;
 
@@ -55,6 +56,32 @@ final class NativeExecutionProtocolTest extends TestCase
             self::assertTrue($error->unanswered);
             self::assertStringContainsString('deadline', $error->getMessage());
             self::assertLessThan(1.2, (hrtime(true) - $start) / 1_000_000_000);
+        } finally {
+            fclose($server);
+            unlink($path);
+        }
+    }
+
+    /** The daemon may have started it. What this process has open is counted once for all of its clients. */
+    #[RunInSeparateProcess]
+    public function testACommandWhoseSubmissionGotNoAnswerCountsAsOpen(): void
+    {
+        $path = sys_get_temp_dir() . '/baander-native-open-' . bin2hex(random_bytes(6)) . '.sock';
+        $server = stream_socket_server('unix://' . $path, $errno, $error);
+        self::assertIsResource($server);
+        $client = new NativeExecutionClient($path, 'baander.app:workers', str_repeat('a', 32), 1, 'test', 1, new DeploymentProfile(), answerSeconds: 0.2);
+        try {
+            $client->handshake();
+            self::fail('A silent peer answered.');
+        } catch (NativeExecutionException) {
+            self::assertFalse(NativeExecutionClient::hasOpenCommands(), 'A handshake starts nothing.');
+        }
+        try {
+            $client->submit(['/usr/bin/ffmpeg', '-version']);
+            self::fail('A silent peer answered.');
+        } catch (NativeExecutionException $error) {
+            self::assertTrue($error->unanswered);
+            self::assertTrue(NativeExecutionClient::hasOpenCommands());
         } finally {
             fclose($server);
             unlink($path);

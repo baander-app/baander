@@ -78,6 +78,22 @@ final class TranscodeLoopOwnershipTest extends TestCase
         self::assertTrue($ownership->isLost());
     }
 
+    /** Another worker can claim the job from then on, so what nobody confirmed must not count. */
+    public function testARenewalWithoutAnAnswerExtendsNothing(): void
+    {
+        $now = 0;
+        $ownership = new TranscodeLoopOwnership(fn (): bool => $this->failure === null ?: throw $this->failure, static function () use (&$now): int { return $now; });
+        self::assertTrue($ownership->renew(15));
+        $this->failure = new DriverException(new class('The fixture failed.', '57014') extends AbstractException {}, null);
+        $now = 12_000_000_000;
+        self::assertTrue($ownership->renew(15));
+        $now = 14_999_999_999;
+        self::assertTrue($ownership->isActive());
+        $now = 15_000_000_000;
+        self::assertFalse($ownership->isActive());
+        self::assertTrue($ownership->isLost());
+    }
+
     public function testTheFirstRenewalWithoutAnAnswerGrantsNothing(): void
     {
         $ownership = new TranscodeLoopOwnership(static fn (): never => throw new DriverException(new class('The fixture failed.', '57014') extends AbstractException {}, null));

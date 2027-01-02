@@ -260,12 +260,19 @@ final class PagePictureWorkerJobTest extends TestCase
     public function testAJobWhoseDatabaseFallsSilentAfterTheClaimAsksToBeStartedAgain(): void
     {
         $batch = $this->slowBatch();
-        // Only this table: the job's authority and its kernel keep their answers.
-        [$exit, $errors] = $this->runJob($batch->key(), $this->onceClaimed(function (): void {
-            $this->second->beginTransaction();
-            $this->second->executeStatement('LOCK TABLE page_picture_batches IN ACCESS EXCLUSIVE MODE');
-        }), options: ' -c lock_timeout=500');
+        $locked = false;
+        [$exit, $errors] = $this->runJob($batch->key(), function () use ($batch, &$locked): void {
+            // A command runs now: it has drawn the first page and works on the others.
+            if (!$locked && $this->files->holds($batch, 1)) {
+                $locked = true;
+                // Only this table: the job's authority and its kernel keep their answers.
+                $this->second->beginTransaction();
+                $this->second->executeStatement('LOCK TABLE page_picture_batches IN ACCESS EXCLUSIVE MODE');
+            }
+        }, options: ' -c lock_timeout=500');
         $this->second->rollBack();
+        self::assertTrue($locked);
+        self::assertFalse($this->files->holds($batch, 8), 'The command was stopped in the middle.');
         self::assertSame(MediaWorkerRunner::DEFERRED_EXIT, $exit, $errors);
         self::assertTrue($this->native?->client->handshake()['ready'] ?? false);
     }

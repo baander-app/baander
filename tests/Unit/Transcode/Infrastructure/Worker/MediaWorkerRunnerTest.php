@@ -18,6 +18,7 @@ use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
+use App\Transcode\Infrastructure\Worker\MediaWorkerFailure;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DriverException;
@@ -438,7 +439,40 @@ PHP);
         } catch (\RuntimeException $error) {
             self::assertSame('The queues of media work got no answer for 1 seconds.', $error->getMessage());
             self::assertInstanceOf(DriverException::class, $error->getPrevious());
+            self::assertSame(['reason' => 'media_queues_silent', 'detail' => 'The queues of media work got no answer for 1 seconds.'], MediaWorkerFailure::reason($error));
             self::assertGreaterThan(2.0, microtime(true) - $started, 'An answer in between starts the time again.');
+        }
+    }
+
+    /** A child that was deferred after its claim leaves the claim behind, and no other child can take the job until it lapsed. */
+    public function testAJobWhoseClaimIsStillHeldStartsNoChild(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-media-owned-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        $script = $directory . '/child.php';
+        file_put_contents($script, '<?php file_put_contents(__DIR__."/launches", ".", FILE_APPEND);');
+        $owned = true;
+        $job = static fn (bool $owned): TranscodeRuntimeSnapshot => new TranscodeRuntimeSnapshot(Uuid::fromString('019a9e53-8192-72dd-a50a-9f15553cecaf'), Uuid::fromString('019a9e53-8192-72dd-a50a-9f15553cecb0'),
+            'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 1, 'ready', null, null, $owned);
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturnCallback(static function () use (&$owned, $job): array { return [$job($owned)]; });
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturn([]);
+        $began = microtime(true);
+        try {
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $this->createStub(MediaWorkerAuthorityInterface::class),
+                new InMemoryMediaSlotRecord(), new DeploymentProfile(), $script))->run(static function () use (&$owned, $began, $directory): bool {
+                    if (is_file($directory . '/launches')) {
+                        self::assertFalse($owned, 'A child was started for a job that somebody still holds.');
+                    }
+                    $owned = microtime(true) - $began < 1.5;
+
+                    return is_file($directory . '/launches') || microtime(true) - $began > 10;
+                });
+            self::assertFileExists($directory . '/launches', 'A claim that lapsed makes the job free again.');
+        } finally {
+            array_map(unlink(...), glob($directory . '/*') ?: []);
+            rmdir($directory);
         }
     }
 

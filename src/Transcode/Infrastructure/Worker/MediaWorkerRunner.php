@@ -281,7 +281,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             }
             $ended = hrtime(true) / 1e9;
             if ($this->unansweredSince !== null && $ended - $this->unansweredSince >= $this->queueSilenceSeconds) {
-                throw new \RuntimeException(sprintf('The queues of media work got no answer for %d seconds.', $ended - $this->unansweredSince), previous: $error);
+                throw new MediaQueuesSilent($ended - $this->unansweredSince, $error);
             }
             $this->nextPendingQuery = $ended + $this->authorityCadenceSeconds;
             if ($this->unansweredSince === null) {
@@ -343,7 +343,8 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             if ($this->shouldStop($stopRequested)) {
                 return $pendingDue;
             }
-            if (isset($videos[$index])) {
+            // A claim outlives the child that had it, and a new child would only find it and end.
+            if (isset($videos[$index]) && !$videos[$index]->ownershipLive) {
                 $this->launch('video', $videos[$index]->jobId->toString(), $videos[$index]->sessionId->toString(), $stopRequested);
             }
             if (isset($menus[$index])) {
