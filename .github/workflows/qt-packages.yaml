@@ -1,10 +1,12 @@
-name: Qt client release
+name: Qt client packages
 
-# Builds the native Qt client packages on a `v<major>.<minor>.<patch>[-pre]` tag
-# (or a workflow_dispatch run naming an existing tag) and attaches them, with
-# SHA256SUMS.txt, to a GitHub release. Tags containing a hyphen are prereleases.
-# The macOS DMG is ad-hoc signed unless the signing secrets are configured; see
-# ui/qt/README.md for the tag and signing-secret documentation.
+# Builds, tests and packages the Qt client on Windows and on Macs with an Apple or an Intel chip. Each target
+# offers its packages for a few days, named after the run and the commit.
+#
+# On a `v<major>.<minor>.<patch>[-pre]` tag (or a run by hand that names an existing tag) the packages carry that
+# version, the RPMs of the Linux TV box join them, and all go to a GitHub release with SHA256SUMS.txt. Tags
+# containing a hyphen are prereleases. The DMGs are signed ad hoc unless the signing secrets are configured; see
+# ui/qt/README.md for the tags and the secrets.
 
 on:
     push:
@@ -13,7 +15,7 @@ on:
     workflow_dispatch:
         inputs:
             tag:
-                description: 'Existing release tag (vX.Y.Z[-prerelease])'
+                description: 'Existing release tag (vX.Y.Z[-prerelease]); empty for trial packages of the branch'
                 required: false
                 type: string
 
@@ -21,7 +23,7 @@ permissions:
     contents: read
 
 concurrency:
-    group: qt-release-${{ inputs.tag || github.ref }}
+    group: qt-packages-${{ inputs.tag || github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -31,7 +33,7 @@ jobs:
     # The container of the Linux RPM has no Docker to build the prefix with.
     media-prefix:
         name: Linux media prefix
-        if: github.server_url == 'https://github.com'
+        if: github.server_url == 'https://github.com' && (inputs.tag || startsWith(github.ref, 'refs/tags/v'))
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         # The build of a missing prefix takes 52 to 82 minutes on a hosted runner.
         timeout-minutes: 180
@@ -55,7 +57,6 @@ jobs:
                 run: tar -C ui/qt/build/qt-media -cf /tmp/qt-media-ffmpeg.tar . && zstd -q -T0 -3 --rm /tmp/qt-media-ffmpeg.tar
 
             -   name: Hand the media prefix to the Linux RPM
-                # publish-release attaches every artifact whose name begins with "qt-".
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                 with:
                     name: media-prefix
@@ -68,7 +69,7 @@ jobs:
     build-linux-rpm:
         name: Linux RPM
         needs: [ media-prefix ]
-        if: github.server_url == 'https://github.com'
+        if: github.server_url == 'https://github.com' && (inputs.tag || startsWith(github.ref, 'refs/tags/v'))
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 120
         container:
@@ -186,94 +187,242 @@ jobs:
                     if-no-files-found: error
                     retention-days: 7
 
-    build-macos-dmg:
-        name: macOS DMG
+    desktop:
+        name: ${{ matrix.name }}
         if: github.server_url == 'https://github.com'
-        runs-on: ${{ github.server_url == 'https://github.com' && 'macos-15' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 180
+        runs-on: ${{ github.server_url == 'https://github.com' && matrix.os || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 240
+        # Holds the signing secrets, and only v* tags may use it. No other run has them on its machine.
+        environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'qt-release' || '' }}
         permissions:
             contents: read
+        strategy:
+            # A target that fails neither stops nor hides the others.
+            fail-fast: false
+            matrix:
+                # Nothing outside an entry names it, so that a target can go without a change to the others. GitHub
+                # retires macos-15-intel, its last Intel machine with macOS 15, on 29 November 2027.
+                include:
+                    -   target: windows-x86_64
+                        name: Windows
+                        os: windows-latest
+                        arch: x86_64
+                        shell: msys2 {0}
+                        compiler-cache: qt-windows-compiler-cache
+                    -   target: macos-arm64
+                        name: macOS, Apple chip
+                        os: macos-15
+                        arch: arm64
+                        shell: bash -eo pipefail {0}
+                        compiler-cache: qt-macos-arm64-compiler-cache
+                        libraries: homebrew
+                    -   target: macos-x86_64
+                        name: macOS, Intel chip
+                        os: macos-15-intel
+                        arch: x86_64
+                        shell: bash -eo pipefail {0}
+                        compiler-cache: qt-macos-x86_64-compiler-cache
+                        libraries: macports
+        defaults:
+            run:
+                shell: ${{ matrix.shell }}
+        env:
+            RELEASE: ${{ (inputs.tag || startsWith(github.ref, 'refs/tags/v')) && 'true' || 'false' }}
+            CCACHE_COMPILERCHECK: content
+            CCACHE_NOHASHDIR: 'true'
         steps:
-            -   name: Resolve release tag and version
-                shell: bash
-                run: |
-                    tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
-                    case "$tag" in
-                      v[0-9]*) ;;
-                      *) echo "::error::release tag must start with v (got '$tag')"; exit 1;;
-                    esac
-                    version="${tag#v}"
-                    if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
-                      echo "::error::release tag '$tag' is not vMAJOR.MINOR.PATCH[-prerelease]"
-                      exit 1
-                    fi
-                    prerelease=false
-                    case "$version" in
-                      *-*) prerelease=true;;
-                    esac
-                    echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
-                    echo "VERSION=$version" >> "$GITHUB_ENV"
-                    echo "PRERELEASE=$prerelease" >> "$GITHUB_ENV"
-                env:
-                    INPUT_TAG: ${{ inputs.tag }}
-
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                 with:
                     ref: ${{ inputs.tag || github.ref }}
+                    persist-credentials: false
+
+            -   name: Name the version
+                shell: bash
+                env:
+                    TAG: ${{ inputs.tag || github.ref_name }}
+                run: |
+                    if [ "$RELEASE" = true ]; then
+                      version="${TAG#v}"
+                      if ! printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
+                        echo "::error::release tag '$TAG' is not vMAJOR.MINOR.PATCH[-prerelease]"
+                        exit 1
+                      fi
+                    else
+                      base=$(sed -n 's/^project(baander-qt VERSION \([0-9.]*\) .*/\1/p' ui/qt/CMakeLists.txt)
+                      test -n "$base"
+                      version="$base-trial.$GITHUB_RUN_NUMBER.g$(git rev-parse --short=9 HEAD)"
+                    fi
+                    echo "VERSION=$version" >> "$GITHUB_ENV"
+                    echo "### $version" >> "$GITHUB_STEP_SUMMARY"
 
             -   name: Set up Python
+                # Meson needs it.
+                if: runner.os == 'macOS'
                 uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
                 with:
                     python-version: '3.12'
 
-            -   name: Install native build dependencies
+            -   name: Install the libraries and tools from Homebrew
+                if: matrix.libraries == 'homebrew'
                 run: |
                     brew update
-                    brew install cmake ninja meson pkgconf nasm git openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk
+                    brew install cmake ninja meson pkgconf nasm git ccache libass sdl3 openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk
+
+            -   name: Install the libraries and tools from MacPorts
+                # Homebrew makes no builds for Intel Macs any more.
+                if: matrix.libraries == 'macports'
+                env:
+                    PACKAGE: MacPorts-2.12.7-15-Sequoia.pkg
+                    SHA256: 87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63
+                run: |
+                    curl --fail --silent --show-error --location --retry 5 --output "$RUNNER_TEMP/$PACKAGE" \
+                      "https://github.com/macports/macports-base/releases/download/v2.12.7/$PACKAGE"
+                    echo "$SHA256  $RUNNER_TEMP/$PACKAGE" | shasum -a 256 --check
+                    sudo installer -pkg "$RUNNER_TEMP/$PACKAGE" -target /
+                    # Without a ready-made build a port would be compiled here for hours; -b stops instead.
+                    sudo /opt/local/bin/port -N -b install libass openssl3 shaderc spirv-cross vulkan-loader vulkan-headers \
+                      SDL3 ninja meson nasm pkgconf ccache
+                    echo /opt/local/bin >> "$GITHUB_PATH"
+                    echo OPENSSL_ROOT_DIR=/opt/local/libexec/openssl3 >> "$GITHUB_ENV"
 
             -   name: Install Qt
+                if: runner.os == 'macOS'
                 uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
                 with:
                     version: '6.12.*'
                     modules: 'qtwebsockets qtwebengine qtwebchannel qtpositioning'
-                    cache: true
+                    # Qt 6.12 keeps Qt WebEngine in a folder by its own version, which 3.3.0, the latest release, does not know.
+                    aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+                    # A download of a minute or two is not worth 400 MB of the repository's 10 GB.
+                    cache: false
 
-            -   name: Cache qt-media prefix
-                id: qt-media-cache
-                uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+            -   name: Install MSYS2 toolchain and Qt
+                if: runner.os == 'Windows'
+                uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+                with:
+                    msystem: UCRT64
+                    update: true
+                    cache: false
+                    install: >-
+                        base-devel git make python
+                        mingw-w64-ucrt-x86_64-toolchain
+                        mingw-w64-ucrt-x86_64-cmake
+                        mingw-w64-ucrt-x86_64-ninja
+                        mingw-w64-ucrt-x86_64-ccache
+                        mingw-w64-ucrt-x86_64-meson
+                        mingw-w64-ucrt-x86_64-pkgconf
+                        mingw-w64-ucrt-x86_64-nasm
+                        mingw-w64-ucrt-x86_64-openssl
+                        mingw-w64-ucrt-x86_64-libass
+                        mingw-w64-ucrt-x86_64-sdl3
+                        mingw-w64-ucrt-x86_64-shaderc
+                        mingw-w64-ucrt-x86_64-spirv-cross
+                        mingw-w64-ucrt-x86_64-vulkan-headers
+                        mingw-w64-ucrt-x86_64-vulkan-loader
+                        mingw-w64-ucrt-x86_64-qt6-base
+                        mingw-w64-ucrt-x86_64-qt6-declarative
+                        mingw-w64-ucrt-x86_64-qt6-websockets
+                        mingw-w64-ucrt-x86_64-qt6-webengine
+                        mingw-w64-ucrt-x86_64-qt6-webchannel
+                        mingw-w64-ucrt-x86_64-qt6-svg
+                        mingw-w64-ucrt-x86_64-qt6-imageformats
+                        mingw-w64-ucrt-x86_64-cppwinrt
+
+            -   name: Unpack a software renderer beside MSYS2
+                # These machines have no graphics card, and Windows' own OpenGL is version 1.1. In MSYS2's folder the media
+                # build and windeployqt would take Mesa for one of the toolchain's libraries.
+                if: runner.os == 'Windows'
+                run: |
+                    pacman -Sw --noconfirm mingw-w64-ucrt-x86_64-mesa
+                    mkdir -p "$RUNNER_TEMP/mesa"
+                    for package in $(pacman -Sp mingw-w64-ucrt-x86_64-mesa | sed 's|.*/||'); do
+                      tar -xf "/var/cache/pacman/pkg/$package" -C "$(cygpath "$RUNNER_TEMP")/mesa" ucrt64/bin
+                    done
+                    ls "$(cygpath "$RUNNER_TEMP")/mesa/ucrt64/bin" | head -40
+
+            -   name: Name the toolchain of the media libraries
+                # The Windows build copies MSYS2's libraries into the prefix, where old ones would win over those that the
+                # current Qt was built with. Those of a Mac stay with their own copies.
+                id: toolchain
+                run: |
+                    if [ "$RUNNER_OS" = Windows ]; then
+                      versions=$(pacman -Q | grep '^mingw-w64-ucrt-x86_64-' | sha256sum | cut -c1-16)
+                    else
+                      versions=system
+                    fi
+                    echo "versions=$versions" >> "$GITHUB_OUTPUT"
+
+            -   name: Restore the media libraries
+                # A release restores nothing that an earlier run wrote.
+                id: media
+                if: env.RELEASE != 'true'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ui/qt/build/qt-media
-                    key: qt-media-macos-arm64-${{ hashFiles('docker/ffmpeg/**', 'packages/baander-audio-core/**') }}
+                    key: qt-media-${{ matrix.target }}-${{ steps.toolchain.outputs.versions }}-${{ hashFiles('docker/ffmpeg/**', 'packages/baander-audio-core/**') }}
 
-            -   name: Build and check the qt-media prefix
-                run: |
-                    if [ ! -f "$PWD/$QT_MEDIA_CACHE_PREFIX/share/baander-qt-media/provenance.txt" ]; then
-                      python3 docker/ffmpeg/build-qt-media-native.py \
-                        --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX" \
-                        --arch arm64 \
-                        --jobs "$(sysctl -n hw.ncpu)"
-                    fi
-                    python3 docker/ffmpeg/qt-media-check.py --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
+            -   name: Build the media libraries
+                if: steps.media.outputs.cache-hit != 'true'
+                run: python3 docker/ffmpeg/build-qt-media-native.py --prefix "$QT_MEDIA_CACHE_PREFIX" --arch ${{ matrix.arch }}
 
-            -   name: Route manifest and packaging checks
-                run: |
-                    node packages/baander-client-core/scripts/check-api-routes.mjs
-                    node --test packages/baander-client-core/scripts/check-api-routes.test.mjs
-                    node ui/qt/scripts/check-domain-routes.mjs
-                    node --test ui/qt/scripts/check-domain-routes.test.mjs
-                    bash ui/qt/packaging/tests/check-packaging.sh
+            -   name: Check the media libraries
+                run: python3 docker/ffmpeg/qt-media-check.py --prefix "$QT_MEDIA_CACHE_PREFIX"
 
-            -   name: Build the Qt client
+            -   name: Save the media libraries
+                if: env.RELEASE != 'true' && github.event_name != 'pull_request' && steps.media.outputs.cache-hit != 'true'
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ui/qt/build/qt-media
+                    key: ${{ steps.media.outputs.cache-primary-key }}
+
+            -   name: Restore the compiler cache
+                if: env.RELEASE != 'true'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ui/qt/build/ccache
+                    key: ${{ matrix.compiler-cache }}-${{ github.sha }}
+                    restore-keys: ${{ matrix.compiler-cache }}-
+
+            -   name: Build the client and its tests
+                id: build
+                # One run shows all errors. The eviction keeps what this build used.
                 run: |
+                    export CCACHE_DIR="$PWD/ui/qt/build/ccache"
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                      -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
                       -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
-                      -DBAANDER_QT_REQUIRE_MPV=ON \
+                      -DBAANDER_QT_REQUIRE_MPV=ON -DBAANDER_QT_REQUIRE_GAMEPADS=ON \
                       -DBAANDER_QT_REQUIRE_BOOKS=ON -DBAANDER_QT_VERSION="$VERSION" \
-                      -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-                    cmake --build ui/qt/build --target app book_view_module
+                      -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR:-/ucrt64}"
+                    started=$(date +%s)
+                    cmake --build ui/qt/build -- -k 0
+                    ccache --evict-older-than "$(( $(date +%s) - started + 60 ))s"
+                    ccache --show-stats
+
+            -   name: Save the compiler cache
+                # Also after errors, because the next try compiles what was right.
+                if: ${{ !cancelled() && env.RELEASE != 'true' && github.event_name != 'pull_request' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ui/qt/build/ccache
+                    key: ${{ matrix.compiler-cache }}-${{ github.sha }}
+
+            -   name: Qt Test and Qt Quick Test
+                run: |
+                    if [ "$RUNNER_OS" = Windows ]; then
+                      mesa="$(cygpath "$RUNNER_TEMP")/mesa/ucrt64/bin"
+                      # Windows takes its own OpenGL before one on the search path, but not before one beside the program.
+                      cp "$mesa/opengl32.dll" "$mesa/libgallium_wgl.dll" ui/qt/build/
+                      export PATH="$PATH:$mesa"
+                      jobs=$(nproc)
+                    else
+                      jobs=$(sysctl -n hw.ncpu)
+                    fi
+                    ctest --test-dir ui/qt/build -j "$jobs" --output-on-failure
 
             -   name: Import signing identity (optional)
+                if: runner.os == 'macOS' && env.RELEASE == 'true'
                 env:
                     CERTIFICATE_P12: ${{ secrets.QT_MACOS_CERTIFICATE_P12 }}
                     CERTIFICATE_PASSWORD: ${{ secrets.QT_MACOS_CERTIFICATE_PASSWORD }}
@@ -309,161 +458,76 @@ jobs:
                       echo "No macOS notarization secrets; skipping notarization."
                     fi
 
-            -   name: Build and sign the DMG
-                run: |
-                    bash ui/qt/packaging/build-macos.sh \
-                      --build-dir "$PWD/ui/qt/build" \
-                      --media-prefix "$PWD/$QT_MEDIA_CACHE_PREFIX" \
-                      --output-dir "$PWD/dist/macos" \
-                      --version "$VERSION"
+            -   name: Build the DMG
+                if: runner.os == 'macOS'
+                run: bash ui/qt/packaging/build-macos.sh --build-dir "$PWD/ui/qt/build" --media-prefix "$PWD/$QT_MEDIA_CACHE_PREFIX" --output-dir "$PWD/dist" --version "$VERSION"
 
             -   name: Remove the temporary signing keychain
-                if: always()
+                if: always() && runner.os == 'macOS' && env.RELEASE == 'true'
                 run: |
                     keychain="$RUNNER_TEMP/baander-signing.keychain-db"
                     if [ -f "$keychain" ]; then
                       security delete-keychain "$keychain" || true
                     fi
 
+            -   name: Build the Windows ZIP and installer
+                if: runner.os == 'Windows'
+                run: |
+                    powershell.exe -NoProfile -ExecutionPolicy Bypass \
+                      -File ui/qt/packaging/build-windows.ps1 \
+                      -BuildDir "$(cygpath -w "$PWD/ui/qt/build")" \
+                      -MediaPrefix "$(cygpath -w "$PWD/$QT_MEDIA_CACHE_PREFIX")" \
+                      -OutputDir "$(cygpath -w "$PWD/dist")" \
+                      -Version "$VERSION" \
+                      -Arch x64 \
+                      -Windeployqt "$(cygpath -w "$(command -v windeployqt6.exe || command -v windeployqt.exe)")" \
+                      -Installer
+
+            -   name: Start the packaged app on macOS
+                if: runner.os == 'macOS'
+                run: bash ui/qt/packaging/check-start-macos.sh "$PWD"/dist/*.dmg
+
+            -   name: Start the packaged app on Windows
+                if: runner.os == 'Windows'
+                shell: powershell
+                run: |
+                    $zip = (Get-Item dist\*.zip).FullName
+                    $setup = (Get-Item dist\*-setup.exe).FullName
+                    & ui\qt\packaging\check-start-windows.ps1 -Zip $zip -Setup $setup -SoftwareRenderer "$env:RUNNER_TEMP\mesa\ucrt64\bin"
+
             -   name: Upload the DMG
+                if: runner.os == 'macOS' && github.event_name != 'pull_request'
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                 with:
-                    name: qt-macos-dmg
-                    path: dist/macos/*.dmg
+                    path: dist/*.dmg
+                    archive: false
                     if-no-files-found: error
                     retention-days: 7
 
-    build-windows:
-        name: Windows package
-        if: github.server_url == 'https://github.com'
-        runs-on: ${{ github.server_url == 'https://github.com' && 'windows-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 180
-        permissions:
-            contents: read
-        steps:
-            -   name: Resolve release tag and version
-                shell: bash
-                run: |
-                    tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
-                    case "$tag" in
-                      v[0-9]*) ;;
-                      *) echo "::error::release tag must start with v (got '$tag')"; exit 1;;
-                    esac
-                    version="${tag#v}"
-                    if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
-                      echo "::error::release tag '$tag' is not vMAJOR.MINOR.PATCH[-prerelease]"
-                      exit 1
-                    fi
-                    prerelease=false
-                    case "$version" in
-                      *-*) prerelease=true;;
-                    esac
-                    echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
-                    echo "VERSION=$version" >> "$GITHUB_ENV"
-                    echo "PRERELEASE=$prerelease" >> "$GITHUB_ENV"
-                env:
-                    INPUT_TAG: ${{ inputs.tag }}
-
-            -   name: Checkout
-                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-                with:
-                    ref: ${{ inputs.tag || github.ref }}
-
-            -   name: Install MSYS2 toolchain and Qt
-                uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
-                with:
-                    msystem: UCRT64
-                    update: true
-                    install: >-
-                        base-devel git make python
-                        mingw-w64-ucrt-x86_64-toolchain
-                        mingw-w64-ucrt-x86_64-cmake
-                        mingw-w64-ucrt-x86_64-ninja
-                        mingw-w64-ucrt-x86_64-meson
-                        mingw-w64-ucrt-x86_64-pkgconf
-                        mingw-w64-ucrt-x86_64-nasm
-                        mingw-w64-ucrt-x86_64-openssl
-                        mingw-w64-ucrt-x86_64-shaderc
-                        mingw-w64-ucrt-x86_64-spirv-cross
-                        mingw-w64-ucrt-x86_64-vulkan-headers
-                        mingw-w64-ucrt-x86_64-vulkan-loader
-                        mingw-w64-ucrt-x86_64-qt6-base
-                        mingw-w64-ucrt-x86_64-qt6-declarative
-                        mingw-w64-ucrt-x86_64-qt6-websockets
-                        mingw-w64-ucrt-x86_64-qt6-webengine
-                        mingw-w64-ucrt-x86_64-qt6-webchannel
-                        mingw-w64-ucrt-x86_64-qt6-svg
-                        mingw-w64-ucrt-x86_64-qt6-imageformats
-                        mingw-w64-ucrt-x86_64-cppwinrt
-
-            -   name: Cache qt-media prefix
-                id: qt-media-cache
-                uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-                with:
-                    path: ui/qt/build/qt-media
-                    key: qt-media-windows-x86_64-${{ hashFiles('docker/ffmpeg/**', 'packages/baander-audio-core/**') }}
-
-            -   name: Build and check the qt-media prefix
-                shell: msys2 {0}
-                run: |
-                    if [ ! -f "ui/qt/build/qt-media/share/baander-qt-media/provenance.txt" ]; then
-                      python docker/ffmpeg/build-qt-media-native.py \
-                        --prefix ui/qt/build/qt-media \
-                        --arch x86_64 \
-                        --jobs "$(nproc)"
-                    fi
-                    python docker/ffmpeg/qt-media-check.py --prefix ui/qt/build/qt-media
-
-            -   name: Build the Qt client
-                shell: msys2 {0}
-                run: |
-                    cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-                      -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
-                      -DBAANDER_QT_REQUIRE_MPV=ON \
-                      -DBAANDER_QT_REQUIRE_BOOKS=ON -DBAANDER_QT_VERSION="$VERSION" \
-                      -DCMAKE_PREFIX_PATH=/ucrt64
-                    cmake --build ui/qt/build --target app book_view_module
-                    bash ui/qt/packaging/tests/check-packaging.sh
-
-            -   name: Install Inno Setup
-                shell: pwsh
-                run: choco install innosetup --no-progress -y
-
-            -   name: Build the Windows ZIP and installer
-                shell: msys2 {0}
-                run: |
-                    deploy_bin="$(command -v windeployqt6.exe || command -v windeployqt.exe)"
-                    deploy_win="$(cygpath -w "$deploy_bin")"
-                    build_win="$(cygpath -w "$PWD/ui/qt/build")"
-                    media_win="$(cygpath -w "$PWD/$QT_MEDIA_CACHE_PREFIX")"
-                    output_win="$(cygpath -w "$PWD/dist/windows")"
-                    powershell.exe -NoProfile -ExecutionPolicy Bypass \
-                      -File ui/qt/packaging/build-windows.ps1 \
-                      -BuildDir "$build_win" \
-                      -MediaPrefix "$media_win" \
-                      -OutputDir "$output_win" \
-                      -Version "$VERSION" \
-                      -Arch x64 \
-                      -Windeployqt "$deploy_win" \
-                      -Installer
-
-            -   name: Upload the Windows package
+            -   name: Upload the Windows installer
+                if: runner.os == 'Windows' && github.event_name != 'pull_request'
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                 with:
-                    name: qt-windows
-                    path: |
-                        dist/windows/baander-*-windows-x64.zip
-                        dist/windows/baander-*-windows-x64-setup.exe
+                    path: dist/*-setup.exe
+                    archive: false
+                    if-no-files-found: error
+                    retention-days: 7
+
+            -   name: Upload the Windows ZIP
+                if: runner.os == 'Windows' && github.event_name != 'pull_request'
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    path: dist/*.zip
+                    archive: false
                     if-no-files-found: error
                     retention-days: 7
 
     publish-release:
         name: Publish release
-        if: github.server_url == 'https://github.com'
+        if: github.server_url == 'https://github.com' && (inputs.tag || startsWith(github.ref, 'refs/tags/v'))
         needs:
             - build-linux-rpm
-            - build-macos-dmg
-            - build-windows
+            - desktop
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 15
         permissions:
@@ -494,7 +558,8 @@ jobs:
             -   name: Download the platform packages
                 uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
                 with:
-                    pattern: qt-*
+                    # The RPMs, and the files of the other targets under their own names.
+                    pattern: '{qt-linux-rpm,baander-*}'
                     path: packages
                     merge-multiple: true
 

@@ -14,7 +14,7 @@ on:
             - Audio Core
             - Build FFmpeg Image
             - Qt Media Prefix (macOS / Windows)
-            - Qt client release
+            - Qt client packages
         types: [ completed ]
         branches: [ master ]
 
@@ -49,9 +49,13 @@ jobs:
                         install-qt-action-
                         msys2-pkgs-
                         qt-compiler-cache-
+                        qt-macos-arm64-compiler-cache-
+                        qt-macos-x86_64-compiler-cache-
                         qt-media-ffmpeg-
                         qt-media-macos-arm64-
+                        qt-media-macos-x86_64-
                         qt-media-windows-x86_64-
+                        qt-windows-compiler-cache-
                         yarn-cache-frontend-
                 shell: bash
                 run: |
