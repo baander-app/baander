@@ -10,6 +10,7 @@ name: Qt client packages
 
 on:
     push:
+        branches: [ qt-builds ]
         tags: [ 'v*' ]
     workflow_dispatch:
         inputs:
@@ -22,7 +23,7 @@ permissions:
     contents: read
 
 concurrency:
-    group: qt-packages-${{ inputs.tag || github.ref }}
+    group: qt-packages-${{ github.run_id }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -208,20 +209,6 @@ jobs:
                         arch: x86_64
                         shell: msys2 {0}
                         compiler-cache: qt-windows-compiler-cache
-                    -   target: macos-arm64
-                        name: macOS, Apple chip
-                        os: macos-15
-                        arch: arm64
-                        shell: bash -eo pipefail {0}
-                        compiler-cache: qt-macos-arm64-compiler-cache
-                        libraries: homebrew
-                    -   target: macos-x86_64
-                        name: macOS, Intel chip
-                        os: macos-15-intel
-                        arch: x86_64
-                        shell: bash -eo pipefail {0}
-                        compiler-cache: qt-macos-x86_64-compiler-cache
-                        libraries: macports
         defaults:
             run:
                 shell: ${{ matrix.shell }}
@@ -428,7 +415,15 @@ jobs:
                     else
                       jobs=$(sysctl -n hw.ncpu)
                     fi
-                    ctest --test-dir ui/qt/build -j "$jobs" --output-on-failure
+                    ctest --test-dir ui/qt/build -j "$jobs" --output-on-failure -R '.' || failed=1
+                    cd ui/qt/build
+                    export QT_QPA_PLATFORM=windows MPV_LOG="$(cygpath -m "$RUNNER_TEMP")/mpv.log" QSG_INFO=1
+                    ( time timeout 100 ./tst_mpv_video_surface.exe > "$RUNNER_TEMP/surface.txt" 2>&1 ) || true
+                    grep -v 'qt.rhi\|qt.scenegraph\|^ ' "$RUNNER_TEMP/surface.txt" | cut -c1-200 | uniq -c | head -60
+                    tail -c 60000 "$RUNNER_TEMP/mpv.log" | grep -v 'Set property\|Run command\|=> . planes\|unorm\|1\*\|2\*\|3\*\|4\*' | cut -c1-200 | tail -120 || true
+                    export QT_QPA_PLATFORM=offscreen
+                    cd ../../..
+                    exit ${failed:-0}
 
             -   name: Import signing identity (optional)
                 if: runner.os == 'macOS' && env.RELEASE == 'true'
@@ -468,7 +463,7 @@ jobs:
                     fi
 
             -   name: Build the DMG
-                if: runner.os == 'macOS'
+                if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
                 run: bash ui/qt/packaging/build-macos.sh --build-dir "$PWD/ui/qt/build" --media-prefix "$PWD/$QT_MEDIA_CACHE_PREFIX" --output-dir "$PWD/dist" --version "$VERSION"
 
             -   name: Remove the temporary signing keychain
@@ -480,7 +475,7 @@ jobs:
                     fi
 
             -   name: Build the Windows ZIP and installer
-                if: runner.os == 'Windows'
+                if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
                 run: |
                     powershell.exe -NoProfile -ExecutionPolicy Bypass \
                       -File ui/qt/packaging/build-windows.ps1 \
@@ -493,11 +488,11 @@ jobs:
                       -Installer
 
             -   name: Start the packaged app on macOS
-                if: runner.os == 'macOS'
+                if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
                 run: bash ui/qt/packaging/check-start-macos.sh "$PWD"/dist/*.dmg
 
             -   name: Start the packaged app on Windows
-                if: runner.os == 'Windows'
+                if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
                 shell: powershell
                 run: |
                     $zip = (Get-Item dist\*.zip).FullName
@@ -505,7 +500,7 @@ jobs:
                     & ui\qt\packaging\check-start-windows.ps1 -Zip $zip -Setup $setup -SoftwareRenderer "$env:RUNNER_TEMP\mesa\ucrt64\bin"
 
             -   name: Upload the DMG
-                if: runner.os == 'macOS' && github.event_name != 'pull_request'
+                if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' && github.event_name != 'pull_request' }}
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                 with:
                     path: dist/*.dmg
@@ -514,7 +509,7 @@ jobs:
                     retention-days: 7
 
             -   name: Upload the Windows installer
-                if: runner.os == 'Windows' && github.event_name != 'pull_request'
+                if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' && github.event_name != 'pull_request' }}
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                 with:
                     path: dist/*-setup.exe
@@ -523,7 +518,7 @@ jobs:
                     retention-days: 7
 
             -   name: Upload the Windows ZIP
-                if: runner.os == 'Windows' && github.event_name != 'pull_request'
+                if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' && github.event_name != 'pull_request' }}
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                 with:
                     path: dist/*.zip

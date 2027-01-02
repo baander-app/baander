@@ -24,6 +24,9 @@ private slots:
 
         // The session moves here first, and refuses another move until it has.
         QTRY_VERIFY(!desktop.session().isBusy());
+        connect(&desktop.session(), &PlaybackSessionClient::failed, this, [](const QString &why) { qInfo() << "FAILED" << why; });
+        connect(&desktop.session(), &PlaybackSessionClient::changed, this, [&desktop] { qInfo().noquote() << QDateTime::currentDateTime().toString("mm:ss.zzz") << "session busy" << desktop.session().isBusy() << "remote" << desktop.session().isRemote() << "music" << desktop.music().state(); });
+        qInfo().noquote() << QDateTime::currentDateTime().toString("mm:ss.zzz") << "transfer to" << desktop.incarnationOf(u"Kitchen"_s);
         desktop.session().transferTo(desktop.incarnationOf(u"Kitchen"_s));
         QTRY_VERIFY(desktop.session().isRemote());
         QTRY_COMPARE(desktop.music().state(), u"idle"_s);

@@ -52,7 +52,8 @@ private slots:
         auto backend = std::make_unique<MpvPlayer>();
         player_ = backend.get();
         engine_->setBackend(std::move(backend));
-        engine_->setMpvOptionOverrides({{u"config"_s, u"no"_s}, {u"hwdec"_s, u"no"_s}, {u"title"_s, u"Bånder"_s}});
+        engine_->setMpvOptionOverrides({{u"config"_s, u"no"_s}, {u"hwdec"_s, u"no"_s}, {u"title"_s, u"Bånder"_s},
+                                          {u"log-file"_s, qEnvironmentVariable("MPV_LOG")}, {u"msg-level"_s, u"all=v"_s}});
         engine_->setNativeWindowPossible(false);
         ended_ = std::make_unique<QSignalSpy>(player_, &MediaBackend::endFile);
         first_ = open();
@@ -141,6 +142,8 @@ private:
     bool draws(QQuickWindow &window) const
     {
         const QImage picture = window.grabWindow();
+        qInfo() << "picture" << picture.size() << "vo" << output() << "position" << player_->position() << "engine" << engine_->state() << engine_->errorMessage();
+        if (!picture.isNull()) qInfo() << picture.pixelColor(picture.width() / 2, picture.height() / 4) << picture.pixelColor(picture.width() / 2, picture.height() * 3 / 4);
         if (picture.isNull()) return false;
         const int middle = picture.width() / 2;
         return picture.pixelColor(middle, picture.height() / 4).lightness() > 128
