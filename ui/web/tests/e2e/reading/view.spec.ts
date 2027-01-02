@@ -225,6 +225,22 @@ test.describe('by touch', () => {
     await expect(announced(page)).toHaveText('Page 4 of 12')
   })
 
+  for (const [place, viewport] of Object.entries({ 'a phone': PHONE, 'a tablet': { width: 820, height: 1180 } })) {
+    test(`closes for a tap beside it on ${place}, which does nothing else`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await openIssue(page, { readPage: 4 })
+      await button(page, 'View').tap()
+      await expect(panel(page)).toBeVisible()
+      // At the edge a tap would turn the page.
+      await page.touchscreen.tap(15, 150)
+      await expect(panel(page)).toHaveCount(0)
+      await expect(announced(page)).toHaveText('Page 4 of 12')
+      await expect(reader(page)).toBeFocused()
+      await page.touchscreen.tap(viewport.width - 15, 420)
+      await expect(announced(page)).toHaveText('Page 5 of 12')
+    })
+  }
+
   test('explains the gestures, and goes on after that', async ({ page }) => {
     await openIssue(page, { readPage: 4 })
     await button(page, 'View').tap()

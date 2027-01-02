@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 import styled, { keyframes, type DataAttributes } from "styled-components"
 import { useFocusReturn } from "@/shared/hooks/use-focus-return"
+import { ClearGround } from "./clear-ground"
 import { textRole, touchSize } from "@/shared/theme"
 
 import { Button } from "@/shared/components/ui/button"
@@ -284,7 +285,7 @@ function SheetContent({
 
   return (
     <SheetPortal>
-      {dims && <SheetOverlay />}
+      {dims ? <SheetOverlay /> : <ClearGround />}
       <StyledContent data-side={side} {...props} {...focusReturn}>
         {children}
         {showCloseButton && (

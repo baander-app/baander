@@ -2,6 +2,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import styled, { keyframes, type DataAttributes } from "styled-components"
 import { useFocusReturn } from "@/shared/hooks/use-focus-return"
+import { ClearGround } from "./clear-ground"
 import { textRole, touchSize } from "@/shared/theme"
 
 import { Button } from "@/shared/components/ui/button"
@@ -242,7 +243,7 @@ function DialogContent({
 
   return (
     <DialogPortal>
-      {dims && <DialogOverlay />}
+      {dims ? <DialogOverlay /> : <ClearGround />}
       <StyledContent data-size={size} $size={size} {...props} {...focusReturn}>
         {children}
         {showCloseButton && (

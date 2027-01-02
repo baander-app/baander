@@ -1,8 +1,9 @@
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Settings2 } from 'lucide-react'
-import { RadioGroup } from 'radix-ui'
+import { Portal, RadioGroup } from 'radix-ui'
 import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
+import { ClearGround } from '@/shared/components/ui/clear-ground'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/popover'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/shared/components/ui/sheet'
 import { Switch } from '@/shared/components/ui/switch'
@@ -266,6 +267,7 @@ export function ViewPanel({ entries, reads = 'book', onDone, children }: ViewPan
     // A press outside only closes it, and turns no page.
     <Popover modal open={isOpen} onOpenChange={setIsOpen}>
       {button}
+      {isOpen && <Portal.Root><ClearGround /></Portal.Root>}
       <Panel aria-label="View" align="end" onCloseAutoFocus={onCloseAutoFocus}>{content}</Panel>
       {helpDialog}
     </Popover>
