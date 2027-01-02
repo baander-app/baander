@@ -268,6 +268,12 @@ final readonly class LifecycleCheckpoint
         }
         $q->docker(['logs', $oldControl], log: $q->artifact('predecessor-control.log'));
         $q->docker(['logs', $oldExecution], log: $q->artifact('predecessor-execution.log'));
+        if ($phase === 'postgres') {
+            $q->expect(
+                str_contains($q->read($q->artifact('predecessor-control.log')) . $q->read($q->artifact('predecessor-execution.log')), '"failure":"authority_lost"'),
+                'The pair ended for another reason than the end of its lease',
+            );
+        }
         $q->docker(['unpause', $s->faultContainer]);
         $s->faultContainer = '';
         if ($phase === 'redis') {

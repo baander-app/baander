@@ -172,11 +172,6 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $retirementProbed = false;
             BootstrapMemory::release();
             while (true) {
-                if ($exitCode !== 0 && $drainStarted !== null && !$reported) {
-                    // Now and not at the end: the drain can pass its limit, and the operator can stop it.
-                    $reported = true;
-                    $this->draining($launchAttempts, $cause);
-                }
                 if ($drainStarted === null && hrtime(true) / 1e9 >= $startedAt + WorkerPeerHandshake::STARTUP_SECONDS && $launchAttempts === 0) {
                     $stopRequested = true;
                     $exitCode = 1;
@@ -244,6 +239,12 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                         $native?->requestStop(hrtime(true) / 1e9, 30.0);
                     } catch (\Throwable) {
                         $exitCode = 1;
+                    }
+                    if ($exitCode !== 0 && !$reported) {
+                        // Before the children are reaped: the drain can pass its limit, and the operator can stop
+                        // it. And after every child was told to end, because the log's disk can hold this up.
+                        $reported = true;
+                        $this->draining($launchAttempts, $cause);
                     }
                     $nativeReaped = $native === null || !$native->poll(hrtime(true) / 1e9);
                     if ($runtime->areDirectChildrenReaped() && $nativeReaped) {

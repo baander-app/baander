@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Doctrine\Platform;
 
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderConnection;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
+use App\Shared\Infrastructure\Doctrine\Platform\BaanderPostgreSQLPlatform;
 use App\Shared\Infrastructure\Doctrine\Platform\ConnectionInUse;
 use App\Shared\Infrastructure\Doctrine\Platform\ConnectionWaitExceeded;
 use Doctrine\DBAL\Connection;
@@ -68,6 +69,93 @@ final class BaanderConnectionTest extends TestCase
         } catch (ConnectionLost) {
             self::assertSame(1, $connection->executeStatement('UPDATE users SET name = name'));
         }
+    }
+
+    /** As an import that notes the error of one file and goes on with the next one. */
+    public function testNothingRunsOnANewConnectionUntilTheLostTransactionHasEnded(): void
+    {
+        $connection = $this->connectionThatDiesAtTheSecondStatement();
+        $errors = [];
+        $write = static function () use ($connection, &$errors): void {
+            try {
+                $connection->executeStatement('INSERT INTO songs VALUES (1)');
+            } catch (ConnectionLost $error) {
+                $errors[] = $error;
+            }
+        };
+        try {
+            $connection->transactional(static function () use ($connection, $write): void {
+                $write();
+                try {
+                    $connection->transactional(static function () use ($write): void {
+                        $write();
+                        $write();
+                    });
+                } catch (ConnectionLost) {
+                    // The step is noted as failed, and the import goes on.
+                }
+                self::assertTrue($connection->isTransactionActive());
+                self::assertSame(1, $connection->getTransactionNestingLevel());
+                $write();
+            });
+            self::fail('The transaction was committed in part.');
+        } catch (ConnectionLost $error) {
+            self::assertSame([$error, $error, $error], $errors);
+        }
+        self::assertFalse($connection->isTransactionActive());
+        self::assertSame(1, $connection->executeStatement('INSERT INTO songs VALUES (2)'), 'After its end a new connection serves the next one.');
+    }
+
+    /** @return iterable<string, array{\Closure(Connection): void}> */
+    public static function endsOfALostTransaction(): iterable
+    {
+        yield 'its caller rolls back' => [static function (Connection $connection): void { $connection->rollBack(); }];
+        yield 'its caller closes the connection' => [static function (Connection $connection): void { $connection->close(); }];
+        yield 'its caller commits' => [static function (Connection $connection): void {
+            try {
+                $connection->commit();
+                self::fail('A lost transaction was committed.');
+            } catch (ConnectionLost) {
+            }
+        }];
+    }
+
+    /** @param \Closure(Connection): void $end */
+    #[DataProvider('endsOfALostTransaction')]
+    public function testACallerEndsALostTransactionAsAnyOther(\Closure $end): void
+    {
+        $connection = $this->connectionThatDiesAtTheSecondStatement();
+        $connection->beginTransaction();
+        $connection->executeStatement('INSERT INTO songs VALUES (1)');
+        foreach ([1, 2] as $try) {
+            try {
+                $connection->executeStatement('INSERT INTO songs VALUES (2)');
+                self::fail('The statement ran outside of its transaction.');
+            } catch (ConnectionLost) {
+                self::assertTrue($connection->isTransactionActive(), 'Callers ask this before they roll back.');
+            }
+        }
+        $end($connection);
+        self::assertFalse($connection->isTransactionActive());
+        $connection->transactional(static fn (): int|string => $connection->executeStatement('INSERT INTO songs VALUES (3)'));
+    }
+
+    private function connectionThatDiesAtTheSecondStatement(): Connection
+    {
+        $dying = $this->createStub(Driver\Connection::class);
+        $statements = 0;
+        $dying->method('exec')->willReturnCallback(static function (string $sql) use (&$statements): int {
+            return !str_starts_with($sql, 'INSERT') || ++$statements === 1 ? 1
+                : throw new class(self::PREFIX . 'could not receive data from server: Connection timed out', 'HY000', 7) extends AbstractException {};
+        });
+        $alive = $this->createStub(Driver\Connection::class);
+        $alive->method('exec')->willReturn(1);
+        $driver = $this->createMock(Driver::class);
+        $driver->expects(self::exactly(2))->method('connect')->willReturn($dying, $alive);
+        $driver->method('getDatabasePlatform')->willReturn(new BaanderPostgreSQLPlatform());
+        $driver->method('getExceptionConverter')->willReturn(new ExceptionConverter());
+
+        return new BaanderConnection([], new BaanderDriverMiddleware()->wrap($driver));
     }
 
     /** @return iterable<string, array{string, class-string<DriverException>}> */

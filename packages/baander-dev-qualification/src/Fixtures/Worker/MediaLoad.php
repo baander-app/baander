@@ -24,7 +24,7 @@ final class MediaLoad
     ];
     /** The limit of a lease check's first try. A later one may take longer, but a load within capacity needs none. */
     public const float LEASE_DEADLINE_SECONDS = 2.0;
-    /** A media child's native request fails once the daemon has not answered within this many seconds. */
+    /** A media child waits longer for the daemon, but under a load within capacity an answer takes less than this. */
     public const float NATIVE_RPC_DEADLINE_SECONDS = 1.0;
     private const string DIRECT_URL = 'postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@postgres:5432/worker_operator_test?serverVersion=18&charset=utf8';
     /** Clients beyond the application pool that keep every server connection busy in short transactions. */

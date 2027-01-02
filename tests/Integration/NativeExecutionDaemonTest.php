@@ -123,6 +123,37 @@ final class NativeExecutionDaemonTest extends TestCase
         self::assertSame('true', $client->getOutput(), $client->getErrorOutput());
     }
 
+    /** A process that the host lets run only now and then has to give up at some time. */
+    public function testPausesAddOnlySoMuchToTheWaitForAnAnswer(): void
+    {
+        $script = <<<'PHP'
+            require $argv[1] . '/vendor/autoload.php';
+            touch($argv[2] . '/asks');
+            $client = new App\Shared\Infrastructure\Worker\NativeExecutionClient($argv[2] . '/native.sock', 'baander.app:workers', str_repeat('a', 32), 1, 'media-video-0', 1, new App\Shared\Application\DTO\DeploymentProfile(), answerSeconds: 0.5, pausesSeconds: 1.0);
+            try { $client->handshake(); } catch (App\Shared\Infrastructure\Worker\NativeExecutionException $error) { echo $error->getMessage(); }
+            PHP;
+        self::assertIsResource($this->daemon);
+        proc_terminate($this->daemon, SIGSTOP);
+        $client = new Process([PHP_BINARY, '-r', $script, '--', dirname(__DIR__, 2), $this->directory]);
+        $client->start();
+        $deadline = microtime(true) + 5;
+        while (!is_file($this->directory . '/asks') && microtime(true) < $deadline) {
+            usleep(1000);
+        }
+        $pauses = 0;
+        while ($client->isRunning() && $pauses < 10) {
+            $client->signal(SIGSTOP);
+            usleep(700_000);
+            ++$pauses;
+            $client->signal(SIGCONT);
+            usleep(50_000);
+        }
+        $client->stop(0);
+        proc_terminate($this->daemon, SIGCONT);
+        self::assertSame('Native execution RPC deadline exceeded.', $client->getOutput(), $client->getErrorOutput());
+        self::assertLessThan(6, $pauses);
+    }
+
     public function testTheSocketTakesItsNameOnlyOnceItAcceptsConnections(): void
     {
         $socket = $this->directory . '/native.sock';

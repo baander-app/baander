@@ -285,6 +285,10 @@ try {
             }
         }
     }
+    // A job can end in order while its last request for a command got no answer.
+    if (NativeExecutionClient::hasOpenCommands()) {
+        throw new RuntimeException('The media job ends with a native command that was not released.');
+    }
 } catch (Throwable $error) {
     $diagnostic = @fopen('php://fd/3', 'w');
     if (is_resource($diagnostic)) {

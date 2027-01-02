@@ -19,6 +19,8 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
     public const float ANSWER_SECONDS = 10.0;
     /** A longer gap between two looks at the connection is a pause of this process, which the peer had no part in. */
     private const float PAUSE_SECONDS = 0.5;
+    /** What all pauses together can add to one request. A process that keeps standing still must not wait for ever. */
+    private const float PAUSES_SECONDS = 30.0;
 
     /** @var array<string, true> the commands of this process that were submitted and not released, by client, generation and attempt */
     private static array $open = [];
@@ -35,6 +37,7 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         private readonly DeploymentProfile $deploymentProfile,
         private readonly ?int $niceness = null,
         private readonly float $answerSeconds = self::ANSWER_SECONDS,
+        private readonly float $pausesSeconds = self::PAUSES_SECONDS,
     ) {
         if ($namespace === '' || preg_match('/^[a-f0-9]{32}$/D', $bootId) !== 1
             || $leaseEpoch < 1 || preg_match('/^[A-Za-z0-9_.:-]{1,128}$/D', $clientId) !== 1 || $clientGeneration < 1
@@ -135,6 +138,7 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         $frame = NativeExecutionProtocol::encode(['id' => $correlation, ...$identity, 'operation' => $operation, ...$payload], NativeExecutionProtocol::REQUEST_BYTES);
         $looked = self::now();
         $deadline = $looked + $this->answerSeconds;
+        $latest = $deadline + $this->pausesSeconds;
         $socket = @stream_socket_client('unix://' . $this->socketPath, $errno, $error, 0,
             STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
         if ($socket === false) {
@@ -146,7 +150,7 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         try {
             while (true) {
                 $now = self::now();
-                $deadline += $now - $looked > self::PAUSE_SECONDS ? $now - $looked : 0.0;
+                $deadline = min($latest, $deadline + ($now - $looked > self::PAUSE_SECONDS ? $now - $looked : 0.0));
                 $looked = $now;
                 if ($now >= $deadline) {
                     throw new NativeExecutionException('Native execution RPC deadline exceeded.', unanswered: true);

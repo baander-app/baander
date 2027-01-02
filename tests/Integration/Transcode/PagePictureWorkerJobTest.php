@@ -289,6 +289,16 @@ final class PagePictureWorkerJobTest extends TestCase
         self::assertStringContainsString('reconciliation is required', $errors);
     }
 
+    /** Its exit status is all that the worker learns, so an orderly end must not hide the command. */
+    public function testAJobThatEndsInOrderButLeavesACommandBehindFailsAsWell(): void
+    {
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::document(['alpha'])), 1, 1, 1600);
+        $this->batches->admit($batch);
+        self::assertNotNull($this->batches->claim($batch->key(), $this->worker('b')), 'Another worker has the batch, so this job has nothing to do.');
+        [$exit, $errors] = $this->runJob($batch->key(), php: ['-d', 'auto_prepend_file=' . dirname(__DIR__, 2) . '/Fixtures/Worker/open-native-command.php']);
+        self::assertSame(1, $exit, $errors);
+    }
+
     /** A batch whose first page is drawn at once and whose others take long. */
     private function slowBatch(): PagePictureBatch
     {
@@ -372,10 +382,11 @@ final class PagePictureWorkerJobTest extends TestCase
      * @param (\Closure(): void)|null $watch called every few milliseconds while the job runs
      * @param int $generation the launch of the slot; its native client accepts each one once
      * @param string $options libpq options for every connection of the job
+     * @param list<string> $php options of the interpreter
      *
      * @return array{int, string} exit code and standard error with the diagnostics
      */
-    private function runJob(string $key, ?\Closure $watch = null, int $generation = 1, string $options = ''): array
+    private function runJob(string $key, ?\Closure $watch = null, int $generation = 1, string $options = '', array $php = []): array
     {
         $native = $this->native ?? $this->deploy();
         $environment = [
@@ -400,7 +411,7 @@ final class PagePictureWorkerJobTest extends TestCase
         ];
         $log = $this->root . '/job.log';
         $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__, 3) . '/bin/worker-media-job.php', 'page', $key],
+            [PHP_BINARY, ...$php, dirname(__DIR__, 3) . '/bin/worker-media-job.php', 'page', $key],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a'], 3 => ['file', $log, 'a']],
             $pipes,
             null,

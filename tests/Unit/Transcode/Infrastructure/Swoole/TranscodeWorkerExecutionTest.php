@@ -69,6 +69,7 @@ use App\Transcode\Infrastructure\Swoole\LoopLockRenewalTimerInterface;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
 use App\Transcode\Infrastructure\Swoole\SourceFileDigest;
 use App\Transcode\Infrastructure\Swoole\TranscodeProcessPool;
+use App\Transcode\Domain\ValueObject\SessionState;
 use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamManager;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamReplaced;
@@ -1595,6 +1596,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
     {
         yield 'no answer while the source is probed' => ['probe', '57014', ['accepted', 'ready', 'complete']];
         yield 'no answer while the progress is written' => ['progress', '57014', ['accepted', 'ready', 'complete']];
+        yield 'no answer while the source is read' => ['source', '57014', ['accepted', 'ready', 'complete']];
         yield 'an answer that the query is wrong' => ['progress', '42P01', ['accepted', 'failed']];
     }
 
@@ -1614,6 +1616,12 @@ final class TranscodeWorkerExecutionTest extends TestCase
         };
         if ($step === 'probe') {
             $this->onDispatch = function () use ($fail): void { $this->onRefresh ??= $fail; };
+        } elseif ($step === 'source') {
+            $this->sourceOverride = static function (VideoSourceMetadata $file) use ($fail): VideoSourceMetadata {
+                $fail();
+
+                return $file;
+            };
         } else {
             $this->onFence = $fail;
         }
@@ -1622,6 +1630,29 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertGreaterThan($state === '57014' ? 3 : 0, $failures);
         self::assertCount($state === '57014' ? 1 : 0, $this->spawner->commands, 'The encoder is not started again.');
         self::assertSame(1, $this->releases);
+    }
+
+    /** The player waits for the session, and nobody else records it. */
+    public function testASessionWhoseReadinessGotNoAnswerIsRecordedInTheNextPass(): void
+    {
+        $failed = false;
+        $this->onFence = function () use (&$failed): void {
+            if (!$failed && array_last($this->observed) === 'ready') {
+                $failed = true;
+                throw new DriverException(new class('The fixture failed.', '57014') extends AbstractException {}, null);
+            }
+        };
+        $this->worker->run($this->current, static fn(): bool => false);
+        self::assertTrue($failed);
+        self::assertSame('complete', array_last($this->observed));
+        self::assertSame(SessionState::Active, $this->session->getSessionState());
+    }
+
+    /** Job listings show the reason to members. */
+    public function testAFailureWithoutAnAnswerSaysSoInPlainWords(): void
+    {
+        $failure = new DriverException(new class('SQLSTATE[HY000]: General error: 7 could not receive data from server', '57014') extends AbstractException {}, null);
+        self::assertSame('The database did not answer.', (new \ReflectionMethod(TranscodeSessionSubscriber::class, 'failureReason'))->invoke(null, $failure));
     }
 
     public function testFailedRenewalCannotAcceptOrAllocate(): void

@@ -135,13 +135,13 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 $this->ownership->observe($active, 'cancelled');
                 return;
             }
-            $job = $this->jobPort->findByUuid($jobId);
+            $job = $this->answered(fn(): ?TranscodeJob => $this->jobPort->findByUuid($jobId), $local, $stopRequested);
             if ($job === null) {
                 throw new RuntimeException('Transcode job not found.');
             }
             $tier = $copy ? 'copy' : $job->getQualityTier();
             if (!$copy) {
-                $video = $this->videos->findByUuid($job->getVideoId());
+                $video = $this->answered(fn() => $this->videos->findByUuid($job->getVideoId()), $local, $stopRequested);
                 $turned = ($video?->getProbe()['rotation'] ?? null) !== null;
                 $encoder = $this->encoder()->forSource($selection?->selectedSubtitleKey !== null, $turned);
                 $hardware = $encoder->getEncoderProfile()->isHardware();
@@ -152,7 +152,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             $claimToAdmissionMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));
             // Pool, control timer and the execution services are initialized now.
-            while (!$this->ownership->observe($active, 'accepted')) {
+            while (!$this->answered(fn(): bool => $this->ownership->observe($active, 'accepted'), $local, $stopRequested)) {
                 $latest = $this->refresh($active, $local, $stopRequested);
                 if ($latest->runtime->desired->status === 'cancelled') {
                     $active = $latest;
@@ -168,7 +168,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 $active = $latest;
             }
             $claimToAcceptedMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));
-            $video = $this->source($job->getVideoId());
+            $video = $this->answered(fn(): VideoSourceMetadata => $this->source($job->getVideoId()), $local, $stopRequested);
             $source = VideoSourceInput::of($video);
             if ($source->isDvdTitle() && $copy) {
                 throw new RuntimeException('A DVD title is always encoded, never copied.');
@@ -581,8 +581,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             ]);
                         }
                         $ready = true;
-                        $appliedRevision = $active->runtime->desiredRevision;
                         $this->persistSessionReady($active);
+                        // Only now: without an answer to that, the next pass has to do it again.
+                        $appliedRevision = $active->runtime->desiredRevision;
                     }
                     if ($finished) {
                         // A control revision, such as a playback progress report, can land while the
@@ -871,10 +872,14 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     /**
      * The reason a failed job and its execution record: the exception's message, or, for an
      * exception without one, its class and where it was thrown, the fields the media child's
-     * failure diagnostic names. Job listings show the reason, so it carries no directory.
+     * failure diagnostic names. Job listings show the reason, so it carries no directory. What a
+     * database driver says of its connection tells a member nothing.
      */
     private static function failureReason(Throwable $error): string
     {
+        if (UnansweredQuery::caused($error)) {
+            return 'The database did not answer.';
+        }
         if (trim($error->getMessage()) !== '') {
             return $error->getMessage();
         }
@@ -1058,24 +1063,35 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         });
     }
 
-    private function refresh(TranscodeExecutionClaim $claim, TranscodeLoopOwnership $local, callable $stopRequested): TranscodeExecutionClaim
+    /**
+     * Repeats a step that got no answer from the database, for as long as the local lease lasts. The
+     * step must be one that can be done twice. An encoder that runs goes on meanwhile.
+     *
+     * @template T
+     * @param Closure(): T $step
+     * @return T
+     */
+    private function answered(Closure $step, TranscodeLoopOwnership $local, callable $stopRequested): mixed
     {
-        do {
+        while (true) {
             $local->assertOwned();
             if ($stopRequested()) {
                 throw new TranscodeLoopOwnershipLost();
             }
             try {
-                $fresh = $this->ownership->refresh($claim);
-                break;
+                return $step();
             } catch (Throwable $error) {
                 if (!UnansweredQuery::caused($error)) {
                     throw $error;
                 }
-                // The encoder goes on meanwhile. The local lease ends this wait.
                 Async::sleep(0.25);
             }
-        } while (true);
+        }
+    }
+
+    private function refresh(TranscodeExecutionClaim $claim, TranscodeLoopOwnership $local, callable $stopRequested): TranscodeExecutionClaim
+    {
+        $fresh = $this->answered(fn(): ?TranscodeExecutionClaim => $this->ownership->refresh($claim), $local, $stopRequested);
         $local->assertOwned();
         if ($fresh === null) {
             throw new TranscodeLoopOwnershipLost();

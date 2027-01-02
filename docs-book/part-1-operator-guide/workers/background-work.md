@@ -268,7 +268,8 @@ new work.
 
 A connection on which the network acknowledges nothing for 10 seconds is given up, and the
 next query opens a new one. That holds for the web server, the consumers and the relay as
-well.
+well. A transaction that was open is lost as a whole: nothing that follows in it runs, and an
+import starts that part again.
 
 Work that is running takes a pause as follows:
 
@@ -278,7 +279,7 @@ Work that is running takes a pause as follows:
 - A page, audio, download or disc menu job that gets no answer stops its command and ends
   as failed or is taken over, as after any other error.
 - A request to the native daemon waits 10 seconds for its reply. Time in which the job's own
-  process stood still does not count.
+  process stood still does not count, up to 30 seconds for one request.
 - A job's process that ends without an answer and has no command in the native daemon is
   started again, the first time after a quarter of a second and later after up to 5 seconds.
 
