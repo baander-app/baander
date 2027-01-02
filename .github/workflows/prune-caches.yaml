@@ -1,0 +1,74 @@
+name: Prune caches
+
+# GitHub keeps 10 GB of caches for the repository and evicts what was used longest ago. A save
+# under a new name leaves the entry before it in place, and a few of those push out the small
+# caches of other jobs. This workflow deletes them once a workflow that saves caches has ended,
+# a cancelled run included, because that one has saved its caches too. Its one job holds the
+# only permission to delete caches, so it checks out nothing and runs no action.
+
+on:
+    workflow_run:
+        workflows:
+            - CI
+            - Android emulator
+            - Audio Core
+            - Build FFmpeg Image
+            - Qt Media Prefix (macOS / Windows)
+            - Qt client release
+        types: [ completed ]
+        branches: [ master ]
+
+permissions: {}
+
+concurrency:
+    group: prune-caches
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    prune:
+        if: github.server_url == 'https://github.com'
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 10
+        permissions:
+            actions: write
+        steps:
+            -   name: Keep the newest entry of each cache on master
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                    # Every name that a workflow saves, up to the part that changes. None begins with
+                    # another one, because the request for the shorter name would also list the longer
+                    # one's entries. Entries of other names and of other branches stay.
+                    CACHE_NAMES: |
+                        bac-flac-reference-
+                        bac-flac-testbench-
+                        buildkit-cache-backend-
+                        coverage-backend-
+                        coverage-frontend-
+                        gradle-checks-
+                        gradle-emulator-
+                        install-qt-action-
+                        msys2-pkgs-
+                        qt-compiler-cache-
+                        qt-media-ffmpeg-
+                        qt-media-macos-arm64-
+                        qt-media-windows-x86_64-
+                        yarn-cache-frontend-
+                shell: bash
+                run: |
+                    caches="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/caches"
+                    for name in $CACHE_NAMES; do
+                        entries="$(curl --fail --silent --show-error --retry 5 --retry-all-errors \
+                          --header "Authorization: Bearer $GH_TOKEN" \
+                          "$caches?ref=refs/heads/master&key=$name&sort=created_at&direction=desc&per_page=100")"
+                        printf '%s' "$entries" \
+                          | node -e 'for (const entry of JSON.parse(require("fs").readFileSync(0)).actions_caches.slice(1)) console.log(entry.id, entry.key)' \
+                          | while read -r id key; do
+                            # GitHub answers 404 for an entry that it evicted in the meantime.
+                            status="$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' \
+                              --request DELETE --header "Authorization: Bearer $GH_TOKEN" "$caches/$id")"
+                            case "$status" in
+                                204|404) echo "Deleted $key" ;;
+                                *) echo "::error::GitHub answered $status to the deletion of $key."; exit 1 ;;
+                            esac
+                        done
+                    done

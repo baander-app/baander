@@ -646,8 +646,8 @@
                 ]
             },
             {
-                "summary": "the Qt client's build, Qt Test and Qt Quick Test suites and route manifest check, with the book view, the design tokens, the native cores and the API description that they read",
-                "jobs": ["qt-client-quality"],
+                "summary": "the Qt client's media prefix, its build, Qt Test and Qt Quick Test suites and route manifest check, with the book view, the design tokens, the native cores and the API description that they read",
+                "jobs": ["qt-media-prefix", "qt-client-quality"],
                 "claims": ["ui/qt/**", "ui/book-view/**", "ui/design-tokens/**", "packages/baander-client-core/**", "packages/baander-audio-core/**", "openapi.json"]
             },
             {

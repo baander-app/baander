@@ -140,8 +140,8 @@ Inno Setup installer from `ui/qt/packaging/windows/installer.iss.in` when
 
 `.github/workflows/qt-release.yaml` runs on `v*` tags or a manual dispatch with an
 existing tag input. It builds the Linux RPMs, macOS DMG and Windows package in four
-jobs, restores the same Qt media prefix caches as CI, runs the route and media
-checks, and attaches the packages with `SHA256SUMS.txt` to a GitHub release. A tag
+jobs, takes the Qt media prefixes from the same caches as CI or builds them, runs the
+route and media checks, and attaches the packages with `SHA256SUMS.txt` to a GitHub release. A tag
 containing a hyphen is marked as a prerelease. macOS signing uses optional
 `QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`,
 `QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and

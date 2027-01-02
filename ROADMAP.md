@@ -86,6 +86,11 @@ The last run that passed every job is 53160578558 on `f132a165a` (2027-01-01). O
   build `20261229.37.417` that `qt-client-quality`, `android-client-quality`,
   `client-core.yml` and `qt-release.yaml` pin has to be renewed or mirrored before the
   middle of March 2027.
+- No GitHub run has shown yet that `prune-caches.yaml` deletes the older cache entries and
+  that `qt-media-prefix` builds a missing media prefix on a hosted runner.
+- `registry-backup-quality` runs without a cache and has to stay within the suite's budget
+  of 30 minutes. Before it had one, its image builds took 8.9 and 13.1 minutes in two runs,
+  beside 11.2 minutes of gates.
 - GitHub cancels a macOS job that finds no runner, as it did both macOS jobs of the Client
   core workflow in runs 51345124436 and 51576407584, so the run counts as failed although no
   check did.

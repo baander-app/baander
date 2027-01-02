@@ -1,0 +1,69 @@
+name: Qt media prefix
+description: >-
+    Puts the FFmpeg and libmpv prefix of the Linux Qt client into
+    ui/qt/build/qt-media. GitHub may evict its cache at any time, so what the
+    cache lacks is built from docker/ffmpeg, and a run on master saves it. A
+    prefix that is already in the workspace stays as it is, such as the one a
+    Forgejo job restored from the package store. The job needs a checkout, Docker
+    and, for the build, 52 to 82 minutes on a hosted runner.
+
+inputs:
+    save:
+        description: Whether a run on master saves what it built; a release of an older tag should not.
+        default: 'true'
+
+runs:
+    using: composite
+    steps:
+        -   name: Restore the Qt media prefix on GitHub
+            id: cache
+            if: github.server_url == 'https://github.com'
+            uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+            with:
+                path: ui/qt/build/qt-media
+                # What the qt-media-dist stage is built from. ffmpeg.yaml starts on the same paths.
+                key: qt-media-ffmpeg-${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/CMakeLists.txt', 'packages/baander-audio-core/cmake/**', 'packages/baander-audio-core/include/**', 'packages/baander-audio-core/src/**') }}
+
+        -   name: Free host disk before a build on GitHub
+            # The build compiles a large dependency set; the hosted runner's unused
+            # toolchains make room for it. On a self-hosted runner this would delete
+            # host directories, so it runs on GitHub only.
+            if: github.server_url == 'https://github.com' && steps.cache.outputs.cache-hit != 'true'
+            shell: sh
+            run: |
+                docker run --rm \
+                  -v /usr/share/dotnet:/cleanup/dotnet \
+                  -v /usr/local/lib/android:/cleanup/android \
+                  -v /opt/ghc:/cleanup/ghc \
+                  -v /opt/hostedtoolcache:/cleanup/hostedtoolcache \
+                  -v /:/host:ro \
+                  --entrypoint /bin/sh \
+                  ghcr.io/baander-app/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87 \
+                  -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+
+        -   name: Build the Qt media prefix unless it is there
+            # The image's build and the Qt client job run qt-media-check.sh; the runner image lacks
+            # the system libraries that the programs load.
+            shell: sh
+            run: |
+                if [ -f ui/qt/build/qt-media/share/baander-qt-media/provenance.txt ]; then
+                    echo "The Qt media prefix is there."
+                    exit 0
+                fi
+                rm -rf /tmp/qt-media-export ui/qt/build/qt-media
+                mkdir -p ui/qt/build/qt-media
+                docker buildx build \
+                  --progress=plain \
+                  --file docker/ffmpeg/Dockerfile \
+                  --target qt-media-dist \
+                  --output type=local,dest=/tmp/qt-media-export \
+                  .
+                cp -a /tmp/qt-media-export/opt/baander/qt-media/. ui/qt/build/qt-media/
+                df -h /tmp
+
+        -   name: Save the Qt media prefix (master only) on GitHub
+            if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+            uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+            with:
+                path: ui/qt/build/qt-media
+                key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -203,11 +203,15 @@ jobs:
                 run: php scripts/ci-package-store.php restore "$BUILDKIT_CACHE_PACKAGE" buildkit-cache.tar.zst /tmp/buildkit-cache
 
             -   name: Restore BuildKit cache on GitHub
+                # The key hashes what the Dockerfile copies before the application's source, and the
+                # catalog that names the FFmpeg image. The layers from the source on are built anew
+                # for each commit, whichever entry was restored.
+                id: buildkit-cache
                 if: github.server_url == 'https://github.com'
                 uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: /tmp/buildkit-cache
-                    key: buildkit-cache-backend-${{ github.sha }}
+                    key: buildkit-cache-backend-${{ hashFiles('Dockerfile', '.dockerignore', 'docker/dev/**', 'docker/ffmpeg/*.txt', 'docker/ffmpeg/disc/*.txt', 'docker/general/**', 'docker/libbluray/**', 'docker/php/**', 'docker/swoole/**', 'packages/baander-configuration/resources/tooling-defaults.json', 'packages/baander-disc-runtime/**', 'scripts/disc-library-gate.sh', 'scripts/ffmpeg-capability-gate.sh', 'scripts/retain-build-evidence.php') }}
                     restore-keys: buildkit-cache-backend-
 
             -   name: Docker build context contract
@@ -234,12 +238,15 @@ jobs:
             -   name: Build CI image
                 # The build log goes into the backend-verification artifact, which
                 # is uploaded whether or not the build succeeds; a failed build
-                # also prints the log's tail here.
+                # also prints the log's tail here. An exact hit is not saved again,
+                # so its build exports no cache.
+                env:
+                    CACHE_EXPORT: ${{ steps.buildkit-cache.outputs.cache-hit != 'true' && '--cache-to type=local,dest=/tmp/buildkit-cache-new,mode=max' || '' }}
                 run: |
                     php scripts/build-application.php --buildx --builder "$CI_BUILDER" \
                       --target ci --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
                       --tag "$CI_IMAGE" \
-                      --cache-to type=local,dest=/tmp/buildkit-cache-new,mode=max \
+                      $CACHE_EXPORT \
                       --cache-from type=local,src=/tmp/buildkit-cache \
                       --log var/test-runs/image-builds/ci.log
 
@@ -248,6 +255,7 @@ jobs:
                 # destination, so exporting over the restored cache would grow
                 # it on every save. The later build and the saves use only
                 # what this build exported.
+                if: steps.buildkit-cache.outputs.cache-hit != 'true'
                 run: rm -rf /tmp/buildkit-cache && mv /tmp/buildkit-cache-new /tmp/buildkit-cache
 
             -   name: Check that this run's commit is the head of master
@@ -282,11 +290,11 @@ jobs:
                 run: php scripts/ci-package-store.php save "$BUILDKIT_CACHE_PACKAGE" buildkit-cache.tar.zst /tmp/buildkit-cache
 
             -   name: Save BuildKit cache (master only) on GitHub
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && steps.buildkit-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: /tmp/buildkit-cache
-                    key: buildkit-cache-backend-${{ github.sha }}
+                    key: ${{ steps.buildkit-cache.outputs.cache-primary-key }}
 
             -   name: Build production worker image
                 run: |
@@ -3209,11 +3217,12 @@ jobs:
                     FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 run: php scripts/ci-package-store.php restore "$CACHE_PACKAGE_YARN" yarn-cache.tar.zst "$HOME/.yarn/berry/cache"
             -   name: Restore yarn cache on GitHub
+                id: yarn-cache
                 if: github.server_url == 'https://github.com'
                 uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ~/.yarn/berry/cache
-                    key: yarn-cache-frontend-${{ github.sha }}
+                    key: yarn-cache-frontend-${{ hashFiles('ui/web/yarn.lock', 'ui/web/packages/baander-player/yarn.lock', 'ui/shared/yarn.lock', 'ui/book-view/yarn.lock') }}
                     restore-keys: yarn-cache-frontend-
             -   name: Install web dependencies
                 working-directory: ui/web
@@ -3388,11 +3397,11 @@ jobs:
                     FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 run: php scripts/ci-package-store.php save "$CACHE_PACKAGE_YARN" yarn-cache.tar.zst "$HOME/.yarn/berry/cache"
             -   name: Update yarn cache (master only) on GitHub
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && steps.yarn-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ~/.yarn/berry/cache
-                    key: yarn-cache-frontend-${{ github.sha }}
+                    key: ${{ steps.yarn-cache.outputs.cache-primary-key }}
 
     reader-browsers:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
@@ -3470,7 +3479,7 @@ jobs:
                 uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ~/.yarn/berry/cache
-                    key: yarn-cache-frontend-${{ github.sha }}
+                    key: yarn-cache-frontend-${{ hashFiles('ui/web/yarn.lock', 'ui/web/packages/baander-player/yarn.lock', 'ui/shared/yarn.lock', 'ui/book-view/yarn.lock') }}
                     restore-keys: yarn-cache-frontend-
             -   name: Install the web, shared and book view dependencies
                 run: |
@@ -3484,48 +3493,21 @@ jobs:
                 working-directory: ${{ matrix.directory }}
                 run: ${{ matrix.command }}
 
-    qt-client-quality:
+    # The FFmpeg and libmpv build that the Qt client links. Either forge may have lost its stored
+    # copy, so this job builds what is missing and hands the prefix on as an artifact of the run.
+    qt-media-prefix:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        # Without a compiler cache the job takes about 35 minutes, a media prefix that is still
-        # being built up to 100 minutes more.
-        timeout-minutes: 150
-        # The distribution the TV box runs; the image carries no git, so the toolchain comes first.
+        # The build of a missing prefix takes 52 to 82 minutes on a hosted runner.
+        timeout-minutes: 180
         container:
-            image: registry.opensuse.org/opensuse/tumbleweed:20261229.37.417@sha256:822732c960db3e13b50047c019d1263acddcd63136f2e3f26773183b89947eda
+            image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
         permissions:
             contents: read
             # Forgejo restores the media prefix from its generic package registry.
             packages: read
-            # GitHub's list of caches and workflow runs, for the wait below.
-            actions: read
         env:
-            QT_QPA_PLATFORM: offscreen
-            # Built and published by ffmpeg.yaml on master from docker/ffmpeg; the GitHub
-            # cache key and path match that workflow's save step.
-            QT_MEDIA_CACHE_PREFIX: ui/qt/build/qt-media
             QT_MEDIA_CACHE_PACKAGE: qt-media-ffmpeg
         steps:
-            -   name: Install the Qt and media build toolchain
-                run: |
-                    # The install leaves out a repository whose mirror timed out.
-                    for pause in 20 60 120; do zypper --non-interactive refresh && break; sleep "$pause"; done
-                    zypper --non-interactive install --no-recommends \
-                      git-core cmake ninja make gcc-c++ ccache nasm nodejs-default python3 \
-                      libopenssl-devel tpm2-0-tss-devel \
-                      qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel \
-                      qt6-webenginequick-devel qt6-webengine-imports qt6-webchannel-devel qt6-webchannel-imports dejavu-fonts \
-                      SDL3-devel dbus-1-daemon \
-                      meson pkgconf curl zstd \
-                      wayland-devel wayland-protocols-devel libxkbcommon-devel \
-                      vulkan-devel libplacebo-devel libva-devel \
-                      pipewire-devel alsa-devel libass-devel dav1d-devel zlib-devel \
-                      libva2 libva-drm2 libva-wayland2 libdrm2 libfftw3-3 \
-                      libvulkan1 libglvnd \
-                      libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
-                      libpipewire-0_3-0 libasound2 libfontconfig1 libfreetype6 libexpat1 \
-                      php8 php-composer2 php8-bcmath php8-curl php8-dom php8-gd \
-                      php8-iconv php8-intl php8-mbstring php8-openssl php8-phar \
-                      php8-tokenizer php8-xmlreader php8-xmlwriter php8-zip
             -   name: Checkout
                 env:
                     GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -3544,45 +3526,103 @@ jobs:
             -   name: Prepare standalone PHP tooling on Forgejo
                 if: github.server_url != 'https://github.com'
                 run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
-            -   name: Restore media prefix cache on Forgejo
+            -   name: Restore media prefix on Forgejo
+                # ffmpeg.yaml publishes this package.
                 if: github.server_url != 'https://github.com'
                 env:
                     FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                run: php scripts/ci-package-store.php restore "$QT_MEDIA_CACHE_PACKAGE" qt-media-ffmpeg.tar.zst "$PWD/$QT_MEDIA_CACHE_PREFIX"
-            -   name: Wait for a media prefix that is being built on GitHub
-                # A push that changes the prefix's inputs starts ffmpeg.yaml beside this workflow.
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master'
-                env:
-                    GH_TOKEN: ${{ github.token }}
-                    MEDIA_CACHE_KEY: qt-media-ffmpeg-${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/CMakeLists.txt', 'packages/baander-audio-core/cmake/**', 'packages/baander-audio-core/include/**', 'packages/baander-audio-core/src/**') }}
-                run: |
-                    api() { curl --fail --silent --show-error --retry 5 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/$1"; }
-                    for _ in $(seq 100); do
-                        # The builds come first: one that ends between the two requests has saved its cache.
-                        builds="$(api 'workflows/ffmpeg.yaml/runs?branch=master&per_page=20' | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).workflow_runs.filter((run) => run.status !== "completed").length)')"
-                        caches="$(api "caches?ref=refs/heads/master&key=$MEDIA_CACHE_KEY" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).total_count)')"
-                        if [ "$caches" != 0 ] || [ "$builds" = 0 ]; then
-                            break
-                        fi
-                        echo "Waiting for the Build FFmpeg Image workflow to publish $MEDIA_CACHE_KEY."
-                        sleep 60
-                    done
-            -   name: Restore media prefix cache on GitHub
-                id: qt-media-cache
+                run: php scripts/ci-package-store.php restore "$QT_MEDIA_CACHE_PACKAGE" qt-media-ffmpeg.tar.zst "$PWD/ui/qt/build/qt-media"
+            -   name: Restore or build the media prefix
+                uses: ./.github/actions/qt-media-prefix
+            -   name: Pack the media prefix
+                # An artifact keeps neither file modes nor symbolic links, so it holds one archive.
+                run: tar -C ui/qt/build/qt-media -cf /tmp/qt-media-ffmpeg.tar . && zstd -q -T0 -3 --rm /tmp/qt-media-ffmpeg.tar
+            -   name: Hand the media prefix to the Qt client on GitHub
                 if: github.server_url == 'https://github.com'
-                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                 with:
-                    path: ui/qt/build/qt-media
-                    key: qt-media-ffmpeg-${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/CMakeLists.txt', 'packages/baander-audio-core/cmake/**', 'packages/baander-audio-core/include/**', 'packages/baander-audio-core/src/**') }}
-            -   name: Check exported FFmpeg and libmpv prefix
-                # ffmpeg.yaml publishes this prefix from docker/ffmpeg on master. A missing
-                # cache means that workflow failed or has not run for these build inputs.
+                    name: qt-media-prefix
+                    path: /tmp/qt-media-ffmpeg.tar.zst
+                    if-no-files-found: error
+                    compression-level: 0
+                    overwrite: true
+                    retention-days: 1
+            -   name: Hand the media prefix to the Qt client on Forgejo
+                if: github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-upload-artifact
+                with:
+                    name: qt-media-prefix
+                    path: /tmp/qt-media-ffmpeg.tar.zst
+                    if-no-files-found: error
+                    compression-level: 0
+                    overwrite: true
+                    retention-days: 1
+
+    qt-client-quality:
+        needs: [ qt-media-prefix ]
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        # Without a compiler cache the job takes about 35 minutes.
+        timeout-minutes: 75
+        # The distribution the TV box runs; the image carries no git, so the toolchain comes first.
+        container:
+            image: registry.opensuse.org/opensuse/tumbleweed:20261229.37.417@sha256:822732c960db3e13b50047c019d1263acddcd63136f2e3f26773183b89947eda
+        permissions:
+            contents: read
+        env:
+            QT_QPA_PLATFORM: offscreen
+            QT_MEDIA_PREFIX: ui/qt/build/qt-media
+        steps:
+            -   name: Install the Qt and media build toolchain
                 run: |
-                    if [ ! -f "$PWD/$QT_MEDIA_CACHE_PREFIX/share/baander-qt-media/provenance.txt" ]; then
-                        echo "::error::The Qt media prefix cache is missing. Run the Build FFmpeg Image workflow on master for these FFmpeg inputs first."
-                        exit 1
+                    # The install leaves out a repository whose mirror timed out.
+                    for pause in 20 60 120; do zypper --non-interactive refresh && break; sleep "$pause"; done
+                    zypper --non-interactive install --no-recommends \
+                      git-core cmake ninja make gcc-c++ ccache nasm nodejs-default python3 \
+                      libopenssl-devel tpm2-0-tss-devel \
+                      qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel \
+                      qt6-webenginequick-devel qt6-webengine-imports qt6-webchannel-devel qt6-webchannel-imports dejavu-fonts \
+                      SDL3-devel dbus-1-daemon \
+                      meson pkgconf curl zstd \
+                      wayland-devel wayland-protocols-devel libxkbcommon-devel \
+                      vulkan-devel libplacebo-devel libva-devel \
+                      pipewire-devel alsa-devel libass-devel dav1d-devel zlib-devel \
+                      libva2 libva-drm2 libva-wayland2 libdrm2 libfftw3-3 \
+                      libvulkan1 libglvnd \
+                      libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
+                      libpipewire-0_3-0 libasound2 libfontconfig1 libfreetype6 libexpat1
+            -   name: Checkout
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
                     fi
-                    bash docker/ffmpeg/qt-media-check.sh --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
+                    git config --global --add safe.directory "$PWD"
+                    git init -q
+                    git remote add origin ${{ github.event.repository.clone_url }}
+                    git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
+                    git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
+                    test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+            -   name: Download the media prefix on GitHub
+                if: github.server_url == 'https://github.com'
+                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+                with:
+                    name: qt-media-prefix
+                    path: /tmp/qt-media-prefix
+            -   name: Download the media prefix on Forgejo
+                if: github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-download-artifact
+                with:
+                    name: qt-media-prefix
+                    path: /tmp/qt-media-prefix
+            -   name: Unpack and check the FFmpeg and libmpv prefix
+                run: |
+                    mkdir -p "$QT_MEDIA_PREFIX"
+                    zstd -d -q /tmp/qt-media-prefix/qt-media-ffmpeg.tar.zst -o /tmp/qt-media-ffmpeg.tar
+                    tar -C "$QT_MEDIA_PREFIX" -xf /tmp/qt-media-ffmpeg.tar
+                    bash docker/ffmpeg/qt-media-check.sh --prefix "$PWD/$QT_MEDIA_PREFIX"
             -   name: Route manifest against openapi.json
                 run: |
                     node packages/baander-client-core/scripts/check-api-routes.mjs
@@ -3590,6 +3630,7 @@ jobs:
                     node ui/qt/scripts/check-domain-routes.mjs
                     node --test ui/qt/scripts/check-domain-routes.test.mjs
             -   name: Restore compiler cache on GitHub
+                id: compiler-cache
                 if: github.server_url == 'https://github.com'
                 uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
@@ -3603,19 +3644,21 @@ jobs:
                     export CCACHE_DIR="$PWD/ui/qt/build/ccache" CCACHE_COMPILERCHECK=content
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                       -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-                      -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
+                      -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_PREFIX" \
                       -DBAANDER_QT_REQUIRE_MPV=ON -DBAANDER_QT_REQUIRE_BOOKS=ON
                     started=$(date +%s)
                     cmake --build ui/qt/build
                     ccache --evict-older-than "$(( $(date +%s) - started + 60 ))s"
                     ccache --show-stats
             -   name: Save compiler cache (master only) on GitHub
-                # Its entries are keyed by content, so a re-run of an older commit can save it too.
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                # ccache finds its entries by content, so a re-run of an older commit can save it too.
+                # The name holds the commit, because no hash of files covers what the build reads: the
+                # packages of the rolling distribution change without a commit.
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.compiler-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ui/qt/build/ccache
-                    key: qt-compiler-cache-${{ github.sha }}
+                    key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
             -   name: Qt Test and Qt Quick Test
                 run: ctest --test-dir ui/qt/build -j 4 --output-on-failure
 
@@ -3629,6 +3672,9 @@ jobs:
         permissions:
             contents: read
         env:
+            # Java takes root's home directory from the password file, and GitHub sets HOME to another
+            # one. Without this line the cache steps look for ~/.gradle where Gradle does not write.
+            HOME: /root
             ANDROID_HOME: /opt/android-sdk
         steps:
             -   name: Install the JDK and a compiler
@@ -3865,7 +3911,8 @@ jobs:
                     retention-days: 14
 
     # The backup qualification builds its own API, voter and backup images, so it runs
-    # beside the container contract instead of after it.
+    # beside the container contract instead of after it. It builds them without a cache: one
+    # took 3.6 GB of the 10 GB that GitHub keeps for the whole repository.
     registry-backup-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 45
@@ -3889,18 +3936,6 @@ jobs:
                     git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
                     git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
                     test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
-            # GitHub discards each runner with its Docker daemon, so without this cache every
-            # run builds the registry images cold; Forgejo's runners keep their daemons. The
-            # key hashes the tracked relay tree before Composer adds relay/vendor, so master
-            # saves a new cache only when the relay changes.
-            -   name: Restore registry BuildKit cache on GitHub
-                id: registry-cache
-                if: github.server_url == 'https://github.com'
-                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-                with:
-                    path: /tmp/registry-buildkit-cache
-                    key: buildkit-cache-registry-${{ hashFiles('relay/**') }}
-                    restore-keys: buildkit-cache-registry-
             -   name: Prepare standalone PHP tooling
                 run: |
                     composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
@@ -3910,25 +3945,7 @@ jobs:
                     apt-get update
                     apt-get install -y --no-install-recommends openssl
             -   name: Qualify encrypted registry backup and recovery
-                # GitHub's hosted Docker keeps images in the containerd image store, so its
-                # default docker driver reads and writes a local cache; a docker-container
-                # builder could not see the per-run images the contract image starts FROM.
-                # A master run without an exact cache hit exports a cache for every image.
-                env:
-                    REGISTRY_BUILD_CACHE_FROM: ${{ github.server_url == 'https://github.com' && '/tmp/registry-buildkit-cache' || '' }}
-                    REGISTRY_BUILD_CACHE_TO: ${{ github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.registry-cache.outputs.cache-hit != 'true' && '/tmp/registry-buildkit-cache-new' || '' }}
                 run: php scripts/test.php run registry-backup
-            # The local cache exporter keeps the blobs it finds in its destination; see the
-            # build job's replace step.
-            -   name: Replace registry BuildKit cache with this run's export
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.registry-cache.outputs.cache-hit != 'true'
-                run: rm -rf /tmp/registry-buildkit-cache && mv /tmp/registry-buildkit-cache-new /tmp/registry-buildkit-cache
-            -   name: Save registry BuildKit cache (master only) on GitHub
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.registry-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-                with:
-                    path: /tmp/registry-buildkit-cache
-                    key: ${{ steps.registry-cache.outputs.cache-primary-key }}
             -   name: Preserve backup Registry inventories on GitHub
                 if: always() && github.server_url == 'https://github.com'
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -2148,16 +2148,15 @@ The `app` target carries platform packaging metadata: on macOS it builds a `baan
 ## CI
 
 The `qt-client-quality` job in `.github/workflows/ci.yaml` runs in an openSUSE Tumbleweed container, the distribution
-the TV box runs. It installs the build packages and the runtime libraries FFmpeg and libmpv load, restores the
-exported media prefix from the `qt-media-ffmpeg` cache keyed by `docker/ffmpeg/**` without
-`build-qt-media-native.py` and by the build files and sources of `packages/baander-audio-core/`, checks the prefix's FFmpeg and libmpv features with
+the TV box runs. It installs the build packages and the runtime libraries FFmpeg and libmpv load, downloads the
+media prefix that the job `qt-media-prefix` hands it, checks the prefix's FFmpeg and libmpv features with
 `docker/ffmpeg/qt-media-check.sh`, checks the route manifest, builds the client against the prefix and runs `ctest`.
-The `ffmpeg.yaml` workflow builds the `qt-media-dist` stage and publishes the prefix to the Forgejo generic package
-and GitHub cache on `master`; run it (or push a change under `docker/ffmpeg/` or `packages/baander-audio-core/`)
-before a Qt CI run that has no matching cache, because the Tumbleweed client job does not build the Docker stage
-itself. The job needs `libopenssl-devel` for `core`, `qt6-websockets-devel` for the live member sockets,
+`qt-media-prefix` takes the prefix from GitHub's cache or the Forgejo generic package, and builds the `qt-media-dist`
+stage when neither has it; see
+[The media prefix of the Qt client](../../docs-book/part-2-developer-guide/contributing/continuous-integration.md#the-media-prefix-of-the-qt-client).
+The job needs `libopenssl-devel` for `core`, `qt6-websockets-devel` for the live member sockets,
 `tpm2-0-tss-devel` to build the TPM backend, `SDL3-devel` for the gamepad backend, `qt6-quickcontrols2-devel` and
 `qt6-declarative-imports` for the desktop Qt Quick Controls Basic kit, and the FFmpeg/libmpv runtime packages listed in the job's zypper
 install step (matching `docker/ffmpeg/qt-media-runtime-packages.txt`). The CI selection (`php scripts/test.php select`)
-assigns changes under `ui/qt` to this job alone, and changes under `ui/design-tokens` or to `openapi.json` select it
+assigns changes under `ui/qt` to these two jobs alone, and changes under `ui/design-tokens` or to `openapi.json` select them
 along with the jobs that already read them.

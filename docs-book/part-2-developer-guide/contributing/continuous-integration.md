@@ -25,6 +25,7 @@ store. The workflows select them at run time; nothing is edited per forge.
 | `ffmpeg.yaml` | Build FFmpeg Image | Pushes to `master` that touch `packages/baander-audio-core/**`, `docker/ffmpeg/**` or the capability gate script, and dispatch | Publishes `ffmpeg-baander-static` (amd64, with a multi-architecture index on GitHub) |
 | `audio-core.yml` | Audio Core | Pushes to `master` and pull requests that touch `packages/baander-audio-core/**`, and dispatch | GitHub only; tests the codec, see below |
 | `android-emulator.yml` | Android emulator | Pushes to `master` and pull requests that touch `ui/android/**`, `ui/design-tokens/**`, `packages/baander-client-core/**` or `packages/baander-audio-core/**`, and dispatch | GitHub only; runs the instrumented tests of the [Android client](../../../ui/android/README.md) on a phone and a TV emulator |
+| `prune-caches.yaml` | Prune caches | The end of a run on `master` of a workflow that saves caches | GitHub only; deletes all but the newest entry of each cache, see [Keeping within 10 GB](#keeping-within-10-gb) |
 | `android-release.yml` | Android client release | A tag `android-v*` | GitHub only; builds the Android client without the signing key, signs it in a second job and publishes it as a GitHub release, see [Release](../../../ui/android/README.md#release) |
 
 A workflow with path filters lists its own file among them, so editing the
@@ -178,7 +179,7 @@ job.
 | Checkout credentials | `Authorization: token <workflow token>` | Basic authentication as `x-access-token` with the workflow token |
 | Caches and coverage baselines | Forgejo generic packages through `scripts/ci-package-store.php` | `actions/cache` |
 | Artifacts | `.github/actions/forgejo-upload-artifact` and `.github/actions/forgejo-download-artifact` | `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2 |
-| Host disk cleanup | None | Before the CI image build, every CI check job, the application build and the static FFmpeg build |
+| Host disk cleanup | None | Before the CI image build, every CI check job, the application build, the static FFmpeg build and the build of a missing media prefix |
 | Drill images from Docker Hub | Pulled from Docker Hub | Pulled from their GHCR copies, which the `build` job makes (see [Drill images from Docker Hub](#drill-images-from-docker-hub)) |
 
 Registry login passes `secrets.REGISTRY_TOKEN || github.token` as the password, with
@@ -198,7 +199,8 @@ less than 40 GiB available, and then reports the free space again. The deletion 
 1.4 and 3.4 minutes per job, and afterwards `quality-gate`'s 145 GB runner disk had
 110 GB available. A job on a runner with 40 GiB or more available skips that time.
 If `df` prints no number, the container deletes as before. The static FFmpeg build
-in `ffmpeg.yaml` still deletes unconditionally.
+in `ffmpeg.yaml` and the build of a missing [media prefix](#the-media-prefix-of-the-qt-client)
+delete unconditionally.
 
 ### Checkout
 
@@ -247,6 +249,9 @@ exists):
 - Set `HOME: /root` on a container job that installs Playwright browsers. GitHub
   mounts a home directory owned by the runner's user into the root container, and
   Firefox refuses to start there.
+- Set `HOME: /root` as well on a container job that caches a folder under `~`. Gradle and
+  other Java programs write to root's own home directory whatever `HOME` says, and the
+  cache action then finds nothing to save.
 - Make `timeout-minutes` resolve to a number of minutes on both forges. Both forges
   use the same timeouts; give a job a per-forge expression only after a GitHub run
   shows that it needs more time.
@@ -261,7 +266,10 @@ exists):
 - Keep top-level `permissions` read-only. Only jobs that publish an image or save to
   the Forgejo package store request `packages: write`, because Forgejo may limit its
   workflow token to the job's `permissions`. Only commenting jobs request
-  `pull-requests: write`.
+  `pull-requests: write`, and only `prune-caches.yaml` requests `actions: write`.
+- Name a large cache after its contents, save it only when the restored entry was no
+  exact match, and add its name to `prune-caches.yaml`; see
+  [Keeping within 10 GB](#keeping-within-10-gb).
 - Guard every write step with the trusted-run condition below.
 - Mount host paths only in GitHub-guarded steps.
 
@@ -310,18 +318,29 @@ Each forge keeps its own copy:
 
 | Data | Workflow | Forgejo package and file | GitHub cache key |
 | --- | --- | --- | --- |
-| BuildKit cache for the CI image | `ci.yaml` | `buildkit-cache-backend`, `buildkit-cache.tar.zst` | `buildkit-cache-backend-<sha>` |
-| Yarn cache | `ci.yaml` | `yarn-cache-frontend`, `yarn-cache.tar.zst` | `yarn-cache-frontend-<sha>` |
+| BuildKit cache for the CI image | `ci.yaml` | `buildkit-cache-backend`, `buildkit-cache.tar.zst` | `buildkit-cache-backend-<hash>` |
+| Yarn cache | `ci.yaml` | `yarn-cache-frontend`, `yarn-cache.tar.zst` | `yarn-cache-frontend-<hash>` |
+| FFmpeg and libmpv prefix of the Linux Qt client | `ci.yaml`, `ffmpeg.yaml` | `qt-media-ffmpeg`, `qt-media-ffmpeg.tar.zst`, which only `ffmpeg.yaml` saves | `qt-media-ffmpeg-<hash>` |
 | Backend coverage baseline | `ci.yaml` | `coverage-backend`, `metrics.json` | `coverage-backend-<sha>` |
 | Frontend coverage baseline | `ci.yaml` | `coverage-frontend`, `metrics.json` | `coverage-frontend-<sha>` |
 
-On GitHub every save creates a new key that ends in the commit SHA, and a restore
-asks for the current commit's key with the key prefix (`buildkit-cache-backend-`
-and so on) as its fallback. A pull request has no entry for its own commit, so it
-receives the newest entry `master` saved under that prefix. GitHub evicts entries
-when the repository's cache passes its size limit (10 GB) or an entry goes unused.
-An evicted baseline makes the coverage comment show `—` in the baseline column,
-the same result as a repository whose `master` has not stored one yet.
+On GitHub `<hash>` covers what the entry is built from, so a push that changes none of
+it finds an exact match and saves nothing:
+
+- **The BuildKit cache** hashes the files that the `Dockerfile` copies before the
+  application's source, and the image catalog, which names the FFmpeg image. Every layer
+  from the source on is built anew for each commit, whichever entry was restored. In run
+  53293559248 those layers took 34 seconds, and all other layers came from the cache.
+- **The Yarn cache** hashes the four `yarn.lock` files whose packages the web jobs install.
+- **The media prefix** hashes the sources of the `qt-media-dist` stage.
+
+A restore asks for that exact key with the key prefix (`buildkit-cache-backend-` and so
+on) as its fallback, so after a change it starts from the newest entry. The media prefix
+has no fallback, because a prefix of other sources is the wrong one. The coverage
+baselines hold a few hundred bytes each and end in the commit. A pull request has no
+entry for its own commit, so it receives the newest baseline that `master` saved. An
+evicted baseline makes the coverage comment show `—` in the baseline column, the same
+result as a repository whose `master` has not stored one yet.
 
 On Forgejo `scripts/ci-package-store.php` keeps each archive or baseline as one file
 in version `latest` of a generic package owned by the repository's owner. The job
@@ -348,31 +367,86 @@ builder on the job's own daemon so it can export that cache; the default `docker
 driver may refuse `--cache-to type=local`. The builder's BuildKit image is pinned by
 version and digest.
 
-Every GitHub job gets a fresh runner and Docker daemon, so without a cache
-`registry-backup-quality` would build the API, voter, backup and contract images from
-scratch on every run. The job keeps a cache of its own under the key
-`buildkit-cache-registry-<hash>`, where the hash covers the tracked `relay/` tree
-instead of naming a commit. It restores the exact key, or the newest entry under the
-prefix, into `/tmp/registry-buildkit-cache`, which holds one local cache per image
-(`api`, `database`, `backup`, `contract`), and the `registry-backup` suite
-reads them through `REGISTRY_BUILD_CACHE_FROM`. A run on `master` without an exact
-hit also exports each image's cache through `REGISTRY_BUILD_CACHE_TO` into
-`/tmp/registry-buildkit-cache-new`, swaps it in as the `build` job does, and saves it
-once the qualification passes. Every saved key therefore holds a complete export, and
-`master` saves again only after the relay changes.
+An exact match on GitHub already holds every layer that the next run can use, so that
+build exports no cache, and the restored directory stays. Forgejo's store cannot tell
+whether its one file matches, so a run there exports and saves each time.
 
-These builds run on the default `docker` driver, not on a `docker-container` builder:
-the contract image starts `FROM` the images the same run loaded into the daemon, and
-a `docker-container` builder cannot read them. GitHub's hosted Docker keeps its images
-in the containerd image store, with which the `docker` driver imports and exports a
-local cache. Forgejo restores no registry cache, because its runners keep their Docker
-daemons between runs.
+`registry-backup-quality` builds the API, voter, backup and contract images from nothing
+in every run on GitHub, where each job gets a fresh runner and Docker daemon. A cache of
+them would take 3.6 GB. Forgejo's runners keep their Docker daemons between runs.
 
 `qt-client-quality` compiles the Qt client through ccache. On GitHub it restores the
 newest cache `master` saved under `qt-compiler-cache-`, and a run on `master` saves its
 own under `qt-compiler-cache-<sha>` between the build and the tests, so a failing test
 does not prevent the save. Before that the build drops the entries it did not use.
+The name ends in the commit because no hash of files covers what the build reads: the
+packages of the rolling distribution change without a commit.
 Forgejo restores and saves no compiler cache.
+
+### The media prefix of the Qt client
+
+The Qt client links an FFmpeg and a libmpv that `docker/ffmpeg/Dockerfile` builds in its
+`qt-media-dist` stage. GitHub may evict the finished prefix at any time, so the job
+`qt-media-prefix` puts it in place before `qt-client-quality` starts. Its steps are in the
+composite action `.github/actions/qt-media-prefix`, which `ffmpeg.yaml` and the Linux job
+of `qt-release.yaml` use as well:
+
+1. Restore the prefix. On Forgejo the job has fetched the package before this step.
+2. When it is missing, build the stage. On a hosted runner that takes 52 to 82 minutes:
+   the steps it needs took this long in `ffmpeg.yaml`'s runs of 28, 29 and 31 December
+   2026.
+3. On GitHub, save a prefix that was built on `master`.
+
+The job then hands the prefix on as the artifact `qt-media-prefix`, so an eviction between
+the two jobs does no harm either. A pull request that changes the FFmpeg sources builds
+its own prefix and saves nothing.
+
+A push to `master` that changes those sources starts two builds of the prefix, one in
+`ci.yaml` and one in `ffmpeg.yaml`; the first to finish saves it. Both are needed: a newer
+push cancels the run of `ci.yaml`, and no push cancels `ffmpeg.yaml`.
+
+### Keeping within 10 GB
+
+GitHub keeps 10 GB of caches for the whole repository. Above that it evicts the entries
+that were used longest ago, and an entry that no run used for seven days goes as well.
+An entry never changes, so each save under a new key leaves the older one in place.
+
+`prune-caches.yaml` therefore runs when a workflow that saves caches has ended on
+`master`. Cancelled runs count, because they may have saved before they were cancelled.
+For each name in its `CACHE_NAMES` it keeps the newest entry of `master` and deletes the
+others. Entries of pull requests and other branches stay until GitHub evicts them.
+Deleting caches needs the permission `actions: write`, which GitHub grants to a whole job.
+This job alone has it, and it checks out nothing and runs no action.
+
+Sizes from runs between 29 December 2026 and 2 January 2027:
+
+| Name | Saved by | One entry |
+| --- | --- | --- |
+| `buildkit-cache-backend-` | `ci.yaml` | 1.48 GB |
+| `gradle-checks-` | `ci.yaml` | about 0.6 GB (estimated) |
+| `msys2-pkgs-` | The MSYS2 action in `qt-media-cross.yaml` and `qt-release.yaml` | 0.42 GB |
+| `install-qt-action-` | The Qt action in `qt-media-cross.yaml` and `qt-release.yaml` | 0.39 GB |
+| `yarn-cache-frontend-` | `ci.yaml` | 0.34 GB |
+| `gradle-emulator-` | `android-emulator.yml` | 0.24 GB |
+| `bac-flac-testbench-` | `audio-core.yml` | 0.20 GB |
+| `qt-compiler-cache-` | `ci.yaml` | 0.13 GB |
+| `qt-media-ffmpeg-` | `ci.yaml`, `ffmpeg.yaml` | 0.06 GB |
+| `qt-media-windows-x86_64-` | `qt-media-cross.yaml`, `qt-release.yaml` | 0.03 GB |
+| `qt-media-macos-arm64-` | `qt-media-cross.yaml`, `qt-release.yaml` | 0.02 GB |
+| `bac-flac-reference-` | `audio-core.yml` | 0.003 GB |
+| `coverage-backend-`, `coverage-frontend-` | `ci.yaml` | Under 1 KB |
+| **Total** | | **About 3.9 GB** |
+
+After a change of the `Dockerfile`, the old and the new BuildKit entry lie beside each
+other until the clean-up, which makes 5.4 GB. If every entry had a second copy at the same
+time, it would be 7.8 GB.
+
+Two rules keep the clean-up correct, and `PublicationWorkflowTest` checks both. Every name
+that a workflow saves is in `CACHE_NAMES`, those of third-party actions included. No name
+begins with another one, because GitHub looks entries up by the beginning of their key: a
+restore or the clean-up under the shorter name would also take the longer one's entries.
+
+### Logs of the image builds
 
 The image builds of the `build` and `production-image` jobs write their BuildKit logs to
 `var/test-runs/image-builds/` through `build-application.php --log`, and each job uploads
@@ -501,6 +575,7 @@ Both forges keep the same artifacts. Evidence stays for 14 days:
 | `ci-images.tar.zst` (GitHub), `ci-images` (Forgejo) | `ci.yaml` | One day; the CI and worker images for the jobs of the run |
 | `image-builds-<run-id>-<attempt>` | `ci.yaml` | Always; the BuildKit logs of the CI and worker image builds |
 | `production-image-builds-<run-id>-<attempt>` | `ci.yaml` | Always; the BuildKit logs of the production, worker and operator image builds |
+| `qt-media-prefix` | `ci.yaml` | One day; the FFmpeg and libmpv prefix for `qt-client-quality` |
 | `backend-shard-input-<shard>` | `ci.yaml` | One day; a passing shard's `timing.json` and `run/` files for the merge |
 | `backend-verification` | `ci.yaml` | Always; the shard merge's artifact directory without coverage data, and `coverage/` |
 | `<job>-<run-id>-<attempt>` | `ci.yaml` | Always; each other check job's `var/test-runs/` and `var/test-isolation/` |

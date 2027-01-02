@@ -47,6 +47,10 @@ final class PublicationWorkflowTest extends TestCase
     private const string MIRROR_SELECTION = 'Select mirrored drill images';
     private const string HAS_DOCKERHUB = "\${{ secrets.DOCKERHUB_TOKEN != '' && (vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) != '' }}";
     private const string DOCKERHUB_LOGIN = 'timeout --kill-after=10 60 docker login';
+    private const string MEDIA_PREFIX_ACTION = './.github/actions/qt-media-prefix';
+    private const string MEDIA_PREFIX = 'ui/qt/build/qt-media';
+    /** Caches whose content no hash of files names: the baselines of a few hundred bytes, and the compilers'. */
+    private const string NAMED_AFTER_THE_COMMIT = '~^coverage-[a-z]+-$|compiler-cache-$~';
     private const array HEAD_OF_MASTER = ['steps' => ['head' => ['outputs' => ['current' => 'true']]]];
     /** The ci.yaml jobs that test the build job's images. */
     private const array IMAGE_CONSUMERS = [
@@ -287,49 +291,11 @@ final class PublicationWorkflowTest extends TestCase
         self::assertNotContains('php scripts/test.php run registry-backup', array_column($jobs['registry-container-quality']['steps'], 'run'));
     }
 
-    /**
-     * The cache key hashes the relay tree, so an exact hit holds the export of a passing master run for the same
-     * tree; only a trusted master run without one exports and saves.
-     */
-    public function testRegistryBackupImagesBuildFromARelayKeyedCacheOnGitHubOnly(): void
+    public function testTheRegistryBackupJobBuildsItsImagesWithoutAStoredCache(): void
     {
-        $jobs = $this->workflow('ci.yaml')['jobs'];
-        $job = $jobs['registry-backup-quality'];
-        $names = array_column($job['steps'], 'name');
-        $restore = $this->step($job, 'Restore registry BuildKit cache on GitHub');
-        $qualify = $this->step($job, 'Qualify encrypted registry backup and recovery');
-        $replace = $this->step($job, "Replace registry BuildKit cache with this run's export");
-        $save = $this->step($job, 'Save registry BuildKit cache (master only) on GitHub');
-
-        $backend = $this->step($jobs['build'], 'Restore BuildKit cache on GitHub');
-        self::assertSame($backend['uses'], $restore['uses']);
-        self::assertSame(str_replace('/restore@', '/save@', $restore['uses']), $save['uses']);
-        self::assertSame('registry-cache', $restore['id']);
-        self::assertSame("buildkit-cache-registry-\${{ hashFiles('relay/**') }}", $restore['with']['key']);
-        self::assertSame('buildkit-cache-registry-', $restore['with']['restore-keys']);
-        self::assertSame($restore['with']['path'], $save['with']['path']);
-        self::assertSame('${{ steps.registry-cache.outputs.cache-primary-key }}', $save['with']['key']);
-        self::assertSame('rm -rf /tmp/registry-buildkit-cache && mv /tmp/registry-buildkit-cache-new /tmp/registry-buildkit-cache', $replace['run']);
-        self::assertLessThan(array_search('Prepare standalone PHP tooling', $names, true), array_search($restore['name'], $names, true), 'The key must not hash relay/vendor');
-        self::assertSame([$qualify['name'], $replace['name'], $save['name']], array_slice($names, (int) array_search($qualify['name'], $names, true), 3));
-
-        $hit = static fn(array $context, string $hit): array => $context + ['steps' => ['registry-cache' => ['outputs' => ['cache-hit' => $hit]]]];
-        $cases = [
-            'GitHub master with an older tree\'s cache' => [$hit(self::context(self::GITHUB), 'false'), true, true],
-            'GitHub full run of master without a cache' => [$hit(self::context(self::GITHUB, 'schedule'), ''), true, true],
-            'GitHub master with an exact hit' => [$hit(self::context(self::GITHUB), 'true'), true, false],
-            'GitHub pull request' => [$hit(self::context(self::GITHUB, 'pull_request'), 'false'), true, false],
-            'GitHub fork pull request' => [$hit(self::context(self::GITHUB, 'pull_request', self::FORK), 'false'), true, false],
-            'Forgejo master' => [self::context(self::FORGEJO), false, false],
-            'Forgejo pull request' => [self::context(self::FORGEJO, 'pull_request'), false, false],
-        ];
-        foreach ($cases as $label => [$context, $imports, $exports]) {
-            self::assertSame($imports, self::runs($restore, $context, $job), $label);
-            self::assertSame($imports ? $restore['with']['path'] : '', self::interpolate($qualify['env']['REGISTRY_BUILD_CACHE_FROM'], $context), $label);
-            self::assertSame($exports ? $restore['with']['path'] . '-new' : '', self::interpolate($qualify['env']['REGISTRY_BUILD_CACHE_TO'], $context), $label);
-            self::assertSame($exports, self::runs($replace, $context, $job), $label);
-            self::assertSame($exports, self::runs($save, $context, $job), $label);
-        }
+        $job = $this->workflow('ci.yaml')['jobs']['registry-backup-quality'];
+        self::assertSame([], array_filter($job['steps'], static fn(array $step): bool => str_starts_with($step['uses'] ?? '', 'actions/cache')));
+        self::assertArrayNotHasKey('env', $this->step($job, 'Qualify encrypted registry backup and recovery'));
     }
 
     public function testNightlyRegistryRunsFiveVoterFuzzAndRetainsDiagnostics(): void
@@ -705,6 +671,10 @@ SH;
             $document['runs']['steps'][] = ['uses' => 'https://code.forgejo.org/forgejo/upload-artifact@v4'];
             return $document;
         }, 'not pinned'];
+        yield 'cache save of a shared action without trusted-run guard' => ['.github/actions/shared/action.yml', static function (array $document): array {
+            $document['runs']['steps'][] = ['name' => 'Save', 'if' => "github.ref == 'refs/heads/master'", 'uses' => 'actions/cache/save@' . str_repeat('a', 40)];
+            return $document;
+        }, 'trusted-run'];
         yield 'unpinned action' => [$workflow, $step(['uses' => 'actions/cache/save@v4']), 'not pinned'];
         yield 'Forgejo context expression' => [$workflow, $step(['name' => 'Revision', 'run' => 'echo "${{ forgejo.sha }}"']), 'Forgejo-only'];
         yield 'Forgejo server version' => [$workflow, $step(['name' => 'Version', 'if' => 'github.forgejo_server_version', 'run' => 'true']), 'Forgejo-only'];
@@ -804,7 +774,7 @@ SH;
                 }
             }
         }
-        self::assertSame(23, $pairs);
+        self::assertSame(24, $pairs);
         self::assertContains('.github/actions/**', $this->workflow('website.yaml')['on']['pull_request']['paths']);
     }
 
@@ -1178,8 +1148,13 @@ SH;
         self::assertMatchesRegularExpression('~^actions/cache/restore@[0-9a-f]{40}$~', $githubRestore['uses']);
         self::assertSame(str_replace('/restore@', '/save@', $githubRestore['uses']), $githubSave['uses']);
         self::assertSame($githubRestore['with']['path'], $githubSave['with']['path']);
-        self::assertSame($package . '-${{ github.sha }}', $githubSave['with']['key']);
-        self::assertSame($package . '-${{ github.sha }}', $githubRestore['with']['key']);
+        if ($baseline) {
+            self::assertSame($package . '-${{ github.sha }}', $githubSave['with']['key']);
+            self::assertSame($package . '-${{ github.sha }}', $githubRestore['with']['key']);
+        } else {
+            self::assertStringStartsWith($package . '-${{ hashFiles(', $githubRestore['with']['key']);
+            self::assertSame('${{ steps.' . $githubRestore['id'] . '.outputs.cache-primary-key }}', $githubSave['with']['key']);
+        }
         self::assertSame($package . '-', $githubRestore['with']['restore-keys']);
 
         $forgejoRestore = self::packageStoreCall($this->step($workflow['jobs'][$job], $restore . ' on Forgejo'), $workflow, $job);
@@ -1258,6 +1233,47 @@ SH;
         );
         foreach ($saves as $save) {
             self::assertDoesNotMatchRegularExpression('~\b(?:always|cancelled|failure|success)\(\)~', $save['if'], $save['name']);
+        }
+    }
+
+    /** An exact hit is not saved again, so its build spends no time on an export; Forgejo has no exact hits. */
+    public function testTheImageBuildExportsItsCacheUnlessTheRestoredOneMatches(): void
+    {
+        $job = $this->workflow('ci.yaml')['jobs']['build'];
+        $build = $this->step($job, 'Build CI image');
+        $replace = $this->step($job, "Replace BuildKit cache with this build's export");
+        self::assertStringContainsString(" \\\n  \$CACHE_EXPORT \\\n", $build['run']);
+        foreach ([
+            'GitHub, exact hit' => [self::context(self::GITHUB) + self::cacheHit('buildkit-cache', 'true'), false],
+            'GitHub, older entry' => [self::context(self::GITHUB) + self::cacheHit('buildkit-cache', 'false'), true],
+            'GitHub, no entry' => [self::context(self::GITHUB) + self::cacheHit('buildkit-cache', ''), true],
+            'Forgejo' => [self::context(self::FORGEJO), true],
+        ] as $label => [$context, $exports]) {
+            self::assertSame(
+                $exports ? '--cache-to type=local,dest=/tmp/buildkit-cache-new,mode=max' : '',
+                self::interpolate($build['env']['CACHE_EXPORT'], $context),
+                $label,
+            );
+            self::assertSame($exports, self::runs($replace, $context), $label);
+        }
+    }
+
+    public function testTheBuildKitCacheIsNamedAfterEverythingCopiedBeforeTheApplicationsSource(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $patterns = self::hashedFiles($this->step($this->workflow('ci.yaml')['jobs']['build'], 'Restore BuildKit cache on GitHub')['with']['key']);
+        $sources = self::dockerfileSources((string) file_get_contents($root . '/Dockerfile'), 'ci');
+        self::assertContains('packages/baander-disc-runtime', $sources);
+        self::assertContains('docker/dev/xdebug-main.ini', $sources);
+        // The image the ffmpeg stage starts from is a build argument that the catalog fills.
+        foreach (['Dockerfile', '.dockerignore', 'packages/baander-configuration/resources/tooling-defaults.json', ...$sources] as $source) {
+            self::assertFileExists($root . '/' . $source);
+            self::assertTrue(
+                array_any($patterns, static fn(string $pattern): bool => str_ends_with($pattern, '/**')
+                    ? str_starts_with($source . '/', substr($pattern, 0, -2))
+                    : fnmatch($pattern, $source, FNM_PATHNAME)),
+                'The name of the BuildKit cache leaves out ' . $source . ', so a change of it would be built in every run.',
+            );
         }
     }
 
@@ -1360,27 +1376,320 @@ SH;
         }
     }
 
-    public function testTheQtClientJobWaitsForTheMediaPrefixOfItsOwnInputs(): void
+    public function testTheYarnCacheIsNamedAfterTheLockOfEveryInstall(): void
     {
+        $jobs = $this->workflow('ci.yaml')['jobs'];
+        $key = $this->step($jobs['frontend-quality'], 'Restore yarn cache on GitHub')['with']['key'];
+        self::assertSame($key, $this->step($jobs['reader-browsers'], 'Restore yarn cache on GitHub')['with']['key']);
+        $locks = self::hashedFiles($key);
+        foreach ($jobs['frontend-quality']['steps'] as $step) {
+            if (str_contains($step['run'] ?? '', 'yarn install')) {
+                self::assertContains($step['working-directory'] . '/yarn.lock', $locks);
+            }
+        }
+        self::assertSame(1, preg_match('~^for directory in (.+); do$~m', $this->step($jobs['reader-browsers'], 'Install the web, shared and book view dependencies')['run'], $directories));
+        foreach (explode(' ', $directories[1]) as $directory) {
+            self::assertContains($directory . '/yarn.lock', $locks);
+        }
+        foreach ($locks as $lock) {
+            self::assertFileExists(dirname(__DIR__, 5) . '/' . $lock);
+        }
+    }
+
+    /** Java takes the home directory from the password file, and GitHub sets HOME to another one in a job container. */
+    public function testACacheUnderTheHomeDirectoryIsTheContainerUsersOwn(): void
+    {
+        $checked = 0;
+        foreach (self::documents(dirname(__DIR__, 5)) as $path => ['document' => $document]) {
+            foreach ($document['jobs'] ?? [] as $name => $job) {
+                foreach ($job['steps'] ?? [] as $step) {
+                    if (isset($job['container']) && str_starts_with($step['uses'] ?? '', 'actions/cache') && str_starts_with($step['with']['path'], '~')) {
+                        ++$checked;
+                        self::assertSame('/root', $job['env']['HOME'] ?? null, $path . ' ' . $name . ' ' . $step['name']);
+                    }
+                }
+            }
+        }
+        self::assertGreaterThan(0, $checked);
+    }
+
+    public function testTheQtClientGetsItsMediaPrefixFromAJobThatBuildsAMissingOne(): void
+    {
+        $jobs = $this->workflow('ci.yaml')['jobs'];
+        $release = $this->workflow('qt-release.yaml')['jobs'];
+        foreach ([[$jobs, 'qt-media-prefix', 'qt-client-quality', 'the Qt client'], [$release, 'media-prefix', 'build-linux-rpm', 'the Linux RPM']] as [$all, $producerName, $consumerName, $reader]) {
+            $producer = $all[$producerName];
+            $consumer = $all[$consumerName];
+            self::assertSame([$producerName], $consumer['needs']);
+            self::assertArrayNotHasKey('actions', $consumer['permissions'], $consumerName);
+            self::assertSame(self::MEDIA_PREFIX_ACTION, $this->step($producer, 'Restore or build the media prefix')['uses']);
+            $names = array_column($producer['steps'], 'name');
+            $pack = $this->step($producer, 'Pack the media prefix');
+            $unpack = $this->step($consumer, 'Unpack and check the FFmpeg and libmpv prefix');
+            foreach ($producerName === 'qt-media-prefix' ? [' on GitHub', ' on Forgejo'] : [''] as $forge) {
+                $upload = $this->step($producer, 'Hand the media prefix to ' . $reader . $forge);
+                $order = ['Restore or build the media prefix', $pack['name'], $upload['name']];
+                self::assertSame($order, array_intersect($names, $order) |> array_values(...));
+                self::assertSame(
+                    ['name' => $upload['with']['name'], 'path' => '/tmp/qt-media-prefix'],
+                    $this->step($consumer, 'Download the media prefix' . $forge)['with'],
+                );
+            }
+
+            // The prefix has programs and versioned library links, which an artifact alone would lose.
+            $workspace = $this->directory . '/' . $consumerName;
+            $prefix = $workspace . '/build/' . self::MEDIA_PREFIX;
+            new Filesystem()->mkdir([$prefix . '/lib', $workspace . '/client/docker/ffmpeg', $workspace . '/tmp/qt-media-prefix']);
+            file_put_contents($prefix . '/lib/libmpv.so.2', 'library');
+            chmod($prefix . '/lib/libmpv.so.2', 0755);
+            symlink('libmpv.so.2', $prefix . '/lib/libmpv.so');
+            file_put_contents($workspace . '/client/docker/ffmpeg/qt-media-check.sh', "printf '%s\\n' \"\$@\" > checked\n");
+            new Process(['/bin/sh', '-e', '-c', str_replace('/tmp/', $workspace . '/tmp/', $pack['run'])], $workspace . '/build')->mustRun();
+            new Filesystem()->rename($workspace . '/tmp/' . basename($upload['with']['path']), $workspace . '/tmp/qt-media-prefix/' . basename($upload['with']['path']));
+            new Process(['/bin/sh', '-e', '-c', str_replace('/tmp/', $workspace . '/tmp/', $unpack['run'])], $workspace . '/client', [
+                'QT_MEDIA_PREFIX' => self::MEDIA_PREFIX,
+                'QT_MEDIA_CACHE_PREFIX' => self::MEDIA_PREFIX,
+            ])->mustRun();
+            $library = $workspace . '/client/' . self::MEDIA_PREFIX . '/lib/libmpv.so';
+            self::assertSame('libmpv.so.2', readlink($library));
+            self::assertTrue(is_executable($library));
+            self::assertSame("--prefix\n" . $workspace . '/client/' . self::MEDIA_PREFIX . "\n", file_get_contents($workspace . '/client/checked'));
+        }
+        self::assertArrayNotHasKey('packages', $jobs['qt-client-quality']['permissions']);
+        self::assertSame('false', $this->step($release['media-prefix'], 'Restore or build the media prefix')['with']['save'], 'The prefix of an older tag must not become the newest entry.');
+        self::assertStringStartsNotWith('qt-', $this->step($release['media-prefix'], 'Hand the media prefix to the Linux RPM')['with']['name'], 'publish-release attaches every artifact called qt-*.');
+    }
+
+    public function testTheMediaPrefixActionBuildsWhatTheStoresLack(): void
+    {
+        $action = Yaml::parseFile(dirname(__DIR__, 5) . '/.github/actions/qt-media-prefix/action.yml')['runs'];
+        $restore = $this->step($action, 'Restore the Qt media prefix on GitHub');
+        $clean = $this->step($action, 'Free host disk before a build on GitHub');
+        $build = $this->step($action, 'Build the Qt media prefix unless it is there');
+        $save = $this->step($action, 'Save the Qt media prefix (master only) on GitHub');
+        self::assertSame([$restore, $clean, $build, $save], $action['steps']);
+        self::assertSame(self::MEDIA_PREFIX, $restore['with']['path']);
+        self::assertSame(['path' => self::MEDIA_PREFIX, 'key' => '${{ steps.cache.outputs.cache-primary-key }}'], $save['with']);
+        self::assertArrayNotHasKey('if', $build);
+
+        $inputs = static fn(string $save): array => ['inputs' => ['save' => $save]];
+        foreach ([
+            'GitHub master, missing' => [self::cacheHit('cache', '') + $inputs('true') + self::context(self::GITHUB), true, true, true],
+            'GitHub master, there' => [self::cacheHit('cache', 'true') + $inputs('true') + self::context(self::GITHUB), true, false, false],
+            'GitHub master, a release' => [self::cacheHit('cache', '') + $inputs('false') + self::context(self::GITHUB), true, true, false],
+            'GitHub pull request, missing' => [self::cacheHit('cache', '') + $inputs('true') + self::context(self::GITHUB, 'pull_request'), true, true, false],
+            'GitHub fork, missing' => [self::cacheHit('cache', '') + $inputs('true') + self::context(self::GITHUB, 'pull_request', self::FORK), true, true, false],
+            'Forgejo master' => [$inputs('true') + self::context(self::FORGEJO), false, false, false],
+        ] as $label => [$context, $restores, $cleans, $saves]) {
+            self::assertSame($restores, self::runs($restore, $context), $label);
+            self::assertSame($cleans, self::runs($clean, $context), $label);
+            self::assertSame($saves, self::runs($save, $context), $label);
+        }
+
+        $tools = $this->directory . '/tools';
+        $export = $this->directory . '/export';
+        new Filesystem()->mkdir([$tools, $this->directory . '/work']);
+        file_put_contents($tools . '/docker', "#!/bin/sh\nprintf '%s\\n' \"\$*\" >> \"\$CALL_LOG\"\nmkdir -p \"\$EXPORT/opt/baander/qt-media/share/baander-qt-media\"\necho built > \"\$EXPORT/opt/baander/qt-media/share/baander-qt-media/provenance.txt\"\n");
+        chmod($tools . '/docker', 0755);
+        $run = fn(): string => new Process(['/bin/sh', '-e', '-c', str_replace('/tmp/qt-media-export', $export, $build['run'])], $this->directory . '/work', [
+            'PATH' => $tools . ':' . getenv('PATH'),
+            'CALL_LOG' => $this->directory . '/calls',
+            'EXPORT' => $export,
+        ])->mustRun()->getOutput();
+        // A store may hand back an empty or broken directory.
+        new Filesystem()->mkdir($this->directory . '/work/' . self::MEDIA_PREFIX . '/lib');
+        $run();
+        self::assertSame("built\n", file_get_contents($this->directory . '/work/' . self::MEDIA_PREFIX . '/share/baander-qt-media/provenance.txt'));
+        self::assertDirectoryDoesNotExist($this->directory . '/work/' . self::MEDIA_PREFIX . '/lib');
+        self::assertStringContainsString('--target qt-media-dist --output type=local,dest=' . $export . ' .', (string) file_get_contents($this->directory . '/calls'));
+        new Filesystem()->remove($this->directory . '/calls');
+        self::assertStringContainsString('is there', $run());
+        self::assertFileDoesNotExist($this->directory . '/calls', 'A prefix that is there is not built again.');
+
         $image = $this->workflow('ffmpeg.yaml');
-        $job = $this->workflow('ci.yaml')['jobs']['qt-client-quality'];
-        $key = $this->step($image['jobs']['build'], 'Publish the Qt media prefix cache on GitHub')['with']['key'];
+        self::assertSame(self::MEDIA_PREFIX_ACTION, $this->step($image['jobs']['build'], 'Restore or build the Qt media prefix')['uses']);
+        self::assertSame([], array_values(array_diff(self::hashedFiles($restore['with']['key']), $image['on']['push']['paths'])), 'A change of the key has to start the build that no newer push cancels.');
+    }
 
-        $wait = $this->step($job, 'Wait for a media prefix that is being built on GitHub');
-        self::assertSame($key, $wait['env']['MEDIA_CACHE_KEY']);
-        self::assertSame('read', $job['permissions']['actions']);
-        self::assertSame($key, $this->step($job, 'Restore media prefix cache on GitHub')['with']['key']);
-        self::assertStringContainsString($key, (string) file_get_contents(dirname(__DIR__, 5) . '/.github/workflows/qt-release.yaml'));
-        $names = array_column($job['steps'], 'name');
-        self::assertLessThan(
-            array_search('Restore media prefix cache on GitHub', $names, true),
-            array_search('Wait for a media prefix that is being built on GitHub', $names, true),
-        );
+    /** GitHub may evict an entry at any time, so a job that restores the media libraries can build them as well. */
+    public function testNoJobDependsOnACacheThatGitHubMayEvict(): void
+    {
+        $restores = [];
+        foreach (self::documents(dirname(__DIR__, 5)) as $path => ['document' => $document]) {
+            foreach ($document['jobs'] ?? ['action' => $document['runs']] as $name => $job) {
+                foreach ($job['steps'] ?? [] as $step) {
+                    if (!str_starts_with($step['uses'] ?? '', 'actions/cache@') && !str_starts_with($step['uses'] ?? '', 'actions/cache/restore@')) {
+                        continue;
+                    }
+                    $where = $path . ' ' . $name . ' ' . $step['name'];
+                    self::assertArrayNotHasKey('fail-on-cache-miss', $step['with'], $where);
+                    if ($step['with']['path'] === self::MEDIA_PREFIX) {
+                        $restores[] = $path;
+                        self::assertTrue(
+                            array_any($job['steps'], static fn(array $other): bool => preg_match('~--target qt-media-dist|build-qt-media-native\.py~', $other['run'] ?? '') === 1),
+                            $where . ' has no step that builds a missing prefix.',
+                        );
+                    }
+                }
+            }
+        }
+        self::assertContains('.github/actions/qt-media-prefix/action.yml', $restores);
+    }
 
-        self::assertSame(1, preg_match('~hashFiles\((.+)\)~', $key, $arguments));
-        preg_match_all("~'([^']+)'~", $arguments[1], $patterns);
-        self::assertNotEmpty($patterns[1]);
-        self::assertSame([], array_diff($patterns[1], $image['on']['push']['paths']) |> array_values(...), 'A change of the key has to start the build that publishes it.');
+    public function testTheCleanUpListsEveryCacheThatAWorkflowSaves(): void
+    {
+        $prune = $this->workflow('prune-caches.yaml');
+        $listed = preg_split('~\s+~', trim($prune['jobs']['prune']['steps'][0]['env']['CACHE_NAMES']));
+        $documents = self::documents(dirname(__DIR__, 5));
+        $saves = self::savedCaches($documents);
+        $saved = array_merge(...array_values($saves)) |> array_keys(...);
+        sort($saved);
+        self::assertSame($saved, $listed, 'prune-caches.yaml lists each name that a workflow saves, sorted; GitHub keeps every entry of a name that is missing there.');
+        foreach ($listed as $name) {
+            $matches = array_filter($listed, static fn(string $other): bool => str_starts_with($other, $name));
+            self::assertCount(1, $matches, 'Restoring ' . $name . ' would take entries of the longer name.');
+        }
+
+        $workflows = array_map(fn(string $path): string => $this->workflow(basename($path))['name'], array_keys($saves));
+        sort($workflows);
+        $triggers = $prune['on']['workflow_run']['workflows'];
+        sort($triggers);
+        self::assertSame($workflows, $triggers, 'The clean-up follows every workflow that saves a cache.');
+    }
+
+    public function testOnlySmallCachesAreNamedAfterTheCommit(): void
+    {
+        $named = [];
+        $documents = self::documents(dirname(__DIR__, 5));
+        foreach (self::savedCaches($documents) as $keys) {
+            foreach ($keys as $name => $key) {
+                if (preg_match('~\bgithub\.(?:sha|run_id|run_number|run_attempt)\b~', $key) === 1) {
+                    $named[] = $name;
+                    self::assertMatchesRegularExpression(self::NAMED_AFTER_THE_COMMIT, $name, 'A large cache is named after its contents; one named after the commit is uploaded again with every push.');
+                }
+            }
+        }
+        self::assertContains('qt-compiler-cache-', $named);
+    }
+
+    public function testACacheThatWasRestoredUnchangedIsNotSavedAgain(): void
+    {
+        $saves = 0;
+        foreach (self::documents(dirname(__DIR__, 5)) as $path => ['document' => $document]) {
+            foreach ($document['jobs'] ?? ['action' => $document['runs']] as $name => $job) {
+                foreach ($job['steps'] ?? [] as $step) {
+                    // A job that restores no entry of its commit, such as the one that stores a baseline, names the commit itself.
+                    if (!str_starts_with($step['uses'] ?? '', 'actions/cache/save@') || str_contains($step['with']['key'], 'github.sha')) {
+                        continue;
+                    }
+                    ++$saves;
+                    $where = $path . ' ' . $name . ' ' . $step['name'];
+                    $restore = array_find($job['steps'], static fn(array $other): bool => str_starts_with($other['uses'] ?? '', 'actions/cache/restore@') && $other['with']['path'] === $step['with']['path']);
+                    self::assertNotNull($restore, $where);
+                    self::assertContains($step['with']['key'], [$restore['with']['key'], '${{ steps.' . $restore['id'] . '.outputs.cache-primary-key }}'], $where);
+                    $context = static fn(string $hit): array => array_replace_recursive(
+                        self::context(self::GITHUB, matrix: $job['strategy']['matrix']['include'][0] ?? []),
+                        self::HEAD_OF_MASTER,
+                        self::cacheHit($restore['id'], $hit),
+                        ['inputs' => ['save' => 'true']],
+                    );
+                    foreach (['false' => true, 'true' => false] as $hit => $expected) {
+                        $restored = $context($hit);
+                        self::assertSame($expected, self::runs($step, $restored, $job), $where . ' with cache-hit=' . $hit);
+                    }
+                }
+            }
+        }
+        self::assertGreaterThan(7, $saves);
+    }
+
+    public function testOnlyTheCleanUpMayDeleteCachesAndItRunsNoCodeOfOthers(): void
+    {
+        $holders = [];
+        foreach (self::documents(dirname(__DIR__, 5)) as $path => ['document' => $document]) {
+            foreach ([$document, ...array_values($document['jobs'] ?? [])] as $scope) {
+                if (($scope['permissions']['actions'] ?? null) === 'write' || ($scope['permissions'] ?? null) === 'write-all') {
+                    $holders[] = $path;
+                }
+            }
+        }
+        self::assertSame(['.github/workflows/prune-caches.yaml'], $holders);
+
+        $workflow = $this->workflow('prune-caches.yaml');
+        self::assertSame(['workflow_run' => ['workflows' => $workflow['on']['workflow_run']['workflows'], 'types' => ['completed'], 'branches' => ['master']]], $workflow['on'], 'A cancelled run has completed too.');
+        self::assertSame([], $workflow['permissions']);
+        self::assertSame(['prune'], array_keys($workflow['jobs']));
+        $job = $workflow['jobs']['prune'];
+        self::assertSame(['actions' => 'write'], $job['permissions']);
+        self::assertArrayNotHasKey('container', $job);
+        self::assertCount(1, $job['steps']);
+        self::assertArrayNotHasKey('uses', $job['steps'][0]);
+        self::assertStringNotContainsString('github.event.', (string) json_encode($job['steps'], JSON_THROW_ON_ERROR), 'The run that started it may come from a fork.');
+        self::assertTrue(self::runs($job['steps'][0], self::context(self::GITHUB, 'workflow_run'), $job));
+        self::assertFalse(self::runs($job['steps'][0], self::context(self::FORGEJO, 'workflow_run'), $job));
+    }
+
+    /**
+     * @param array<string, string> $settings
+     * @param list<string> $deleted
+     */
+    #[DataProvider('cleanUpCases')]
+    public function testTheCleanUpKeepsTheNewestEntryOfEachCacheOnMaster(array $settings, bool $succeeds, array $deleted): void
+    {
+        $step = $this->workflow('prune-caches.yaml')['jobs']['prune']['steps'][0];
+        $tools = $this->directory . '/tools';
+        new Filesystem()->mkdir($tools);
+        file_put_contents($tools . '/curl', <<<'SH'
+            #!/bin/sh
+            for argument in "$@"; do url="$argument"; done
+            case "$*" in
+                *"--request DELETE"*)
+                    echo "${url##*/}" >> "$CALL_LOG"
+                    printf '%s' "$DELETE_STATUS"
+                    ;;
+                *)
+                    echo "${url#*\?}" >> "$LIST_LOG"
+                    [ -z "$LIST_FAILS" ] || exit 22
+                    [ -z "$LIST_ANSWER" ] || { echo "$LIST_ANSWER"; exit 0; }
+                    case "$url" in
+                        *"key=buildkit-cache-backend-&"*) echo '{"actions_caches":[{"id":3,"key":"buildkit-cache-backend-c"},{"id":2,"key":"buildkit-cache-backend-b"},{"id":1,"key":"buildkit-cache-backend-a"}]}' ;;
+                        *"key=yarn-cache-frontend-&"*) echo '{"actions_caches":[{"id":9,"key":"yarn-cache-frontend-a"}]}' ;;
+                        *) echo '{"actions_caches":[]}' ;;
+                    esac
+                    ;;
+            esac
+            SH);
+        chmod($tools . '/curl', 0755);
+        self::assertSame('bash', $step['shell'], 'GitHub sets pipefail only for a step that names bash.');
+        $process = new Process(['/bin/bash', '-eo', 'pipefail', '-c', $step['run']], $this->directory, [
+            'PATH' => $tools . ':' . getenv('PATH'),
+            'GITHUB_API_URL' => 'https://api.baander.app',
+            'GITHUB_REPOSITORY' => self::REPOSITORY,
+            'GH_TOKEN' => 'local-test-token',
+            'CACHE_NAMES' => $step['env']['CACHE_NAMES'],
+            'CALL_LOG' => $this->directory . '/deleted',
+            'LIST_LOG' => $this->directory . '/listed',
+            'DELETE_STATUS' => '204',
+            'LIST_FAILS' => '',
+            'LIST_ANSWER' => '',
+            ...$settings,
+        ]);
+        self::assertSame($succeeds, $process->run() === 0, $process->getOutput() . $process->getErrorOutput());
+        self::assertSame($deleted, is_file($this->directory . '/deleted') ? file($this->directory . '/deleted', FILE_IGNORE_NEW_LINES) : []);
+        // Another order would keep an older entry, and another ref would touch the entries of pull requests.
+        foreach ((array) file($this->directory . '/listed', FILE_IGNORE_NEW_LINES) as $query) {
+            self::assertMatchesRegularExpression('~^ref=refs/heads/master&key=[\w-]+-&sort=created_at&direction=desc&per_page=100$~', $query);
+        }
+    }
+
+    /** @return iterable<string, array{array<string, string>, bool, list<string>}> */
+    public static function cleanUpCases(): iterable
+    {
+        yield 'older entries go' => [[], true, ['2', '1']];
+        yield 'an entry that GitHub evicted in the meantime' => [['DELETE_STATUS' => '404'], true, ['2', '1']];
+        yield 'a refused deletion' => [['DELETE_STATUS' => '403'], false, ['2']];
+        yield 'a list that GitHub refuses' => [['LIST_FAILS' => '1'], false, []];
+        yield 'an answer that is no list' => [['LIST_ANSWER' => '<html>'], false, []];
     }
 
     public function testTheQtClientJobKeepsItsCompilerCacheOnGitHubAndSavesItBeforeItsTests(): void
@@ -1397,8 +1706,9 @@ SH;
         );
         self::assertSame(str_replace('/restore@', '/save@', $restore['uses']), $save['uses']);
         self::assertSame($restore['with']['path'], $save['with']['path']);
-        self::assertSame($restore['with']['key'], $save['with']['key']);
-        self::assertStringStartsWith($restore['with']['restore-keys'], $save['with']['key']);
+        self::assertSame('qt-compiler-cache-${{ github.sha }}', $restore['with']['key']);
+        self::assertSame('${{ steps.' . $restore['id'] . '.outputs.cache-primary-key }}', $save['with']['key']);
+        self::assertSame('qt-compiler-cache-', $restore['with']['restore-keys']);
         self::assertStringContainsString('CCACHE_DIR="$PWD/' . $restore['with']['path'] . '"', $build['run']);
 
         foreach ([
@@ -2698,6 +3008,11 @@ SH;
             }
             if ($isWorkflow) {
                 array_push($violations, ...self::workflowViolations($path, $document));
+            } else {
+                // A workflow for pull requests may call a shared action, so its steps keep the same rules.
+                foreach ($steps as $step) {
+                    array_push($violations, ...self::stepViolations($path . ' ' . ($step['name'] ?? $step['uses'] ?? 'step'), $step, true));
+                }
             }
         }
         return $violations;
@@ -2778,20 +3093,32 @@ SH;
                 if (str_contains($run, 'emsdk_env.sh') && ($step['shell'] ?? null) !== 'bash') {
                     $violations[] = $label . ': must run under bash, because emsdk_env.sh cannot find its directory under the sh that GitHub uses by default in a job container';
                 }
-                if ($pullRequests && self::writes($step)) {
-                    $fork = array_any(
-                        [self::GITHUB, self::FORGEJO],
-                        static fn(string $server): bool => self::runs($step, self::context($server, 'pull_request', self::FORK), $job),
-                    );
-                    if (!str_contains((string) ($step['if'] ?? ''), self::TRUSTED) || $fork) {
-                        $violations[] = $label . ': write step lacks the trusted-run guard';
-                    }
-                }
-                if (preg_match('~(?:^|\s)(?:-v|--volume)[=\s]+["\']?/|--mount[=\s][^\n]*\b(?:src|source)=/~m', $step['run'] ?? '')
-                    && (!str_contains((string) ($step['if'] ?? ''), self::FORGE) || self::runs($step, self::context(self::FORGEJO), $job))) {
-                    $violations[] = $label . ': mounts host paths without the GitHub-only forge guard';
-                }
+                array_push($violations, ...self::stepViolations($label, $step, $pullRequests, $job));
             }
+        }
+        return $violations;
+    }
+
+    /**
+     * @param array<string, mixed> $step
+     * @param array<string, mixed> $job
+     * @return list<string>
+     */
+    private static function stepViolations(string $label, array $step, bool $pullRequests, array $job = []): array
+    {
+        $violations = [];
+        if ($pullRequests && self::writes($step)) {
+            $fork = array_any(
+                [self::GITHUB, self::FORGEJO],
+                static fn(string $server): bool => self::runs($step, self::context($server, 'pull_request', self::FORK), $job),
+            );
+            if (!str_contains((string) ($step['if'] ?? ''), self::TRUSTED) || $fork) {
+                $violations[] = $label . ': write step lacks the trusted-run guard';
+            }
+        }
+        if (preg_match('~(?:^|\s)(?:-v|--volume)[=\s]+["\']?/|--mount[=\s][^\n]*\b(?:src|source)=/~m', $step['run'] ?? '')
+            && (!str_contains((string) ($step['if'] ?? ''), self::FORGE) || self::runs($step, self::context(self::FORGEJO), $job))) {
+            $violations[] = $label . ': mounts host paths without the GitHub-only forge guard';
         }
         return $violations;
     }
@@ -2839,6 +3166,105 @@ SH;
         preg_match('~^php scripts/ci-package-store\.php (\w+) "\$(\w+)" (\S+) "?([^"\s]+)"?$~', trim($step['run']), $call);
         self::assertSame('${{ secrets.GITHUB_TOKEN }}', $step['env']['FORGEJO_TOKEN'] ?? null);
         return [$call[1], $workflow['jobs'][$job]['env'][$call[2]] ?? $workflow['env'][$call[2]], $call[3], $call[4]];
+    }
+
+    /** @return array{steps: array<string, array{outputs: array{'cache-hit': string}}>} */
+    private static function cacheHit(string $id, string $hit): array
+    {
+        return ['steps' => [$id => ['outputs' => ['cache-hit' => $hit]]]];
+    }
+
+    /** @return list<string> the patterns of files that a cache key hashes */
+    private static function hashedFiles(string $key): array
+    {
+        self::assertSame(1, preg_match('~\bhashFiles\((.+?)\)~', $key, $arguments), $key);
+        preg_match_all("~'([^']+)'~", $arguments[1], $patterns);
+        return $patterns[1];
+    }
+
+    /**
+     * What a build of one target copies from the repository before its source as a whole.
+     *
+     * @return list<string>
+     */
+    private static function dockerfileSources(string $dockerfile, string $target): array
+    {
+        $stage = '';
+        $needs = $sources = [];
+        foreach (explode("\n", str_replace("\\\n", ' ', $dockerfile)) as $line) {
+            if (preg_match('~^FROM (\S+)(?: AS (\S+))?$~', $line, $from) === 1) {
+                $stage = $from[2] ?? '';
+                $needs[$stage] = [$from[1]];
+            } elseif (preg_match('~^COPY .*--from=(\S+)~', $line, $from) === 1) {
+                $needs[$stage][] = $from[1];
+            } elseif (str_starts_with($line, 'COPY ')) {
+                $paths = array_values(array_filter(preg_split('~\s+~', substr($line, 5)) ?: [], static fn(string $word): bool => $word !== '' && !str_starts_with($word, '--')));
+                array_push($sources[$stage], ...array_slice($paths, 0, -1));
+            }
+            $sources[$stage] ??= [];
+        }
+        $reached = [];
+        for ($queue = [$target]; $queue !== [];) {
+            $next = array_shift($queue);
+            if (!isset($reached[$next]) && isset($needs[$next])) {
+                $reached[$next] = $sources[$next];
+                array_push($queue, ...$needs[$next]);
+            }
+        }
+        self::assertContains('.', $reached[$target]);
+        $copied = array_merge(...array_values($reached));
+        $paths = array_map(static fn(string $path): string => preg_replace('~^\./|/$~', '', $path), $copied);
+        return array_diff($paths, ['.', '.env.example']) |> array_unique(...) |> array_values(...);
+    }
+
+    /**
+     * The caches that each workflow saves: the key by its name, which is its part before the first expression.
+     *
+     * @param array<string, array{source: string, document: array<string, mixed>}> $documents
+     * @return array<string, array<string, string>>
+     */
+    private static function savedCaches(array $documents): array
+    {
+        $names = static function (array $job) use (&$names, $documents): array {
+            $matrix = $job['strategy']['matrix']['include'] ?? [[]];
+            $saved = [];
+            foreach ($job['steps'] ?? [] as $step) {
+                $uses = explode('@', $step['uses'] ?? '')[0];
+                if ($uses === 'actions/cache/save' || $uses === 'actions/cache') {
+                    $key = $step['with']['key'];
+                    if (preg_match('~^\$\{\{ steps\.([\w-]+)\.outputs\.cache-primary-key \}\}$~', $key, $id) === 1) {
+                        $key = array_find($job['steps'], static fn(array $other): bool => ($other['id'] ?? null) === $id[1])['with']['key'];
+                    }
+                    foreach ($matrix as $entry) {
+                        $named = preg_replace_callback('~\$\{\{ matrix\.([\w-]+) \}\}~', static fn(array $value): string => $entry[$value[1]], $key);
+                        $saved[explode('${{', $named)[0]] = $named;
+                    }
+                    continue;
+                }
+                $saved += match ($uses) {
+                    '', 'actions/cache/restore', 'actions/checkout', 'actions/upload-artifact', 'actions/download-artifact',
+                    self::FORGEJO_UPLOAD_ARTIFACT, './.github/actions/forgejo-download-artifact' => [],
+                    'actions/setup-python' => isset($step['with']['cache']) ? self::fail('setup-python saves a cache under a name of its own.') : [],
+                    // These two save what they downloaded, under names of their own.
+                    'msys2/setup-msys2' => ($step['with']['cache'] ?? true) ? ['msys2-pkgs-' => 'msys2-pkgs-'] : [],
+                    'jurplel/install-qt-action' => ($step['with']['cache'] ?? false) ? ['install-qt-action-' => 'install-qt-action-'] : [],
+                    self::MEDIA_PREFIX_ACTION => ($step['with']['save'] ?? 'true') === 'true' ? $names($documents[substr($uses, 2) . '/action.yml']['document']['runs']) : [],
+                    default => self::fail('Say here whether ' . $uses . ' saves a cache, and under which name.'),
+                };
+            }
+            return $saved;
+        };
+        $saves = [];
+        foreach ($documents as $path => ['document' => $document]) {
+            $saved = [];
+            foreach ($document['jobs'] ?? [] as $job) {
+                $saved += $names($job);
+            }
+            if ($saved !== []) {
+                $saves[$path] = $saved;
+            }
+        }
+        return $saves;
     }
 
     /** @param array<string, mixed> $subject

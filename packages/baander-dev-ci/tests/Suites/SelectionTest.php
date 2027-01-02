@@ -89,9 +89,9 @@ final class SelectionTest extends TestCase
         self::assertRunning([...self::BACKEND, ...self::IMAGE, ...self::FRONTEND], ['src/Party/Application/Exception/PartyRefusal.php']);
     }
 
-    public function testAQtClientChangeSelectsOnlyTheClientJob(): void
+    public function testAQtClientChangeSelectsOnlyTheClientJobAndTheOneThatItNeeds(): void
     {
-        self::assertRunning(['qt-client-quality'], ['ui/qt/src/app/main.cpp', 'ui/qt/scripts/check-domain-routes.mjs']);
+        self::assertRunning(['qt-media-prefix', 'qt-client-quality'], ['ui/qt/src/app/main.cpp', 'ui/qt/scripts/check-domain-routes.mjs']);
     }
 
     public function testTheApiDescriptionAndTheDesignTokensAlsoSelectTheQtClientThatReadsThem(): void

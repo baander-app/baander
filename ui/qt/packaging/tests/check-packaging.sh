@@ -316,7 +316,7 @@ for text in \
     "SHA256SUMS.txt" \
     "--prerelease" \
     "gh release" \
-    "qt-media-ffmpeg-\${{ hashFiles(" \
+    "uses: ./.github/actions/qt-media-prefix" \
     "qt-media-macos-arm64-" \
     "qt-media-windows-x86_64-" \
     "build-rpm.sh" \
@@ -331,12 +331,11 @@ done
 # The client names the package with the view by its version, and takes no view of another one.
 [ "$(grep -c -- '-DBAANDER_QT_VERSION="$VERSION"' "$workflow")" -eq 3 ] || fail "a release build does not get the version of the release"
 
-# ffmpeg.yaml saves the Linux media prefix under the key that ci.yaml and qt-release.yaml restore.
+# One action holds the key and the build of the Linux media prefix for all workflows that need it.
 workflows=$(dirname "$workflow")
-media_keys=$(grep -ho "qt-media-ffmpeg-\${{ hashFiles([^}]*}}" "$workflows/ffmpeg.yaml" "$workflows/ci.yaml" "$workflow" | sort -u)
-[ "$(wc -l <<< "$media_keys")" -eq 1 ] || fail "the workflows name different keys for the media prefix: $media_keys"
+require_text "$workflows/../actions/qt-media-prefix/action.yml" "qt-media-ffmpeg-\${{ hashFiles("
 for name in ffmpeg.yaml ci.yaml; do
-    require_text "$workflows/$name" "$media_keys"
+    require_text "$workflows/$name" "uses: ./.github/actions/qt-media-prefix"
 done
 
 echo "packaging check passed"
