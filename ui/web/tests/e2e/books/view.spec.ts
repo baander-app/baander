@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { leaveFixture, openBook, PHONE, press, reachFixture, reader, wordsInSight } from './book-page'
+import { leaveFixture, openBook, pages, PHONE, press, reachFixture, reader, wordsInSight } from './book-page'
 import { japanese } from './sample-book'
 
 test.beforeEach(reachFixture)
@@ -29,6 +29,7 @@ test('changes the pages beside it, and returns the focus to its button', async (
   await expect(reader(page)).toHaveAttribute('data-paper', 'warm')
   await page.keyboard.press('Escape')
   await expect(panel(page)).toHaveCount(0)
+  await expect(pages(page)).toBeFocused()
 
   const view = page.getByRole('button', { name: 'View', exact: true })
   await view.focus()
