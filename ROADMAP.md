@@ -1055,7 +1055,8 @@ plays music, radio, films and series online. Open:
   gave it 32 of 40 points (24 before). What they found that day is repaired in the web app. Open:
   - Trials by hand: a real phone (whether pages that scroll keep up with the screen, taps at the
     edge, TalkBack), a touch screen and a touchpad with the desktop app, Safari itself, and a screen reader
-    in each app.
+    in each app. TalkBack gets the language of a magazine as the server names it, which is `no` for Norwegian;
+    whether it finds a voice for that is unchecked.
   - The desktop app cannot tell a screen reader the language of a magazine, because QML has no
     property for it, and its "Correct title" does not offer the language. The web app and the command
     `app:reading:publication:rename` do.
@@ -1063,15 +1064,10 @@ plays music, radio, films and series online. Open:
     An administrator can set the language of such a title.
   - Both native apps lack what the web app got last: the button "Whole page" on an enlarged page of an
     issue, View in two columns in a low window, and what the mouse does in the help.
-  - The Android app lacks the first words at a bookmark, the corners without outlines and the language
-    of a magazine for TalkBack.
   - The desktop app has words in its upper bar only from 880 px on, does not keep the chosen find in sight in
     the list, and has no hint about quotation marks in an empty search. `DesktopTabs.qml` warns about a
     missing width when tabs are taken down. It divides no words in narrow columns, unless Qt
     WebEngine gets dictionaries.
-  - The Android app offers a search in a book of pictures and names its words in the help, has no
-    "Begins at" above the shares of the chapters, draws the edge of a find opaque, and shows no ring after
-    Escape in the panel.
   - "Read as text" now and then joins a wrong letter to a word as its initial.
 - **EPUB books.** All three apps read them. Open: a trial with a real phone, Safari on a Mac,
   TalkBack and the desktop app on macOS and Windows; links and notes inside of the text for
