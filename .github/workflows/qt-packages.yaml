@@ -440,6 +440,8 @@ jobs:
                       # Windows takes its own OpenGL before one on the search path, but not before one beside the program.
                       cp "$mesa/opengl32.dll" "$mesa/libgallium_wgl.dll" ui/qt/build/
                       export PATH="$PATH:$mesa"
+                      # Without a console a Qt test speaks to the debugger alone.
+                      export QT_FORCE_STDERR_LOGGING=1
                       jobs=$(nproc)
                     else
                       jobs=$(sysctl -n hw.ncpu)
