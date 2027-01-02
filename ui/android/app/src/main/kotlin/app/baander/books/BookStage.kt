@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -52,7 +51,7 @@ import app.baander.reading.ribbonOf
 import kotlin.math.roundToInt
 
 /** What the camera of a device takes of the window at its edges, where no words should stand. */
-internal class StageInset(val left: Dp, val top: Dp, val right: Dp, val bottom: Dp)
+internal data class StageInset(val left: Dp, val top: Dp, val right: Dp, val bottom: Dp)
 
 /** With a panel beside the pages the edge at that side is no business of theirs. */
 @Composable
@@ -69,7 +68,6 @@ internal fun stageInset(hasPanel: Boolean): StageInset {
 internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPlace) {
     val book = model.book
     val touched by rememberUpdatedState(place.onTouch)
-    val hovered by rememberUpdatedState(place.onHover)
     val colors = BaanderTheme.colors
     val covered = place.covered
     Box(
@@ -77,12 +75,7 @@ internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPl
             // The engine takes what the hands do. This only hears that they are there.
             .pointerInput(model) {
                 awaitPointerEventScope {
-                    while (true) {
-                        for (change in awaitPointerEvent(PointerEventPass.Initial).changes) {
-                            if (change.changedToDownIgnoreConsumed()) touched()
-                            else if (change.type == PointerType.Mouse && !change.pressed && !change.previousPressed) hovered()
-                        }
-                    }
+                    while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDownIgnoreConsumed() }) touched()
                 }
             }
             // A screen reader says the place after each turn.

@@ -22,9 +22,11 @@ import app.baander.await
 import app.baander.awaitPictures
 import app.baander.checkAccessibility
 import app.baander.hold
+import app.baander.openSearch
 import app.baander.press
 import app.baander.pressTab
 import app.baander.putCameraAtTheLeft
+import app.baander.readOn
 import app.baander.reading.SampleReading.Companion.NOTE
 import app.baander.search.answerSearches
 import app.baander.turnOnScreenReader
@@ -56,7 +58,10 @@ private fun SampleReading.highlightSome() {
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class ReadingScreenshotTest(private val page: Sample, private val screen: Screen, private val isDark: Boolean, private val textSize: Int) {
     enum class Screen(val size: String) {
-        Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port"), PhoneSideways("w892dp-h412dp-land")
+        Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port"), PhoneSideways("w892dp-h412dp-land"),
+
+        /** So long that the panel has its place beside the pages. */
+        LongPhoneSideways("w932dp-h430dp-land"),
     }
 
     /** How a page comes about: what is pressed, what tells that it is there, and what the core says besides the sample. */
@@ -84,7 +89,8 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         }),
         IssueMenu("Mark as unread", { hold("Harbour Weekly") }),
         Reader("of 64", { press("Harbour Weekly") }),
-        ReaderAtRest(SampleReading.headlineOf(12), { press("Harbour Weekly") }),
+        ReaderWithAScreenReader("of 64", { press("Harbour Weekly") }),
+        ReaderAtRest(SampleReading.headlineOf(12), { press("Harbour Weekly") }, { controlsRest = 3_000 }),
         ReaderFailed("This page could not be loaded.", { press("Harbour Weekly") }, { failed += 12 }),
         ReaderPairFailed("These pages could not be loaded.", { press("Harbour Weekly") }, { failed += 12..13 }),
         ReaderSmallPicture("of 64", { press("Harbour Weekly") }, {
@@ -93,7 +99,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         }),
         ReaderDrawing("Drawing page 12…", { press("Harbour Weekly") }, { undrawn[12] = false }),
         ReaderUnreadable("Try again", { press("Harbour Weekly") }, { problems["harbour-53"] = "File not available" }),
-        ReaderBookmarked("Next issue: 7 January 2027", { press("Harbour Weekly"); press("Next page") }, {
+        ReaderBookmarked("Next issue: 7 January 2027", { press("Harbour Weekly"); readOn() }, {
             pages["harbour-53"] = 63
             bookmarks.getValue("harbour-53")[64] = ""
         }),
@@ -140,6 +146,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         ReaderFinds("of 64", { find("harbour library"); press("Page 12") }, opened = Page.Reader("harbour-53", 12, "harbour library")),
         ReaderHighlightRows("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { highlightSome() }),
         ReaderView("Two where they fit", { press("Harbour Weekly"); press("View") }, { view["paper"] = "warm" }),
+        ReaderViewOfAnEnlargedPage("Size, 250\u00a0%", { press("Harbour Weekly"); press("View") }, { zoomTo(2.5) }),
         ReaderWarm("of 64", { press("Harbour Weekly") }, { view["paper"] = "warm" }),
         ReaderDimmed("of 64", { press("Harbour Weekly") }, { view["paper"] = "dimmed" }),
         ReaderInverted("of 64", { press("Harbour Weekly") }, { view["paper"] = "inverted" }),
@@ -153,8 +160,8 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             pages["tales-0"] = 40
         }),
         Comics("4 issues, 4 unread", { pressTab("All titles"); press("Sample Tales") }, { addTales() }),
-        ReaderSearch("8 pages", { press("Harbour Weekly"); press("Search this issue"); find("harbour") }),
-        ReaderSearchWithoutText("No words of this issue can be searched so far.", { press("Harbour Weekly"); press("Search this issue") }, { hasText = false }),
+        ReaderSearch("8 pages", { press("Harbour Weekly"); openSearch(); find("harbour") }),
+        ReaderSearchWithoutText("No words of this issue can be searched so far.", { press("Harbour Weekly"); openSearch() }, { hasText = false }),
         Highlights("Page 48", { pressTab("Bookmarks") }, { highlightSome() }),
         Bookmarks("Page 48", { pressTab("Bookmarks") }),
         BookmarksNone("No bookmarks yet", { pressTab("Bookmarks") }, { bookmarks.clear() }),
@@ -173,11 +180,12 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
 
     @Test
     fun thePageLooksAsRecorded() {
-        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if (screen == Screen.Phone || screen == Screen.PhoneSideways) "hdpi" else "mdpi"}")
+        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if ("Phone" in screen.name) "hdpi" else "mdpi"}")
         RuntimeEnvironment.setFontScale(textSize / 100f)
-        if (page != Sample.ReaderAtRest) compose.activity.turnOnScreenReader()
+        if (page == Sample.ReaderWithAScreenReader) compose.activity.turnOnScreenReader()
         val app = TestApp()
-        SampleReading(app.core).apply(page.prepare).into(app)
+        // However long a slow computer takes, the controls are there.
+        SampleReading(app.core).apply { controlsRest = 3_600_000 }.apply(page.prepare).into(app)
         SampleLibrary.answerSearches(app)
         compose.setContent { app.Content() }
         compose.await("Recently played")
@@ -213,6 +221,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
                 Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
                 Sample.ReaderSelection, Sample.ReaderHighlights, Sample.ReaderHighlightOpen, Sample.ReaderHighlightRows, Sample.Highlights,
                 Sample.PublicationReadAll, Sample.ReaderComic, Sample.ReaderComicPages, Sample.ReaderPairFailed, Sample.ReaderSmallPicture,
+                Sample.ReaderAfterAJump, Sample.ReaderWithAScreenReader,
             )
         private val inLargeText =
             listOf(
@@ -230,6 +239,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
                 inLargeText.map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
                 listOf(Sample.Comics to Screen.UprightTablet, Sample.ReaderPages to Screen.UprightTablet, Sample.ReaderPages to Screen.PhoneSideways)
                     .flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
+                listOf(Sample.Reader, Sample.ReaderPages, Sample.ReaderAfterAJump, Sample.ReaderView).map { arrayOf<Any>(it, Screen.LongPhoneSideways, true, 100) } +
                 listOf(Sample.Reader, Sample.ReaderSearch).flatMap {
                     listOf(arrayOf<Any>(it, Screen.Tablet, true, 200), arrayOf<Any>(it, Screen.UprightTablet, true, 100))
                 }

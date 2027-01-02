@@ -27,6 +27,7 @@ import androidx.compose.ui.test.pressKey
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
+import app.baander.openSearch
 import app.baander.press
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
@@ -62,7 +63,7 @@ class ReaderSearchTest {
         compose.press("Reading")
         compose.press("Harbour Weekly")
         awaitPages(shown)
-        compose.press("Search this issue")
+        compose.openSearch()
     }
 
     private fun find(words: String) {
@@ -85,7 +86,7 @@ class ReaderSearchTest {
         compose.awaitGone("8 pages")
 
         // The words and the place in the list stay, and nobody's keyboard covers it.
-        compose.press("Search this issue")
+        compose.openSearch()
         compose.onNodeWithText("8 pages").assertIsDisplayed()
         field.assertTextContains("harbour")
         field.assertIsNotFocused()
@@ -112,7 +113,7 @@ class ReaderSearchTest {
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToNode(hasText("Page 63"))
         compose.press("Close")
-        compose.press("Search this issue")
+        compose.openSearch()
         compose.onNodeWithText("Page 63", substring = false).assertIsDisplayed()
         field.performTextClearance()
         find("the harbour")

@@ -25,6 +25,7 @@ import app.baander.await
 import app.baander.awaitPictures
 import app.baander.checkAccessibility
 import app.baander.hold
+import app.baander.openSearch
 import app.baander.press
 import app.baander.pressTab
 import app.baander.putCameraAtTheLeft
@@ -56,7 +57,10 @@ private fun ComposeTestRule.chooseBooks() = onAllNodes(hasText("Books") and isSe
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class BooksScreenshotTest(private val page: Sample, private val screen: Screen, private val isDark: Boolean, private val textSize: Int) {
     enum class Screen(val size: String) {
-        Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port"), PhoneSideways("w892dp-h412dp-land")
+        Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port"), PhoneSideways("w892dp-h412dp-land"),
+
+        /** So long that the panel has its place beside the pages. */
+        LongPhoneSideways("w932dp-h430dp-land"),
     }
 
     /** How a page comes about: what is pressed, what tells that it is there, and what the sample does before and after that. */
@@ -75,6 +79,7 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
         BookProtected("This book cannot be opened.", { pressTab("Books"); scrollTo("The Locked Chest"); press("The Locked Chest") }),
         Menu("Add to favorites", { hold("The Lighthouse Keeper") }),
         Reader("12 minutes left in this chapter", { openKeeper() }),
+        ReaderWithAScreenReader("12 minutes left in this chapter", { openKeeper() }),
         ReaderBookmarked("22\u00a0%", { openKeeper() }, prepare = { pages["keeper"] = 9 }),
         ReaderInverted("12 minutes left in this chapter", { openKeeper() }, prepare = {
             view["paper"] = "inverted"
@@ -89,8 +94,8 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
         ReaderOldBrowser("Books need an update", { openKeeper() }, prepare = { browser = BrowserProblem("com.google.android.webview", "Android System WebView", "120") }),
         ReaderContents("Part Two", { openKeeper(); press("Contents and bookmarks") }),
         ReaderBookmarks("Read this to Ove", { openKeeper(); press("Contents and bookmarks"); press("Bookmarks") }),
-        ReaderSearch("4 finds", { openKeeper(); press("Search this book"); find("the lamp") }),
-        ReaderAfterAJump("Back to The Road North, 30\u00a0%", { openKeeper(); press("Contents and bookmarks"); press("The Bridge") }),
+        ReaderSearch("4 finds", { openKeeper(); openSearch("Contents and bookmarks"); find("the lamp") }),
+        ReaderAfterAJump("50\u00a0%", { openKeeper(); press("Contents and bookmarks"); press("The Bridge") }),
         ReaderSlider("12 minutes left in this chapter", {
             openKeeper()
             await("12 minutes left in this chapter")
@@ -123,12 +128,13 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
 
     @Test
     fun thePageLooksAsRecorded() {
-        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if (screen == Screen.Phone || screen == Screen.PhoneSideways) "hdpi" else "mdpi"}")
+        RuntimeEnvironment.setQualifiers("en-rUS-${screen.size}-${if (isDark) "night" else "notnight"}-${if ("Phone" in screen.name) "hdpi" else "mdpi"}")
         RuntimeEnvironment.setFontScale(textSize / 100f)
-        compose.activity.turnOnScreenReader()
+        if (page == Sample.ReaderWithAScreenReader) compose.activity.turnOnScreenReader()
         val app = TestApp()
         if (page.hasIssues) SampleReading(app.core).into(app)
-        val books = SampleBooks(app.core).apply(page.prepare).also { it.into(app, page.hasIssues) }
+        // However long a slow computer takes, the controls are there.
+        val books = SampleBooks(app.core).apply { controlsRest = 3_600_000 }.apply(page.prepare).also { it.into(app, page.hasIssues) }
         SampleLibrary.answerSearches(app)
         compose.setContent { books.Content(app) }
         compose.await("Recently played")
@@ -147,6 +153,7 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
         private val onTablet = listOf(
             Sample.Home, Sample.Books, Sample.AllBooks, Sample.Book, Sample.BookDetails, Sample.Reader, Sample.ReaderBookmarked, Sample.ReaderPreparing, Sample.ReaderContents,
             Sample.ReaderSearch, Sample.ReaderSlider, Sample.ReaderSelection, Sample.ReaderNote, Sample.ReaderLink, Sample.ReaderView, Sample.Search, Sample.Bookmarks,
+            Sample.ReaderAfterAJump,
         )
         private val inLargeText = listOf(
             Sample.Home, Sample.Books, Sample.AllBooks, Sample.Book, Sample.BookDetails, Sample.Reader, Sample.ReaderPreparing, Sample.ReaderContents, Sample.ReaderBookmarks,
@@ -160,7 +167,8 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
             return usual.flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
                 inLargeText.map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
                 listOf(Sample.Reader, Sample.ReaderContents, Sample.Books).map { arrayOf<Any>(it, Screen.UprightTablet, true, 100) } +
-                listOf(arrayOf<Any>(Sample.ReaderContents, Screen.PhoneSideways, true, 100))
+                listOf(arrayOf<Any>(Sample.ReaderContents, Screen.PhoneSideways, true, 100)) +
+                listOf(Sample.Reader, Sample.ReaderContents, Sample.ReaderAfterAJump, Sample.ReaderView).map { arrayOf<Any>(it, Screen.LongPhoneSideways, true, 100) }
         }
     }
 }

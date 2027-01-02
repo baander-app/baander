@@ -20,10 +20,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -36,6 +41,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -44,12 +50,16 @@ import androidx.compose.ui.test.performTrackpadInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.Lifecycle
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
-import app.baander.playing.SamplePlaying.showSong
+import app.baander.barWith
+import app.baander.openSearch
 import app.baander.pictureOfTop
+import app.baander.playing.SamplePlaying.showSong
 import app.baander.press
 import app.baander.readingOrder
 import app.baander.takes
@@ -261,6 +271,80 @@ class ReaderFlowTest {
         button("Search this issue").assertDoesNotExist()
     }
 
+    private val upperBar get() = compose.barWith("Back").getUnclippedBoundsInRoot()
+    private val lowerBar get() = compose.barWith("Page number").getUnclippedBoundsInRoot()
+
+    @Test
+    @Config(qualifiers = "w932dp-h430dp-land-mdpi")
+    fun onAPhoneHeldSidewaysTheBarsLeaveThePagesTheirRoom() {
+        reading.controlsRest = 3_600_000
+        open(shown = "Pages 12 and 13 of 64")
+        for (panel in listOf("closed", "open")) {
+            assertEquals("With the panel $panel", 88f, (upperBar.height + lowerBar.height).value, 0.01f)
+            // What a finger presses reaches over the page beside its bar.
+            for (name in listOf("Back", "Pages and bookmarks", "Page", "Page number")) button(name).assertHeightIsAtLeast(48.dp)
+            if (panel == "closed") compose.press("Pages and bookmarks")
+        }
+        assertEquals(612.dp, lowerBar.width)
+    }
+
+    @Test
+    fun anUprightPhoneHasTheTitleInThePlaceOfTheSearch() {
+        open()
+        button("Search this issue").assertDoesNotExist()
+        compose.openSearch()
+        compose.onNodeWithContentDescription("Words on the pages").assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun aWideUpperBarHasWords() {
+        open(shown = "Pages 12 and 13 of 64")
+        for (word in listOf("Search", "Pages", "View")) compose.onNode(hasText(word) and hasClickAction()).assertIsDisplayed()
+        compose.press("Search this issue")
+        button("Search this issue").assertIsOn()
+        button("Pages and bookmarks").assertIsOff()
+    }
+
+    @Test
+    fun onAPhoneTheWayBackStandsAboveTheLowerBar() {
+        open()
+        compose.press("Pages and bookmarks")
+        compose.press("Page 14")
+        awaitPages("Page 14 of 64")
+        val back = compose.onNodeWithText("Back to page 12").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$back over $lowerBar", back.bottom <= lowerBar.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun whereThereIsRoomItStandsInTheLowerBarAndTheSliderKeepsItsLength() {
+        open(shown = "Pages 12 and 13 of 64")
+        val slider = button("Page").getUnclippedBoundsInRoot()
+        compose.press("Pages and bookmarks")
+        compose.press("Page 14")
+        awaitPages("Pages 14 and 15 of 64")
+        compose.press("Pages and bookmarks")
+        val back = compose.onNodeWithText("Back to page 12").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$back in $lowerBar", back.top >= lowerBar.top && back.right <= slider.left)
+        assertEquals(slider, button("Page").getUnclippedBoundsInRoot())
+        compose.press("Back to page 12")
+        awaitPages("Pages 12 and 13 of 64")
+    }
+
+    @Test
+    fun anEnlargedPageHasNoSizeThatIsChosenAndTheChosenOneLeadsBack() {
+        open()
+        compose.press("View")
+        compose.onNodeWithText("Fit page").assertIsSelected()
+        reading.zoomTo(1.56)
+        compose.await("Size, 156\u00a0%")
+        for (size in listOf("Fit page", "Fit width")) compose.onNodeWithText(size).assertIsNotSelected()
+        compose.onNodeWithText("Fit page").performScrollTo().performClick()
+        assertEquals("""{"fit":"page"}""", core.last("reading.setView"))
+        compose.onNodeWithText("Inverted, photos too").assertExists()
+    }
+
     private fun TouchInjectionScope.swipeFromTheEdge(ends: () -> Unit) {
         down(centerRight.copy(x = right - 20.dp.toPx()))
         repeat(4) { moveBy(Offset(-40.dp.toPx(), 0f)) }
@@ -309,12 +393,66 @@ class ReaderFlowTest {
     @Test
     fun aFingerOnTheControlsKeepsThemThere() {
         open()
-        repeat(3) {
+        for (button in listOf("Bookmark page 12", "Remove the bookmark of page 12", "Bookmark page 12")) {
             compose.mainClock.advanceTimeBy(1_500)
-            compose.press("Next page")
+            compose.press(button)
         }
-        awaitPages("Page 15 of 64")
-        assertTrue(isThere("Next page"))
+        assertTrue(isThere("View"))
+    }
+
+    @Test
+    fun aMouseThatRestsOnAControlKeepsThemThere() {
+        open()
+        button("View").performMouseInput { moveTo(center) }
+        letControlsRest()
+        letControlsRest()
+        assertTrue(isThere("View"))
+        pages("Page 12 of 64").performMouseInput { moveTo(center) }
+        letControlsRest()
+        assertFalse(isThere("View"))
+    }
+
+    /** Whether the button for a turn is drawn, which is dark, over the white edge of the page. */
+    private fun isSeen(name: String): Boolean {
+        compose.waitForIdle()
+        val place = button(name).fetchSemanticsNode().boundsInRoot
+        val window = compose.activity.window.decorView.width
+        val edge = if (place.center.x < window / 2) place.left + 6 else place.right - 6
+        fun isWhite(y: Int) = compose.pictureOfTop().getPixel(edge.toInt(), y) == Color.WHITE
+        compose.waitUntil("the page", 10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            isWhite(place.top.toInt() - 20)
+        }
+        return !isWhite(place.center.y.toInt())
+    }
+
+    @Test
+    fun aFingerFindsThePageInThePlaceOfTheButtonsThatTurn() {
+        reading.controlsRest = 3_600_000
+        open()
+        for (name in listOf("Previous page", "Next page")) {
+            val place = button(name).fetchSemanticsNode().boundsInRoot
+            pages("Page 12 of 64").performTouchInput { click(place.center) }
+        }
+        assertEquals("Both are for the core.", listOf("down", "up", "down", "up"), phases())
+        assertEquals(null, core.last("reading.turn"))
+    }
+
+    @Test
+    fun aButtonThatTurnsShowsForTheFocusAndForAMouseAtItsSide() {
+        reading.controlsRest = 3_600_000
+        open()
+        assertEquals(listOf(false, false), listOf("Previous page", "Next page").map(::isSeen))
+        button("Next page").performSemanticsAction(SemanticsActions.RequestFocus)
+        assertEquals(listOf(false, true), listOf("Previous page", "Next page").map(::isSeen))
+        button("Next page").performKeyInput { pressKey(Key.Enter) }
+        awaitPages("Page 13 of 64")
+        pages("Page 13 of 64").performMouseInput { moveTo(centerLeft + Offset(20f, 0f)) }
+        compose.waitForIdle()
+        assertTrue(isSeen("Previous page"))
+        button("Previous page").performMouseInput { click(center) }
+        awaitPages("Page 12 of 64")
+        assertEquals("The press is not one on the page.", emptyList<String>(), phases())
     }
 
     @Test
@@ -345,7 +483,7 @@ class ReaderFlowTest {
     fun theUpperBarOfANarrowPhoneKeepsOneRow() {
         compose.activity.turnOnScreenReader()
         open(textSize = 2f)
-        val controls = listOf("Back", "Bookmark page 12", "Search this issue", "Pages and bookmarks", "View").map {
+        val controls = listOf("Back", "Bookmark page 12", "Pages and bookmarks", "View").map {
             compose.onNodeWithContentDescription(it).assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
         }
         assertEquals("in one row", 1, controls.map { it.top }.distinct().size)

@@ -158,10 +158,11 @@ class ReaderOnDeviceTest {
         compose.await("2 pages in 1 issue")
         assertEquals("The last page was only looked at.", emptyList<String>(), positions)
 
-        // The list of the open issue comes with the button in its bar.
+        // The list of the open issue is a part of its panel.
         compose.onNode(hasText("Page 12") and hasClickAction()).performClick()
         awaitPages("Page 12 of $PAGES")
-        compose.onNodeWithContentDescription("Search this issue").performClick()
+        press("Pages and bookmarks", "Page 12 of $PAGES")
+        compose.onNode(hasText("Search") and isSelectable()).performClick()
         compose.onNodeWithContentDescription("Words on the pages").performTextInput("quay")
         compose.onNodeWithContentDescription("Search the pages").performClick()
         compose.await("1 page")

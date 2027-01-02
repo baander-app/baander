@@ -86,7 +86,7 @@ fun Field(
     val interactions = rememberInteractions()
     BasicTextField(
         state,
-        modifier = modifier.fieldSemantics(label, showLabel, error).then(if (lines > 1) Modifier.leftByTab() else Modifier),
+        modifier = modifier.reaching(LocalReach.current).fieldSemantics(label, showLabel, error).then(if (lines > 1) Modifier.leftByTab() else Modifier),
         textStyle = inputStyle(),
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onSubmit?.let { submit -> KeyboardActionHandler { submit() } },
@@ -199,6 +199,9 @@ private fun Modifier.fieldSemantics(label: String, showLabel: Boolean, error: St
     if (error != null) error(error)
 }
 
+/** Between the frame of a field and the edges of a low bar around it. */
+private val LowBarGap = 4.dp
+
 @Composable
 private fun FieldFrame(
     interactions: MutableInteractionSource,
@@ -210,12 +213,14 @@ private fun FieldFrame(
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors
-    Column {
+    val reach = LocalReach.current
+    val isInLowBar = reach != Reach.None
+    Column(if (isInLowBar) Modifier.within(reach).padding(vertical = LowBarGap) else Modifier) {
         if (label != null) Text(label, TextRole.BodySm, Modifier.padding(bottom = 6.dp), weight = 500)
         Row(
             Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = minHeight)
+                .defaultMinSize(minHeight = if (isInLowBar) LowBarHeight - LowBarGap * 2 else minHeight)
                 .states(interactions, Look.of(colors, rest = colors.background).copy(hover = colors.background, pressed = colors.background))
                 .edge(colors.inputBoundary, RoundedCornerShape(Radius.Md))
                 .padding(start = 14.dp, end = if (endsInButton) 0.dp else 14.dp),

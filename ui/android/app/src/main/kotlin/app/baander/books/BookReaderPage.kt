@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.baander.Page
 import app.baander.Personal
@@ -70,9 +72,10 @@ import app.baander.reading.PanelTab
 import app.baander.reading.PanelWidth
 import app.baander.reading.ReaderBar
 import app.baander.reading.ReaderFrame
+import app.baander.reading.ReaderRoom
 import app.baander.reading.ReaderTitle
-import app.baander.reading.WaysOn
 import app.baander.reading.edgeAtEnd
+import app.baander.reading.edgesOfScreen
 import app.baander.reading.isPanelOver
 import app.baander.reading.readAsPart
 import app.baander.start.ObstaclePage
@@ -125,22 +128,31 @@ fun BookReaderPage(page: Page.BookReader, personal: Personal, onBack: () -> Unit
 private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: Personal, onBack: () -> Unit, onFind: (String) -> Unit) {
     val book = model.book
     val pixels = LocalDensity.current.density
-    var width by remember { mutableStateOf(0f) }
+    var window by remember { mutableStateOf(IntSize.Zero) }
+    val width = (window.width / pixels).dp
     var openTab by rememberSaveable { mutableStateOf(PanelTab.Search.takeIf { page.listsFinds }) }
     var isChoosingView by rememberSaveable { mutableStateOf(false) }
     // The engine has yet to show something, and there is nothing to use the controls for.
     val isWaiting = !book.isReading || book.pages.isEmpty() && book.failedText.isEmpty()
-    val isOver = isPanelOver((width / pixels).dp)
+    val isOver = isPanelOver(width)
     val beside = if (openTab != null && !isWaiting && !isOver) PanelWidth + edgeAtEnd else 0.dp
     val panel = PanelPlace(PanelTab.OfBook, openTab.takeUnless { isWaiting }, { openTab = it }, book.view.panel, isOver, beside)
     val bookmarks = rememberLazyListState()
     val finds = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val inset = stageInset(hasPanel = beside > 0.dp)
-    Box(Modifier.fillMaxSize().onSizeChanged { width = it.width.toFloat() }) {
+    val room = ReaderRoom(width - beside, (window.height / pixels).dp)
+    // The words end above the bar also where that grows with a large text. It never lets go of the room, which would move them.
+    val expectedBar = expectedBarHeight(room)
+    var bar by remember(expectedBar) { mutableStateOf(expectedBar) }
+    val pagesWidth = width - beside - inset.left - inset.right
+    val roomBelow = if (room.isNarrow) edgesOfScreen.asPaddingValues().calculateBottomPadding() - inset.bottom + bar + AboveBar else 0.dp
+    LaunchedEffect(model, pagesWidth, roomBelow) { if (pagesWidth > 0.dp) model.resize(pagesWidth.value, roomBelow.value) }
+    Box(Modifier.fillMaxSize().onSizeChanged { window = it }) {
         ReaderFrame(
             model,
             personal,
+            room,
             panel,
             ReaderBar(book.bookmark.label, book.bookmark.set, R.string.book_search, R.string.book_panel, onView = { isChoosingView = true }).takeUnless { isWaiting },
             onBack,
@@ -153,12 +165,12 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
                 if (isWaiting) Opening(book)
             },
             barPlace = { _, free -> book.selection?.let { BarPlace(it.box.inStage(this, inset, below = if (it.isHighlight) 0f else KNOB), emptyList(), free) } },
-            waysOn = { controls, modifier -> WaysOn(book.returnLabel, model::goBack, controls, modifier) },
-            bottomBar = { _, modifier -> if (!isWaiting) PlaceBar(model, modifier) },
+            waysOn = { _, _ -> },
+            bottomBar = { _, modifier -> if (!isWaiting) PlaceBar(model, room, modifier) { if (it > bar + 1.dp) bar = it } },
             over = { free, onDone ->
                 if (book.failedText.isNotEmpty()) FailedPart(book.failedText, model::retrySections)
                 BackHandler(book.note != null, model::closeNote)
-                book.note?.let { NoteOver(it, book.book?.text("language").orEmpty(), width / pixels < NoteBesideFrom.value, inset, free, model, onDone) }
+                book.note?.let { NoteOver(it, book.book?.text("language").orEmpty(), width < NoteBesideFrom, inset, free, model, onDone) }
             },
         ) { tab, onChosen, first, end ->
             val choose = { place: Item? ->
@@ -192,6 +204,9 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
         }, stringResource(R.string.cancel), model::closeLink)
     }
 }
+
+/** Between the last line of a page and the bar below it. */
+private val AboveBar = 12.dp
 
 /** An engine puts the knobs of its handles below the last line of selected words, in dp. */
 private const val KNOB = 16f

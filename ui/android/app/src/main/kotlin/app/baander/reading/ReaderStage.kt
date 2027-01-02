@@ -72,8 +72,8 @@ import kotlin.math.roundToInt
 
 /**
  * The pages of the open issue where the client core places them, with those beside them for a finger to pull in. It hands
- * on what the fingers do, and says when one [begins][onTouch] and when a mouse [hovers][onHover]. The bar over the upper edge
- * has [covered] so much, and the handles of selected words stand in what is [free] of the window.
+ * on what the fingers do, and says when one [begins][onTouch]. The bar over the upper edge has [covered] so much, and the handles
+ * of selected words stand in what is [free] of the window.
  */
 @Composable
 internal fun ReaderStage(
@@ -82,18 +82,16 @@ internal fun ReaderStage(
     free: Density.(IntSize) -> Rect,
     modifier: Modifier,
     onTouch: () -> Unit,
-    onHover: () -> Unit,
     onOpen: (key: String) -> Unit,
 ) {
     val reader = model.reader
     val touched by rememberUpdatedState(onTouch)
-    val hovered by rememberUpdatedState(onHover)
     val currentFree by rememberUpdatedState(free)
     val colors = BaanderTheme.colors
     Box(
         modifier
             .pointerInput(model) {
-                awaitPointerEventScope { followFingers(model, handles = { handlesIn(model.reader, currentFree(size)) }, { touched() }, { hovered() }) }
+                awaitPointerEventScope { followFingers(model, handles = { handlesIn(model.reader, currentFree(size)) }, { touched() }) }
             }
             .drawWithContent {
                 drawContent()
@@ -143,7 +141,7 @@ private const val NOTCH = 100f
  * Tells the core of each finger and of the wheel, and the core decides what they mean. A finger that takes one of the
  * [handles] moves that, and nothing else.
  */
-private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, handles: () -> List<Handle>, onTouch: () -> Unit, onHover: () -> Unit) {
+private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, handles: () -> List<Handle>, onTouch: () -> Unit) {
     val fingers = mutableSetOf<PointerId>()
     var held: Pair<PointerId, HandleEnd>? = null
     fun tell(phase: String, change: PointerInputChange) = model.touch(
@@ -165,7 +163,6 @@ private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, han
             continue
         }
         for (change in event.changes) {
-            if (change.type == PointerType.Mouse && !change.pressed && !change.previousPressed) onHover()
             val holding = held?.takeIf { it.first == change.id }?.second
             if (holding != null) {
                 if (change.changedToUpIgnoreConsumed()) {

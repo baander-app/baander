@@ -16,6 +16,7 @@ import app.baander.core.parametersOf
 import app.baander.core.perform
 import app.baander.core.shown
 import app.baander.core.watch
+import app.baander.reading.MouseOverPages
 import app.baander.reading.PagesModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,7 @@ class BookReaderModel(
     var book by mutableStateOf(OpenBook())
         private set
     override val pages get() = book
+    override val mouse = MouseOverPages(core, scope)
     var contents by mutableStateOf(Contents())
         private set
 
@@ -136,6 +138,12 @@ class BookReaderModel(
             isSeen = false
             watched.hide()
         }
+    }
+
+    /** The [width] of the pages in dp, and how much of their lower edge the words have to leave to the controls. */
+    suspend fun resize(width: Float, roomBelow: Float) {
+        begun.await()
+        perform("resize", "width" to width, "roomBelow" to roomBelow)
     }
 
     override fun cover(isCovered: Boolean) = act("cover", "covered" to isCovered)

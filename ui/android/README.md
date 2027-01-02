@@ -406,6 +406,16 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **Window.** The controls and Android's bars go away together, and come back on the last page, where the way to the next
   issue is among them. Back closes the panel, then makes a zoomed page fit, and then leaves the reader. It never leads
   back a page.
+- **Bars.** `ReaderRoom` says how much room the pages have. From 720 dp on the lower bar has everything in one row, and the
+  way back after a jump stands at its start. In a window lower than 480 dp both bars are 44 dp high. Their controls stand
+  `InLowBar` and take presses on the 4 dp of the page beside it, since a finger needs 48.
+- **Words and icons.** Where the panel stands beside the pages, the buttons of the upper bar are words. In narrow pages the
+  search has none, because it is a tab of the panel and the title needs the room.
+- **Buttons that turn.** A finger taps and swipes, so a `QuietButton` shows only for a screen reader, for the focus and while
+  a mouse is at its side. Until then it takes no press from the page. The core says with `reader.pointer` where that side
+  begins, and whether the way of the mouse brings the controls. They stay while it rests on one of them.
+- **View.** `ViewSheet` and `BookViewSheet` have the same rows of choices. The sheet takes 70 % of the height at most and
+  darkens nothing, because the page shows each choice.
 - **Panel.** `ReaderPanel` has the small pictures of all pages, the bookmarks and the search. It stands beside the pages,
   which tell the core their smaller room. Where the window has less than 880 dp, they would keep less than 560 dp, and the
   panel covers them. `isPanelOver` decides that for issues and books, and leaves out what Android's bars and the camera take
@@ -504,6 +514,9 @@ no sections for those: `LibraryModel.sectionsOf` says which ones it has.
   keeps that gesture away from them.
 - **Boxes.** The core gives them in dp from the corner of the browser view, which keeps clear of the camera. `inStage` turns
   them into pixels of the window.
+- **Lower bar.** In pages narrower than 720 dp it has two rows, and `books.resize` tells the core how high it is, so that the
+  words end above it. That height only grows while the book is open, since every change lays the pages out anew. The second
+  row has the chapter, or after a jump the way back, whose share is never cut.
 - **Text size.** Android would have the browser view enlarge text by the person's own size, on top of what the engine does, so
   `textZoom` is 100. The core gets the person's size as `systemTextSize` instead, and with `books.setSystemTextSize` when it
   changes while a book is open. It counts until they choose a size for books.
@@ -678,7 +691,9 @@ Roborazzi compares the result with the pictures in `src/test/screenshots` of eac
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
 on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines, books,
 audiobooks, podcasts and notifications on tablets in both looks, and those of a TV. The panel of an open issue and of an open
-book is also there on a phone held sideways, for which `putCameraAtTheLeft` tells the window of a camera. The library with a
+book is also there on a phone held sideways, for which `putCameraAtTheLeft` tells the window of a camera, and the bars of both
+on a longer one without a camera, where the panel stands beside the pages. Pictures of a reader show what a finger sees.
+`ReaderWithAScreenReader` has the buttons that turn. The library with a
 song that plays is there on a tablet and an open foldable in both directions and on a phone held sideways, and the page of a film on an upright and a turned phone
 and on a tablet. `check` fails when a picture differs, and `build/outputs/roborazzi` of the module then holds the old
 and the new one side by side.

@@ -34,8 +34,9 @@ data class OpenBook(
     override val leftTurn: Reader.Turn = Reader.Turn(),
     override val rightTurn: Reader.Turn = Reader.Turn(),
     val bookmark: Bookmark = Bookmark(),
-    /** "Back to The Road North, 38 %", or nothing without a jump. */
-    val returnLabel: String = "",
+    /** "Back to The Road North" and ", 38 %", or nothing without a jump. */
+    val returnStart: String = "",
+    val returnEnd: String = "",
     /** The member has read on from where the book opened. */
     val turned: Boolean = false,
     val view: View = View(),

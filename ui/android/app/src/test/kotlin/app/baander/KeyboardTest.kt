@@ -429,8 +429,8 @@ class KeyboardTest {
 
         tab()
         assertTrue(isShown())
-        val controls = 
-            listOf("Back", "Bookmark page 14", "Search this issue", "Pages and bookmarks", "View", "Previous page", "Next page", "Page", "Page number")
+        val controls =
+            listOf("Back", "Bookmark page 14", "Pages and bookmarks", "View", "Previous page", "Next page", "Page", "Page number")
         assertEquals(listOf("Page 14 of 64") + controls, round())
         giveFocusTo("Next page")
         rest()
@@ -440,7 +440,9 @@ class KeyboardTest {
         assertEquals("Next page", focused)
 
         // Over the pages the search has the focus for itself, and gives it back to them.
-        giveFocusTo("Search this issue")
+        giveFocusTo("Pages and bookmarks")
+        enter()
+        giveFocusTo("Search")
         enter()
         val inPanel = listOf("Words on the pages", "Search the pages", "Pages", "Bookmarks", "Search", "Close")
         assertEquals(inPanel, round().map { it.substringBefore(" | ") })

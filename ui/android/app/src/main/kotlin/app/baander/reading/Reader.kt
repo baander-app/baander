@@ -67,6 +67,8 @@ data class Reader(
     /** The part of the panel that was open last on this device, see [PanelTab]. */
     val panel: String = "",
     val zoom: Double = 1.0,
+    /** "156 %" while a page is enlarged. No [fit] is the chosen one then, and each of them leads back. */
+    val zoomText: String = "",
     /** A page is larger than the window. */
     val movable: Boolean = false,
     /** The last change moves to its place, and is not there at once. */
@@ -266,6 +268,7 @@ class ReaderModel(
     var reader by mutableStateOf(Reader())
         private set
     override val pages get() = reader
+    override val mouse = MouseOverPages(core, scope)
 
     /** The search in this issue, which the core keeps until the issue is closed. */
     var search by mutableStateOf(ReaderSearch())

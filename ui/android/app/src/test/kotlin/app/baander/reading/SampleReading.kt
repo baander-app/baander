@@ -14,6 +14,7 @@ import app.baander.client.ClientFailure
 import app.baander.core.json
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
@@ -108,6 +109,9 @@ class SampleReading(private val core: FakeCore) {
     private var height = 0f
     var page = 1
     private var zoom = 1.0
+
+    /** How long the controls stay, in milliseconds. */
+    var controlsRest = 3_000
 
     /** How wide each page is by its height. */
     var aspect = A4
@@ -293,6 +297,7 @@ class SampleReading(private val core: FakeCore) {
             openHighlight = null
         }
         act("find") { words = it.text("q") }
+        answerMouse()
     }
 
     /** What the core does with the words of a headline. */
@@ -429,7 +434,7 @@ class SampleReading(private val core: FakeCore) {
             val id = asked.text("issueId")
             val rows = bookmarks[id].orEmpty().map { (page, note) -> page to mark(id, page, note, "Bookmark, page $page") } +
                 highlights.filter { it.issue == id }.map { it.page to highlight(it, labelOf(it)) }
-            marks(rows.sortedBy { it.first }.map { it.second }, "No bookmarks yet. Press Bookmark while you read a page.")
+            marks(rows.sortedBy { it.first }.map { it.second }, NO_MARKS)
         }
         serve("reading.allMarks") { asked ->
             val words = asked.text("q")
@@ -442,7 +447,7 @@ class SampleReading(private val core: FakeCore) {
                 val name = nameOf(issues.first { issue -> issue.id == it.issue })
                 highlight(it, "$name, ${labelOf(it)}", ""","issueName":"$name","coverUrl":"/fronts/${it.issue}"""")
             }
-            marks(rows, if (words.isEmpty()) "No bookmarks yet. Press Bookmark while you read a page." else "No bookmark has these words.")
+            marks(rows, if (words.isEmpty()) NO_MARKS else "No bookmark has these words.")
         }
         fun change(name: String, change: (id: String, page: Int, note: String?) -> String) = answer("reading.$name") { asked ->
             refusal?.let { throw ClientFailure(it, "server_error", 500) }
@@ -568,6 +573,7 @@ class SampleReading(private val core: FakeCore) {
     }
 
     private fun state(issue: Issue): String {
+        val zoomText = if (zoom > 1) "${(zoom * 100).roundToInt()}\u00a0%" else ""
         val problem = problems[issue.id]
         if (problem != null) return """{"status":"unreadable","issue":${row(issue)},"message":"$problem","mayRetry":${problem == "File not available"}}"""
         val all = spreads()
@@ -597,11 +603,11 @@ class SampleReading(private val core: FakeCore) {
             "leftTurn":${turn(isOn = issue.isMirrored)},"rightTurn":${turn(isOn = !issue.isMirrored)},"offersSearch":${offersSearch && !issue.isComic},
             "nextIssue":${neighbor(next, "Next issue")},"previousIssue":${neighbor(previous, "Previous issue")},
             ${view.entries.joinToString { (name, value) -> """"$name":"$value"""" }},"viewChoices":{$VIEW_CHOICES${if (offersDirection) DIRECTIONS else ""}},
-            "viewHeadings":{"layout":"Pages","direction":"Reading direction of this title","fit":"Size","paper":"Paper"},"noteLimit":2000,
-            "twoPages":$hasPairs,"shifted":$shifted,"fitsWidth":${view["fit"] == "width"},"zoom":$zoom,"movable":${zoom > 1},"settles":$settles,"taps":$taps,
+            "viewHeadings":{"layout":"Pages","direction":"Reading direction of this title","fit":"${listOf("Size", zoomText).filter { it.isNotEmpty() }.joinToString()}","paper":"Paper"},"noteLimit":2000,
+            "twoPages":$hasPairs,"shifted":$shifted,"fitsWidth":${view["fit"] == "width"},"zoom":$zoom,"zoomText":"$zoomText","movable":${zoom > 1},"settles":$settles,"taps":$taps,
             "selection":${selection()},"wordCursor":${cursor != null},"barAsked":$barAsked,"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
             "notice":{"count":${notice.first},"text":"${notice.second}"},"highlightColors":$COLORS,
-            "controlsRest":3000,"sheets":[${sheets.joinToString()}]}"""
+            "controlsRest":$controlsRest,"sheets":[${sheets.joinToString()}]}"""
     }
 
     private fun sheet(pages: List<Int>, side: Int, marked: Set<Int>): String {
@@ -676,6 +682,7 @@ class SampleReading(private val core: FakeCore) {
         private const val SMALL = 240
         private const val A4 = 210f / 297
         const val NOT_FOUND = "No page has these words"
+        const val NO_MARKS = "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them."
         const val LATE_TALE = "The Winter Special in Which the Lighthouse Goes for a Walk and Is Late for the Last Boat of the Year"
         const val NOTE = "Show Ghita the new reading room before we go to the harbour in the spring, and bring the old photographs of the ferry quay along"
 
@@ -688,7 +695,7 @@ class SampleReading(private val core: FakeCore) {
             ""","direction":[{"value":"leftToRight","label":"Left to right"},{"value":"rightToLeft","label":"Right to left"}]"""
         private const val VIEW_CHOICES = """"layout":[{"value":"automatic","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"}],
             "fit":[{"value":"page","label":"Fit page"},{"value":"width","label":"Fit width"}],
-            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted"}]"""
+            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted, photos too"}]"""
 
         /** The texts around a word that was found, one of them with what would be markup elsewhere. */
         private val PASSAGES = listOf(

@@ -32,6 +32,7 @@ import app.baander.hold
 import app.baander.press
 import app.baander.pressKey
 import app.baander.putCameraAtTheLeft
+import app.baander.readOn
 import app.baander.readingOrder
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
@@ -182,7 +183,7 @@ class ReaderPanelTest {
         open()
         compose.press("Pages and bookmarks")
         tab("Bookmarks").performClick()
-        compose.await("No bookmarks yet. Press Bookmark while you read a page.")
+        compose.await(SampleReading.NO_MARKS)
     }
 
     @Test
@@ -212,12 +213,12 @@ class ReaderPanelTest {
         compose.waitUntil(10_000) { core.last("reading.resize") == """{"width":960.0,"height":800.0,"pixelRatio":1.0}""" }
         assertEquals("Both pages are in sight.", 2, count(isSelected() and hasContentDescription("Page 1", substring = true)))
         compose.onNodeWithContentDescription("Pages and bookmarks").assertIsOn()
-        repeat(6) { compose.press("Next page") }
+        repeat(6) { compose.readOn() }
         awaitPages("Pages 24 and 25 of 64")
         compose.onNodeWithContentDescription("Page 24").assertIsDisplayed()
 
         compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(0)
-        repeat(2) { compose.press("Next page") }
+        repeat(2) { compose.readOn() }
         awaitPages("Pages 28 and 29 of 64")
         compose.onNodeWithContentDescription("Page 1").assertIsDisplayed()
         assertFalse(isThere("Page 28"))
@@ -337,14 +338,14 @@ class ReaderPanelTest {
     @Test
     fun afterAJumpOnePressLeadsBack() {
         open()
-        compose.press("Next page")
+        compose.readOn()
         awaitPages("Page 13 of 64")
         assertEquals(0, count(hasText("Back to page", substring = true)))
         compose.press("Pages and bookmarks")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(59)
         compose.press("Page 60")
         awaitPages("Page 60 of 64")
-        compose.press("Next page")
+        compose.readOn()
         compose.press("Back to page 13")
         assertEquals("{}", core.last("reading.goBack"))
         awaitPages("Page 13 of 64")
@@ -370,7 +371,7 @@ class ReaderPanelTest {
         reading.pages["harbour-53"] = 63
         open("Page 63 of 64")
         assertEquals(0, count(hasText("Next issue", substring = true)))
-        compose.press("Next page")
+        compose.readOn()
         compose.press("Next issue: 7 January 2027")
         compose.waitUntil(10_000) { openIssue() == "harbour-1" }
         awaitPages("Page 1 of 64")
@@ -401,9 +402,9 @@ class ReaderPanelTest {
         open()
         compose.press("View")
         compose.onNodeWithText("Two where they fit").assertIsSelected()
-        for (choice in listOf("Two pages", "Fit width", "Inverted")) compose.press(choice)
+        for (choice in listOf("Two pages", "Fit width", "Inverted, photos too")) compose.press(choice)
         assertEquals(listOf("""{"layout":"two"}""", """{"fit":"width"}""", """{"paper":"inverted"}"""), views())
-        for (choice in listOf("Two pages", "Fit width", "Inverted")) compose.onNodeWithText(choice).assertIsSelected()
+        for (choice in listOf("Two pages", "Fit width", "Inverted, photos too")) compose.onNodeWithText(choice).assertIsSelected()
         compose.press("Shift pairs")
         compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
         awaitPages("Pages 11 and 12 of 64")

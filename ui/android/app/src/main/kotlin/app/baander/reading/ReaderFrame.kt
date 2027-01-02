@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.areStatusBarsVisible
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -46,7 +46,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +76,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -91,24 +97,36 @@ import androidx.compose.ui.unit.dp
 import app.baander.Notices
 import app.baander.Personal
 import app.baander.R
+import app.baander.client.ClientFailure
+import app.baander.core.ClientCore
 import app.baander.core.Item
+import app.baander.core.call
+import app.baander.core.perform
 import app.baander.design.BaanderTheme
 import app.baander.design.BackBar
+import app.baander.design.BarButton
 import app.baander.design.Button
 import app.baander.design.ButtonKind
 import app.baander.design.IconButton
+import app.baander.design.InLowBar
+import app.baander.design.LowBarHeight
 import app.baander.design.Lucide
+import app.baander.design.QuietButton
 import app.baander.design.Radius
 import app.baander.design.Text
 import app.baander.design.TextRole
+import app.baander.design.WordButton
 import app.baander.design.below
 import app.baander.viewing.Controls
 import app.baander.viewing.SystemBars
 import app.baander.viewing.heightOf
+import app.baander.viewing.isScreenReaderOn
 import app.baander.viewing.keepsThere
 import app.baander.viewing.rememberControls
 import app.baander.viewing.rememberControlsTime
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** What the client core tells of every open reader, that of an issue as well as that of a book. */
 interface OpenPages {
@@ -155,6 +173,7 @@ interface Marked {
 /** What somebody does with the pages of an open reader, whatever they are from. */
 interface PagesModel {
     val pages: OpenPages
+    val mouse: MouseOverPages
 
     /** Whether something lies over all of the pages. The core counts no time that somebody looks at them meanwhile. */
     fun cover(isCovered: Boolean)
@@ -181,6 +200,64 @@ interface PagesModel {
     fun removeHighlight()
 }
 
+/** What the client core makes of a mouse over the pages of an open issue or book. */
+@Stable
+class MouseOverPages(private val core: ClientCore, private val scope: CoroutineScope) {
+    /** The side whose button for the turn it is near to, `left` or `right`, or nothing. */
+    var near by mutableStateOf("")
+        private set
+
+    /** Counts how often its way has asked for the controls. */
+    var wakes by mutableIntStateOf(0)
+        private set
+
+    /** It is at this place of pages that are so wide and high, all in dp. */
+    fun move(x: Float, y: Float, width: Float, height: Float, time: Long) = ask {
+        val answer = core.call<Item>("reader.pointer", "x" to x, "y" to y, "width" to width, "height" to height, "time" to time)
+        near = answer.text("near")
+        if (answer.isTrue("wakes")) wakes++
+    }
+
+    fun leave() = ask {
+        near = ""
+        core.perform("reader.pointerLeft")
+    }
+
+    private fun ask(question: suspend () -> Unit) {
+        scope.launch {
+            try {
+                question()
+            } catch (_: ClientFailure) {
+                // The core is on its way out, and the pages go with it.
+            }
+        }
+    }
+}
+
+/** Tells the [mouse] of every movement with its button up. */
+private fun Modifier.followedBy(mouse: MouseOverPages) = pointerInput(mouse) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
+            if (event.type == PointerEventType.Exit) {
+                mouse.leave()
+            } else if (!change.pressed && !change.previousPressed) {
+                mouse.move(change.position.x.toDp().value, change.position.y.toDp().value, size.width.toDp().value, size.height.toDp().value, change.uptimeMillis)
+            }
+        }
+    }
+}
+
+/** The room of the pages of an open reader, beside the panel where that takes some. */
+internal class ReaderRoom(width: Dp, height: Dp) {
+    /** Below this width the lower bar has no room for everything in one row. */
+    val isNarrow = width < 720.dp
+
+    /** As on a phone that is held sideways. Both bars are lower then, and have one row. */
+    val isLow = height > 0.dp && height < 480.dp
+}
+
 /**
  * The panel of an open reader: its [tabs], the open [tab] and the one that was open [last] on this device. It lies over the
  * pages, which [isOver] says, or takes so much room [beside] them.
@@ -192,7 +269,7 @@ internal class PanelPlace(
     val tab get() = wanted?.takeIf { it in tabs }
 }
 
-/** What is in the upper bar beside the title and the way back. Before the pages are there it is nothing. */
+/** What is in the upper bar beside the title and the way back: the names of its buttons. Before the pages are there it is nothing. */
 internal class ReaderBar(val bookmark: String, val isBookmarked: Boolean, @param:StringRes val search: Int, @param:StringRes val panel: Int, val onView: () -> Unit)
 
 /** The place of the pages below everything else, and what they tell the frame around them. */
@@ -204,7 +281,6 @@ internal class PagesPlace(
     val free: Density.(IntSize) -> Rect,
     /** A finger has begun something on the pages. */
     val onTouch: () -> Unit,
-    val onHover: () -> Unit,
     /** Somebody without a finger has opened a highlight. */
     val onAskBar: () -> Unit,
 )
@@ -219,6 +295,7 @@ internal class PagesPlace(
 internal fun ReaderFrame(
     model: PagesModel,
     personal: Personal,
+    room: ReaderRoom,
     panel: PanelPlace,
     bar: ReaderBar?,
     onBack: () -> Unit,
@@ -249,6 +326,7 @@ internal fun ReaderFrame(
     LaunchedEffect(areBarsThere) { if (areBarsThere) controls.touch() }
     LaunchedEffect(model) { snapshotFlow { model.pages.taps }.drop(1).collect { controls.toggle() } }
     LaunchedEffect(wakes) { if (wakes > 0) controls.touch() }
+    LaunchedEffect(model) { snapshotFlow { model.mouse.wakes }.drop(1).collect { controls.touch() } }
     var isUsingBar by remember { mutableStateOf(false) }
     var isOnPages by remember { mutableStateOf(false) }
     // The keys belong to the pages while neither a control nor the panel has them, and once the panel is closed.
@@ -307,6 +385,7 @@ internal fun ReaderFrame(
             Modifier
                 .fillMaxSize()
                 .padding(end = panel.beside)
+                .followedBy(model.mouse)
                 .below(isCovered)
                 .onPreviewKeyEvent { event ->
                     val bringsControls = event.key == Key.Tab && !controls.isShown
@@ -339,21 +418,21 @@ internal fun ReaderFrame(
                         isBarAsked = false
                         place.requestFocus()
                     },
-                    onHover = controls::touch,
                     onAskBar = { isBarAsked = true },
                 ),
             )
             AnimatedVisibility(controls.isShown, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
                 Box(Modifier.onFocusChanged { isUsingControls = it.hasFocus }) {
                     TopBar(
-                        model, panel, bar, openPanel, openSearch, onBack,
+                        model, room, panel, bar, openPanel, openSearch, onBack,
                         Modifier.align(Alignment.TopCenter).readAsPart(0).heightOf { above = it }.keepsThere(controls),
                         title,
                     )
                     // They would lie over the handles, which a finger needs now, and beside the bar.
                     if (selection == null && bar != null) {
-                        TurnButton(shown.leftTurn, model::turn, controls, isLeft = true)
-                        TurnButton(shown.rightTurn, model::turn, controls, isLeft = false)
+                        val isHeard = isScreenReaderOn()
+                        TurnButton(shown.leftTurn, model::turn, controls, isLeft = true, isAsked = isHeard || model.mouse.near == "left")
+                        TurnButton(shown.rightTurn, model::turn, controls, isLeft = false, isAsked = isHeard || model.mouse.near == "right")
                     }
                     Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
                         waysOn(controls, Modifier.readAsPart(6))
@@ -381,6 +460,8 @@ internal fun ReaderFrame(
                 tab,
                 {
                     if (it.key != null && it.key != panel.last) model.keepTab(it.key)
+                    // Whoever goes to the search wants to type.
+                    if (it == PanelTab.Search) takesFocus = true
                     panel.onTab(it)
                 },
                 panel.isOver,
@@ -451,33 +532,52 @@ private fun nameOf(key: Key?): String? = when (key) {
 
 /** The edges of the window that Android's bars take while they are there, so that nothing moves when they come and go. */
 internal val edges: WindowInsets
+    @Composable get() = edgesOfScreen.union(WindowInsets.ime)
+
+/** The same without the keyboard, which comes and goes over the pages. */
+internal val edgesOfScreen: WindowInsets
     @OptIn(ExperimentalLayoutApi::class)
-    @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).union(WindowInsets.ime)
+    @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
 
 @Composable
 private fun TopBar(
-    model: PagesModel, panel: PanelPlace, bar: ReaderBar?, onPanel: () -> Unit, onSearch: () -> Unit, onBack: () -> Unit, modifier: Modifier,
+    model: PagesModel, room: ReaderRoom, panel: PanelPlace, bar: ReaderBar?, onPanel: () -> Unit, onSearch: () -> Unit, onBack: () -> Unit, modifier: Modifier,
     title: @Composable () -> Unit,
 ) {
     val colors = BaanderTheme.colors
+    val place = modifier
+        .fillMaxWidth()
+        .background(colors.card)
+        .drawBehind { drawRect(colors.border, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
+        .windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    val content = @Composable { inside: Modifier ->
+        Row(inside.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Lucide.ChevronLeft, stringResource(R.string.back), onBack)
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { title() }
+            if (bar != null) ReaderButtons(model, room, panel, bar, onPanel, onSearch)
+        }
+    }
+    if (room.isLow) InLowBar(isAtTop = true) { content(place.heightIn(min = LowBarHeight)) } else content(place.heightIn(min = 52.dp).padding(bottom = 1.dp))
+}
+
+/** Those at the end of the upper bar: words where the panel has its place beside the pages, and otherwise icons. */
+@Composable
+private fun ReaderButtons(model: PagesModel, room: ReaderRoom, panel: PanelPlace, bar: ReaderBar, onPanel: () -> Unit, onSearch: () -> Unit) {
     val tab = panel.tab
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(colors.card)
-            .drawBehind { drawRect(colors.border, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
-            .windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = 52.dp)
-            .padding(start = 4.dp, end = 4.dp, bottom = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(Lucide.ChevronLeft, stringResource(R.string.back), onBack)
-        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { title() }
-        if (bar == null) return@Row
-        if (bar.bookmark.isNotEmpty()) IconButton(Lucide.Bookmark, bar.bookmark, model::toggleBookmark, solid = bar.isBookmarked)
-        if (PanelTab.Search in panel.tabs) IconButton(Lucide.Search, stringResource(bar.search), onSearch, on = tab == PanelTab.Search)
-        IconButton(Lucide.PanelRight, stringResource(bar.panel), onPanel, on = tab != null && tab != PanelTab.Search)
-        IconButton(Lucide.Settings2, stringResource(R.string.reader_view), bar.onView)
+    val isOnList = tab != null && tab != PanelTab.Search
+    val offersSearch = PanelTab.Search in panel.tabs
+    if (bar.bookmark.isNotEmpty()) IconButton(Lucide.Bookmark, bar.bookmark, model::toggleBookmark, solid = bar.isBookmarked)
+    val search = stringResource(bar.search)
+    val view = stringResource(R.string.reader_view)
+    if (!panel.isOver) {
+        if (offersSearch) WordButton(stringResource(PanelTab.Search.title), search, onSearch, on = tab == PanelTab.Search)
+        WordButton(stringResource(panel.tabs.first().title), stringResource(bar.panel), onPanel, on = isOnList)
+        WordButton(view, view, bar.onView)
+    } else {
+        // In narrow pages the title needs the room, and the search is a tab of the panel.
+        if (offersSearch && !room.isNarrow) IconButton(Lucide.Search, search, onSearch, on = tab == PanelTab.Search)
+        IconButton(Lucide.PanelRight, stringResource(bar.panel), onPanel, on = isOnList)
+        IconButton(Lucide.Settings2, view, bar.onView)
     }
 }
 
@@ -527,34 +627,45 @@ private fun OverPages(modifier: Modifier, content: @Composable BoxScope.() -> Un
     Box(modifier.background(BaanderTheme.colors.card, shape).border(1.dp, BaanderTheme.colors.border, shape), content = content)
 }
 
-/** Turns to the page at its side of the window, which is the next one or the one before. */
+/**
+ * Turns to the page at its side of the window, which is the next one or the one before. A finger does that on the page, so the
+ * button shows only when it is [asked for][isAsked] or has the focus.
+ */
 @Composable
-private fun BoxScope.TurnButton(turn: Reader.Turn, onTurn: (Int) -> Unit, controls: Controls, isLeft: Boolean) = OverPages(
+private fun BoxScope.TurnButton(turn: Reader.Turn, onTurn: (Int) -> Unit, controls: Controls, isLeft: Boolean, isAsked: Boolean) = QuietButton(
+    if (isLeft) Lucide.ChevronLeft else Lucide.ChevronRight,
+    turn.label,
+    { onTurn(turn.step) },
+    isAsked,
     Modifier
         .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
         .windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))
         .padding(horizontal = 8.dp)
-        .readAsPart(if (isLeft) 1 else 2)
-        .keepsThere(controls),
-) {
-    IconButton(if (isLeft) Lucide.ChevronLeft else Lucide.ChevronRight, turn.label, { onTurn(turn.step) }, enabled = turn.possible)
-}
+        .readAsPart(if (isLeft) 1 else 2),
+    enabled = turn.possible,
+    whenShown = Modifier.keepsThere(controls),
+)
 
-/** The surface of the lower bar. */
+/** The way back after a jump in the lower bar, in line with what else begins there. Of its name the [end] is never cut. */
 @Composable
-internal fun LowerBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+internal fun WayBack(label: String, onReturn: () -> Unit, modifier: Modifier = Modifier, end: String = "") =
+    BarButton(label, onReturn, modifier.offset(x = (-12).dp), end)
+
+/** The surface of the lower bar, as high as its [content], or as [LowBarHeight] in a low [room]. */
+@Composable
+internal fun LowerBar(room: ReaderRoom, modifier: Modifier, content: @Composable () -> Unit) {
     val colors = BaanderTheme.colors
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(colors.card)
-            .drawBehind { drawRect(colors.border, size = Size(size.width, 1.dp.toPx())) }
-            .windowInsetsPadding(edges.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        Arrangement.spacedBy(16.dp, Alignment.End),
-        Alignment.CenterVertically,
-        content,
-    )
+    val place = modifier
+        .fillMaxWidth()
+        .background(colors.card)
+        .drawBehind { drawRect(colors.border, size = Size(size.width, 1.dp.toPx())) }
+        .windowInsetsPadding(edges.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+        .padding(horizontal = 16.dp)
+    if (room.isLow) {
+        InLowBar(isAtTop = false) { Box(place.heightIn(min = LowBarHeight), Alignment.Center) { content() } }
+    } else {
+        Box(place.padding(top = 1.dp), Alignment.Center) { content() }
+    }
 }
 
 /** Why something called [name] has no pages, and another try where that makes sense, which [again] names. */

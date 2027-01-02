@@ -2,6 +2,7 @@ package app.baander.design
 
 import android.view.inspector.WindowInspector
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.Interaction
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -269,6 +271,21 @@ private fun PlayerSample() = Stack {
     }
 }
 
+/** A bar over an edge of a low window, and a name in it that has no room. */
+@Composable
+private fun LowBar(isAtTop: Boolean) = InLowBar(isAtTop) {
+    Row(Modifier.fillMaxWidth().heightIn(min = LowBarHeight).background(BaanderTheme.colors.card), verticalAlignment = Alignment.CenterVertically) {
+        if (isAtTop) {
+            IconButton(Lucide.ChevronLeft, "Back", {})
+            WordButton("Pages", "Pages and bookmarks", {}, on = true)
+            WordButton("View", "View", {})
+        } else {
+            BarButton("Back to What the Ferryman Said about the Lamp", {}, Modifier.weight(1f), end = ", 38 %")
+            StepSlider(rememberStepChoice(12, 64, {}), "Page", "Page 12 of 64", Modifier.weight(1f))
+        }
+    }
+}
+
 /** Issues of magazines, and the controls over their pages. */
 @Composable
 private fun ReadingSample() = Stack {
@@ -287,6 +304,11 @@ private fun ReadingSample() = Stack {
         ToggleButton("Fit width", true, {})
     }
     StepSlider(rememberStepChoice(12, 64, {}), "Page", "Page 12 of 64")
+    for (isAtTop in listOf(true, false)) LowBar(isAtTop)
+    Row(Modifier.background(Color.White).padding(8.dp), Arrangement.spacedBy(12.dp)) {
+        QuietButton(Lucide.ChevronLeft, "Previous page", {}, isAsked = true)
+        NotFocused { QuietButton(Lucide.ChevronRight, "Next page", {}, isAsked = true, enabled = false) }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val passage = listOf(
             PassagePiece("…after a winter of repairs. The old ", isMatch = false),

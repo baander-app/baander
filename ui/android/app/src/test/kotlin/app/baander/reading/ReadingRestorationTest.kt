@@ -18,8 +18,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
 import app.baander.TestApp
 import app.baander.await
+import app.baander.openSearch
 import app.baander.press
 import app.baander.pressTab
+import app.baander.readOn
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -77,7 +79,7 @@ class ReadingRestorationTest {
         openReading()
         compose.press("Harbour Weekly")
         awaitPages("Page 12 of 64")
-        repeat(2) { compose.press("Next page") }
+        repeat(2) { compose.readOn() }
         awaitPages("Page 14 of 64")
     }
 
@@ -119,7 +121,7 @@ class ReadingRestorationTest {
     fun aComicDoesNotComeBackWithASearch() {
         openReading()
         compose.press("Harbour Weekly")
-        compose.press("Search this issue")
+        compose.openSearch()
         compose.onNode(hasText("Search") and isSelectable()).assertIsSelected()
         returnInANewProcess { offersSearch = false }
         awaitPages("Page 12 of 64")
@@ -166,7 +168,7 @@ class ReadingRestorationTest {
     @Test
     fun anIssueThatWasReadOnFromTheFoundPageDoesNotComeBackToThat() {
         openFoundPage13()
-        compose.press("Next page")
+        compose.readOn()
         awaitPages("Page 14 of 64")
         returnInANewProcess()
         awaitPages("Page 14 of 64")
@@ -177,7 +179,7 @@ class ReadingRestorationTest {
     fun theSearchInAnIssueComesBackWithItsWords() {
         openReading()
         compose.press("Harbour Weekly")
-        compose.press("Search this issue")
+        compose.openSearch()
         compose.onNodeWithContentDescription("Words on the pages").performTextInput("harbour")
         compose.press("Search the pages")
         compose.await("8 pages")

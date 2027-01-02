@@ -233,7 +233,7 @@ class ReaderWordsTest {
     }
 
     @Test
-    fun aMouseSaysThatItIsOneAndBringsTheControlsBack() {
+    fun aMouseSaysThatItIsOneAndBringsTheControlsBackWhereTheCoreSaysSo() {
         compose.setContent { app.Content() }
         compose.press("Reading")
         compose.press("Harbour Weekly")
@@ -241,10 +241,11 @@ class ReaderWordsTest {
         compose.mainClock.advanceTimeBy(4_000)
         compose.waitForIdle()
         assertFalse(isThere("Next page"))
-        pages().performMouseInput {
-            moveTo(center)
-            moveBy(Offset(30f, 0f))
-        }
+        pages().performMouseInput { moveTo(center) }
+        compose.waitForIdle()
+        assertTrue(core.last("reader.pointer")!!.startsWith("""{"x":206.0,"y":446.0,"width":412.0,"height":892.0,"time":"""))
+        assertFalse("It only rests there.", isThere("Next page"))
+        pages().performMouseInput { moveTo(topCenter + Offset(0f, 30f)) }
         compose.waitForIdle()
         assertTrue(isThere("Next page"))
         pages().performMouseInput { click(center) }

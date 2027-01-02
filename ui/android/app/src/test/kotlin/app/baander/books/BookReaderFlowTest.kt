@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -44,15 +45,20 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
 import app.baander.Page
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
+import app.baander.barWith
+import app.baander.openSearch
 import app.baander.playing.SamplePlaying.showSong
 import app.baander.press
 import app.baander.pressKey
+import app.baander.raiseKeyboard
+import app.baander.readOn
 import app.baander.readingOrder
 import app.baander.takes
 import app.baander.turnOnScreenReader
@@ -231,6 +237,53 @@ class BookReaderFlowTest {
         awaitPages("The Bridge, 50\u00a0%")
         assertTrue(hasPanel())
         assertEquals("There is room for one page beside it.", 1, compose.onAllNodes(pageText).fetchSemanticsNodes().size)
+    }
+
+    /** What the core was told of the room that the words leave below them. */
+    private fun rooms() = core.calls.filter { it.startsWith("books.resize ") }.map { it.substringAfter("books.resize ") }
+
+    @Test
+    fun onAPhoneTheWordsEndAboveTheLowerBarWhateverThatSays() {
+        open()
+        // Two rows of 48 dp, the line above them and 12 dp of air.
+        assertEquals(listOf("""{"width":412.0,"roomBelow":109.0}"""), rooms())
+        compose.press("Contents and bookmarks")
+        compose.press("What the Ferryman Said about the Lamp on the Outer Mole")
+        compose.press("Contents and bookmarks")
+        compose.press("The Bridge")
+        awaitPages("The Bridge, 50\u00a0%")
+        val back = compose.onNodeWithContentDescription("Back to What the Ferryman Said about the Lamp on the Outer Mole, 37\u00a0%")
+        val share = compose.onNodeWithText(", 37\u00a0%", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("The share is whole.", share.right <= back.getUnclippedBoundsInRoot().right && share.right - share.left > 30.dp)
+        compose.onNodeWithText("The Bridge").assertDoesNotExist()
+        compose.onNodeWithText("50\u00a0%").assertIsDisplayed()
+        assertEquals("No page is laid out anew.", 1, rooms().size)
+        back.performClick()
+        awaitPages("What the Ferryman Said about the Lamp on the Outer Mole, 37\u00a0%")
+    }
+
+    @Test
+    fun theKeyboardDoesNotLayThePagesOutAnew() {
+        open()
+        compose.openSearch("Contents and bookmarks")
+        val before = compose.onNodeWithContentDescription("Place in the book").getUnclippedBoundsInRoot()
+        for (height in listOf(300, 0)) {
+            compose.runOnUiThread { compose.activity.raiseKeyboard(height) }
+            compose.waitForIdle()
+            assertEquals("The bar makes way for it.", height > 0, compose.onNodeWithContentDescription("Place in the book").getUnclippedBoundsInRoot() != before)
+        }
+        assertEquals(1, rooms().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w932dp-h430dp-land-mdpi")
+    fun onAPhoneHeldSidewaysTheLowerBarHasOneRowAlsoBesideThePanel() {
+        open("The Road North, 30\u00a0%")
+        fun bars() = listOf("Back", "Place in the book").map { compose.barWith(it).getUnclippedBoundsInRoot().height.value }.sum()
+        assertEquals(88f, bars(), 0.01f)
+        compose.press("Contents and bookmarks")
+        assertEquals(88f, bars(), 0.01f)
+        assertEquals("""{"width":612.0,"roomBelow":56.0}""", rooms().last())
     }
 
     @Test
@@ -487,7 +540,7 @@ class BookReaderFlowTest {
         compose.press("Reading")
         compose.press("The Lighthouse Keeper")
         awaitPages(HERE)
-        compose.press("Next page")
+        compose.readOn()
         window = DpSize(412.dp, 500.dp)
         awaitPages("The Road North, 32\u00a0%")
         assertEquals(1, core.calls.count { it.startsWith("books.hear ") })
@@ -523,7 +576,7 @@ class BookReaderFlowTest {
     @Test
     fun theSearchInTheBookLeadsToItsFinds() {
         open()
-        compose.press("Search this book")
+        compose.openSearch("Contents and bookmarks")
         compose.onNodeWithContentDescription("Words on the pages").assertIsFocused()
         compose.onNodeWithContentDescription("Words on the pages").performTextInput("the lamp")
         compose.press("Search the pages")

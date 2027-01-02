@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -239,7 +240,8 @@ class BookOnDeviceTest {
 
     @Test
     fun theSearchAndABookmarkLeadToTheirPlaces() = open {
-        press("Search this book")
+        press("Contents and bookmarks")
+        compose.onNode(hasText("Search") and isSelectable()).performClick()
         compose.onNodeWithContentDescription("Words on the pages").performTextInput("intet")
         compose.onNodeWithContentDescription("Search the pages").performClick()
         compose.await("1 find")

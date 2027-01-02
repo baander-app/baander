@@ -11,8 +11,12 @@ import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.baander.library.Covers
@@ -63,6 +68,13 @@ fun Activity.putCameraAtTheLeft() {
     window.decorView.dispatchApplyWindowInsets(WindowInsets.Builder().setInsets(WindowInsets.Type.displayCutout(), camera).build())
 }
 
+/** The keyboard takes this much of the lower edge of the window, in dp. */
+fun Activity.raiseKeyboard(height: Int) {
+    shadowOf(Looper.getMainLooper()).idle()
+    val keyboard = Insets.of(0, 0, 0, (height * resources.displayMetrics.density).roundToInt())
+    window.decorView.dispatchApplyWindowInsets(WindowInsets.Builder().setInsets(WindowInsets.Type.ime(), keyboard).setVisible(WindowInsets.Type.ime(), height > 0).build())
+}
+
 /** Whether something in this view keeps the screen on. */
 fun View.keepsScreenOn(): Boolean = keepScreenOn || this is ViewGroup && (0 until childCount).any { getChildAt(it).keepsScreenOn() }
 
@@ -81,6 +93,22 @@ fun ComposeTestRule.pressTab(label: String) {
     find(label, named(label) and isSelectable()).performClick()
     waitForIdle()
 }
+
+/** The search in an open issue or book is a tab of the panel, which its button opens. */
+fun ComposeTestRule.openSearch(panel: String = "Pages and bookmarks") {
+    press(panel)
+    pressTab("Search")
+}
+
+/** As a screen reader does it. A finger finds no button for it on the pages. */
+fun ComposeTestRule.readOn() {
+    find("Next page").performSemanticsAction(SemanticsActions.OnClick)
+    waitForIdle()
+}
+
+/** The bar of an open issue or book that has this [control]. */
+fun ComposeTestRule.barWith(control: String): SemanticsNodeInteraction =
+    onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.TraversalIndex) and hasAnyChild(hasContentDescription(control)))
 
 fun ComposeTestRule.hold(label: String) {
     find(label).performTouchInput { longClick() }

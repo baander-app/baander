@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -103,6 +104,14 @@ class FakeCore : ClientCore {
 
     fun answer(name: String, answer: (JsonObject) -> String) {
         answers[name] = { json.parseToJsonElement(answer(it)) }
+    }
+
+    /** What the core makes of a mouse: it wakes the controls near the bars, and is near to a turn in the outer eighth of a side. */
+    fun answerMouse() = answer("reader.pointer") {
+        fun number(name: String) = it.getValue(name).jsonPrimitive.float
+        val (x, y) = number("x") to number("y")
+        val near = if (x < number("width") / 8) "left" else if (x > number("width") * 7 / 8) "right" else ""
+        """{"wakes":${y < 96 || y > number("height") - 96},"near":"$near"}"""
     }
 
     fun refuse(name: String, message: String, code: String = "", status: Int? = null) {

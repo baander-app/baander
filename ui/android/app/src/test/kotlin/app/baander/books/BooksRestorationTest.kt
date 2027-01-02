@@ -14,8 +14,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
 import app.baander.TestApp
 import app.baander.await
+import app.baander.openSearch
 import app.baander.press
 import app.baander.pressTab
+import app.baander.readOn
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -74,7 +76,7 @@ class BooksRestorationTest {
     @Test
     fun whoeverHasReadOnFromThePlaceDoesNotComeBackToIt() {
         openFoundPlace()
-        compose.press("Next page")
+        compose.readOn()
         awaitPages("The Road North, 25\u00a0%")
         books.pages["keeper"] = 10
         returnInANewProcess()
@@ -97,7 +99,7 @@ class BooksRestorationTest {
     fun theSearchInABookComesBackWithItsWords() {
         openReading()
         compose.press("The Lighthouse Keeper")
-        compose.press("Search this book")
+        compose.openSearch("Contents and bookmarks")
         compose.onNodeWithContentDescription("Words on the pages").performTextInput("the lamp")
         compose.press("Search the pages")
         compose.await("4 finds")

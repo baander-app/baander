@@ -94,6 +94,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     private var hasCursor = false
     private var shownCount = 0
 
+    /** How long the controls stay, in milliseconds. */
+    var controlsRest = 3_000
+
     /** Whether the pages turn without a movement, once the app has said so. */
     var isStill: Boolean? = null
         private set
@@ -276,6 +279,8 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             }
             if (event.words("type") == "tap") taps++
         }
+        act("resize") {}
+        answerMouse()
         act("turn") { goTo(page + it.words("step").toInt() * inSight().count(), isJump = false) }
         act("goTo") { asked ->
             asked["place"]?.let { goTo(pageAt(it.jsonObject), isJump = true) }
@@ -396,7 +401,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             "share":${page / COUNT.toFloat()},"placeText":"${nameOf(page)}","shownText":"${nameOf(page)}${if (isMarked) ", bookmarked" else ""}","shownCount":$shownCount,
             "pages":[${if (width > 0) sheets else ""}],"rightToLeft":$isMirrored,"leftTurn":${turn(goesOn = isMirrored)},"rightTurn":${turn(goesOn = !isMirrored)},
             "bookmark":{"set":$isMarked,"label":"${if (isMarked) "Remove the bookmark" else "Bookmark this page"}"},
-            "returnLabel":"${jumps.lastOrNull()?.let { "Back to ${nameOf(it)}" }.orEmpty()}","turned":$turned,"fixed":$isFixed,"failedText":"$failedText",
+            ${returnName()},"controlsRest":$controlsRest,"turned":$turned,"fixed":$isFixed,"failedText":"$failedText",
             "wordCursor":$hasCursor,"viewChoices":$CHOICES,
             "view":{${view.entries.joinToString { (name, value) -> "\"$name\":\"$value\"" }}},
             "viewHeadings":{"pages":"Pages","size":"Text size, ${view["size"]} %","margins":"Margins","lines":"Lines","simple":"Simple text","paper":"Paper"},
@@ -406,6 +411,14 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             "link":$question,"taps":$taps,"wakes":${if (seen.last >= COUNT) 1 else 0},"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
             "highlightColors":[{"value":"yellow","label":"Yellow highlight"},{"value":"green","label":"Green highlight"},{"value":"blue","label":"Blue highlight"},
                 {"value":"pink","label":"Pink highlight"}]}"""
+    }
+
+    /** Its share stands apart, behind a chapter. */
+    private fun returnName(): String {
+        val before = jumps.lastOrNull() ?: return """"returnLabel":"","returnStart":"","returnEnd":"""""
+        val label = "Back to ${nameOf(before)}"
+        val end = if (titleAt(before).isEmpty()) "" else ", ${percent(before)}"
+        return """"returnLabel":"$label","returnStart":"${label.removeSuffix(end)}","returnEnd":"$end""""
     }
 
     private fun selection(box: String): String {
@@ -454,7 +467,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     companion object {
         const val COUNT = 40
         const val SERIES = "The Harbour"
-        const val NO_MARKS = "No bookmarks yet. Press Bookmark while you read a book."
+        const val NO_MARKS = "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them."
         const val NOT_NAMED = "No book has these words in its title, its series or the names of its authors."
         const val TOO_COMMON = "These words stand in too many places. Add a rarer one."
 

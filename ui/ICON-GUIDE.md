@@ -142,6 +142,7 @@ Each concept below has one icon. Use it where the rules above allow an icon at a
 | Chevron (right) | `ChevronRight` | Not `ChevronRightIcon` in feature code |
 | Chevron (down) | `ChevronDown` | |
 | Chevron (left) | `ChevronLeft` | |
+| Chevron (up) | `ChevronUp` | |
 | Sort toggle | `ArrowUpDown` | `sort-select.tsx` |
 | Drag handle | `GripVertical` | DnD sortable, and the songs of a playlist in the Android app |
 

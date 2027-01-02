@@ -349,7 +349,7 @@ class ReadingFlowTest {
 
         reading.bookmarks.clear()
         field.performTextClearance()
-        compose.await("No bookmarks yet. Press Bookmark while you read a page.")
+        compose.await(SampleReading.NO_MARKS)
         field.assertDoesNotExist()
     }
 

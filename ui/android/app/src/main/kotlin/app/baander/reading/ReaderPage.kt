@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -71,9 +73,10 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onIssue: (Page.Reader) -> 
     // Android may have ended the app, and the core with the words. The core knows those that the page was found by.
     var words by rememberSaveable { mutableStateOf(page.words) }
     if (reader.isReading) LaunchedEffect(model) { if (words != page.words) model.find(words) }
+    val room = ReaderRoom((window.width / pixels).dp - beside, (window.height / pixels).dp)
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background).onSizeChanged { window = it }) {
         when {
-            reader.isReading -> OpenIssue(model, personal, PanelPlace(tabs, openTab, { openTab = it }, reader.panel, isOver, beside), onIssue, onBack) {
+            reader.isReading -> OpenIssue(model, personal, room, PanelPlace(tabs, openTab, { openTab = it }, reader.panel, isOver, beside), onIssue, onBack) {
                 words = it
                 model.find(it)
             }
@@ -94,7 +97,7 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onIssue: (Page.Reader) -> 
 
 @Composable
 private fun OpenIssue(
-    model: ReaderModel, personal: Personal, panel: PanelPlace, onIssue: (Page.Reader) -> Unit, onBack: () -> Unit, onFind: (String) -> Unit,
+    model: ReaderModel, personal: Personal, room: ReaderRoom, panel: PanelPlace, onIssue: (Page.Reader) -> Unit, onBack: () -> Unit, onFind: (String) -> Unit,
 ) {
     val reader = model.reader
     var isChoosingView by rememberSaveable { mutableStateOf(false) }
@@ -102,9 +105,13 @@ private fun OpenIssue(
     val bookmarks = rememberLazyListState()
     val scope = rememberCoroutineScope()
     BackHandler(reader.zoom > 1) { model.press("zoomReset") }
+    val back = reader.returnLabel.takeIf { reader.returnPage > 0 }.orEmpty()
+    // With a large text the way back would be cut in the bar.
+    val isBackInBar = !room.isNarrow && !BaanderTheme.hasLargeText
     ReaderFrame(
         model,
         personal,
+        room,
         panel,
         ReaderBar(
             reader.bookmark?.label.orEmpty(), reader.bookmark?.set == true, R.string.reader_search, R.string.reader_panel, onView = { isChoosingView = true },
@@ -116,7 +123,7 @@ private fun OpenIssue(
         isTyped = panel.tab == PanelTab.Search && model.search.searchable && model.search.words.isEmpty(),
         title = { ReaderTitle(reader.issue?.publication?.title.orEmpty(), reader.issue?.text("storyLine").orEmpty()) },
         pages = { place ->
-            ReaderStage(model, place.covered, place.free, place.modifier, place.onTouch, place.onHover, onOpen = {
+            ReaderStage(model, place.covered, place.free, place.modifier, place.onTouch, onOpen = {
                 model.openHighlight(it)
                 place.onAskBar()
             })
@@ -127,12 +134,11 @@ private fun OpenIssue(
             }
         },
         waysOn = { controls, modifier ->
-            WaysOn(
-                if (reader.returnPage > 0) reader.returnLabel else "", model::goBack, controls, modifier,
-                listOfNotNull(reader.previousIssue, reader.nextIssue),
-            ) { onIssue(Page.Reader(it)) }
+            WaysOn(back.takeUnless { isBackInBar }.orEmpty(), model::goBack, controls, modifier, listOfNotNull(reader.previousIssue, reader.nextIssue)) {
+                onIssue(Page.Reader(it))
+            }
         },
-        bottomBar = { onDone, modifier -> BottomBar(model, onDone, modifier) },
+        bottomBar = { onDone, modifier -> BottomBar(model, room, back.takeIf { isBackInBar }, onDone, modifier) },
     ) { tab, onChosen, first, end ->
         val choose = { page: Int ->
             model.goTo(page)
@@ -157,21 +163,30 @@ private fun OpenIssue(
     if (isChoosingView) ViewSheet(model) { isChoosingView = false }
 }
 
-/** The slider and the page field. While the slider is held both tell the page that it would open. */
+/** The way back after a jump, the slider and the page field. While the slider is held, it and the field tell the page that it would open. */
 @Composable
-private fun BottomBar(model: ReaderModel, onDone: () -> Unit, modifier: Modifier) = LowerBar(modifier) {
+private fun BottomBar(model: ReaderModel, room: ReaderRoom, back: String?, onDone: () -> Unit, modifier: Modifier) = LowerBar(room, modifier) {
     val reader = model.reader
     val choice = rememberStepChoice(reader.page, reader.pageCount, model::goTo)
-    if (reader.pageCount > 1) {
-        val held = choice.held
-        val state = if (held == null) reader.shownText else stringResource(R.string.reader_page_of, held, reader.pageCount)
-        StepSlider(choice, stringResource(R.string.reader_page), state, Modifier.weight(1f), mirrored = reader.rightToLeft)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PageField(choice.shown, reader.pageCount, model::goTo, onDone)
-        Text(stringResource(R.string.reader_of, reader.pageCount), TextRole.MonoSm)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = if (room.isLow) 0.dp else 6.dp), Arrangement.spacedBy(16.dp, Alignment.End), Alignment.CenterVertically,
+    ) {
+        if (reader.pageCount > 1) {
+            // Its place stays free without a jump, so that the slider keeps its length below a finger.
+            if (back != null) Box(Modifier.width(BackPlace)) { if (back.isNotEmpty()) WayBack(back, model::goBack) }
+            val held = choice.held
+            val state = if (held == null) reader.shownText else stringResource(R.string.reader_page_of, held, reader.pageCount)
+            StepSlider(choice, stringResource(R.string.reader_page), state, Modifier.weight(1f), mirrored = reader.rightToLeft)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PageField(choice.shown, reader.pageCount, model::goTo, onDone)
+            Text(stringResource(R.string.reader_of, reader.pageCount), TextRole.MonoSm)
+        }
     }
 }
+
+/** "Back to page 120" fits in. */
+private val BackPlace = 144.dp
 
 /** Opens the page that is typed. Leaving the field counts as well, because the digits of a keyboard on the screen come without Enter. */
 @Composable

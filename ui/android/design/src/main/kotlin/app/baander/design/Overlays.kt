@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -41,14 +42,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlin.math.roundToInt
 
 /**
  * Choices or details over the page: along the bottom of a phone, at the lower right of a tablet and in the middle of a
- * TV. Back and a press beside it close it.
+ * TV. Back and a press beside it close it. One that is about what the page shows leaves that [in sight][showsPage]: it takes no
+ * more than 70 % of the height and darkens nothing.
  */
 @Composable
-fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Overlay(title, onDismiss) {
+fun Sheet(title: String, onDismiss: () -> Unit, showsPage: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Overlay(title, onDismiss, showsPage) {
         val isTv = BaanderTheme.form == Form.Tv
         val inset = if (isTv) 0.dp else 12.dp
         Text(
@@ -114,9 +117,18 @@ fun Answers(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) = La
     }
 }
 
+/** So much of the window takes a sheet about the page below it. */
+private const val SHEET_SHARE = 0.7f
+
+private fun Modifier.noHigherThan(share: Float) = layout { measurable, room ->
+    val sheet = measurable.measure(room.copy(minHeight = 0, maxHeight = (room.maxHeight * share).roundToInt()))
+    layout(sheet.width, sheet.height) { sheet.place(0, 0) }
+}
+
 @Composable
-private fun Overlay(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun Overlay(title: String, onDismiss: () -> Unit, showsPage: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val isTv = BaanderTheme.form == Form.Tv
+    val shade = if (showsPage) Color.Transparent else if (isTv) BaanderTheme.colors.background.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.5f)
     val properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, scrimAlpha = 0f)
     val page = LocalView.current
     Dialog(onDismiss, properties) {
@@ -134,7 +146,7 @@ private fun Overlay(title: String, onDismiss: () -> Unit, content: @Composable C
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = shown.value }
-                .background(if (isTv) BaanderTheme.colors.background.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.5f))
+                .background(shade)
                 .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -153,6 +165,7 @@ private fun Overlay(title: String, onDismiss: () -> Unit, content: @Composable C
             val inside = if (isTv) Modifier.padding(28.dp) else Modifier.padding(start = 8.dp, top = 16.dp, end = 8.dp, bottom = 8.dp)
             Column(
                 place
+                    .then(if (showsPage) Modifier.noHigherThan(SHEET_SHARE) else Modifier)
                     .graphicsLayer { translationY = (1f - shown.value) * 16.dp.toPx() }
                     .semantics { paneTitle = title }
                     // A press on the sheet is not one beside it.

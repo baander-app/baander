@@ -64,8 +64,10 @@ interface Slide {
 internal fun Track(slide: Slide, label: String, state: String, modifier: Modifier = Modifier, loaded: Float = 0f, mirrored: Boolean = false) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
+    val reach = LocalReach.current
     Box(
         modifier
+            .reaching(reach)
             .height(TouchSize)
             .pointerInput(slide, mirrored) { awaitEachGesture { follow(slide, mirrored) } }
             .semantics(mergeDescendants = true) {
@@ -88,7 +90,8 @@ internal fun Track(slide: Slide, label: String, state: String, modifier: Modifie
                 if (event.type == KeyEventType.KeyDown) slide.step(direction) else slide.letGo()
                 true
             }
-            .focusable(interactionSource = interactions),
+            .focusable(interactionSource = interactions)
+            .within(reach),
         contentAlignment = Alignment.Center,
     ) {
         Box(
