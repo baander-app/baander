@@ -834,8 +834,9 @@ Every client shows shows and episodes in this way. What is not named here is as 
   when it is another one, from the second day on.
 
 ### Titles of the reading library
-- **Page of a title:** the favorite stands at the end of the row with the name. Below are the order of the
-  issues, the filter "Unread" and "Mark all as read", in one row also at 390px. The years follow the order.
+- **Page of a title:** the favorite stands at the end of the row with the name, which takes further lines on a phone
+  and is never cut there. Below are the order of the issues, the filter "Unread" and "Mark all as read", in one row also
+  at 390px. What continues an issue stands in front of them, and on a phone above them. The years follow the order.
 - **Order and filter:** both stand in the address, and another choice begins at the first page. When the filter
   leaves nothing, the page says "You have read all issues of this title." with a button that shows all issues.
 - **Mark all as read:** it asks "Mark 48 issues as read?" and adds "You lose your place in 3 of them." only
@@ -983,7 +984,8 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 - A selection takes whole words of one page. It is drawn line by line, and it ends when its page leaves the
   sight. A press elsewhere ends it and does nothing else.
 - The bar stands above the selection, or below it where there is no room, clear of the reader's bars. It has
-  Copy, the four colors and Note; for a highlight also its note and Remove. After a color it closes, nothing
+  Copy, Search, the four colors and Note; for a highlight also its note and Remove. From 480px of the pages' width on all
+  but the colors are words, below that icons. After a color it closes, nothing
   stays selected, and no notice comes. Note opens the note first, and makes a yellow highlight when that is
   saved.
 - A press on a highlight opens its bar, ahead of the controls and of a second tap. Of several the smallest

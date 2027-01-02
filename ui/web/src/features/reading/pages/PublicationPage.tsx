@@ -55,6 +55,12 @@ const Title = styled(ContentText)`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  /* Beside the two buttons a line has hardly room for a word. */
+  @media (max-width: 767px) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 `
 
 const Counts = styled.span`
@@ -69,7 +75,23 @@ const Tools = styled.div`
   align-items: center;
   gap: var(--space-sm);
 
-  > :is(a, button) { ${touchSize} }
+  > a { ${touchSize} }
+`
+
+/** What the list of issues shows, always in one row. */
+const Choices = styled.div`
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+
+  > button { ${touchSize} }
+
+  @media (max-width: 767px) {
+    width: 100%;
+    gap: var(--space-xs);
+
+    > button { padding-inline: var(--space-sm); }
+  }
 `
 
 const Years = styled.div`
@@ -247,17 +269,19 @@ export function PublicationPage() {
           <>
             <Tools>
               {title && title.startedCount > 0 && <ContinueButton publicationId={publicationId} />}
-              <SortSelect options={ISSUE_ORDERS} value={order} onChange={chooseOrder} />
-              <Button
-                ref={filter}
-                variant={unreadOnly ? 'secondary' : 'ghost'}
-                size="sm"
-                aria-pressed={unreadOnly}
-                onClick={() => showUnreadOnly(!unreadOnly)}
-              >
-                Unread
-              </Button>
-              {title && <ReadAllButton key={publicationId} publication={title} />}
+              <Choices>
+                <SortSelect options={ISSUE_ORDERS} value={order} onChange={chooseOrder} />
+                <Button
+                  ref={filter}
+                  variant={unreadOnly ? 'secondary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={unreadOnly}
+                  onClick={() => showUnreadOnly(!unreadOnly)}
+                >
+                  Unread
+                </Button>
+                {title && <ReadAllButton key={publicationId} publication={title} />}
+              </Choices>
             </Tools>
             <Issues key={publicationId} publicationId={publicationId} kind={kind} filter={filter} />
           </>

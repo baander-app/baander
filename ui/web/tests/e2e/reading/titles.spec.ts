@@ -134,3 +134,22 @@ test('keeps the order, the filter and the mark in one row on a phone', async ({ 
     expect((await box(button(page, name))).y).toBe(y)
   }
 })
+
+test('shows the whole name on a phone, and the three choices in one row whatever stands before them', async ({ page }) => {
+  const shelf = await serveSampleTitles(page)
+  shelf.titles = shelf.titles.map(title => title.publicId === TITLE_ID ? { ...title, title: 'The Harbour and Garden Review' } : title)
+  // An issue without a date or a number leaves the button that goes on with few words.
+  shelf.editions = shelf.editions.map(edition => edition.reading.page === null ? edition : { ...edition, date: null })
+  for (const width of [PHONE.width, 375]) {
+    await page.setViewportSize({ width, height: PHONE.height })
+    await page.goto(TITLE_PATH)
+    await expect(page.getByRole('link', { name: 'Continue, page 14' })).toBeVisible()
+    const name = page.getByRole('heading', { name: 'The Harbour and Garden Review' })
+    expect(await name.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0)
+    expect((await box(name)).height).toBeGreaterThan(40)
+    const rows = await Promise.all(['Newest first', 'Unread', 'Mark all as read'].map(choice => box(button(page, choice))))
+    expect(new Set(rows.map(({ y }) => y)).size).toBe(1)
+    await expect(button(page, 'Mark all as read')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Favorite')).toBeInViewport({ ratio: 1 })
+  }
+})
