@@ -180,9 +180,13 @@ export class Reader {
     await this.page.mouse.up()
   }
 
-  /** What a finger does, as a browser says it. Playwright has fingers for Chromium alone. */
-  async finger(steps: readonly { type: 'down' | 'move' | 'up' | 'wait'; x?: number; y?: number; ms?: number }[]): Promise<void> {
-    await this.page.evaluate(async doing => {
+  /**
+   * What a finger does, as a browser says it. Playwright has fingers for Chromium alone.
+   *
+   * @param pause in ms after each step. Timers of a busy computer come late, so what has to be quick goes without one.
+   */
+  async finger(steps: readonly { type: 'down' | 'move' | 'up' | 'wait'; x?: number; y?: number; ms?: number }[], pause: number | null = 16): Promise<void> {
+    await this.page.evaluate(async ([doing, rest]) => {
       const host = document.querySelector('main') as HTMLElement
       // A pointer that no hand holds cannot be captured.
       host.setPointerCapture = () => {}
@@ -202,9 +206,9 @@ export class Reader {
           cancelable: true,
           isPrimary: true,
         }))
-        await new Promise(resolve => setTimeout(resolve, 16))
+        if (rest !== null) await new Promise(resolve => setTimeout(resolve, rest))
       }
-    }, steps)
+    }, [steps, pause] as const)
   }
 
   async swipe(from: number, to: number, y = 400): Promise<void> {

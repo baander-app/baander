@@ -217,6 +217,21 @@ test('a section that takes long says so on its blank sheet', async ({ page }) =>
 })
 
 test.describe('a picture within the text', () => {
+  test('stays on one page when the window and the text get another size', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 })
+    const reader = new Reader(page)
+    await reader.open(book([STORY]))
+    const pieces = () => page.evaluate(() => (
+      document.querySelector<HTMLIFrameElement>('[data-section="2"] iframe')!.contentDocument!.querySelector('figure img')!.getClientRects().length
+    ))
+    for (const [height, size] of [[470, 24], [620, 16], [430, 32], [700, 20]] as const) {
+      await page.setViewportSize({ width: 1440, height })
+      await reader.after('place', { type: 'look', look: { ...LOOK, size, margins: 'narrow' } })
+      await reader.rest()
+      expect(await pieces()).toBe(1)
+    }
+  })
+
   for (const look of [LOOK, { ...LOOK, flow: 'scroll' as const }]) {
     test(`keeps a place with its name while it is missing, with ${look.flow}`, async ({ page }) => {
       const reader = new Reader(page)

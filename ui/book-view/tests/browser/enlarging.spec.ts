@@ -43,9 +43,9 @@ async function tap(reader: Reader, at: { x: number; y: number }) {
   await reader.finger([{ type: 'down', ...at }, { type: 'up', ...at }])
 }
 
-/** Sent together, so that a busy computer does not part the two taps. */
+/** Sent at once, so that a busy computer does not part the two taps. */
 async function doubleTap(reader: Reader, at: { x: number; y: number }) {
-  await reader.finger([{ type: 'down', ...at }, { type: 'up', ...at }, { type: 'down', ...at }, { type: 'up', ...at }])
+  await reader.finger([{ type: 'down', ...at }, { type: 'up', ...at }, { type: 'down', ...at }, { type: 'up', ...at }], null)
 }
 
 /** Two fingers that move apart from a point. */

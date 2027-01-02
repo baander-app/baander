@@ -32,6 +32,8 @@ export class Fitting {
   /** What holds the paragraphs: the body, or the box in it that keeps the direction of the text. */
   private readonly box: Element
   private readonly images: readonly HTMLImageElement[]
+  /** What a page shows as a whole. */
+  private readonly pictures: readonly Element[]
   private readonly text: SectionText
   private readonly tables: readonly HTMLElement[]
   /** The boxes that a browser may not divide between two pages. */
@@ -50,6 +52,7 @@ export class Fitting {
     this.isVertical = isVertical
     this.hasManyLeaves = text.leaves.length > MANY_LEAVES
     this.images = [...document.images]
+    this.pictures = [...document.querySelectorAll('img, svg:not(svg svg), video')]
     this.text = text
     this.tables = [...document.querySelectorAll('table')].filter(table => !table.parentElement?.closest('table'))
     this.solid = hasSolid
@@ -125,9 +128,25 @@ export class Fitting {
     this.fitPictures()
     this.keepPlaces(room, missing, size)
     this.fitTables(this.isVertical ? room.height : room.width)
-    if (page === null || this.isVertical) return
-    this.openTallBoxes(room.height)
-    this.placeBesideText(page)
+    if (page === null) return
+    if (!this.isVertical) {
+      this.openTallBoxes(room.height)
+      this.placeBesideText(page)
+    }
+    this.keepWhole()
+  }
+
+  /**
+   * WebKit keeps a picture on one page when it lays a section out for the first time. When it does so again, for another size or
+   * window, it can leave the first lines of the picture on the page before. Then the section is laid out from the start.
+   */
+  private keepWhole(): void {
+    if (!this.pictures.some(picture => picture.getClientRects().length > 1)) return
+    const style = this.body.getAttribute('style')
+    put(this.body, { display: 'none' })
+    this.body.getBoundingClientRect()
+    if (style === null) this.body.removeAttribute('style')
+    else this.body.setAttribute('style', style)
   }
 
   private restore(): void {
