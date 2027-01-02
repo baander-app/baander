@@ -103,6 +103,11 @@ WebKit:
 | a table or a grid stands on one page, however long it is | makes blocks of it, whose cells keep their widths |
 | what is placed beside the text, such as the number of a note, slips further down with each page | ties it to its paragraph |
 
+Two more faults are looked for after each layout. Neither Firefox nor WebKit keeps a heading with its text, so
+the engine lets a heading that stands alone at the foot of a page begin the next one. WebKit can tear a picture or
+place the lines of a table wrongly when it lays a section out a second time, for another size or window. The
+engine then lays the section out from the start.
+
 A page with a fixed layout goes another way. Its frame has the size that the book names, and is
 scaled to the window as a whole.
 
