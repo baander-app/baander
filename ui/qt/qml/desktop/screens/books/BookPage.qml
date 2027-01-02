@@ -27,7 +27,21 @@ FocusScope {
     focus: false
     anchors.fill: parent
 
-    function focusInitial() { root.forceActiveFocus(); }
+    /** Whether the button "Read" has opened the book, which lies outside of what gives the focus back by itself. */
+    property bool returnsToRead: false
+
+    function focusInitial() {
+        root.forceActiveFocus();
+        root.returnToRead();
+    }
+
+    function returnToRead() {
+        if (!root.returnsToRead || !readButton.visible || !root.activeFocus) return;
+        root.returnsToRead = false;
+        readButton.forceActiveFocus(Qt.BacktabFocusReason);
+    }
+
+    Component.onCompleted: root.returnsToRead = root.router !== null && root.router.recall("read") === true
 
     function goBack() {
         if (root.router.canGoBack) root.router.back();
@@ -122,7 +136,11 @@ FocusScope {
             text: String(header.book.openText || "")
             size: "sm"
             variant: "primary"
-            onClicked: actions.read()
+            onClicked: {
+                root.router.remember("read", true);
+                actions.read();
+            }
+            onVisibleChanged: root.returnToRead()
         }
     }
 
@@ -137,6 +155,9 @@ FocusScope {
         ready: !bookRead.loading
         chapters: root.book && actions.readable ? root.book.chapters : []
         message: actions.readable ? "This book has no list of its chapters." : "This book cannot be opened."
-        onChapterPressed: chapter => root.router.navigate(BookRoutes.readerAt(root.bookId, chapter.place))
+        onChapterPressed: chapter => {
+            root.router.remember("read", false);
+            root.router.navigate(BookRoutes.readerAt(root.bookId, chapter.place));
+        }
     }
 }

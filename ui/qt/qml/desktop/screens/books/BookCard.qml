@@ -1,6 +1,6 @@
 import QtQuick
 
-/** A book among others, or under Continue Reading, where a press goes on reading. */
+/** A book among others, or under Continue reading, where a press goes on reading. */
 PreviewCard {
     id: root
     property var client: null

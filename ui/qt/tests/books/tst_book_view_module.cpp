@@ -4,10 +4,13 @@
 #include "playback/output_capabilities.h"
 #include "typography/fonts.h"
 
+#include <QBuffer>
+#include <QColor>
 #include <QDataStream>
 #include <QFile>
 #include <QGuiApplication>
 #include <QHash>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,6 +40,10 @@ class BookInMemory final : public books::ViewHost
 {
 public:
     QHash<QString, QByteArray> files;
+    /** Those of `files` that are pictures. Their head names another kind than they have, as that of a cover can. */
+    QStringList pictures;
+    /** It is on its way for ever. */
+    QString late;
     QList<QJsonObject> events;
     QStringList asked;
     mutable int ruleReads = 0;
@@ -54,12 +61,14 @@ public:
     std::function<void()> fetch(const QString &path, std::shared_ptr<books::FileReceiver> receiver) override
     {
         asked.append(path);
+        if (path == late) return [receiver] {};
         if (!files.contains(path)) {
             receiver->fail();
             return [] {};
         }
-        QTimer::singleShot(0, qApp, [receiver, bytes = files[path]] {
-            receiver->begin("application/xhtml+xml", {{"Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'"}});
+        QTimer::singleShot(0, qApp, [receiver, bytes = files[path], isPicture = pictures.contains(path)] {
+            receiver->begin(isPicture ? "image/jpeg" : "application/xhtml+xml",
+                            {{"Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'"}, {"X-Content-Type-Options", "nosniff"}});
             receiver->write(bytes.first(bytes.size() / 2));
             QTimer::singleShot(20, qApp, [receiver, rest = bytes.sliced(bytes.size() / 2)] {
                 receiver->write(rest);
@@ -118,16 +127,26 @@ public:
         window_.show();
     }
 
-    void open()
+    void send(const QJsonObject &command)
+    {
+        QMetaObject::invokeMethod(view.get(), "send", Q_ARG(QString, QString::fromUtf8(QJsonDocument(command).toJson(QJsonDocument::Compact))));
+    }
+    /** A book of one section with so many characters. A picture is one. */
+    void open(int length = 36)
     {
         const QJsonObject command{
             {u"type"_s, u"open"_s}, {u"files"_s, QLatin1String(books::kFilesAddress) + u"fyr/"_s}, {u"title"_s, u"Fyrmesteren"_s},
             {u"language"_s, u"da"_s}, {u"rightToLeft"_s, false},
-            {u"sections"_s, QJsonArray{QJsonObject{{u"number"_s, 1}, {u"length"_s, 36}, {u"linear"_s, true}, {u"fixedSize"_s, QJsonValue::Null}, {u"side"_s, QJsonValue::Null}}}},
+            {u"sections"_s, QJsonArray{QJsonObject{{u"number"_s, 1}, {u"length"_s, length}, {u"linear"_s, true}, {u"fixedSize"_s, QJsonValue::Null}, {u"side"_s, QJsonValue::Null}}}},
             {u"chapters"_s, QJsonArray()}, {u"marks"_s, QJsonArray()}, {u"at"_s, u"start"_s},
             {u"look"_s, QJsonObject{{u"flow"_s, u"pages"_s}, {u"pages"_s, u"one"_s}, {u"size"_s, 18}, {u"margins"_s, u"normal"_s},
                                     {u"lines"_s, u"printed"_s}, {u"paper"_s, u"printed"_s}, {u"simple"_s, false}}}};
-        QMetaObject::invokeMethod(view.get(), "send", Q_ARG(QString, QString::fromUtf8(QJsonDocument(command).toJson(QJsonDocument::Compact))));
+        send(command);
+    }
+    QColor colorInTheMiddle()
+    {
+        const QImage shown = window_.grabWindow();
+        return shown.pixelColor(shown.rect().center());
     }
     /** Has WebRTC of the page ask a server for its own address. */
     void askWithWebRtc(const QString &server)
@@ -183,6 +202,25 @@ private slots:
 
         const double before = position;
         QTRY_VERIFY(position > before + 0.5);
+    }
+
+    void theSmallCoverStandsInForALargeOneThatIsOnItsWay()
+    {
+        QImage blue(30, 40, QImage::Format_RGB32);
+        blue.fill(QColor(0, 0, 200));
+        BookInMemory book;
+        QBuffer bytes(&book.files[u"fyr/cover"_s]);
+        QVERIFY(bytes.open(QIODevice::WriteOnly) && blue.save(&bytes, "PNG"));
+        book.pictures = {u"fyr/cover"_s};
+        book.files[u"fyr/1.xhtml"_s] = chapter("<p><img src=\"r/1.png\" alt=\"\"/></p>");
+        book.late = u"fyr/r/1.png"_s;
+        Reading reading(loadedModule(), &book);
+        QVERIFY(reading.view != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!book.last(u"ready"_s).isEmpty(), 40000);
+        reading.open(1);
+        reading.send({{u"type"_s, u"cover"_s}, {u"address"_s, QLatin1String(books::kFilesAddress) + u"fyr/cover"_s}});
+        QTRY_COMPARE_WITH_TIMEOUT(reading.colorInTheMiddle(), QColor(0, 0, 200), 40000);
+        QVERIFY(book.asked.contains(book.late));
     }
 
     /** Neither makes a request that the view could refuse. */

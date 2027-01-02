@@ -142,8 +142,9 @@ FocusScope {
             BookShelf {
                 id: unfinishedShelf
                 width: parent.width
-                title: "Continue Reading"
+                title: "Continue reading"
                 read: unfinishedRead
+                cards.keyOf: book => "continue:" + book.publicId
                 delegate: BookCard {
                     book: JSON.parse(model.json)
                     continues: true

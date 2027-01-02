@@ -286,9 +286,37 @@ TestCase {
         compare(slider.control.value, 70)
     }
 
+    function test_the_filled_part_of_a_slider_is_thicker_than_the_empty_one() {
+        const level = create(sliderComponent, { value: 25 })
+        compare([level.filling.height, level.groove.height, level.filling.width], [4, 2, level.control.background.width / 4])
+        compare(level.filling.y + 2, level.groove.y + 1)
+        const upright = create(sliderComponent, { value: 25, orientation: Qt.Vertical })
+        compare([upright.filling.width, upright.groove.width, upright.filling.height], [4, 2, upright.control.background.height / 4])
+        compare(upright.filling.y + upright.filling.height, upright.control.background.height)
+        compare(upright.filling.x + 2, upright.groove.x + 1)
+    }
+
+    function test_the_ring_over_a_page_is_told_from_white_and_black_paper() {
+        const button = create(buttonComponent, { text: "Next page", onPaper: true })
+        pressKey(Qt.Key_Shift)
+        button.forceActiveFocus(Qt.TabFocusReason)
+        const ring = button.focusRing
+        verify(ring.visible && ring.edge.visible)
+        // Two points of edge, the ring, and two points of edge, which fill the gap to the control as well.
+        compare(ring.edge.width - ring.width, 4)
+        compare(ring.edge.border.width, 6)
+        for (const mood of ["light", "balanced", "dark", "black"]) {
+            DesktopTheme.applyTheme(mood, "violet")
+            verify(contrast(ring.border.color, ring.edge.border.color) >= 3, mood + ": " + contrast(ring.border.color, ring.edge.border.color))
+        }
+        DesktopTheme.applyTheme("dark", "violet")
+        button.onPaper = false
+        verify(!ring.edge.visible)
+    }
+
     function test_a_mirrored_slider_begins_at_the_right() {
         const slider = create(sliderComponent, { from: 1, to: 11, value: 3, mirrored: true })
-        const control = slider.control, fill = control.background.children[0]
+        const control = slider.control, fill = slider.filling
         compare(fill.width, control.background.width * 0.2)
         compare(fill.x + fill.width, control.background.width)
         verify(control.handle.x > control.width / 2)

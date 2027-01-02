@@ -1052,12 +1052,12 @@ TEST_CASE_FIXTURE(Fixture, "the way back names the chapter and the share apart, 
 
 TEST_CASE_FIXTURE(Fixture, "before the first chapter the way back has the share alone")
 {
-    place = R"({"section": 1, "character": 0})";
+    place = R"({"section": 1, "character": 100})";
     const auto reader = load();
     giveFiles();
     hear(R"({"type": "ready"})");
     command("open");
-    see("open", 1, 0, 200);
+    see("open", 1, 100, 200);
     see("jump", 2, 1200, 1500);
     CHECK(reader->value()["returnStart"] == Json("Back to 5\u00a0%"));
     CHECK(reader->value()["returnEnd"] == Json(""));
@@ -1204,13 +1204,118 @@ TEST_CASE_FIXTURE(Fixture, "the words end above the controls of a narrow window"
     CHECK(commands().empty());
 }
 
-TEST_CASE_FIXTURE(Fixture, "a book is read in a typeface of the app, which its simple text alone offers")
+TEST_CASE_FIXTURE(Fixture, "a book is read as printed or in a typeface of the app")
 {
     const auto reader = open(R"({"bookId": "fyr", "simpleFont": "Geist", "typefaces": {"serif": "Literata"}})");
-    CHECK(reader->value()["viewChoices"]["typeface"].isNull());
-    act("books.setView", R"({"simple": true, "typeface": "serif"})");
-    CHECK(reader->value()["viewChoices"]["typeface"].size() == 2);
-    CHECK(command("look")["look"]["simpleFont"] == Json("Literata, Geist"));
+    CHECK(reader->value()["viewChoices"]["typeface"].size() == 3);
+    CHECK(reader->value()["view"]["typeface"] == Json("printed"));
+    act("books.setView", R"({"typeface": "serif"})");
+    CHECK(reader->value()["view"]["typeface"] == Json("serif"));
+    const Json look = command("look")["look"];
+    CHECK(look["simple"] == Json(true));
+    CHECK(look["simpleFont"] == Json("Literata, Geist"));
+    act("books.setView", R"({"typeface": "printed"})");
+    CHECK(command("look")["look"]["simple"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a book that begins with words has no cover to wait for")
+{
+    const auto reader = load();
+    giveFiles();
+    hear(R"({"type": "ready"})");
+    for (const Json &one : commands()) CHECK(one["type"] != Json("cover"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the small cover stands in for a book that begins with a picture, until it cannot be loaded")
+{
+    beginning = 1;
+    const auto reader = load();
+    giveFiles();
+    hear(R"({"type": "ready"})");
+    CHECK(command("cover")["address"] == Json("baander-book://view/fyr/5f0c/cover"));
+    CHECK(act("books.fileHead", R"({"path": "fyr/5f0c/cover"})").value["type"] == Json("image/jpeg"));
+    call("books.file", R"({"path": "fyr/5f0c/cover"})");
+    auto &request = asked("GET /api/images/c/file?preset=medium");
+    SUBCASE("it is there")
+    {
+        request.head(200);
+        request.done({.error = HttpError::None, .detail = {}, .body = "picture"});
+        CHECK(answers.back()->body == "picture");
+        CHECK(commands().empty());
+    }
+    SUBCASE("it is not there")
+    {
+        request.answer(404, json("{}"));
+        clock.settle();
+        CHECK_FALSE(answers.back());
+        const Json cover = command("cover");
+        CHECK_FALSE(cover.isNull());
+        CHECK(cover["address"].isNull());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "pictures that fail are tried once under a new address, and a screen reader hears once what became of them")
+{
+    const auto reader = open();
+    const auto spoken = [&reader] { return reader->value()["spoken"]; };
+    const std::int64_t before = spoken()["count"].integer();
+    hear(R"({"type": "pictures", "loading": 1, "failed": 0})");
+    CHECK(spoken()["text"] == Json("Loading the picture…"));
+    hear(R"({"type": "pictures", "loading": 0, "failed": 1})");
+    CHECK(command("retry").isNull());
+    SUBCASE("the server has another address")
+    {
+        giveFiles("second");
+        CHECK_FALSE(command("retry").isNull());
+        CHECK(spoken()["count"] == Json(before + 1));
+        hear(R"({"type": "pictures", "loading": 1, "failed": 0})");
+        hear(R"({"type": "pictures", "loading": 0, "failed": 1})");
+        CHECK(spoken()["text"] == Json("The picture could not be loaded."));
+        hear(R"({"type": "pictures", "loading": 0, "failed": 1})");
+        CHECK(spoken()["count"] == Json(before + 2));
+        CHECK(command("retry").isNull());
+        CHECK(asking().empty());
+
+        // Others begin anew.
+        hear(R"({"type": "pictures", "loading": 0, "failed": 0})");
+        hear(R"({"type": "pictures", "loading": 0, "failed": 2})");
+        giveFiles("third");
+        CHECK_FALSE(command("retry").isNull());
+        hear(R"({"type": "pictures", "loading": 0, "failed": 2})");
+        CHECK(spoken()["text"] == Json("2 pictures could not be loaded."));
+    }
+    SUBCASE("the server cannot be reached")
+    {
+        answer(kFiles, R"({"message": "No."})", 500);
+        CHECK(command("retry").isNull());
+        CHECK(spoken()["text"] == Json("The picture could not be loaded."));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "the way back to the first pages names the beginning, and a preface behind them its share")
+{
+    const auto reader = open();
+    see("jump", 1, 0, 1);
+    see("jump", 2, 200, 700);
+    CHECK(reader->value()["returnLabel"] == Json("Back to the beginning"));
+    CHECK(reader->value()["returnStart"] == Json("Back to the beginning"));
+    CHECK(reader->value()["returnEnd"] == Json(""));
+    see("jump", 1, 100, 400);
+    see("jump", 2, 200, 700);
+    CHECK(reader->value()["returnLabel"] == Json("Back to 10\u00a0%"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a phrase that was sought is one find, without the same small words beside it")
+{
+    const auto reader = open();
+    const auto search = watch("books.readerSearch");
+    act("books.find", R"({"q": "the lamp of the harbour"})");
+    asked("GET /api/books/fyr/search?limit=100&page=1&q=the%20lamp%20of%20the%20harbour").answer(200, json(R"({"data": [{"section": 2,
+        "words": [[10, 13], [60, 63], [64, 68], [69, 71], [72, 75], [76, 83], [95, 97]], "chapter": "Nordvejen", "progress": 0.3, "line": []}],
+        "meta": {"total": 1, "last_page": 1}})"));
+    clock.settle();
+    CHECK(command("finds")["finds"] == json(R"([{"section": 2, "start": 60, "end": 83}])"));
+    CHECK(search->value()["finds"].at(0)["place"] == json(R"({"section": 2, "character": 60})"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "the marks of a book leave as one text with their places")

@@ -209,7 +209,8 @@ void addReads(NamedRoutes &routes, const Shared &books)
     routes.read("books.search", [](Json &parameters) {
         const std::string words = searchedWords(parameters["q"].string());
         parameters.set("q", words);
-        ResourceRequest request = listOf(words.empty() ? "" : "/api/books/search", "activity", describeFoundBook, "The books could not be searched.");
+        ResourceRequest request = listOf(words.empty() ? "" : "/api/books/search", "activity",
+                                         [words](Json &found) { describeFoundBook(found, words); }, "The books could not be searched.");
         request.size = 20;
         return request;
     }, std::move(searches));
@@ -424,10 +425,17 @@ std::string fileNameIn(const std::string &path)
     return std::string(rest);
 }
 
+/** The type that a file is answered with. Of the cover only the server knows it, and a browser sees it in the first bytes of a picture. */
+std::optional<std::string> typeOfFile(const std::string &path)
+{
+    const std::string name = fileNameIn(path);
+    return name == kBookCover ? std::optional<std::string>("image/jpeg") : bookFileType(name);
+}
+
 void addFiles(Registry &names, const Shared &books, Loop &loop)
 {
     names.addAction("books.fileHead", [](const NamedCall &call) -> NamedOutcome {
-        const auto type = bookFileType(fileNameIn(call.parameters["path"].string()));
+        const auto type = typeOfFile(call.parameters["path"].string());
         if (!type) return refused("not_found", "A book has no such file.");
         return NamedReply{.value = Json::object({
             {"type", *type},
@@ -442,7 +450,7 @@ void addFiles(Registry &names, const Shared &books, Loop &loop)
         }
         return reader->fetch(path, call.sink, [report, path, &loop](const ApiAnswer &answer) {
             if (!answer.ok()) return report(std::unexpected(withFallback(failureOf(answer, loop.wallNow()), "The file could not be loaded.")));
-            report(NamedReply{.body = answer.body, .bodyType = bookFileType(fileNameIn(path)).value_or(std::string())});
+            report(NamedReply{.body = answer.body, .bodyType = typeOfFile(path).value_or(std::string())});
         });
     });
 }

@@ -58,6 +58,9 @@ Item {
         return answer ? answer.sections : []
     }
 
+    /** The path whose entry stands for the page at this one. */
+    function placeOf(path) { return root.ask("sidebar.place", { path: path })?.path ?? path; }
+
     /** The links at the bottom of the sidebar. */
     function pinnedLinks(admin) {
         const answer = root.ask("sidebar.pinned", { admin: admin })

@@ -148,6 +148,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             x: root.narrow ? 0 : parent.width - width
             visible: root.wayOn !== null
+            inBar: true
             room: parent.width
             text: root.wayOn === null ? "" : root.wayOn.name ? root.wayOn.label + ": " + root.wayOn.name : root.wayOn.label
             onClicked: root.bookChosen(root.wayOn.bookId)

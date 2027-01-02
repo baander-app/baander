@@ -42,7 +42,7 @@ FocusScope {
         onClicked: root.clicked()
     }
 
-    DesktopFocusRing {}
+    DesktopFocusRing { onPaper: true }
 
     Keys.onPressed: event => {
         if (!DesktopKeys.presses(event)) return;

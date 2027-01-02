@@ -40,6 +40,7 @@ ReaderFrame {
     readonly property alias failureRetry: failureRetry
 
     routeName: "books.reader"
+    openItem: root.book ? root.book.title : ""
     names: "books"
     announcer: stage
     heading: root.book ? root.book.title : ""
@@ -110,9 +111,9 @@ ReaderFrame {
         root.writeRoute(null);
     }
 
-    /** Tells where the controls of narrow pages end, above which the words have to end. */
+    /** The words end above the lower bar, so that it lies on none of them. */
     function measure() {
-        root.act("resize", { width: stage.width, roomBelow: root.oneRow ? 0 : root.bottomHeight + 8 });
+        root.act("resize", { width: stage.width, roomBelow: root.bottomHeight + 8 });
     }
 
     /** Goes to a place that was chosen from the panel. */

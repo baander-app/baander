@@ -37,6 +37,8 @@ constexpr auto kTypefaces = std::to_array<Choice<BookTypeface>>({
     {BookTypeface::Serif, "serif", "Serif"},
     {BookTypeface::Readable, "readable", "Easy to read"},
 });
+/** The fonts of the publisher, beside the typefaces. */
+constexpr const char *kPrinted = "printed";
 /** More than 3.5 times as much between words as between letters, so that words stay apart where their letters do. */
 constexpr double kBetweenLetters = 0.05;
 constexpr double kBetweenWords = 0.18;
@@ -48,6 +50,20 @@ constexpr auto kSizes = std::to_array({70, 80, 90, 100, 110, 125, 150, 175, 200,
 constexpr int kOrdinarySize = 100;
 /** The size of ordinary text in CSS pixels. */
 constexpr double kOrdinaryPixels = 18;
+
+/** What the member has chosen in the group of the typefaces, as the device keeps it. */
+Json asKept(Json given)
+{
+    if (given["typeface"].isNull()) return given;
+    const bool isPrinted = given["typeface"] == Json(kPrinted);
+    if (isPrinted) given.remove("typeface");
+    return given.set("simple", !isPrinted);
+}
+
+bool hasTypeface(const BookStage &stage, std::string_view name)
+{
+    return name == nameOf(kTypefaces, BookTypeface::Sans) || !stage.typefaces[name].string().empty();
+}
 
 std::optional<BookView> withChanges(BookView view, const Json &given)
 {
@@ -76,6 +92,15 @@ Json toJson(const BookView &view)
     });
 }
 
+Json shownBookView(const BookView &view, const BookStage &stage)
+{
+    const std::string typeface = nameOf(kTypefaces, view.typeface);
+    Json shown = toJson(view);
+    shown.remove("simple");
+    // What the app does not have is drawn in the face of the interface.
+    return shown.set("typeface", !view.isSimple ? kPrinted : hasTypeface(stage, typeface) ? typeface : std::string(nameOf(kTypefaces, BookTypeface::Sans)));
+}
+
 double textPixels(const BookView &view)
 {
     return kOrdinaryPixels * view.size / kOrdinarySize;
@@ -102,23 +127,20 @@ Json engineLook(const BookView &view, const BookStage &stage)
     return look;
 }
 
-Json bookViewChoices(const BookView &view, const BookStage &stage)
+Json bookViewChoices(const BookStage &stage)
 {
-    Json choices = Json::object({{"pages", entries(kPages)}, {"margins", entries(kMargins)}, {"lines", entries(kLines)}, {"paper", entries(kPapers)}});
-    Json typefaces = entries(kTypefaces);
-    std::erase_if(typefaces.mutableItems(), [&stage](const Json &entry) {
-        const std::string name = entry["value"].string();
-        return name != nameOf(kTypefaces, BookTypeface::Sans) && stage.typefaces[name].string().empty();
-    });
-    if (view.isSimple && typefaces.size() > 1) choices.set("typeface", std::move(typefaces));
-    return choices;
+    Json typefaces = Json::array({Json::object({{"value", kPrinted}, {"label", "As printed"}})});
+    for (const Json &face : entries(kTypefaces).items()) {
+        if (hasTypeface(stage, face["value"].string())) typefaces.append(face);
+    }
+    return Json::object({{"pages", entries(kPages)}, {"typeface", std::move(typefaces)}, {"margins", entries(kMargins)}, {"lines", entries(kLines)}, {"paper", entries(kPapers)}});
 }
 
 Json bookViewHeadings(const BookView &view)
 {
     return Json::object({
-        {"pages", "Pages"}, {"size", "Text size, " + std::to_string(view.size) + "\u00a0%"}, {"margins", "Margins"}, {"lines", "Lines"},
-        {"simple", "Simple text"}, {"typeface", "Typeface"}, {"paper", "Paper"}});
+        {"pages", "Pages"}, {"size", "Text size, " + std::to_string(view.size) + "\u00a0%"}, {"typeface", "Typeface"}, {"margins", "Margins"},
+        {"lines", "Lines"}, {"paper", "Paper"}});
 }
 
 int nextBookSize(const BookView &view, int step)
@@ -158,7 +180,7 @@ void BookViews::setSystemSize(int percent)
 
 bool BookViews::choose(const Json &given)
 {
-    const auto view = withChanges(chosen(), given);
+    const auto view = withChanges(chosen(), asKept(given));
     if (!view) return false;
     if (std::exchange(view_, *view) == *view) return true;
     isKept_ = true;

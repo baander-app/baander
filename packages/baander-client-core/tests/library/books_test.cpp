@@ -111,3 +111,14 @@ TEST_CASE("a list of books without rows says why")
     CHECK(noBooksText(none, *Json::parse(R"({"series": "Havnen"})")) == "No book in your libraries belongs to this series.");
     CHECK(noBooksText(*Json::parse(R"({"rows": [], "loading": true, "failure": null})"), {}).empty());
 }
+
+TEST_CASE("a find marks the phrase that somebody typed, or else all of its words")
+{
+    const Json words = *Json::parse("[[0, 3], [7, 9], [20, 23], [24, 28], [30, 32], [33, 36], [37, 44]]");
+    // A comma with its space does not part the words.
+    CHECK(soughtParts(words, "the lamp of the harbour") == *Json::parse("[[20, 44]]"));
+    CHECK(soughtParts(words, "the lamp of the harbour master") == *Json::parse("[[0, 3], [7, 9], [20, 44]]"));
+    CHECK(soughtParts(*Json::parse("[[4, 8], [9, 13]]"), "lamp") == *Json::parse("[[4, 8], [9, 13]]"));
+    // The server has the words in quotation marks as one.
+    CHECK(soughtParts(*Json::parse("[[10, 30], [32, 52]]"), "“the lamp of the harbour”") == *Json::parse("[[10, 30], [32, 52]]"));
+}

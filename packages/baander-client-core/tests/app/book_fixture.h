@@ -49,7 +49,7 @@ struct BookFixture : NamesFixture
     {
         return R"({"publicId": "fyr", "title": "Fyrmesteren", "authors": ["Ghita Nørby"], "language": "da", "state": ")" + state + R"(", "coverUrl": "/api/images/c/file",
             "loved": false, "rightToLeft": )" + rightToLeft + R"(, "revision": ")" + revision + R"(", "canDownload": true,
-            "sections": [{"length": 1000, "linear": true, "size": null, "side": null}, {"length": 2000, "linear": true, "size": null, "side": null},
+            "sections": [{"length": )" + std::to_string(beginning) + R"(, "linear": true, "size": null, "side": null}, {"length": 2000, "linear": true, "size": null, "side": null},
                          {"length": 1000, "linear": )" + (isLastLinked ? "false" : "true") + R"(, "size": [600, 800], "side": "left"}],
             "chapters": [{"title": "Nordvejen", "depth": 0, "place": {"section": 2, "character": 0}},
                          {"title": "Broen", "depth": 1, "place": {"section": 2, "character": 1000}}],
@@ -161,6 +161,8 @@ struct BookFixture : NamesFixture
     std::string marks = "[]";
     std::string backMatter = "null";
     std::string series = "null";
+    /** The characters of the first section, which is a picture with one. */
+    int beginning = 1000;
     /** Whether only a link leads to the last section. */
     bool isLastLinked = false;
     /** The command that has opened the book. */

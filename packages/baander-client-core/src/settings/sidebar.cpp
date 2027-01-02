@@ -231,6 +231,12 @@ Json shownSidebar(Json sections, bool guest, const Json &tvLibraries)
     return sections;
 }
 
+std::string sidebarPlace(std::string_view path)
+{
+    constexpr std::string_view kIssues = "/reading/issues/";
+    return path.starts_with(kIssues) ? "/reading/publications/" + std::string(path.substr(kIssues.size())) : std::string(path);
+}
+
 Json pinnedLinks(bool admin)
 {
     const auto link = [](const char *key, const char *label, const char *route) {

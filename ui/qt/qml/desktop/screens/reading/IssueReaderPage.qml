@@ -61,6 +61,7 @@ ReaderFrame {
     readonly property alias nextIssueButton: nextIssueButton
 
     routeName: "reading.issue"
+    openItem: root.issue ? root.issue.fullName : ""
     names: "reading"
     announcer: stage
     heading: root.issue ? root.issue.publication.title : ""

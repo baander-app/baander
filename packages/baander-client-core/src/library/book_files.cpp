@@ -55,6 +55,12 @@ void BookFiles::open()
     changed();
 }
 
+void BookFiles::renew(std::function<void(bool isThere)> done)
+{
+    renewals_.push_back(std::move(done));
+    if (!asking_) ask();
+}
+
 void BookFiles::ask()
 {
     asking_ = true;
@@ -70,7 +76,8 @@ void BookFiles::opened(const ApiAnswer &answer)
     asking_ = false;
     const Json data = answer.json()["data"];
     const std::string address = data["url"].string();
-    if (answer.ok() && !address.empty()) {
+    const bool isThere = answer.ok() && !address.empty();
+    if (isThere) {
         state_ = State::Open;
         address_ = address.ends_with('/') ? address : address + '/';
         revision_ = data["revision"].string();
@@ -89,6 +96,7 @@ void BookFiles::opened(const ApiAnswer &answer)
         leavePlace(fetch);
         fetch->answered(answer);
     }
+    for (const auto &done : std::exchange(renewals_, {})) done(isThere);
     changed();
 }
 

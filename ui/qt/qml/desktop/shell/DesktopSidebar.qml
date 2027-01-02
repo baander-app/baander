@@ -159,7 +159,7 @@ Rectangle {
     function resolveActiveNavEntry() {
         let best = { route: "", place: "" };
         if (!root.router) return best;
-        const path = root.router.path;
+        const path = sidebarModel.placeOf(root.router.path);
         const list = root.sections;
         for (let s = 0; s < list.length; ++s) {
             const items = list[s].items || [];

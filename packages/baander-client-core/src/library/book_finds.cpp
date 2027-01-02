@@ -46,7 +46,7 @@ void BookFinds::answered(int page, const ApiAnswer &answer)
     if (answer.ok()) {
         const Json rows = answer.json()["data"];
         for (Json find : rows.items()) {
-            describeBookFind(find);
+            describeBookFind(find, words_);
             finds_.push_back(std::move(find));
         }
         total_ = answer.json()["meta"]["total"].integer(static_cast<std::int64_t>(finds_.size()));

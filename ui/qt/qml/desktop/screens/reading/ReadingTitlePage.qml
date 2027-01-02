@@ -118,7 +118,9 @@ FocusScope {
     DesktopPageScrollArea {
         anchors.fill: parent
         router: root.router
-        ready: root.view !== null && !titleRead.loading && !issuesRead.loading
+        // The button that goes on with an issue can be what gets the focus back.
+        ready: root.view !== null && !titleRead.loading && !issuesRead.loading && begunWatch.state?.loading !== true
+            && (root.publication === null || begunWatch.state !== null)
 
         Column {
             x: DesktopTheme.layout.pageMargin
@@ -151,6 +153,7 @@ FocusScope {
                     DesktopButton {
                         id: continueButton
                         objectName: "titleContinue"
+                        readonly property string positionKey: "continue"
                         readonly property var offer: begunWatch.state && begunWatch.state.value ? begunWatch.state.value.offer || null : null
                         visible: continueButton.offer !== null
                         text: continueButton.offer !== null ? continueButton.offer.text : ""

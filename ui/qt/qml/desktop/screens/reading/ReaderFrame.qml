@@ -29,10 +29,14 @@ FocusScope {
     /** Above the pages, in two lines. */
     property string heading: ""
     property string subheading: ""
+    /** The name of the open issue or book for the title of the window, or empty. */
+    property string openItem: ""
     /** What the search button says, such as "Search this issue". */
     property string searchText: ""
     /** What is searched now. */
     property string words: ""
+    /** The button that a key has opened the panel from, or null for the pages. */
+    property Item panelOpener: null
     /** The tabs of the panel's button, in words. */
     property string panelText: ""
     /** The first of them, in the place of the icon. */
@@ -144,6 +148,8 @@ FocusScope {
     readonly property alias shrinkButton: shrinkButton
     readonly property alias placeProblem: placeProblem
     readonly property alias noteOffer: noteOffer
+    readonly property alias pagesStop: pagesStop
+    readonly property alias pagesRing: pagesRing
     readonly property alias notice: notice
     readonly property alias retryButton: retryButton
     /** The open panel, or null. */
@@ -187,8 +193,11 @@ FocusScope {
 
     function tellCover() { if (root.reading) root.act("cover", { covered: root.pagesCovered }); }
 
-    /** Gives the keys to the pages. The scope would pass them on to the control that had them last. */
+    /** Gives the keys to the pages. A scope would pass them on to what had them last, as to the browser view of a book after a press. */
     function focusInitial() {
+        const focused = root.Window.activeFocusItem;
+        for (let item = DesktopKeys.holds(root, focused) ? focused : root; item !== root; item = item.parent) item.focus = false;
+        pagesStop.focus = false;
         controls.focus = false;
         overlayArea.focus = false;
         highlightBar.focus = false;
@@ -208,6 +217,8 @@ FocusScope {
 
     /** Opens the panel at `tab`, whose content gets the keys when a key asked for it or there are no pages beside it. */
     function openPanel(tab) {
+        // What had the keys gets them back.
+        if (root.panelTab.length === 0) root.panelOpener = DesktopKeys.keyboard && controls.activeFocus ? root.Window.activeFocusItem : null;
         root.panelTab = tab;
         if (tab !== "search") root.act("setView", { panel: tab });
         if (tab === "search" || root.panelCovers || DesktopKeys.keyboard) panelLoader.item.takeFocus();
@@ -221,8 +232,11 @@ FocusScope {
     }
 
     function closePanel() {
+        const opener = root.panelOpener;
+        root.panelOpener = null;
         root.panelTab = "";
-        root.focusInitial();
+        if (DesktopKeys.keyboard && opener && opener.visible) opener.forceActiveFocus(Qt.BacktabFocusReason);
+        else root.focusInitial();
     }
 
     /** The tab beside the search that this device has shown last. */
@@ -265,8 +279,9 @@ FocusScope {
         root.openPanel("search");
     }
 
-    /** After a place was chosen from the panel. */
+    /** After a place was chosen from the panel, which leads to the pages. */
     function leavePanel() {
+        root.panelOpener = null;
         if (root.panelCovers) root.closePanel();
         else root.giveKeysBack();
     }
@@ -499,6 +514,7 @@ FocusScope {
         DesktopIconButton {
             id: turnIcon
             size: "iconLg"
+            onPaper: true
             tooltip: turnButton.turn !== null ? turnButton.turn.label : ""
             variant: "ghost"
             onClicked: {
@@ -751,7 +767,7 @@ FocusScope {
             ReaderOffer {
                 id: returnButton
                 objectName: "readerReturn"
-                readonly property bool inBar: root.returnPlace !== null
+                inBar: root.returnPlace !== null
                 parent: root.returnPlace ?? controls
                 x: returnButton.inBar ? 0 : 16
                 y: returnButton.inBar ? Math.round((parent.height - height) / 2) : controls.aboveBar - height
@@ -904,6 +920,38 @@ FocusScope {
             onSearchRequested: root.searchSelected()
             onRemoveRequested: root.removeRequested()
             onVanished: root.focusInitial()
+        }
+
+        // The stop of the Tab key for the pages, whose keys all go to the reader. It holds no focus that came another way, so an
+        // issue opens without a ring. Without the bars there is nothing else to tell the pages from.
+        Item {
+            id: pagesStop
+            objectName: "readerPages"
+            anchors.fill: parent
+            visible: root.reading
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Grouping
+            Accessible.name: "Pages"
+            Accessible.focusable: true
+            Accessible.focused: pagesStop.activeFocus
+            onActiveFocusChanged: if (pagesStop.activeFocus) root.wake()
+
+            Rectangle {
+                id: pagesRing
+                anchors.fill: parent
+                visible: !root.resting && DesktopKeys.showsFocus(pagesStop)
+                color: "transparent"
+                border.color: DesktopTheme.focus.ringColor
+                border.width: DesktopTheme.focus.ringWidth
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: DesktopTheme.focus.ringWidth
+                    color: "transparent"
+                    border.color: DesktopTheme.color.background
+                    border.width: DesktopTheme.focus.ringOffset
+                }
+            }
         }
 
         Item {

@@ -64,6 +64,8 @@ FocusScope {
     readonly property alias pageNote: pageNote
     readonly property alias readAllDialog: readAllDialog
     /** The page has the whole screen, as an open issue or book can. */
+    /** The name of the open issue or book, or empty. */
+    readonly property string openItem: routeView.currentScreen?.openItem ?? ""
     readonly property bool pageFillsWindow: routeView.currentScreen !== null && routeView.currentScreen.fillsWindow === true
     /** The page has the room of the player bar as well, and steers what plays itself. */
     readonly property bool pageTakesPlayer: root.pageFillsWindow
@@ -723,7 +725,7 @@ FocusScope {
         sourceComponent: DesktopShortcutsOverlay {
             objectName: "desktopShortcutsOverlay"
             open: root.shortcutsOpen
-            groups: shortcuts.groups
+            groups: routeView.currentScreen?.reading === true ? shortcuts.groupsOver(routeView.currentScreen) : shortcuts.groups
             onCloseRequested: root.closeShortcutsHelp()
         }
     }

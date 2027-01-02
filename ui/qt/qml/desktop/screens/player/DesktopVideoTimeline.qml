@@ -72,12 +72,14 @@ Item {
 
         Rectangle {
             id: bufferedBar
-            // Between the track and the handle, and after the played range that covers the start.
+            // Between the track and the handle, and after the played range that covers the start. It is as thin as the track, since
+            // the thickness tells what is played.
             parent: slider.control.background
+            anchors.verticalCenter: parent.verticalCenter
             x: slider.control.visualPosition * parent.width
             width: Math.max(0, root.xAt(root.bufferedUntil) - slider.control.leftPadding - x)
-            height: parent.height
-            radius: 2
+            height: slider.groove.height
+            radius: slider.groove.radius
             visible: root.bufferedUntil > 0
             color: DesktopTheme.color.mutedForeground
             opacity: 0.5

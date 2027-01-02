@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Words in a button that lies on the pages, above the lower bar of a reader. */
+/** Words in a button that lies on the pages, above the lower bar of a reader, or stands in that bar. */
 Rectangle {
     id: root
     readonly property alias button: label
@@ -11,6 +11,8 @@ Rectangle {
     property string text: ""
     /** What follows the text and is never cut, such as a share of a book. */
     property string ending: ""
+    /** It stands in a bar, and not on the pages. */
+    property bool inBar: false
     /** The widest that it gets. */
     property real room: 0
 
@@ -33,6 +35,7 @@ Rectangle {
         text: root.text + root.ending
         size: "lg"
         variant: "ghost"
+        onPaper: !root.inBar
         // It would cut the ending.
         foregroundOverride: root.ending.length > 0 ? "transparent" : null
         onClicked: root.clicked()

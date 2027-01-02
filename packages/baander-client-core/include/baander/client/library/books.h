@@ -19,10 +19,16 @@ void describeBook(Json &book);
 /** An author or a series. */
 void describeBookGroup(Json &group);
 void describeBookReview(Json &review);
-/** A book with what a search has found inside of it. */
-void describeFoundBook(Json &found);
-/** One of the finds in a book. */
-void describeBookFind(Json &find);
+/** A book with what a search for these words has found inside of it. */
+void describeFoundBook(Json &found, std::string_view sought);
+/** One of the finds in a book. Its `words` are the parts of the text that it marks then. */
+void describeBookFind(Json &find, std::string_view sought);
+/**
+ * The parts of a text that a find marks, of the `words` that the server names, each with its first character and the one after
+ * it. These are all sought words within a line or so. Where they stand one after the other as somebody has typed them, the
+ * phrase is meant, and not the same small words beside it.
+ */
+Json soughtParts(const Json &words, std::string_view sought);
 
 /** `The first 500 of 1,234 finds. Add a word to find fewer.` or `17 finds` */
 std::string foundInBookText(std::int64_t total, std::int64_t shown);

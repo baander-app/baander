@@ -262,6 +262,9 @@ void addSidebarNames(Registry &names, NamedRoutes &routes)
         const Json &parameters = call.parameters;
         return NamedReply{.value = Json::object({{"sections", shownSidebar(parameters["sections"], parameters["guest"].boolean(), parameters["tvLibraries"])}})};
     });
+    names.addAction("sidebar.place", [](const NamedCall &call) {
+        return NamedReply{.value = Json::object({{"path", sidebarPlace(call.parameters["path"].string())}})};
+    });
     names.addAction("sidebar.pinned", [](const NamedCall &call) {
         return NamedReply{.value = Json::object({{"links", pinnedLinks(call.parameters["admin"].boolean())}})};
     });

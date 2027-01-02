@@ -25,8 +25,9 @@ struct BookView
     int size = 100;
     BookMargins margins = BookMargins::Normal;
     BookLines lines = BookLines::Printed;
-    /** Leaves out the fonts and colors of the publisher. */
+    /** Leaves out the fonts and colors of the publisher, for the typeface. */
     bool isSimple = false;
+    /** It is kept while the text stands as printed. */
     BookTypeface typeface = BookTypeface::Sans;
     ReaderPaper paper = ReaderPaper::Printed;
     /** The one that was shown last. */
@@ -48,16 +49,18 @@ struct BookStage
     double roomBelow = 0;
 };
 
-/** `pages`, `size`, `margins`, `lines`, `simple`, `typeface`, `paper` and `panel`, by their names. */
+/** `pages`, `size`, `margins`, `lines`, `simple`, `typeface`, `paper` and `panel`, by their names, as the device keeps them. */
 Json toJson(const BookView &view);
+/** The same as an app shows it: `typeface` is `printed` for the fonts of the publisher, and there is no `simple`. */
+Json shownBookView(const BookView &view, const BookStage &stage);
 /** The same as the engine for books takes it. */
 Json engineLook(const BookView &view, const BookStage &stage);
 
 /**
- * The entries of the menu for `pages`, `margins`, `lines` and `paper`, each with `value` and `label`. Simple text also has
- * `typeface`, where the app has more than one.
+ * The entries of the panel for `pages`, `typeface`, `margins`, `lines` and `paper`, each with `value` and `label`. Of the
+ * typefaces there are `printed` and those that the app has.
  */
-Json bookViewChoices(const BookView &view, const BookStage &stage);
+Json bookViewChoices(const BookStage &stage);
 /** The size of ordinary text in CSS pixels, or points. */
 double textPixels(const BookView &view);
 /** What stands above the entries of each, the size of the text among them. */
@@ -79,7 +82,10 @@ public:
 
     /** That of the account that is signed in now. */
     const BookView &chosen();
-    /** Takes some of the members by name. False, and nothing changes, for a value that is no choice. */
+    /**
+     * Takes some of the members by name. A `typeface` makes simple text, and `printed` leads back from it. False, and nothing
+     * changes, for a value that is no choice.
+     */
     bool choose(const Json &given);
     /** The size of text on the device, in percent. An account that has chosen nothing gets the nearest one of the row. */
     void setSystemSize(int percent);

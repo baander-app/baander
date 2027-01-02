@@ -24,6 +24,9 @@
 
 namespace baander::client {
 
+/** The small cover of the book among its files in the browser view. The server has it with the other pictures of the library. */
+inline constexpr std::string_view kBookCover = "cover";
+
 /**
  * One open book. An engine in a browser view of the app lays its pages out; the package `ui/book-view` has it. The reader
  * tells the engine what to show and hears what happens on the pages: the app carries the messages of both, which are JSON.
@@ -174,6 +177,8 @@ private:
         std::string chapter;
         /** That the lower bar showed there. */
         std::string share;
+        /** Whether these were the first pages, whose share would name no place. */
+        bool isBeginning = false;
         /** Whether nobody had read there yet. The way back is a look again then. */
         bool isLook = false;
     };
@@ -253,6 +258,12 @@ private:
     void hearTap(const Json &event);
     void hearLink(const Json &to);
     void hearSection(const Json &event);
+    void hearPictures(const Json &event);
+    /** Says it once, as long as nothing else became of the pictures. */
+    void sayOfPictures(const std::string &sentence);
+    /** Whether the book begins with a picture that its small cover can stand in for. */
+    bool hasCover() const;
+    Connection fetchCover(std::shared_ptr<HttpSink> sink, BookFiles::Answered answered);
     /** The page of switchBookmark(), or null. */
     const Page *pageFor(std::optional<int> page) const;
     std::vector<std::string> bookmarksOn(const Page &page) const;
@@ -337,6 +348,9 @@ private:
     Json link_;
     /** The part in sight that could not be loaded, 0 for none. */
     int failedSection_ = 0;
+    /** Whether the files had another address since pictures began to fail. */
+    bool hasRenewed_ = false;
+    std::string saidOfPictures_;
     int taps_ = 0;
     int wakes_ = 0;
     /** How often other pages have come into sight, but for scrolling. */

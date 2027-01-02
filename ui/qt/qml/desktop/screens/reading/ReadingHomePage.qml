@@ -189,7 +189,7 @@ FocusScope {
                 spacing: 16
 
                 DesktopText {
-                    text: "Continue Reading"
+                    text: "Continue reading"
                     heading: true
                     typeRole: DesktopTheme.text.subtitle
                 }
@@ -212,9 +212,11 @@ FocusScope {
 
                 MusicCardRow {
                     id: unfinishedCards
+                    objectName: "unfinishedCards"
                     width: parent.width
                     visible: !unfinishedState.active && root.begun.length > 0
                     items: root.begun
+                    keyOf: entry => "continue:" + entry.publicId
                     delegate: UnfinishedCard {
                         entry: JSON.parse(model.json)
                         client: root.client

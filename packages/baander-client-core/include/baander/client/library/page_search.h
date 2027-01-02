@@ -9,6 +9,7 @@
 #include "baander/client/library/issue_label.h"
 #include "baander/client/library/page_spreads.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -22,6 +23,8 @@ inline constexpr const char *kPagesNotSearched = "The pages could not be searche
 
 /** What a person entered as the server takes it: without white space around it, and at most its first 200 characters. */
 std::string searchedWords(std::string_view entered);
+/** How many terms the server reads in a search: single words, and words in quotation marks as one. */
+std::size_t searchTerms(std::string_view searched);
 /** The words of a passage as somebody would enter them for a search: in one line. */
 std::string searchedPassage(std::string_view passage);
 

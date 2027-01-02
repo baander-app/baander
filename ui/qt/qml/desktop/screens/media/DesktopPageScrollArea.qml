@@ -60,8 +60,10 @@ DesktopScrollArea {
         // Focus inside the page's scopes only, so a field in use elsewhere keeps the keyboard.
         card.focus = true;
         root.restored = card;
-        // An item view is a scope of its own.
-        if (typeof flickable.itemAtIndex === "function") flickable.focus = true;
+        // An item view, as a row of cards is, and any other scope in between has a focus of its own.
+        for (let scope = card.parent; scope && scope !== root; scope = scope.parent) {
+            if (scope instanceof FocusScope || typeof scope.itemAtIndex === "function") scope.focus = true;
+        }
         root.focus = true;
     }
 

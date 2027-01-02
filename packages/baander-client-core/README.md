@@ -584,12 +584,13 @@ and describes its commands and events. The core decides what the engine shows, a
 4. For each request below `address`, the app hands the rest of the path to `books.fileHead`, which has the `type` and the
    `headers` to answer with, and then to `books.file`, which has the bytes. It answers every other request of the browser view
    with a refusal, but for the engine's own page. The core refuses any path that is no file of the open book, asks for the files
-   with the member's token, and replaces an address that has run out.
+   with the member's token, and replaces an address that has run out. The small cover of a book that begins with a picture is
+   among these files, and the engine shows it until the large one is there.
 
 `books.reader` also takes the `place` that a search result or a mark leads to, the words `q` of that search, whose finds the
 pages mark, `simpleFont`, the font families of simple text, and `systemTextSize`, the size of text on the device in percent.
 `typefaces` has the font families of `serif` and `readable`, as far as the app declares them on the page around the engine.
-Simple text offers the choice between those that are there. With `enlarges` a hand can enlarge pictures, wide tables and
+The member can choose between those that are there. With `enlarges` a hand can enlarge pictures, wide tables and
 whole pages, for an app that shows the way back in `enlarged`. Without a `place` the book opens where the member stopped.
 While the account has chosen no view on this device, `view.size` is the size of the row that is nearest to `systemTextSize`.
 Once anything is chosen, the kept view counts. When the size of text on the device changes, `books.setSystemTextSize` gives
@@ -598,6 +599,10 @@ it to the open book, which stays where it is.
 An engine asks for all pictures of a section at once. `books.file` gets six of them at a time, or fewer in an app with fewer
 connections, and the others wait. Sections, styles and fonts do not. A file that the engine no longer wants is to be
 cancelled, since it takes the place of another one.
+
+The pages themselves say in the place of a picture that it is on its way or has failed, with a button that tries again. When
+pictures in sight fail, the core asks the server once for another address of the files and then lets the engine try them
+again. `spoken` says once what became of them.
 
 When the server has another text of the book than the one that is open, the core loads the book again, opens it where the
 member's place is in the new text, and says so in `notice`. A bookmark or highlight that was refused for it says so in its own
@@ -625,12 +630,12 @@ last hears the operations. The command `retry` opens a book again that has faile
 | `pages` | each page in sight with its place in the browser view, `left`, `top`, `width` and `height`, its `text` for a screen reader, whether it is `bookmarked`, `bookmarkLabel` for the button that calls `books.switchBookmark` with the number of this page, and `ribbonAtLeft`. That one is right for a page that stands alone beside an empty one only where the app tells `books.resize` |
 | `rightToLeft`, `leftTurn`, `rightTurn` | as in `reading.reader`, for `books.turn` |
 | `bookmark` | about the page that has the character that the engine holds on to: its number in `pages` as `page`, whether one is `set`, and the `label` of the button that calls `books.switchBookmark` |
-| `returnLabel`, `returnStart`, `returnEnd` | `Back to The Road North, 38 %`, for `books.goBack`, with the `shareText` that was shown there, or an empty text. The other two are its parts, `Back to The Road North` and `, 38 %`: an app cuts the first where there is no room, and never the second |
+| `returnLabel`, `returnStart`, `returnEnd` | `Back to The Road North, 38 %`, for `books.goBack`, with the `shareText` that was shown there, or an empty text. Before the first chapter it has the share alone, and `Back to the beginning` for the first pages. The other two are its parts, `Back to The Road North` and `, 38 %`: an app cuts the first where there is no room, and never the second |
 | `turned` | whether the member has read on from where the book opened, or has looked at a place for 20 seconds. From then on an app no longer asks for the `place` when it opens the book again, for example from its history |
-| `view` | what the member chose with `books.setView`, for all books of the account on this device: `pages` (`fitting`, `one`, `two` or `scroll`), `size` in percent, `margins`, `lines`, `simple`, `typeface` (`sans`, `serif` or `readable`), `paper` and `panel` (`contents` or `bookmarks`) |
-| `viewChoices`, `viewHeadings` | the entries for `pages`, `margins`, `lines` and `paper`, each with `value` and `label`, and the word above each. `typeface` has entries while `simple` is on and the app has more than one. `size` and `simple` have a heading alone |
+| `view` | what the member chose with `books.setView`, for all books of the account on this device: `pages` (`fitting`, `one`, `two` or `scroll`), `size` in percent, `typeface` (`printed` for the fonts of the publisher, or `sans`, `serif` or `readable`), `margins`, `lines`, `paper` and `panel` (`contents` or `bookmarks`) |
+| `viewChoices`, `viewHeadings` | the entries for `pages`, `typeface`, `margins`, `lines` and `paper`, each with `value` and `label`, and the word above each. Of the typefaces there are those that the app has. `size` has a heading alone |
 | `sizeSteps` | the entries for the size of the text, each with the `size` to choose, `label` and `possible` |
-| `fixed` | whether the publisher laid out every page. An app then offers nothing for size, margins, lines and simple text |
+| `fixed` | whether the publisher laid out every page. An app then offers nothing for size, typeface, margins and lines |
 | `selection` | null, or the selected words or the highlight whose bar is open: `kind` (`words` or `highlight`), `bookId`, `key`, `markId`, `title`, `text`, `color`, `note`, `box`, where it stands in the browser view, `moving`, `noteLabel`, `removable` and `problemText` |
 | `note` | null, or the note that was pressed: `title`, its `paragraphs` as the engine has them, `box`, where its number stands, and `goText` for the button that calls `books.goToNote` |
 | `link` | null, or the question about a link out of the book: `title`, `address` and `confirm`. The app opens the address in the browser of the device, or does not, and calls `books.closeLink` |
@@ -657,7 +662,8 @@ and `rows`: the `chapters` of `books.book`, whose `current` follows the pages, e
 `books.readerSearch` has `words`, `loading`, `failed` and `message` as `reading.readerSearch`, and `finds`: each with `key`,
 `title`, the chapter and the share, `place`, `line` in pieces with `text` and `match`, `shown`, whether the pages in sight
 have it, `chosen`, whether somebody has stepped to it, and `index` for `books.goToFind`. The core asks for at most 500 finds,
-and `message` says how many there are.
+and `message` says how many there are. Where a find has all sought words one after the other, as they were entered, it is that
+phrase, and the same small words beside it are not marked.
 
 The rows of `books.marks` and `books.allMarks` have `key`, `markId`, `bookId`, `kind`, `color`, `note` and `label` as those of
 issues. `title` is the chapter and the share, `text` the passage of a highlight, `place` goes to `books.goTo` or opens the
@@ -879,6 +885,7 @@ again after a failure.
 | `sidebar.save`, `sidebar.reset` | `mediaType`, and `sections` | `sections` |
 | `sidebar.defaults` | `mediaType` | `sections`, without asking the server |
 | `sidebar.shown` | `sections`, whether the account is a `guest`, and the member's `tvLibraries` | `sections` as the navigation shows them |
+| `sidebar.place` | the `path` of a page | the `path` whose entry of the navigation stands for it. An open issue belongs to `All Titles` |
 | `sidebar.pinned` | whether the account is an `admin` | `links` at the bottom of the sidebar, in their order |
 | `sidebar.addItem` | `sections`, `sectionId`, `item` with `type`, `label`, `icon`, and `route` or `tab` | `sections` with the item |
 | `equalizer.change` | `settings`, `change` | `settings` after it, and whether they `changed` |
@@ -927,7 +934,7 @@ again after a failure.
 | `books.fileHead` | `path`, what follows the `address` | within the call the `type` and the `headers` of the file. It fails for a path that no book has |
 | `books.file` | `path` | the bytes with their media type. An app that calls the core from C++ can give a `sink`, which takes the bytes as they arrive. In C `baander_client_call_for_file()` does the same, and in Kotlin `receive` |
 | `books.cover` | `covered`, as for `reading.cover` | |
-| `books.resize` | the `width` of the browser view, and `roomBelow`, what the controls take of its lower edge, for narrow pages whose words have to end above them | |
+| `books.resize` | the `width` of the browser view, and `roomBelow`, what the controls take of its lower edge, with the space above them. The words of a page end above it | |
 | `books.shrink` | | |
 | `books.turn` | `step`, 1 or -1 | |
 | `books.goTo` | `place`; or `share` from 0 to 1, for a slider that was let go; or `by`, a share to move by, for a key on the slider, which passes the pages in sight in any case | |

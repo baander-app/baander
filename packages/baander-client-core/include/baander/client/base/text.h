@@ -16,6 +16,9 @@ std::string validUtf8(std::string_view text);
 /** Characters, as the server counts them, and not bytes of UTF-8. */
 std::size_t characterCount(std::string_view text);
 
+/** The code points of the text, with U+FFFD for what is not UTF-8. */
+std::u32string codePointsOf(std::string_view text);
+
 /** Without ASCII white space at either end. */
 std::string_view trimmed(std::string_view text);
 /** ASCII letters only; other bytes stay as they are. */

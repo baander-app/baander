@@ -368,7 +368,7 @@ TestCase {
         compare(page.title, "Fyrmesteren");
         // The engine never takes the keys: a press on the pages gives them back at once.
         testCase.engine.pages.press();
-        verify(page.activeFocus);
+        compare(testCase.Window.window.activeFocusItem, page);
         keyClick(Qt.Key_Right);
         tryVerify(() => commands("key").length + commands("turn").length === 1);
         compare(commands("focus").length, 0);
@@ -663,12 +663,14 @@ TestCase {
         verify(bar.chapterText.visible && bar.timeText.visible);
     }
 
-    function test_the_words_of_narrow_pages_end_above_the_bar() {
+    function test_the_words_of_a_page_end_above_the_bar() {
         const page = openReader({}, { width: 700, height: 800 }).page;
-        compare(commands("open")[0].look.roomBelow, page.bottomBar.height + 8);
+        const narrow = page.bottomBar.height;
+        compare(commands("open")[0].look.roomBelow, narrow + 8);
         page.parent.width = 900;
         tryVerify(() => commands("look").length > 0);
-        compare(commands("look")[commands("look").length - 1].look.roomBelow, undefined);
+        verify(page.bottomBar.height < narrow);
+        compare(commands("look")[commands("look").length - 1].look.roomBelow, page.bottomBar.height + 8);
     }
 
     function test_the_finds_of_a_book_follow_each_other_in_the_place_of_the_minutes() {
@@ -773,23 +775,48 @@ TestCase {
         compare(page.ribbonRow.count, 0);
     }
 
-    function test_simple_text_has_three_typefaces_whose_files_the_book_view_gets() {
+    function test_a_book_has_four_typefaces_whose_files_the_book_view_gets() {
         const page = openReader().page, view = page.viewPanel;
         const rules = testCase.engine.pages.fontRules();
         verify(rules.includes("Literata Variable") && rules.includes("url(fonts/reading/literata-latin-wght-normal.woff2)"));
         openView(page);
-        verify(!view.typefaceOptions.visible);
-        mouseClick(view.simpleSwitch.control);
-        tryCompare(view.typefaceOptions, "visible", true);
-        compare(view.typefaceOptions.model.map(choice => choice.label), ["Sans-serif", "Serif", "Easy to read"]);
-        waitForPolish(testCase.Window.window);
-        mouseClick(view.typefaceOptions.buttons.itemAt(2));
+        compare(view.typefaceOptions.model.map(choice => choice.label), ["As printed", "Sans-serif", "Serif", "Easy to read"]);
+        verify(view.typefaceOptions.buttons.itemAt(0).checked);
+        mouseClick(view.typefaceOptions.buttons.itemAt(3));
         const look = () => commands("look")[commands("look").length - 1].look;
-        tryVerify(() => look().simpleFont.startsWith("\"Atkinson Hyperlegible Next Variable\", \"Geist\""));
+        tryVerify(() => commands("look").length > 0 && look().simpleFont.startsWith("\"Atkinson Hyperlegible Next Variable\", \"Geist\""));
         compare(look().simpleSpacing, { letters: 0.05, words: 0.18 });
+        verify(look().simple);
         view.typefaceOptions.chosen("sans");
-        view.simpleSwitch.switched(false);
+        view.typefaceOptions.chosen("printed");
+        tryVerify(() => !look().simple);
         view.panel.close();
+    }
+
+    function test_the_focus_goes_back_to_the_button_that_has_opened_a_book() {
+        const f = connect({ "GET /api/books/fyr": testCase.opened }), router = at("/reading/books/fyr");
+        const open = () => {
+            const page = create(bookComponent, { client: f.client, router: router, params: { publicId: "fyr" } });
+            page.focusInitial();
+            tryCompare(page.contents.list, "count", 3);
+            return page;
+        };
+        const first = open();
+        keyClick(Qt.Key_Shift);
+        first.readButton.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(router.path, "/reading/books/fyr/read");
+        first.destroy();
+        router.back();
+        const second = open();
+        tryCompare(second.readButton, "activeFocus", true);
+        // After a chapter has opened it the button leaves the focus to the list.
+        second.contents.chapterPressed(second.book.chapters[1]);
+        second.destroy();
+        router.back();
+        const third = open();
+        wait(50);
+        verify(third.readButton.visible && !third.readButton.activeFocus);
     }
 
     function test_a_link_out_of_the_book_is_asked_about() {
@@ -815,7 +842,7 @@ TestCase {
         const page = openReader(null, { width: 1200, height: 650 }).page, view = page.viewPanel;
         openView(page);
         compare(Array.from(view.groups.children).filter(item => item.visible).map(item => item.heading || item.text),
-                ["Pages", "Text size, 100\u00a0%", "Margins", "Lines", "Paper", "Simple text"]);
+                ["Pages", "Text size, 100\u00a0%", "Typeface", "Margins", "Lines", "Paper"]);
         verify(view.scroller.contentItem.contentHeight <= view.panel.height, "a low window has all of it: " + view.scroller.contentItem.contentHeight);
         mouseClick(view.sizeSteps.buttons.itemAt(0));
         tryVerify(() => commands("look").length === 1);
@@ -825,11 +852,12 @@ TestCase {
         // The bar that it hangs on stays as long.
         wait(3300);
         verify(view.panel.opened && !page.resting);
-        mouseClick(view.simpleSwitch.control);
-        tryVerify(() => view.simpleSwitch.on);
+        mouseClick(view.typefaceOptions.buttons.itemAt(1));
+        tryVerify(() => view.typefaceOptions.value === "sans");
         const look = commands("look")[1].look;
         compare(look.simple, true);
         verify(look.simpleFont.startsWith("\"Geist\""));
+        view.typefaceOptions.chosen("printed");
         view.panel.close();
         tryCompare(page, "resting", true, 6000);
     }

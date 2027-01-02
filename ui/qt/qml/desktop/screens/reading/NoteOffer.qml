@@ -47,6 +47,7 @@ Rectangle {
         objectName: "readerNoteOffer"
         text: root.offer !== null ? root.offer.label : ""
         variant: "ghost"
+        onPaper: true
         onClicked: root.pressed()
     }
 

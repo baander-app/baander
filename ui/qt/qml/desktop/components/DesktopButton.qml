@@ -28,6 +28,8 @@ FocusScope {
     property int fontWeightOverride: -1
     property var foregroundOverride: null
     property bool rightClickEnabled: false
+    /** It lies on a page of an issue or a book. */
+    property bool onPaper: false
     property bool destructive: variant === "destructive"
     readonly property bool hovered: mouse.containsMouse
     readonly property bool pressed: mouse.pressed
@@ -234,7 +236,10 @@ FocusScope {
         }
     }
 
-    DesktopFocusRing { id: focusRing }
+    DesktopFocusRing {
+        id: focusRing
+        onPaper: root.onPaper
+    }
 
     // A button that hides while it has focus, such as Retry, still receives the keys.
     Keys.enabled: root.visible

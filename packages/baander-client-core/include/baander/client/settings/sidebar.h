@@ -35,6 +35,9 @@ Json sidebarOf(const Json &saved, std::string_view mediaType);
  */
 Json shownSidebar(Json sections, bool guest, const Json &tvLibraries);
 
+/** The page whose entry of the navigation stands for this one. An open issue belongs to the list of all titles. */
+std::string sidebarPlace(std::string_view path);
+
 /** The links at the bottom of the sidebar, in their order: `key`, `label`, `icon` and `route` of each. */
 Json pinnedLinks(bool admin);
 

@@ -16,7 +16,8 @@ Column {
         spacing: 3
 
         Repeater {
-            model: caps.combination.split("+")
+            // The plus key itself is one cap.
+            model: caps.combination === "+" ? ["+"] : caps.combination.split("+")
             delegate: Rectangle {
                 width: Math.max(height, cap.implicitWidth + 10)
                 height: DesktopTheme.scaled(20)

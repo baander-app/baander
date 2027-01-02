@@ -53,6 +53,8 @@ public:
 
     /** Asks for the address, also again after a failure. */
     void open();
+    /** Asks for another address, as when the one here may have run out while the computer slept, and tells whether it is there. */
+    void renew(std::function<void(bool isThere)> done);
     State state() const { return state_; }
     const std::optional<Failure> &failure() const { return failure_; }
     /** Of the text that the files have, empty before they are open. Another one means other places. */
@@ -102,6 +104,7 @@ private:
     std::optional<WallTime> expiresAt_;
     /** Those that wait for the address. */
     std::vector<Shared> waiting_;
+    std::vector<std::function<void(bool isThere)>> renewals_;
     /** The pictures that wait for a place, in the order in which they were asked for. */
     std::deque<Shared> line_;
     std::size_t onTheirWay_ = 0;

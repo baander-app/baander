@@ -38,7 +38,7 @@ public:
     BookPlace placeOf(int find) const;
     /** The first find that does not lie before the place, or count() when all of them do. */
     int firstFrom(const BookPlace &place) const;
-    /** The characters of each found word, as the engine draws them, with those of the `chosen` find marked. */
+    /** The characters that each find marks, as the engine draws them, with those of the `chosen` find marked. */
     Json drawn(std::optional<int> chosen) const;
     /** How many finds begin at a place that is in sight. */
     int countIn(const std::function<bool(const BookPlace &place)> &isShown) const;

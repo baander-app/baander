@@ -1164,14 +1164,16 @@ open they appear above it, in the top right corner of `DesktopToasts.layer`.
 `DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys except for the volume: it has Ctrl+Up and
 Ctrl+Down, because Up and Down scroll the page. `DesktopShortcutsOverlay` lists them (`?` or `F1`). The shell runs a
 plain key when nothing with focus has accepted it and no text field has focus, so a focused button keeps Space. The
-chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, `Ctrl+,`, `Alt+Left`, `Alt+Right`,
-`F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
-`DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar, the toasts and the
-sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
-forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over podcasts, audiobooks,
-magazines, newspapers and comics for a member who has some: it reads `search.music`, `search.podcasts`, `search.audiobooks` and `search.reading`
-200 ms after the last keystroke. An artist or album opens in the Details tab, a song plays with the other results as the
-queue, and all else opens its page.
+chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, `Ctrl+,`, `Alt+Left`, `Alt+Right`, `F1`,
+`F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
+`DesktopShortcuts.groups`, whose order decides which one runs. Over an open issue or book the overlay lists
+`groupsOver(page)`: what the keys do there first, without the entries that are marked with `rests` because their key has
+another use there or none. `F6` and `Shift+F6` go round the page, the panel, the player bar, the toasts and the sidebar,
+and each gives the focus back to the control that had it last. The side buttons of a mouse go back and forward. `Ctrl+K`
+opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over podcasts, audiobooks, magazines,
+newspapers and comics for a member who has some: it reads `search.music`, `search.podcasts`, `search.audiobooks` and
+`search.reading` 200 ms after the last keystroke. An artist or album opens in the Details tab, a song plays with the
+other results as the queue, and all else opens its page.
 
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
 arrow where more entries are. `DesktopItemContextMenu` is the shared
@@ -1261,14 +1263,14 @@ separate popup surface over the fullscreen shell.
 | `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signal `accepted()` (text field) |
 | `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()`; typed letters find an option |
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
-| `DesktopSlider` | `accessibleName`, `valueText`, `from`, `to`, `value`, `stepSize`, `orientation`, `mirrored` for one that begins at the right, `pressed`, `moved(value)`, `committed(value)`, `control` |
+| `DesktopSlider` | its filled part is 4 px thick and the empty one 2 px, because no two colors of a mood differ enough; `accessibleName`, `valueText`, `from`, `to`, `value`, `stepSize`, `orientation`, `mirrored` for one that begins at the right, `pressed`, `moved(value)`, `committed(value)`, `control` |
 | `DesktopTabs` | `model` of `{key, label, icon}`, `currentKey`, `tabSelected(key)`, `select(key)`, `compact` |
 | `DesktopMenu` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()` |
 | `DesktopPopup` | Qt's `Popup` with `accessibleName`, `accessibleRole` and `firstControl()`, which gets the focus when it opens |
 | `DesktopLyricList` | the synced lines of a song: the arrow keys choose a line, Return emits `lineActivated`; `focusLost` tells the owner to centre `activeIndex` again |
 | `DesktopClipboard` | singleton with `copy(text)`, which a toast confirms, and `put(text)` for a button that says itself that it has copied |
 | `DesktopCopyMenu` | the menu of a text without another one, whose entry `label` copies `text`: `openAt(source, x, y)` |
-| `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`, `inset` for a row whose list would clip it); singleton for the control that shows the focus, the keys that press, open a menu and move in a list, and `closeForm()` for a form on a page |
+| `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`, `inset` for a row whose list would clip it, `onPaper` for a control on a page of an issue or a book, whose ring has an edge on both sides then); singleton for the control that shows the focus, the keys that press, open a menu and move in a list, and `closeForm()` for a form on a page |
 | `InputMode` | singleton whose `keyboard` is true when the last input was a key |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
 | `ArrowPass` | lets the arrow keys, Home and End pass a Qt control that would take them, such as the `ScrollView` of `DesktopScrollArea` |
@@ -1622,7 +1624,7 @@ Audiobooks, podcasts and Reading share the parts in `screens/media`: `PreviewCar
 
 ### Magazines, newspapers and comics
 
-The media type `ebooks` is called Reading and has the pages below `/reading`: the start page with Continue Reading, all
+The media type `ebooks` is called Reading and has the pages below `/reading`: the start page with Continue reading, all
 titles, the issues of a title under their years, and the reader. The names of the client core that begin with
 `reading.` read and change everything there. `SystemDates` gives them the date patterns and month names of the
 system's language. A click on a cover shows the issue in the Details tab, where the member marks it as read or saves
@@ -1700,6 +1702,11 @@ screen are in the panel "View" below 768 px of the reader, and where its own pan
 - `ReaderSearch` finds words in the open issue (`reading.readerSearch`). With an empty field it lists the last searches
   of the account on this device (`reader.lastSearches`).
 
+After the Tab key a ring stands around the pages (`pagesStop`), as long as the bars show. A panel that a key has opened from
+its button gives the focus back to that button, and one that a key has opened from the pages to the pages. The title of the
+window names the open issue or book (`openItem`), and the sidebar marks All Titles for an issue, as the core says
+(`sidebar.place`).
+
 Ctrl+F opens that search from anywhere in the window: `DesktopShell` asks the open page with `takesSearch()` before it goes to
 the field in the sidebar. F3 and Shift+F3 lead to the next and the previous find, and Return in the field does for the same
 words. Escape ends the finds once no panel and no bar is open.
@@ -1754,7 +1761,7 @@ every piece of it before it adds markup of its own.
 
 ### Books
 
-The media type Reading also has books in the format EPUB, below `/reading/books`: the page with Continue Reading, authors,
+The media type Reading also has books in the format EPUB, below `/reading/books`: the page with Continue reading, authors,
 series and all titles (`BooksPage`), the list of all authors or series (`BookGroupsPage`), the books of one (`BookGroupPage`),
 a book with its chapters (`BookPage`), and the reader (`BookReaderPage`). The names of the client core that begin with `books.`
 read and change everything there. `ReadingKinds` says whether the member has issues, books or both to read, so that the start
@@ -1783,8 +1790,8 @@ engine, and `src/books` has the view:
   open connections without a request, so `ChromiumSwitches` has Chromium refuse every host and send no UDP for WebRTC.
 - A press on a picture, or on a table that was made narrower, enlarges it, which the reader asks for with `enlarges`.
   The bars are away meanwhile, and "Back to the page" and Escape call `books.shrink`.
-- Simple text can stand in Geist, Literata or Atkinson Hyperlegible Next. The files of the last two are in
-  `fonts/reading`, with the rules of their style sheet. The view alone gets them, and `BookView.typefaces` names their
+- A book is read as printed, or as simple text in Geist, Literata or Atkinson Hyperlegible Next. The files of the last two
+  are in `fonts/reading`, with the rules of their style sheet. The view alone gets them, and `BookView.typefaces` names their
   families to the core.
 - The reader keeps the keys. A press reaches the pages only while the view takes the focus with it, so `BookView` gives it back
   at once (`keysTaken`). With the focus in the view, Orca would keep the arrows for itself. The words of each page are there as

@@ -8,6 +8,8 @@
 #include "baander/client/library/reading.h"
 
 #include <algorithm>
+#include <array>
+#include <iterator>
 #include <utility>
 
 namespace baander::client {
@@ -17,6 +19,20 @@ namespace {
 /** The server refuses a longer search. */
 constexpr std::size_t kLongestSearch = 200;
 constexpr std::size_t kLongestCharacter = 4;
+
+/** The signs, spaces and punctuation between words, outside of ASCII. */
+constexpr auto kBetweenWords = std::to_array<std::pair<char32_t, char32_t>>({
+    {0x80, 0xA9}, {0xAB, 0xB1}, {0xB4, 0xB4}, {0xB6, 0xB8}, {0xBB, 0xBB}, {0xBF, 0xBF}, {0xD7, 0xD7}, {0xF7, 0xF7}, {0x2000, 0x206F},
+    {0x20A0, 0x20CF}, {0x2190, 0x245F}, {0x2500, 0x2BFF}, {0x2E00, 0x2E7F}, {0x3000, 0x3004}, {0x3008, 0x3020}, {0x30FB, 0x30FB},
+    {0xFF00, 0xFF0F}, {0xFF1A, 0xFF20}, {0xFF3B, 0xFF40}, {0xFF5B, 0xFF65}, {0xFFFD, 0xFFFD},
+});
+constexpr std::u32string_view kQuotationMarks = U"\"“”„‟«»";
+
+bool isOfWord(char32_t code)
+{
+    if (code < 0x80) return (code >= U'0' && code <= U'9') || (code >= U'a' && code <= U'z') || (code >= U'A' && code <= U'Z');
+    return std::ranges::none_of(kBetweenWords, [code](const auto &range) { return code >= range.first && code <= range.second; });
+}
 
 void describeFoundPages(Json &pages)
 {
@@ -31,6 +47,26 @@ std::string searchedWords(std::string_view entered)
     std::string_view words = beginning(trimmed(entered), kLongestSearch * kLongestCharacter);
     while (characterCount(words) > kLongestSearch) words = beginning(words, words.size() - 1);
     return std::string(trimmed(words));
+}
+
+std::size_t searchTerms(std::string_view searched)
+{
+    const std::u32string text = codePointsOf(searched);
+    std::size_t count = 0;
+    for (auto at = text.begin(); at != text.end();) {
+        if (kQuotationMarks.contains(*at)) {
+            const auto end = std::find_if(std::next(at), text.end(), [](char32_t code) { return kQuotationMarks.contains(code); });
+            if (end != text.end() && std::any_of(at, end, isOfWord)) {
+                ++count;
+                at = std::next(end);
+                continue;
+            }
+        }
+        const auto end = std::find_if_not(at, text.end(), isOfWord);
+        if (end != at) ++count;
+        at = end == at ? std::next(at) : end;
+    }
+    return count;
 }
 
 std::string searchedPassage(std::string_view passage)

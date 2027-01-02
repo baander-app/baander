@@ -162,3 +162,9 @@ TEST_CASE("what there is to read follows the libraries, and is issues without an
     CHECK(readingKinds(Json::array({library("book")})) == kinds(false, true));
     CHECK(readingKinds(Json::array({library("book"), library("publication")})) == kinds(true, true));
 }
+
+TEST_CASE("an open issue belongs to the list of all titles, and every other page stands for itself")
+{
+    CHECK(sidebarPlace("/reading/issues/winter") == "/reading/publications/winter");
+    for (const char *path : {"/reading", "/reading/publications/harbour", "/reading/books/fyr/read", "/reading/issues", "/music/albums"}) CHECK(sidebarPlace(path) == path);
+}

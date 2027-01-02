@@ -17,7 +17,6 @@ ViewPanel {
     readonly property alias marginOptions: marginOptions
     readonly property alias lineOptions: lineOptions
     readonly property alias paperOptions: paperOptions
-    readonly property alias simpleSwitch: simpleSwitch
     readonly property alias typefaceOptions: typefaceOptions
 
     signal viewChosen(var view)
@@ -38,6 +37,16 @@ ViewPanel {
         heading: root.headings.size || ""
         steps: root.reader.sizeSteps || []
         onPressed: index => root.viewChosen({ size: root.reader.sizeSteps[index].size })
+    }
+
+    ViewOptions {
+        id: typefaceOptions
+        width: parent.width
+        visible: !root.fixed
+        heading: root.headings.typeface || ""
+        choices: root.viewChoices.typeface || []
+        value: root.view.typeface
+        onChosen: value => root.viewChosen({ typeface: value })
     }
 
     ViewOptions {
@@ -70,22 +79,4 @@ ViewPanel {
         onChosen: value => root.viewChosen({ paper: value })
     }
 
-    ViewSwitch {
-        id: simpleSwitch
-        width: parent.width
-        visible: !root.fixed
-        text: root.headings.simple || ""
-        on: root.view.simple === true
-        onSwitched: on => root.viewChosen({ simple: on })
-    }
-
-    ViewOptions {
-        id: typefaceOptions
-        width: parent.width
-        visible: !root.fixed && !!root.viewChoices.typeface
-        heading: root.headings.typeface || ""
-        choices: root.viewChoices.typeface || []
-        value: root.view.typeface
-        onChosen: value => root.viewChosen({ typeface: value })
-    }
 }

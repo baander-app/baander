@@ -11,6 +11,16 @@ Item {
     property alias keyField: rowModel.keyField
     property alias delegate: list.delegate
     readonly property alias list: list
+    /** The `positionKey` of the card of an item, or null for a row whose cards have none. */
+    property var keyOf: null
+
+    /** For `DesktopPageScrollArea`: a card that lies further on in the row is made and comes into sight. */
+    function cardOf(key) {
+        const index = root.keyOf !== null ? root.items.findIndex(item => root.keyOf(item) === key) : -1;
+        if (index < 0) return null;
+        list.positionViewAtIndex(index, ListView.Contain);
+        return list.itemAtIndex(index);
+    }
 
     /** The cards draw their background this far outside their bounds. */
     readonly property int bleed: 6

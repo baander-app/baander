@@ -6,6 +6,7 @@
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/books.h"
+#include "baander/client/library/images.h"
 #include "baander/client/library/media_facts.h"
 #include "baander/client/library/member_marks.h"
 
@@ -26,6 +27,8 @@ constexpr milliseconds kControlsRest{3000};
 constexpr milliseconds kNoteOfferRest{8000};
 /** After so many turns nobody wants to go back to where a jump began. */
 constexpr int kForgetsJumpsAfter = 5;
+/** The cover stands over the height of the window until the large one comes. */
+constexpr int kSmallCover = 600;
 /** More books than a series has. */
 constexpr int kWholeSeries = 100;
 constexpr const char *kChanged = "This book has changed, so it was loaded again.";
@@ -163,6 +166,8 @@ void BookReader::opened(const ApiAnswer &answer)
     enlarged_.clear();
     isLooking_ = false;
     hasStood_ = false;
+    hasRenewed_ = false;
+    saidOfPictures_.clear();
     followLook();
     marks_->setRevision(book_["revision"].string());
     contentsChanged();
@@ -292,6 +297,7 @@ void BookReader::tellOpen()
         // A view that had to begin anew shows the pages that were in sight.
         {"at", sight_ ? toJson(sight_->held) : opening_.place ? toJson(*opening_.place) : place.isNull() ? Json("start") : place},
     }));
+    if (hasCover()) tell(Json::object({{"type", "cover"}, {"address", opening_.address + filesFolder() + std::string(kBookCover)}}));
     tellFinds();
 }
 
@@ -340,6 +346,7 @@ Connection BookReader::fetch(const std::string &path, std::shared_ptr<HttpSink> 
 {
     const std::string folder = filesFolder();
     const std::string name = path.starts_with(folder) ? path.substr(folder.size()) : std::string();
+    if (name == kBookCover && hasCover()) return fetchCover(std::move(sink), std::move(answered));
     if (files_.revision().empty() || !bookFileType(name)) {
         ApiAnswer nothing;
         nothing.status = 404;
@@ -347,6 +354,26 @@ Connection BookReader::fetch(const std::string &path, std::shared_ptr<HttpSink> 
         return Connection();
     }
     return files_.fetch(name, std::move(sink), std::move(answered));
+}
+
+bool BookReader::hasCover() const
+{
+    const Json::Array &sections = book_["sections"].items();
+    const auto first = std::ranges::find_if(sections, [](const Json &section) { return section["linear"].boolean(true); });
+    // A section of one character is a picture.
+    return first != sections.end() && (*first)["length"].integer() == 1 && !book_["coverUrl"].string().empty();
+}
+
+Connection BookReader::fetchCover(std::shared_ptr<HttpSink> sink, BookFiles::Answered answered)
+{
+    ApiRequest request = getRequest(sizedImage(book_["coverUrl"].string(), kSmallCover));
+    request.sink = std::move(sink);
+    const auto id = api_.send(std::move(request), scope_.callback([this, answered = std::move(answered)](const ApiAnswer &answer) {
+        // Without it the engine says in words that the picture is on its way.
+        if (!answer.ok()) tell(Json::object({{"type", "cover"}, {"address", nullptr}}));
+        answered(answer);
+    }));
+    return api_.cancelAtEnd(id);
 }
 
 void BookReader::hear(const Json &event)
@@ -389,6 +416,8 @@ void BookReader::hear(const Json &event)
         followLook();
     } else if (type == "section") {
         hearSection(event);
+    } else if (type == "pictures") {
+        hearPictures(event);
     } else {
         return;
     }
@@ -426,7 +455,7 @@ void BookReader::see(const Json &event)
         if (by != "scroll" || isTurn) countedAt_ = sight;
         if (isJump && !(isStep && findRun_->hasWayBack)) {
             jumps_.push_back({.place = sight_->held, .chapter = outline_.chapterTitle(sight_->start), .share = percentText(sight_->shareEnd),
-                              .isLook = isLooking_});
+                              .isBeginning = sight_->shareStart == 0 || percentText(sight_->shareEnd) == percentText(0), .isLook = isLooking_});
             turnsSinceJump_ = 0;
             if (isStep) findRun_->hasWayBack = true;
         }
@@ -580,6 +609,29 @@ void BookReader::hearSection(const Json &event)
     const int section = intOf(event["section"]);
     if (event["state"].string() == "failed") failedSection_ = section;
     else if (failedSection_ == section) failedSection_ = 0;
+}
+
+void BookReader::hearPictures(const Json &event)
+{
+    const std::int64_t failed = event["failed"].integer();
+    if (failed == 0 && event["loading"].integer() == 0) {
+        hasRenewed_ = false;
+        saidOfPictures_.clear();
+        return;
+    }
+    if (failed == 0) return sayOfPictures("Loading the picture…");
+    // The pages say it in the place of each picture.
+    const std::string reason = failed == 1 ? "The picture could not be loaded." : groupedText(failed) + " pictures could not be loaded.";
+    if (std::exchange(hasRenewed_, true)) return sayOfPictures(reason);
+    files_.renew(scope_.callback([this, reason](bool isThere) {
+        if (isThere) tell(Json::object({{"type", "retry"}}));
+        else sayOfPictures(reason);
+    }));
+}
+
+void BookReader::sayOfPictures(const std::string &sentence)
+{
+    if (std::exchange(saidOfPictures_, sentence) != sentence) say(sentence);
 }
 
 void BookReader::go(Json target)
@@ -881,7 +933,7 @@ Json BookReader::state() const
         {"mayRetry", failure_ ? failure_->status != 404 : status == std::string_view("failed")},
         {"openingText", "Opening the book…"},
         {"commands", told_},
-        {"viewChoices", bookViewChoices(view, opening_.stage)},
+        {"viewChoices", bookViewChoices(opening_.stage)},
         {"viewHeadings", bookViewHeadings(view)},
         {"sizeSteps", bookSizeSteps(view)},
         {"fixed", outline_.isFixed()},
@@ -902,13 +954,14 @@ Json BookReader::state() const
         {"link", link_},
         {"failedText", failedSection_ > 0 ? "This part of the book could not be loaded." : ""},
     });
-    state.set("view", toJson(view));
+    state.set("view", shownBookView(view, opening_.stage));
     const Page *const concerned = pageFor({});
     const bool isMarked = concerned != nullptr && !bookmarksOn(*concerned).empty();
     const auto number = concerned == nullptr ? 0 : static_cast<std::int64_t>(concerned - sight_->pages.data());
     state.set("bookmark", Json::object({{"set", isMarked}, {"label", isMarked ? "Remove the bookmark" : "Bookmark this page"}, {"page", number}}));
     const Left back = jumps_.empty() ? Left() : jumps_.back();
-    const std::string backTo = jumps_.empty() ? std::string() : "Back to " + (back.chapter.empty() ? back.share : back.chapter);
+    const std::string backTo = jumps_.empty() ? std::string()
+        : "Back to " + (!back.chapter.empty() ? back.chapter : back.isBeginning ? std::string("the beginning") : back.share);
     const std::string backShare = back.chapter.empty() ? std::string() : ", " + back.share;
     state.set("returnLabel", backTo + backShare).set("returnStart", backTo).set("returnEnd", backShare);
     const FoundPlaces places = found();

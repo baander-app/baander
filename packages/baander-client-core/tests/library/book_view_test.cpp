@@ -70,6 +70,20 @@ TEST_CASE_FIXTURE(Fixture, "a value that is no choice changes nothing")
     }
 }
 
+TEST_CASE_FIXTURE(Fixture, "a typeface makes simple text, and the one as printed leads back and is not kept in its place")
+{
+    CHECK(views.choose(*Json::parse(R"({"typeface": "serif"})")));
+    CHECK(views.chosen().isSimple);
+    CHECK(views.choose(*Json::parse(R"({"typeface": "printed"})")));
+    CHECK_FALSE(views.chosen().isSimple);
+    CHECK(views.chosen().typeface == BookTypeface::Serif);
+
+    // What the device has kept is no choice of a typeface.
+    BookViews again(storage, log, member);
+    CHECK_FALSE(again.chosen().isSimple);
+    CHECK(again.chosen().typeface == BookTypeface::Serif);
+}
+
 TEST_CASE("the engine gets the view in its own words")
 {
     BookView view;
@@ -89,10 +103,11 @@ TEST_CASE("simple text has the typefaces that the app brings, and the fonts of t
 {
     const BookStage both{.simpleFont = "Geist, sans-serif", .typefaces = *Json::parse(R"({"serif": "\"Literata\"", "readable": "\"Atkinson Hyperlegible Next\""})")};
     BookView view;
-    CHECK(bookViewChoices(view, both)["typeface"].isNull());
+    CHECK(bookViewChoices(both)["typeface"] == *Json::parse(R"([{"value": "printed", "label": "As printed"}, {"value": "sans", "label": "Sans-serif"},
+        {"value": "serif", "label": "Serif"}, {"value": "readable", "label": "Easy to read"}])"));
+    CHECK(shownBookView(view, both)["typeface"] == Json("printed"));
     view.isSimple = true;
-    CHECK(bookViewChoices(view, both)["typeface"] == *Json::parse(
-        R"([{"value": "sans", "label": "Sans-serif"}, {"value": "serif", "label": "Serif"}, {"value": "readable", "label": "Easy to read"}])"));
+    CHECK(shownBookView(view, both)["typeface"] == Json("sans"));
     CHECK(engineLook(view, both)["simpleFont"] == Json("Geist, sans-serif"));
     view.typeface = BookTypeface::Serif;
     CHECK(engineLook(view, both)["simpleFont"] == Json("\"Literata\", Geist, sans-serif"));
@@ -101,9 +116,12 @@ TEST_CASE("simple text has the typefaces that the app brings, and the fonts of t
     CHECK(engineLook(view, both)["simpleFont"] == Json("\"Atkinson Hyperlegible Next\", Geist, sans-serif"));
     CHECK(engineLook(view, both)["simpleSpacing"] == *Json::parse(R"({"letters": 0.05, "words": 0.18})"));
 
-    // An app without them offers no choice, and has its own font for what was chosen elsewhere.
+    CHECK(shownBookView(view, both)["typeface"] == Json("readable"));
+
+    // An app without them has its own font for what was chosen elsewhere.
     const BookStage plain{.simpleFont = "Geist, sans-serif"};
-    CHECK(bookViewChoices(view, plain)["typeface"].isNull());
+    CHECK(bookViewChoices(plain)["typeface"].size() == 2);
+    CHECK(shownBookView(view, plain)["typeface"] == Json("sans"));
     CHECK(engineLook(view, plain)["simpleFont"] == Json("Geist, sans-serif"));
     CHECK(engineLook(view, plain)["simpleSpacing"].isNull());
 }

@@ -29,6 +29,8 @@ Item {
     readonly property alias hovered: control.hovered
     readonly property alias canceled: pointer.canceled
     readonly property alias control: control
+    readonly property alias groove: groove
+    readonly property alias filling: filling
 
     signal moved(real value)
     signal committed(real value)
@@ -87,27 +89,29 @@ Item {
             onCanceled: canceled = true
         }
 
-        background: Rectangle {
-            x: control.orientation === Qt.Horizontal
-                ? control.leftPadding
-                : control.leftPadding + control.availableWidth / 2 - width / 2
-            y: control.orientation === Qt.Horizontal
-                ? control.topPadding + control.availableHeight / 2 - height / 2
-                : control.topPadding
-            width: control.orientation === Qt.Horizontal ? control.availableWidth : 4
-            height: control.orientation === Qt.Horizontal ? 4 : control.availableHeight
-            radius: 2
-            color: DesktopTheme.color.input
+        // No two colours of a mood differ enough from each other and from the surface, so the thickness tells what is filled.
+        background: Item {
+            readonly property bool isLevel: control.orientation === Qt.Horizontal
+            x: isLevel ? control.leftPadding : control.leftPadding + (control.availableWidth - width) / 2
+            y: isLevel ? control.topPadding + (control.availableHeight - height) / 2 : control.topPadding
+            width: isLevel ? control.availableWidth : 4
+            height: isLevel ? 4 : control.availableHeight
 
             Rectangle {
+                id: groove
+                anchors.centerIn: parent
+                width: parent.isLevel ? parent.width : 2
+                height: parent.isLevel ? 2 : parent.height
+                radius: 1
+                color: DesktopTheme.color.input
+            }
+
+            Rectangle {
+                id: filling
                 x: control.mirrored ? parent.width - width : 0
-                width: control.orientation === Qt.Horizontal
-                    ? control.position * parent.width
-                    : parent.width
-                height: control.orientation === Qt.Horizontal
-                    ? parent.height
-                    : control.position * parent.height
-                y: control.orientation === Qt.Horizontal ? 0 : parent.height - height
+                y: parent.height - height
+                width: parent.isLevel ? control.position * parent.width : parent.width
+                height: parent.isLevel ? parent.height : control.position * parent.height
                 radius: 2
                 color: DesktopTheme.color.accentText
             }

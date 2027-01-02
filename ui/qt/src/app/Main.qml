@@ -353,7 +353,9 @@ QtObject {
             app.opensMaximized = false;
             desktopWindowObject.showMaximized();
         }
-        title: Qt.application.displayName
+        // What is open comes first, because a list of windows cuts the end.
+        title: [app.desktopRoot && app.desktopRoot.admitted && !app.playerOpen ? app.desktopRoot.shell.openItem : "", Qt.application.displayName]
+            .filter(name => name.length > 0).join(" · ")
         flags: app.customWindowChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         color: DesktopTheme.color.background
         palette: DesktopPalette {}

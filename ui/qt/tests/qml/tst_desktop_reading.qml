@@ -2315,6 +2315,7 @@ TestCase {
         waitForPolish(testCase.Window.window);
         const [left, right] = [page.ribbonRow.itemAt(0), page.ribbonRow.itemAt(1)];
         compare(screenReader.read(right).name, "Bookmark page 3");
+        verify(findChild(right, "focusRing").onPaper);
         verify(left.x < 60 && right.x > 1100 && left.y >= page.topBar.height);
         click(right);
         tryVerify(() => f.kept.marks[3] !== undefined);
@@ -2468,6 +2469,167 @@ TestCase {
         const group = f.shell.shortcutsOverlay.groups.find(entry => entry.title === "An open issue or book");
         compare(group.entries.map(entry => entry.keys[0]), ["B", "O", "+", "Ctrl+F", "F3", "Backspace", "Enter", "Shift+Arrow keys", "Ctrl+Enter", "Ctrl+C", "F"]);
         f.shell.toggleShortcutsHelp();
+    }
+
+    Component {
+        id: shortcutsComponent
+        DesktopShortcuts {}
+    }
+
+    function test_the_help_over_a_comic_has_no_keys_for_words() {
+        const shortcuts = createTemporaryObject(shortcutsComponent, testCase, { shell: openShell(["publication"]).shell });
+        const keys = offersSearch => [].concat(...shortcuts.groupsOver({ offersSearch: offersSearch })[0].entries.map(entry => entry.keys));
+        for (const key of ["Ctrl+F", "F3", "Enter", "Ctrl+C"]) {
+            verify(keys(true).includes(key), key);
+            verify(!keys(false).includes(key), key);
+        }
+        verify(keys(false).includes("B"));
+    }
+
+    function test_the_help_over_an_open_issue_begins_with_its_keys_and_leaves_out_what_they_replace() {
+        const f = openShell(["music", "publication"], "/reading/issues/winter"), page = f.shell.routeView.currentScreen;
+        tryCompare(page, "reading", true);
+        page.focusInitial();
+        keyClick(Qt.Key_Question, Qt.ShiftModifier);
+        if (!f.shell.shortcutsOpen) f.shell.toggleShortcutsHelp();
+        tryVerify(() => f.shell.shortcutsOverlay !== null);
+        const groups = f.shell.shortcutsOverlay.groups;
+        compare(groups.map(group => group.title), ["Reading", "Transport", "Volume", "Navigation", "Search", "Media type", "Queue and panel", "General"]);
+        compare(groups[0].entries.map(entry => entry.keys.join(" ")).slice(0, 7), ["Left Right", "Up Down", "Space", "Page Up Page Down", "Home End", "Esc", "B"]);
+        const keys = [].concat(...groups.slice(1).map(group => [].concat(...group.entries.map(entry => entry.keys))));
+        for (const key of ["Space", "Backspace", "Esc", "F", "/", "1", "Up", "Home", "Shift+Right"]) verify(!keys.includes(key), key);
+        for (const key of ["Alt+Left", "Ctrl+Right", "M", "Ctrl+Shift+L", "Ctrl+K"]) verify(keys.includes(key), key);
+        // The plus key is a cap of its own.
+        const caps = [];
+        const visit = item => {
+            if (item.combination === "+") caps.push(...Array.from(item.children).filter(cap => cap.width > 0));
+            Array.from(item.children).forEach(visit);
+        };
+        visit(f.shell.shortcutsOverlay);
+        compare(caps.length, 1);
+        // What runs is still found in the whole list.
+        verify(f.shell.shortcutsOverlay.groups[1].entries.every(entry => typeof entry.run === "function"));
+        keyClick(Qt.Key_Escape);
+        tryCompare(f.shell, "shortcutsOpen", false);
+        // The pages have the keys again.
+        const before = page.reader.page;
+        keyClick(Qt.Key_Right);
+        tryVerify(() => page.reader.page !== before);
+        f.shell.navigate("/reading");
+        tryVerify(() => f.shell.routeView.currentMatch.name === "reading.home");
+        f.shell.toggleShortcutsHelp();
+        compare(f.shell.shortcutsOverlay.groups[0].title, "Transport");
+        f.shell.toggleShortcutsHelp();
+    }
+
+    function test_an_open_issue_marks_all_titles_and_names_the_window() {
+        const f = openShell(["music", "publication"], "/reading/issues/winter");
+        const page = f.shell.routeView.currentScreen;
+        tryCompare(page, "reading", true);
+        compare(f.shell.sidebar.activeNavRoute, "/reading/publications");
+        compare(f.shell.openItem, page.reader.issue.fullName);
+        verify(f.shell.openItem.length > 0);
+        f.shell.navigate("/reading");
+        tryCompare(f.shell, "openItem", "");
+        compare(f.shell.sidebar.activeNavRoute, "/reading");
+    }
+
+    function test_the_pages_show_the_focus_after_the_tab_key_alone() {
+        const f = openMarkedShell({}), page = f.page;
+        keyClick(Qt.Key_Right);
+        verify(page.activeFocus && !page.pagesRing.visible, "none when the issue opens, nor for a key that turns");
+        for (let stop = 0; stop < 30 && !page.pagesStop.activeFocus; ++stop) keyClick(Qt.Key_Tab);
+        verify(page.pagesStop.activeFocus);
+        verify(page.pagesRing.visible);
+        compare(screenReader.read(page.pagesStop).name, "Pages");
+        // What lies on a page has a ring that shows on white and on black paper, and what stands in a bar has the plain one.
+        verify(page.nextButton.button.onPaper && page.noteOffer.button.onPaper && !page.backButton.onPaper);
+        compare(page.returnButton.button.onPaper, !page.returnButton.inBar);
+        // The keys of the pages work from there.
+        const before = page.reader.page;
+        keyClick(Qt.Key_Right);
+        verify(page.reader.page !== before);
+        verify(page.pagesRing.visible);
+        page.resting = true;
+        verify(!page.pagesRing.visible);
+        page.wake();
+        mouseClick(page.stage, page.stage.width / 2, page.stage.height / 2);
+        verify(!page.pagesRing.visible);
+    }
+
+    function test_the_focus_goes_back_to_the_button_whose_panel_a_key_has_opened() {
+        const page = openMarkedShell({}).page;
+        for (const button of [page.searchButton, page.panelButton]) {
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            verify(page.panel !== null && !button.activeFocus);
+            keyClick(Qt.Key_Escape);
+            compare(page.panel, null);
+            verify(button.activeFocus, button.objectName);
+        }
+        // From the pages it goes back to the pages, where the arrows turn and Space reads on.
+        page.focusInitial();
+        keyClick(Qt.Key_O);
+        verify(page.panel !== null);
+        keyClick(Qt.Key_Escape);
+        verify(page.activeFocus && !page.panelButton.activeFocus);
+    }
+
+    function test_the_focus_goes_back_to_what_has_opened_an_issue() {
+        const f = openShell(["publication"], "/reading/publications/harbour", {
+            "GET /api/reading/publications/harbour": { publicId: "harbour", title: "Harbour Weekly", issueCount: 2, unreadCount: 2, startedCount: 1, latestIssue: null },
+            "GET /api/reading/publications/harbour/issues": paged([issue("spring"), issue("winter")]),
+            "GET /api/user/continue-reading": paged([issue("winter", { reading: { page: 3, readAt: null, updatedAt: "2027-01-01T12:00:00+00:00" } })])
+        });
+        const shell = f.shell, title = () => shell.routeView.currentScreen;
+        const openers = { card: page => page.years.itemAt(0)?.cards.itemAt(1), button: page => page.continueButton };
+        for (const name of Object.keys(openers)) {
+            const opener = openers[name];
+            tryVerify(() => shell.routeView.currentMatch.name === "reading.publication" && !!opener(title()) && opener(title()).visible, 5000, name);
+            opener(title()).forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            tryVerify(() => shell.routeView.currentMatch.name === "reading.issue", 5000, name);
+            tryCompare(title(), "reading", true);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => shell.routeView.currentMatch.name === "reading.publication", 5000, name);
+            tryVerify(() => !!opener(title()) && opener(title()).activeFocus, 5000, name);
+            // The page gives the focus back once more with its second frame.
+            wait(100);
+        }
+    }
+
+    function test_the_focus_goes_back_into_the_row_of_what_was_begun() {
+        const begun = ["spring", "summer", "autumn", "winter"].map(id => issue(id, { reading: { page: 3, readAt: null, updatedAt: "2027-01-01T12:00:00+00:00" } }));
+        const f = openShell(["publication"], "/reading", { "GET /api/user/continue-reading": paged(begun) }), shell = f.shell;
+        // Too narrow for all of them, so the last card is made once the row shows it.
+        shell.parent.width = 800;
+        const row = () => findChild(shell.routeView.currentScreen, "unfinishedCards");
+        tryVerify(() => row() !== null && row().list.count === 4);
+        const card = () => row().cardOf("continue:winter");
+        tryVerify(() => card() !== null);
+        card().forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => shell.routeView.currentMatch.name === "reading.issue");
+        tryCompare(shell.routeView.currentScreen, "reading", true);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => row() !== null && row().list.count === 4);
+        tryVerify(() => shell.Window.window.activeFocusItem?.positionKey === "continue:winter");
+    }
+
+    function test_a_cancelled_note_gives_the_focus_back_to_its_button() {
+        const f = openWordsShell(), page = f.page, note = f.note;
+        mousePress(page.stage, wordPoint(page, 0).x, wordPoint(page, 0).y);
+        mouseMove(page.stage, wordPoint(page, 1).x, wordPoint(page, 1).y);
+        mouseRelease(page.stage, wordPoint(page, 1).x, wordPoint(page, 1).y);
+        tryCompare(page.highlightBar, "visible", true);
+        const button = page.highlightBar.noteButton;
+        keyClick(Qt.Key_Shift);
+        button.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(note, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(note, "visible", false);
+        verify(page.highlightBar.visible && button.activeFocus);
     }
 
     // ---- Words and highlights ----

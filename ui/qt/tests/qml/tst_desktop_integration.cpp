@@ -671,6 +671,10 @@ private slots:
         ClientWindows client(&controller);
         // The title bar has a Tab stop of its own.
         QVERIFY(client.desktop->findChild<QQuickItem *>(u"desktopTitleBarMenu"_s)->isVisible());
+        // The first page of the shell takes the focus once it has loaded, also below a player, which takes it back.
+        const auto *pages = client.shell()->property("routeView").value<QObject *>();
+        QTRY_VERIFY(pages->property("currentScreen").value<QObject *>() != nullptr);
+        QTest::qWait(20);
         QVERIFY(client.openPlayer(controller));
         QTest::qWait(20);
         const auto focused = [&client] { return client.desktop->activeFocusItem(); };

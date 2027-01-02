@@ -7,9 +7,12 @@
 #include "baander/client/library/correction_form.h"
 #include "baander/client/library/issue_label.h"
 #include "baander/client/library/media_facts.h"
+#include "baander/client/library/page_search.h"
 
 #include <algorithm>
 #include <array>
+#include <utility>
+#include <vector>
 
 namespace baander::client {
 
@@ -17,6 +20,8 @@ namespace {
 
 /** The contents stand further in down to this level. */
 constexpr int kDeepestLevel = 3;
+/** At most this many characters stand between two words of a phrase: a space, or a comma with one. */
+constexpr int kBetweenWords = 2;
 
 constexpr auto kProblems = std::to_array<Label>({
     {"damaged", "Damaged file"},
@@ -143,19 +148,43 @@ void describeBookReview(Json &review)
     review.set("namesTwo", reason == "same_edition" && !review["other"].isNull());
 }
 
-void describeBookFind(Json &find)
+Json soughtParts(const Json &words, std::string_view sought)
 {
+    struct Run
+    {
+        Json part;
+        std::size_t count = 1;
+    };
+    const std::size_t terms = searchTerms(sought);
+    std::vector<Run> runs;
+    for (const Json &word : words.items()) {
+        const bool goesOn = terms > 1 && !runs.empty() && word.at(0).integer() - runs.back().part.at(1).integer() <= kBetweenWords;
+        if (goesOn) runs.back() = {.part = Json::array({runs.back().part.at(0), word.at(1)}), .count = runs.back().count + 1};
+        else runs.push_back({.part = Json::array({word.at(0), word.at(1)})});
+    }
+    const auto isWhole = [terms](const Run &run) { return run.count >= terms; };
+    const bool hasPhrase = std::ranges::any_of(runs, isWhole);
+    Json parts = Json::array();
+    for (Run &run : runs) {
+        if (!hasPhrase || isWhole(run)) parts.append(std::move(run.part));
+    }
+    return parts;
+}
+
+void describeBookFind(Json &find, std::string_view sought)
+{
+    find.set("words", soughtParts(find["words"], sought));
     const Json first = find["words"].at(0);
     find.set("title", placeName(find["chapter"].string(), find["progress"].number()));
     find.set("place", toJson(BookPlace{.section = intOf(find["section"]), .character = intOf(first.at(0))}));
     find.set("key", std::to_string(find["section"].integer()) + '-' + std::to_string(first.at(0).integer()));
 }
 
-void describeFoundBook(Json &found)
+void describeFoundBook(Json &found, std::string_view sought)
 {
     describeBook(found.member("book"));
     if (!found["finds"].isArray()) found.set("finds", Json::array());
-    for (Json &find : found.member("finds").mutableItems()) describeBookFind(find);
+    for (Json &find : found.member("finds").mutableItems()) describeBookFind(find, sought);
     const auto shown = static_cast<std::int64_t>(found["finds"].size());
     found.set("allText", shown > 0 && found["passageCount"].integer() > shown ? "All finds in this book" : "");
 }
