@@ -4,8 +4,10 @@ import styled from 'styled-components'
 import { VideoActionMenu } from '@/features/catalog/components/VideoActionMenu'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { PageMessage } from '@/shared/components/page-layout'
+import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useFocusAfterRemoval } from '../hooks/use-focus-after-removal'
+import { copyWords } from '../lib/copy-text'
 import { markMenu } from '../lib/mark-notices'
 import type { MemberMark } from '../lib/marks'
 import { MarkLines } from './MarkLines'
@@ -15,9 +17,24 @@ const PLAIN_ROW = 44
 const ROW_WITH_NOTE = 84
 const ROW_OF_HIGHLIGHT = 124
 
-const Scroller = styled.div`
+const Marks = styled.div`
+  display: flex;
+  flex-direction: column;
   height: 100%;
+`
+
+const Head = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-xs) var(--space-sm) 0;
+
+  @media (pointer: coarse) { > * { min-height: 2.75rem; } }
+`
+
+const Scroller = styled.div`
   position: relative;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: var(--space-sm) 0;
 `
@@ -74,6 +91,8 @@ interface MarkListProps<Mark extends MemberMark> {
   remove: (mark: Mark) => void
   /** Stands in the place of the list while it is empty. */
   emptyText: string
+  /** All marks with their places, for the clipboard. */
+  asText: () => string
   namesOf: (mark: Mark) => MarkNames
   isShown: (mark: Mark) => boolean
   /** @param byPointer whether a pointer chose the mark, which leaves the focus to the pages */
@@ -96,6 +115,7 @@ export function MarkList<Mark extends MemberMark>({
   refetch,
   remove,
   emptyText,
+  asText,
   namesOf,
   isShown,
   onChoose,
@@ -127,7 +147,11 @@ export function MarkList<Mark extends MemberMark>({
   }
 
   return (
-    <Scroller ref={scroller}>
+    <Marks>
+      <Head>
+        <Button variant="ghost" size="sm" onClick={() => copyWords(asText())}>Copy all</Button>
+      </Head>
+      <Scroller ref={scroller}>
       <Rows aria-label="Bookmarks" style={{ height: rows.getTotalSize() }}>
         {rows.getVirtualItems().map(({ key, index, start }) => {
           const mark = marks[index]
@@ -162,6 +186,7 @@ export function MarkList<Mark extends MemberMark>({
           )
         })}
       </Rows>
-    </Scroller>
+      </Scroller>
+    </Marks>
   )
 }

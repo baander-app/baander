@@ -5,8 +5,10 @@ import { BackOffer } from '@/features/reader/components/BackOffer'
 import { FindStrip } from '@/features/reader/components/FindStrip'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
+import { NoteOffer } from '@/features/reader/components/NoteOffer'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
+import { RibbonControl } from '@/features/reader/components/RibbonControl'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
 import { BackPlace } from '@/features/reader/components/way-on-styles'
 import { useFindSteps } from '@/features/reader/hooks/use-find-steps'
@@ -16,21 +18,15 @@ import { useRestingControls } from '@/features/reader/hooks/use-resting-controls
 import { useSize } from '@/features/reader/hooks/use-size'
 import { useSpoken } from '@/features/reader/hooks/use-spoken'
 import { useTimeInSight } from '@/features/reader/hooks/use-time-in-sight'
-import { copyText } from '@/features/reader/lib/copy-text'
-import {
-  BOOKMARKED_NOTICE,
-  COPY_NOTICE,
-  markRefusal,
-  NOT_HIGHLIGHTED,
-  noteLabel,
-} from '@/features/reader/lib/mark-notices'
+import { copyWords } from '@/features/reader/lib/copy-text'
+import { markRefusal, NOT_HIGHLIGHTED, noteLabel } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import type { Highlight, IssueDetail, PageMark } from '../../api/types'
 import { usePageMarks } from '../../hooks/use-page-marks'
 import { issueFullName } from '../../lib/issue-label'
-import { bookmarkOf, isHighlight, type Passage } from '../../lib/page-marks'
+import { bookmarkLabel, bookmarkOf, isHighlight, type Passage } from '../../lib/page-marks'
 import { PAGE_WIDTHS } from '../../services/reader-api'
 import { useIssuePosition } from '../../services/use-issue-position'
 import { usePagePictures } from '../../services/use-page-pictures'
@@ -50,11 +46,13 @@ import {
   goBack,
   goToFind,
   goToPage,
+  hangsAtLeft,
   isAtEnd,
   isScrolled,
   openReader,
   placeBox,
   placePage,
+  placeSign,
   placeSpread,
   readPage,
   returnPage,
@@ -181,11 +179,8 @@ export function IssueReader({
     coversPages,
     focusPages,
   })
-  const marks = usePageMarks(issue.publicId, page => {
-    // The notices give their focus back when they lose it, which would take it out of the dialog again.
-    focusPages()
-    setNoted({ kind: 'bookmark', page })
-  })
+  const [offered, setOffered] = useState<{ page: number; label: string } | null>(null)
+  const marks = usePageMarks(issue.publicId, (page, mark) => setOffered({ page, label: noteLabel(mark) }))
   const highlights = marks.marks.filter(isHighlight)
 
   // Text stands in the place of one page or a pair, which it follows by turns.
@@ -252,8 +247,6 @@ export function IssueReader({
   const isNarrow = state.stage.width < ONE_ROW_FROM
   useEffect(() => { if (showsEnd) wake() }, [showsEnd, wake])
   useNoticeRoom(isNarrow && pagesWithFinds.length > 0 ? '9.5rem' : undefined)
-  // The notice offers a note, which only the open reader can take.
-  useEffect(() => () => { toast.dismiss(BOOKMARKED_NOTICE) }, [])
 
   const chooseInPanel = (page: number, byPointer: boolean, markId: string | null = null) => {
     seek({ page, markId })
@@ -283,11 +276,6 @@ export function IssueReader({
   const marked: Passage | null = selected && selectedText
     ? { page: selection.page, text: passageText(selectedText, selected), lines: passageLines(selectedText, selected) }
     : highlight
-  const copyWords = (text: string) => {
-    copyText(text)
-      .then(() => toast('Copied', { id: COPY_NOTICE }))
-      .catch(() => toast.error('The words could not be copied.', { id: COPY_NOTICE }))
-  }
   const closeBar = () => {
     hands.close()
     focusPages()
@@ -318,6 +306,15 @@ export function IssueReader({
 
     return target.kind === 'highlight' ? target.mark : bookmarkOf(marks.marks, target.page) ?? null
   }
+  const passageOf = (target: Noted) => target.kind === 'words' ? target.passage.text : markOf(target)?.text ?? null
+
+  /** Two pages have their ribbons at their own corners, where each can be set. */
+  const ribbons = isStrip || asText || shown.length < 2
+    ? []
+    : shown.flatMap(page => ({ page, at: placeSign(state, shown, 0, page) }))
+  const offeredAt = offered && shown.includes(offered.page) && marks.isBookmarked(offered.page)
+    ? placeSign(state, shown, 0, offered.page)
+    : null
 
   const marksOn = (page: number) => ({
     highlights: highlights.filter(mark => mark.page === page),
@@ -438,6 +435,19 @@ export function IssueReader({
               panel={panel.tab}
               short={state.stage.width < TOOLBAR_ROOM}
               hasWords={!coversPages}
+              noteOffer={offered && offeredAt && (
+                <NoteOffer
+                  key={offered.page}
+                  label={offered.label}
+                  at={offeredAt}
+                  isLeft={hangsAtLeft(state, shown, offered.page)}
+                  onPress={() => {
+                    setOffered(null)
+                    setNoted({ kind: 'bookmark', page: offered.page })
+                  }}
+                  onEnd={() => setOffered(null)}
+                />
+              )}
               onBack={onLeave}
               onBookmark={() => marks.toggleBookmark(state.page)}
               onSwitchSearch={panel.switchSearch}
@@ -450,6 +460,16 @@ export function IssueReader({
               onFocusPages={focusPages}
             />
           </TopBar>
+          {ribbons.map(({ page, at }) => at && (
+            <RibbonControl
+              key={page}
+              at={at}
+              label={bookmarkLabel(page, marks.isBookmarked(page))}
+              on={marks.isBookmarked(page)}
+              isRepeated={page === state.page}
+              onPress={() => marks.toggleBookmark(page)}
+            />
+          ))}
           {/* The text has such buttons at its end. */}
           {!asText && (
             <TurnButtons
@@ -556,6 +576,8 @@ export function IssueReader({
         <NoteDialog
           title={`Page ${pageOf(noted)}`}
           note={markOf(noted)?.note ?? ''}
+          passage={passageOf(noted)}
+          overPages
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={note => saveNote(noted, note)}
           onClose={() => setNoted(null)}

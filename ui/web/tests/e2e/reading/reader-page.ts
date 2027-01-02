@@ -45,7 +45,8 @@ export async function pressTurn(page: Page, name: 'Next page' | 'Previous page')
 export async function openIssue(page: Page, issue: SampleIssue = {}) {
   const server = await serveSampleIssue(page, issue)
   await page.goto(ISSUE_PATH)
-  await expect(reader(page)).toBeVisible()
+  // It listens to the keys from then on.
+  await expect(reader(page)).toBeFocused()
 
   return server
 }

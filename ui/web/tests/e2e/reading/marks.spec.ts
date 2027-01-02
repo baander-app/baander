@@ -88,7 +88,10 @@ test('shows a bookmark from another device without a reload', async ({ context }
   const server = await serveSampleIssue(context, { pageCount: 100, readPage: 40 })
   const [tablet, web] = [await context.newPage(), await context.newPage()]
   for (const device of [tablet, web]) {
+    // A page that asks later than the other one sets the bookmark would have it from the start.
+    const marked = device.waitForResponse(response => new URL(response.url()).pathname.endsWith('/marks'))
     await device.goto(ISSUE_PATH)
+    await marked
     await expect(announced(device)).toHaveText('Pages 40 and 41 of 100')
   }
 
@@ -135,6 +138,8 @@ test('has everything for the keyboard alone', async ({ page }) => {
   await page.keyboard.press('ArrowRight')
   await expect(panel(page).getByRole('tab', { name: 'Bookmarks' })).toBeFocused()
   await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(panel(page).getByRole('button', { name: 'Copy all' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(panel(page).getByRole('button', { name: 'Page 40', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -186,11 +191,51 @@ test('keeps the focus in the panel when the last bookmark is removed there', asy
   await expect(panel(page).getByRole('button', { name: 'Page 4', exact: true })).toBeVisible()
 })
 
-test('writes the note that the notice of a new bookmark offers', async ({ page }) => {
+test('sets the bookmark of each page of a pair at its own corner, and leaves the corner to the turn at rest', async ({ page }) => {
+  const server = await openIssue(page, { readPage: 4 })
+  await expect(picture(page, 5)).toBeVisible()
+  await page.mouse.move(700, 300)
+  const [pair, ribbon] = [await restingBox(picture(page, 5)), await box(button(page, 'Bookmark page 5'))]
+  expect(ribbon.width).toBe(44)
+  expect(ribbon.x + ribbon.width).toBeCloseTo(pair.x + pair.width, 0)
+  await button(page, 'Bookmark page 5').click()
+  await expect(sign(page, 5)).toBeVisible()
+  await expect.poll(() => server.marks).toEqual([{ page: 5, note: null }])
+  const [offer, hung] = [await box(button(page, 'Add a note')), await box(sign(page, 5))]
+  expect(offer.x + offer.width).toBeLessThan(hung.x)
+  expect(Math.abs(offer.y - hung.y)).toBeLessThan(12)
+  // The offer outlives the bars, and is still pressed there.
+  await page.mouse.move(700, 300)
+  await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
+  await expect(button(page, 'Add a note')).toHaveCSS('opacity', '1')
+  expect((await box(button(page, 'Add a note'))).y).toBe(offer.y)
+  await expect(page.locator('[data-ribbon]').last()).toHaveCSS('pointer-events', 'none')
+  await button(page, 'Add a note').click()
+  await expect(page.getByRole('dialog', { name: 'Page 5' }).getByRole('textbox', { name: 'Note' })).toBeFocused()
+})
+
+test('shows the words of a highlight while its note is written, over pages that stay clear', async ({ page }) => {
+  const text = 'The harbour library opens its reading room again after a winter of repairs. '.repeat(8).trim()
+  await openIssue(page, { readPage: 4, marks: [{ id: 'mark-long', page: 4, note: null, text, color: 'green', lines: [[1000, 1000, 4500, 1200]] }] })
+  await page.keyboard.press('o')
+  await panel(page).getByRole('tab', { name: 'Bookmarks' }).click()
+  await panel(page).getByRole('button', { name: 'Actions for the highlight on page 4' }).click()
+  await page.getByRole('menuitem', { name: 'Add a note' }).click()
+  const note = page.getByRole('dialog', { name: 'Page 4' })
+  const quote = note.locator('blockquote')
+  await expect(quote).toHaveText(text)
+  const lines = await quote.evaluate(element => [element.clientHeight, element.scrollHeight, parseFloat(getComputedStyle(element).lineHeight)])
+  expect(Math.round(lines[0] / lines[2])).toBe(4)
+  expect(lines[1]).toBeGreaterThan(lines[0])
+  await expect(page.locator('[data-slot="dialog-overlay"], [data-slot="sheet-overlay"]')).toHaveCount(0)
+})
+
+test('writes the note that is offered beside the ribbon of a new bookmark', async ({ page }) => {
   const server = await openIssue(page)
   await page.keyboard.press('b')
   await button(page, 'Add a note').click()
   const note = page.getByRole('dialog', { name: 'Page 1' })
+  await expect(note.locator('blockquote')).toHaveCount(0)
   await expect(note.getByRole('textbox', { name: 'Note' })).toBeFocused()
   await page.keyboard.type('book of the harbour')
   await note.getByRole('button', { name: 'Save' }).click()

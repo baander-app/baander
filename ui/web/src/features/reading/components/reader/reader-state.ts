@@ -325,6 +325,11 @@ export function bringIntoSight(page: number, box: Box): ReaderChange {
   }
 }
 
+/** Whether the ribbon of a page hangs at its left corner, which is the outer one of the left page of two. */
+export function hangsAtLeft(state: ReaderState, spread: readonly number[], page: number): boolean {
+  return !isScrolled(state) && spread.length === 2 && page === (state.rightToLeft ? spread[1] : spread[0])
+}
+
 /**
  * Where the sign of a bookmark stands on the stage: in the upper outer corner of what can be seen of
  * the page, or nowhere when that is too narrow for it.
@@ -334,9 +339,8 @@ export function placeSign(state: ReaderState, spread: readonly number[], step: -
   const left = Math.max(0, place.left)
   const right = Math.min(state.stage.width, place.left + place.width)
   if (right - left < SIGN_WIDTH + 2 * SIGN_INSET) return null
-  const isLeftPage = spread.length > 1 && page === (state.rightToLeft ? spread.at(-1) : spread[0])
 
-  return { x: isLeftPage ? left + SIGN_INSET : right - SIGN_INSET - SIGN_WIDTH, y: Math.max(0, place.top) }
+  return { x: hangsAtLeft(state, spread, page) ? left + SIGN_INSET : right - SIGN_INSET - SIGN_WIDTH, y: Math.max(0, place.top) }
 }
 
 export function roomToMove(state: ReaderState): SheetRoom {

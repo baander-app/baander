@@ -46,6 +46,7 @@ function BookMarkNote({ mark, ...dialog }: MarkNoteProps<MarkInBook>) {
     <NoteDialog
       title={placeName(mark)}
       note={mark.note ?? ''}
+      passage={mark.text}
       save={text => saveNote(mark.publicId, text)}
       {...dialog}
     />

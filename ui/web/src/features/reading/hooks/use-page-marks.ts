@@ -1,10 +1,8 @@
 import { toast } from 'sonner'
 import {
-  BOOKMARKED_NOTICE,
   markRefusal,
   NOT_HIGHLIGHTED,
   NOTE_NOTICE,
-  noteLabel,
   NOTICE_MS,
   REMOVED_NOTICE,
 } from '@/features/reader/lib/mark-notices'
@@ -45,17 +43,10 @@ export function useMarkActions(issueId: string) {
   }
 
   return {
-    /** @param onWriteNote answers the notice, which offers to write a note */
-    addBookmark: (page: number, onWriteNote: (page: number) => void) => {
+    addBookmark: (page: number, onAdded: (page: number, mark: PageMark | null) => void) => {
       toast.dismiss(REMOVED_NOTICE)
       change({ action: 'bookmark', page })
-        .then(mark => {
-          toast(`Page ${page} is bookmarked`, {
-            id: BOOKMARKED_NOTICE,
-            duration: NOTICE_MS,
-            action: { label: noteLabel(mark), onClick: () => onWriteNote(page) },
-          })
-        })
+        .then(mark => onAdded(page, mark))
         .catch((error: unknown) => {
           toast.error(markRefusal(error, notBookmarked(page)))
         })
@@ -63,7 +54,6 @@ export function useMarkActions(issueId: string) {
     remove: (mark: PageMark) => {
       const { page, publicId } = mark
       const name = `The ${markName(mark)}`
-      toast.dismiss(BOOKMARKED_NOTICE)
       change(isHighlight(mark) ? { action: 'remove', markId: publicId } : { action: 'unbookmark', page })
         .then(() => {
           toast(`${name} was removed`, {
@@ -78,7 +68,6 @@ export function useMarkActions(issueId: string) {
     },
     /** The caller shows why the note was refused, beside its text. */
     saveBookmarkNote: async (page: number, note: string) => {
-      toast.dismiss(BOOKMARKED_NOTICE)
       tellNote(await change({ action: 'bookmark', page, note }))
     },
     /** As for a bookmark. */
@@ -98,8 +87,12 @@ export function useMarkActions(issueId: string) {
   }
 }
 
-/** The member's marks in the open issue. A press shows at once, and a refusal takes it back with its reason. */
-export function usePageMarks(issueId: string, onWriteNote: (page: number) => void) {
+/**
+ * The member's marks in the open issue. A press shows at once, and a refusal takes it back with its reason.
+ *
+ * @param onAdded hears of a bookmark that the server has taken
+ */
+export function usePageMarks(issueId: string, onAdded: (page: number, mark: PageMark | null) => void) {
   const { marks, ...read } = useIssueMarks(issueId)
   const { addBookmark, ...actions } = useMarkActions(issueId)
 
@@ -112,7 +105,7 @@ export function usePageMarks(issueId: string, onWriteNote: (page: number) => voi
     toggleBookmark: (page: number) => {
       const mark = bookmarkOf(marks, page)
       if (mark) actions.remove(mark)
-      else addBookmark(page, onWriteNote)
+      else addBookmark(page, onAdded)
     },
   }
 }

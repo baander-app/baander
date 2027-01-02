@@ -1,10 +1,8 @@
 import { toast } from 'sonner'
 import {
-  BOOKMARKED_NOTICE,
   markRefusal,
   NOT_HIGHLIGHTED,
   NOTE_NOTICE,
-  noteLabel,
   NOTICE_MS,
   REMOVED_NOTICE,
 } from '@/features/reader/lib/mark-notices'
@@ -57,17 +55,12 @@ export function useBookMarkActions(bookId: string, open?: OpenBook) {
   }
 
   return {
-    /** @param onWriteNote answers the notice, which offers to write a note */
-    addBookmark: (place: BookPlace, at: NamedPlace, onWriteNote: (mark: BookMark) => void) => {
+    /** @param onAdded hears of the bookmark once the server has taken it */
+    addBookmark: (place: BookPlace, at: NamedPlace, onAdded: (mark: BookMark) => void) => {
       toast.dismiss(REMOVED_NOTICE)
       change({ action: 'bookmark', key: `new-${crypto.randomUUID()}`, place, at, revision: open?.revision })
         .then(mark => {
-          if (!mark) return
-          toast('The page is bookmarked', {
-            id: BOOKMARKED_NOTICE,
-            duration: NOTICE_MS,
-            action: { label: noteLabel(mark), onClick: () => onWriteNote(mark) },
-          })
+          if (mark) onAdded(mark)
         })
         .catch((error: unknown) => {
           tellRefusal(error, NOT_BOOKMARKED)
@@ -75,7 +68,6 @@ export function useBookMarkActions(bookId: string, open?: OpenBook) {
     },
     remove: (marks: readonly BookMark[]) => {
       if (marks.length === 0) return
-      toast.dismiss(BOOKMARKED_NOTICE)
       Promise.all(marks.map(({ publicId }) => change({ action: 'remove', markId: publicId })))
         .then(() => {
           toast(removedText(marks), {
@@ -91,7 +83,6 @@ export function useBookMarkActions(bookId: string, open?: OpenBook) {
     },
     /** The caller shows why the note was refused, beside its text. */
     saveNote: async (markId: string, note: string) => {
-      toast.dismiss(BOOKMARKED_NOTICE)
       tellNote(await change({ action: 'change', markId, note }))
     },
     /** The caller shows why it was refused, and has the words for another try. */

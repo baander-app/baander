@@ -39,6 +39,36 @@ test('hangs the ribbon of a bookmark on the page of its words, whatever the size
   await expect.poll(() => server.marks).toEqual([])
 })
 
+test('sets the bookmark of each of two pages at its own corner, and offers its note there', async ({ page }) => {
+  const server = await openBook(page, { place: { section: 2, character: 0 } })
+  await page.mouse.move(600, 300)
+  await page.mouse.move(640, 340)
+  await page.getByRole('button', { name: 'Bookmark the right page' }).click()
+  await expect(sign(page)).toHaveCount(1)
+  const [hung, offer] = [await box(sign(page)), await box(page.getByRole('button', { name: 'Add a note' }))]
+  expect(hung.x).toBeGreaterThan(640)
+  expect(offer.x + offer.width).toBeLessThan(hung.x)
+  await expect.poll(() => server.marks).toHaveLength(1)
+
+  // The button and the key concern the left page.
+  await expect(page.getByRole('button', { name: 'Bookmark this page' })).toBeVisible()
+  await page.keyboard.press('b')
+  await expect(sign(page)).toHaveCount(2)
+  await expect.poll(() => server.marks).toHaveLength(2)
+  await page.keyboard.press('b')
+  await expect(sign(page)).toHaveCount(1)
+  expect((await box(sign(page))).x).toBeCloseTo(hung.x, 0)
+})
+
+test('hangs the ribbon at the outer corner of a page that ends its chapter alone', async ({ page }) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('b')
+  await expect(sign(page)).toHaveCount(1)
+  expect((await box(sign(page))).x).toBeLessThan(100)
+  await expect(page.locator('[data-ribbon]')).toHaveCount(0)
+})
+
 test('keeps a bookmark in sight that was set beside the open contents', async ({ page }) => {
   await page.setViewportSize({ width: 1150, height: 800 })
   const server = await openBook(page, { place: { section: 2, character: 0 } })

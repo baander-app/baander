@@ -2,10 +2,11 @@ import type { Ref } from 'react'
 import styled from 'styled-components'
 import { MarkList } from '@/features/reader/components/MarkList'
 import { PanelFrame } from '@/features/reader/components/PanelFrame'
+import { marksAsText } from '@/features/reader/lib/marks-as-text'
 import { PageMessage } from '@/shared/components/page-layout'
 import type { useBookMarks } from '../../api/marks'
 import type { BookDetail, BookMark, BookPlace } from '../../api/types'
-import { bookHighlightLabel, bookMarkName, isBookHighlight, NO_BOOK_MARKS_YET } from '../../lib/book-marks'
+import { bookHighlightLabel, bookMarkName, isBookHighlight, NO_BOOK_MARKS_YET, placeName } from '../../lib/book-marks'
 import type { BookFinds } from '../../services/use-book-finds'
 import { BookContents } from '../BookContents'
 import { ChapterPlace } from '../ChapterPlace'
@@ -76,6 +77,7 @@ export function BookPanel({
       {...marks}
       remove={onRemoveMark}
       emptyText={NO_BOOK_MARKS_YET}
+      asText={() => marksAsText(book.title, marks.marks.map(mark => ({ ...mark, place: placeName(mark) })))}
       namesOf={mark => ({
         place: <ChapterPlace at={mark} language={book.language} />,
         name: bookMarkName(mark),

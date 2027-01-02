@@ -21,13 +21,14 @@ describe('a bookmark', () => {
   it('is set and removed with B or the button, and shows on the page and in its announced name', async () => {
     await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
     press('b')
-    expect(await screen.findByText('Page 4 is bookmarked')).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Add a note' })).toBeVisible()
     expect(sign(4)).not.toBeNull()
     expect(announced()).toHaveTextContent('Pages 4 and 5 of 12, page 4 bookmarked')
     expect(reader.marks).toMatchObject([{ page: 4, note: null }])
 
     await userEvent.click(button('Remove the bookmark of page 4'))
     await waitFor(() => expect(reader.marks).toEqual([]))
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
     expect(sign(4)).toBeNull()
     expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
     expect(button('Bookmark page 4')).toBeEnabled()
@@ -77,7 +78,38 @@ describe('a bookmark', () => {
     expect(reader.marks).toHaveLength(1)
   })
 
-  it('takes a note from its notice, and comes back with it after a removal', async () => {
+  it('can be set at the corner of each page of a pair, which goes away with the bars', async () => {
+    await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
+    const ribbons = () => [...document.querySelectorAll<HTMLElement>('[data-ribbon]')]
+    expect(ribbons().map(({ ariaLabel }) => ariaLabel)).toEqual(['Bookmark page 4', 'Bookmark page 5'])
+    // The button in the bar is enough for keys and a screen reader.
+    expect(screen.getAllByRole('button', { name: 'Bookmark page 4' })).toHaveLength(1)
+    await userEvent.click(button('Bookmark page 5'))
+    await waitFor(() => expect(reader.marks).toMatchObject([{ page: 5, note: null }]))
+    expect(sign(5)).not.toBeNull()
+    expect(button('Remove the bookmark of page 5')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('Bookmark page 4')).toBeEnabled()
+
+    await userEvent.click(ribbons()[0])
+    await waitFor(() => expect(reader.marks).toHaveLength(2))
+    press('ArrowLeft')
+    press('Home')
+    await waitFor(() => expect(announced()).toHaveTextContent('Page 1 of 12'))
+    expect(ribbons()).toEqual([])
+  })
+
+  it('offers its note behind the button that set it, until the page is turned', async () => {
+    await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
+    button('Bookmark page 4').focus()
+    await userEvent.keyboard('{Enter}')
+    const offer = await screen.findByRole('button', { name: 'Add a note' })
+    await userEvent.tab()
+    expect(offer).toHaveFocus()
+    press('ArrowRight')
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
+  })
+
+  it('takes a note at its ribbon, and comes back with it after a removal', async () => {
     await openIssue()
     press('b')
     await userEvent.click(await screen.findByRole('button', { name: 'Add a note' }))
@@ -97,13 +129,16 @@ describe('a bookmark', () => {
     expect(sign(1)).not.toBeNull()
   })
 
-  it('is gone from its notice once the reader is closed, which could not take a note', async () => {
+  it('can be copied with all the others, in the order of the pages', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    reader.marks = [aBookmark(4, 'The harbour library'), aBookmark(9)]
     await openIssue()
-    press('b')
-    await screen.findByRole('button', { name: 'Add a note' })
-    press('Escape')
-    expect(screen.getByText('Reading home')).toBeVisible()
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull())
+    press('o')
+    await userEvent.click(panel().getByRole('tab', { name: 'Bookmarks' }))
+    fireEvent.click(await panel().findByRole('button', { name: 'Copy all' }))
+    expect(await screen.findByText('Copied')).toBeVisible()
+    expect(writeText.mock.calls[0][0]).toMatch(/^\S.*\n\nPage 4, bookmark\nNote: The harbour library\n\nPage 9, bookmark$/)
   })
 })
 

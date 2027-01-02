@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react'
 import { ReaderToolbar } from '@/features/reader/components/ReaderToolbar'
 import { useDownloadIssue } from '../../api/hooks'
 import type { IssueDetail } from '../../api/types'
 import { issueLabel } from '../../lib/issue-label'
+import { bookmarkLabel } from '../../lib/page-marks'
 import type { ReaderView } from '../../stores/reader-view-store'
 import { IssueName } from '../IssueName'
 import type { PanelTab } from './IssuePanel'
@@ -26,6 +28,7 @@ interface IssueToolbarProps {
   short: boolean
   /** Whether there is room for words in the place of the icons. */
   hasWords: boolean
+  noteOffer: ReactNode
   onBack: () => void
   onBookmark: () => void
   onSwitchSearch: () => void
@@ -53,6 +56,7 @@ export function IssueToolbar({
   short,
   hasWords,
   onBack,
+  noteOffer,
   onBookmark,
   onSwitchSearch,
   onSwitchLists,
@@ -73,10 +77,11 @@ export function IssueToolbar({
       title={title}
       caption={name !== title && <IssueName issue={issue} textRole="caption" withStory />}
       bookmark={{
-        label: bookmarked ? `Remove the bookmark of page ${page}` : `Bookmark page ${page}`,
+        label: bookmarkLabel(page, bookmarked),
         on: bookmarked,
         press: onBookmark,
       }}
+      noteOffer={noteOffer}
       search={isComic ? null : { label: 'Search this issue', on: panel === 'search', press: onSwitchSearch }}
       lists={{
         label: 'Pages and bookmarks',

@@ -54,7 +54,7 @@ function IssueMarkNote({ mark, ...dialog }: MarkNoteProps<MarkInIssue>) {
   const { saveBookmarkNote, saveHighlightNote } = useMarkActions(issue.publicId)
   const save = (text: string) => isHighlight(mark) ? saveHighlightNote(publicId, text) : saveBookmarkNote(page, text)
 
-  return <NoteDialog title={`Page ${page}`} note={note ?? ''} save={save} {...dialog} />
+  return <NoteDialog title={`Page ${page}`} note={note ?? ''} passage={mark.text} save={save} {...dialog} />
 }
 
 /** The member's bookmarks and highlights in all issues. */

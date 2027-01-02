@@ -2,8 +2,6 @@ import { isAxiosError } from 'axios'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import type { MemberMark } from './marks'
 
-/** The notice of a new bookmark, whose action needs the open reader. */
-export const BOOKMARKED_NOTICE = 'reading-bookmarked'
 export const REMOVED_NOTICE = 'reading-mark-removed'
 export const NOTE_NOTICE = 'reading-mark-note'
 export const COPY_NOTICE = 'reading-copied'

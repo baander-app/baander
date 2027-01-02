@@ -30,12 +30,19 @@ export const Pages = styled.div`
   overflow: hidden;
 `
 
+/** The attribute of an entry that stays while its bar goes away. */
+export const STAYS = { 'data-stays': '' }
+
 /** Rested controls keep their place in the tab order, and come back with the focus. */
 export const Controls = styled.div`
-  [data-rested] & > * {
-    opacity: 0;
-    pointer-events: none;
+  [data-rested] & > * { pointer-events: none; }
+  [data-rested] & > :not(:has(> [data-stays])), [data-rested] & > * > :not([data-stays]) { opacity: 0; }
+
+  [data-rested] & > :has(> [data-stays]) {
+    border-color: transparent;
+    background-color: transparent;
   }
+  [data-stays] { pointer-events: auto; }
 `
 
 const Bar = styled.div`

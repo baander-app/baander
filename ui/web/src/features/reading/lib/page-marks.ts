@@ -25,6 +25,11 @@ export function bookmarkOf(marks: readonly PageMark[], page: number): PageMark |
   return marks.find(mark => mark.kind === 'bookmark' && mark.page === page)
 }
 
+/** What a button says that sets or removes the bookmark of a page. */
+export function bookmarkLabel(page: number, isBookmarked: boolean): string {
+  return isBookmarked ? `Remove the bookmark of page ${page}` : `Bookmark page ${page}`
+}
+
 /** A mark in the words of a notice or of a button. */
 export function markName({ kind, page }: PageMark): string {
   return kind === 'highlight' ? `highlight on page ${page}` : `bookmark of page ${page}`

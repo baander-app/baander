@@ -1,8 +1,7 @@
 import type { CSSProperties } from 'react'
 import styled from 'styled-components'
 import { BookmarkSign } from '@/features/reader/components/BookmarkSign'
-import type { Area } from '@/features/reader/lib/geometry'
-import { SIGN_INSET, SIGN_WIDTH } from '@/features/reader/lib/thresholds'
+import type { Point } from '@/features/reader/lib/geometry'
 
 /** Stays below the upper bar while that is shown. */
 const Sign = styled.div`
@@ -15,23 +14,15 @@ const Sign = styled.div`
 `
 
 interface BookRibbonsProps {
-  /** The pages in sight that a bookmark stands on, and whether each is the left one of two. */
-  pages: readonly { box: Area; isLeft: boolean }[]
+  /** Where they hang. */
+  places: readonly Point[]
 }
 
 /** The ribbons of the bookmarks in sight, at the upper outer corners of their pages. */
-export function BookRibbons({ pages }: BookRibbonsProps) {
-  return pages.map(({ box, isLeft }) => {
-    const x = isLeft ? box.left + SIGN_INSET : box.left + box.width - SIGN_INSET - SIGN_WIDTH
-
-    return (
-      <Sign
-        key={`${box.left}`}
-        data-sign=""
-        style={{ '--sign-x': `${x}px`, '--sign-y': `${Math.max(0, box.top)}px` } as CSSProperties}
-      >
-        <BookmarkSign />
-      </Sign>
-    )
-  })
+export function BookRibbons({ places }: BookRibbonsProps) {
+  return places.map(({ x, y }) => (
+    <Sign key={x} data-sign="" style={{ '--sign-x': `${x}px`, '--sign-y': `${y}px` } as CSSProperties}>
+      <BookmarkSign />
+    </Sign>
+  ))
 }

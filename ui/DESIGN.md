@@ -914,15 +914,22 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   name of the button says it: "Bookmark page 40", "Remove the bookmark of page 40". The key is `B`.
 - The sign on a page is a ribbon of 20 by 32px at the upper outer corner, 12px from the edge. It stays inside
   the part of the page that can be seen, and below the upper bar while that is shown. It has the color
-  `primary` with an edge of `background`, is drawn after the paper, stays when the controls rest, and takes no
-  press. The same ribbon at 60 % stands on the small pictures. The announced name of the page ends with
+  `primary` with an edge of `background`, is drawn after the paper and stays when the controls rest. The same ribbon at 60 % stands on the small pictures. The announced name of the page ends with
   "bookmarked".
 - A press shows at once. When the server refuses it, the bookmark goes back to what it was and a notice says
   why.
-- The notice of a new bookmark offers a note, and the one of a removed bookmark offers Undo. While an issue is
-  open, notices stand above the lower bar and the buttons over it.
-- A note is written in a dialog, on a phone in a sheet from below, with the page's number as its title. A
-  refused note stays in the field with the reason.
+- Of two pages side by side each has its own ribbon while the bars are shown, a faint one where no bookmark is. A press
+  there, over 44px, sets or removes the bookmark of that page. The button in the upper bar and the key concern the
+  page of the page field. At rest the corner belongs to the tap that turns.
+- A new bookmark offers "Add a note" beside its ribbon, towards the middle of the page, for eight seconds or until the
+  page is turned. The offer stays when the bars go away, and follows the bookmark's button in the order of the Tab key.
+  No notice tells of a new bookmark. That of a removed one offers Undo. While an issue is open, notices stand above the
+  lower bar and the buttons over it.
+- A note is written in a dialog, on a phone in a sheet from below, with the page's number as its title. That of a
+  highlight shows its passage above the field, in four lines at most. Nothing darkens the pages behind it. A refused
+  note stays in the field with the reason.
+- "Copy all" above the list puts all marks into the clipboard as one text: the title, and each mark with its place, its
+  passage and its note.
 
 #### Words and highlights
 
@@ -1116,7 +1123,8 @@ Bookmarks stand at words and not at pages.
   after a turn, and after a jump the one that it led to. Its ribbon hangs on the page that shows this character,
   whatever the size of the text, and is away when the character is out of sight.
 - The button and the key `B` say what they do: "Bookmark this page" sets one, and "Remove the bookmark" takes all
-  bookmarks in sight away. Undo brings all of them back.
+  bookmarks of the page away. Undo brings all of them back. Of two pages they concern the first one, and after a jump
+  the one that it led to; the ribbons are named "Bookmark the left page" and "Bookmark the right page".
 
 Words are selected as in a magazine, with these differences.
 

@@ -7,6 +7,7 @@ import {
   goBack,
   goToFind,
   goToPage,
+  hangsAtLeft,
   isAtEnd,
   movePage,
   openReader,
@@ -655,6 +656,14 @@ describe('pages that follow each other', () => {
   it('keep what stands at the upper edge when the stage gets another width', () => {
     const wider = after(strip(), scrollTo(topOf(12) + 250), resizeStage({ width: 780, height: 800 }))
     expect(placePage(wider, [12], 0, 12).top).toBeCloseTo(-500, 0)
+  })
+
+  it('have every ribbon at the right, where the page is in sight', () => {
+    const both = after(strip(), scrollTo(topOf(12) + 100))
+    expect(shown(both)).toEqual([12, 13])
+    for (const page of [12, 13]) expect(hangsAtLeft(both, shown(both), page)).toBe(false)
+    expect(placeSign(both, shown(both), 0, 12)).toEqual({ x: 390 - SIGN_INSET - SIGN_WIDTH, y: 0 })
+    expect(placeSign(both, shown(both), 0, 13)?.y).toBeCloseTo(408, 5)
   })
 
   it('bring a find into sight', () => {

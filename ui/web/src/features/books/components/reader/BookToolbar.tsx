@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ReaderToolbar } from '@/features/reader/components/ReaderToolbar'
 import { ContentTextList } from '@/shared/typography'
 import { useDownloadBook } from '../../api/hooks'
@@ -8,7 +9,7 @@ import { BookViewPanel } from './BookViewPanel'
 
 interface BookToolbarProps {
   book: BookDetail
-  /** Whether a bookmark is on the pages in sight. */
+  /** Whether the page that the button concerns has a bookmark. */
   bookmarked: boolean
   look: BookLook
   isFixed: boolean
@@ -18,6 +19,7 @@ interface BookToolbarProps {
   short: boolean
   /** Whether there is room for words in the place of the icons. */
   hasWords: boolean
+  noteOffer: ReactNode
   onBack: () => void
   onBookmark: () => void
   onSwitchSearch: () => void
@@ -36,6 +38,7 @@ export function BookToolbar({
   panel,
   short,
   hasWords,
+  noteOffer,
   onBack,
   onBookmark,
   onSwitchSearch,
@@ -57,6 +60,7 @@ export function BookToolbar({
         on: bookmarked,
         press: onBookmark,
       }}
+      noteOffer={noteOffer}
       search={{ label: 'Search this book', on: panel === 'search', press: onSwitchSearch }}
       lists={{
         label: 'Contents and bookmarks',

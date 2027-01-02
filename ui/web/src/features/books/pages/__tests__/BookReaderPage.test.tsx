@@ -349,7 +349,7 @@ describe('bookmarks', () => {
     say(seen('layout', { section: 2, from: 400, to: 1000, share: [0.05, 0.12], held: 900 }))
     press('b')
 
-    await screen.findByText('The page is bookmarked')
+    await screen.findByRole('button', { name: 'Add a note' })
     expect(server.requests('PUT', `${PATH}/bookmarks/2/900`)).toHaveLength(1)
     say(seen('layout', SECOND_PAGE))
     expect(button('Remove the bookmark')).toBeInTheDocument()
@@ -359,10 +359,11 @@ describe('bookmarks', () => {
     await open()
     press('b')
 
-    expect(await screen.findByText('The page is bookmarked')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Add a note' })).toBeInTheDocument()
     expect(server.requests('PUT', `${PATH}/bookmarks/2/0`)).toHaveLength(1)
     expect(button('Remove the bookmark')).toHaveAttribute('data-on', 'true')
     say(seen('turn', SECOND_PAGE))
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
     expect(button('Bookmark this page')).toHaveAttribute('data-on', 'false')
   })
 

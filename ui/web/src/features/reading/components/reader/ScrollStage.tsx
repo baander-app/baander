@@ -51,11 +51,18 @@ const Page = styled.div`
   display: flex;
 `
 
-const Sign = styled.div`
+/** Over the whole page, so that the ribbon stays in sight as long as the page does. */
+const Hanging = styled.div`
   position: absolute;
-  top: 0;
-  right: ${SIGN_INSET}px;
+  inset: 0 ${SIGN_INSET}px 0 auto;
   pointer-events: none;
+`
+
+/** Stays below the upper bar while that is shown. */
+const Sign = styled.div`
+  position: sticky;
+  top: var(--upper-bar);
+  [data-rested] & { top: 0; }
 `
 
 /** All pages one below the other. The browser scrolls them, and the reader follows it. */
@@ -148,7 +155,7 @@ export function ScrollStage({
                     <WordMarks {...marksOn(page)} />
                   </PagePicture>
                   <PageFailures pictures={pictures} pages={[page]} isShown={shown.includes(page)} shares={[1]} rightToLeft={false} />
-                  {isBookmarked(page) && <Sign data-sign={page}><BookmarkSign /></Sign>}
+                  {isBookmarked(page) && <Hanging><Sign data-sign={page}><BookmarkSign /></Sign></Hanging>}
                 </Page>
               )
             })}

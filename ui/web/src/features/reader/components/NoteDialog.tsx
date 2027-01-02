@@ -46,8 +46,25 @@ const SheetHead = styled(SheetHeader)`
   padding: 0;
 `
 
+/** What the note belongs to, which the dialog can cover. */
+const Passage = styled.blockquote`
+  ${textRole('body')}
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding-left: var(--space-sm);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+`
+
 interface FrameProps {
   title: string
+  /** The element that describes what the note belongs to. */
+  describedBy: string | undefined
+  overPages: boolean
   /** Whether a press outside would throw typed words away. */
   changed: boolean
   onClose: () => void
@@ -56,11 +73,12 @@ interface FrameProps {
 }
 
 /** A dialog, and on a phone a sheet from below. */
-function Frame({ title, changed, onClose, restoreFocus, children }: FrameProps) {
+function Frame({ title, describedBy, overPages, changed, onClose, restoreFocus, children }: FrameProps) {
   const narrow = useMediaQuery(NARROW_WINDOW)
   const onOpenChange = (open: boolean) => { if (!open) onClose() }
   const content = {
-    'aria-describedby': undefined,
+    'aria-describedby': describedBy,
+    dims: !overPages,
     onInteractOutside: (event: Event) => { if (changed) event.preventDefault() },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault()
@@ -93,6 +111,10 @@ interface NoteDialogProps {
   /** The name of the place, such as "Page 12". */
   title: string
   note: string
+  /** The words that the note belongs to, and null for a bookmark. */
+  passage: string | null
+  /** Whether it stands over open pages, which stay as they are. */
+  overPages?: boolean
   /** What is said when the server does not tell why it refused. */
   unexplained?: string
   save: (note: string) => Promise<unknown>
@@ -104,6 +126,8 @@ interface NoteDialogProps {
 export function NoteDialog({
   title,
   note,
+  passage,
+  overPages = false,
   unexplained = 'The note could not be saved. Try again.',
   save,
   onClose,
@@ -113,6 +137,7 @@ export function NoteDialog({
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const problemId = useId()
+  const passageId = useId()
   const tooLong = [...text].length > MAX_NOTE_LENGTH
   const problem = tooLong ? 'A note holds 2,000 characters. Shorten it to save it.' : refusal
 
@@ -131,8 +156,16 @@ export function NoteDialog({
   }
 
   return (
-    <Frame title={title} changed={text !== note} onClose={onClose} restoreFocus={restoreFocus}>
+    <Frame
+      title={title}
+      describedBy={passage === null ? undefined : passageId}
+      overPages={overPages}
+      changed={text !== note}
+      onClose={onClose}
+      restoreFocus={restoreFocus}
+    >
       <Form onSubmit={submit}>
+        {passage !== null && <Passage id={passageId} dir="auto">{passage}</Passage>}
         <Field>
           Note
           <NoteText

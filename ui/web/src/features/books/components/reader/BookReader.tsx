@@ -15,8 +15,10 @@ import { SpokenText } from '@/features/reader/components/Announcement'
 import { FindStrip } from '@/features/reader/components/FindStrip'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
+import { NoteOffer } from '@/features/reader/components/NoteOffer'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
+import { RibbonControl } from '@/features/reader/components/RibbonControl'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
 import { useFindSteps } from '@/features/reader/hooks/use-find-steps'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
@@ -25,15 +27,9 @@ import { useRestingControls } from '@/features/reader/hooks/use-resting-controls
 import { useSize } from '@/features/reader/hooks/use-size'
 import { useSpoken } from '@/features/reader/hooks/use-spoken'
 import { useTimeInSight } from '@/features/reader/hooks/use-time-in-sight'
-import { copyText } from '@/features/reader/lib/copy-text'
-import type { Area } from '@/features/reader/lib/geometry'
-import {
-  BOOKMARKED_NOTICE,
-  COPY_NOTICE,
-  markRefusal,
-  NOT_HIGHLIGHTED,
-  noteLabel,
-} from '@/features/reader/lib/mark-notices'
+import { copyWords } from '@/features/reader/lib/copy-text'
+import { ribbonPlace, type Area } from '@/features/reader/lib/geometry'
+import { markRefusal, NOT_HIGHLIGHTED, noteLabel } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
@@ -216,6 +212,8 @@ export function BookReader({
   const [outside, setOutside] = useState<OutsideAddress | null>(null)
   const [enlarged, setEnlarged] = useState<EnlargedPart | null>(null)
   const [noted, setNoted] = useState<Noted | null>(null)
+  /** A bookmark that was just set, whose note is offered. */
+  const [offered, setOffered] = useState<BookMark | null>(null)
   const { spoken, speak } = useSpoken()
   const coversPages = useSize(reader).width < WIDE_READER
   const marks = useBookMarks(bookId)
@@ -269,14 +267,25 @@ export function BookReader({
   const next = useNextBook(book, hasBeenRead)
   useEffect(() => { if (isAtEnd || hasBeenRead) wake() }, [isAtEnd, hasBeenRead, wake])
   useNoticeRoom(isNarrow ? '6.5rem' : '4rem')
-  // The notice offers a note, which only the open reader can take.
-  useEffect(() => () => { toast.dismiss(BOOKMARKED_NOTICE) }, [])
   useEffect(() => focusPages(), [focusPages])
 
   const isShown = (place: BookPlace) => sight?.pages.some(page => holds(page, place)) ?? false
-  const inSight = marks.marks.filter(({ kind, section, start }) => (
-    kind === 'bookmark' && isShown({ section, character: start })
-  ))
+  /** The pages in sight with their bookmarks. Of two, the button and the key concern the one that a jump led to, or the first. */
+  const pages = (sight?.pages ?? []).map(page => {
+    // Its outer corner is the left one, also where the last page of a chapter stands beside an empty one.
+    const isLeft = page.box.left + page.box.width / 2 < stageSize.width / 2 - 1
+    const isOn = ({ section, start }: BookMark) => holds(page, { section, character: start })
+
+    return {
+      start: page.start,
+      isOn,
+      isLeft,
+      isHeld: sight !== null && holds(page, sight.held),
+      ribbonAt: ribbonPlace(page.box, isLeft),
+      bookmarks: marks.marks.filter(mark => mark.kind === 'bookmark' && isOn(mark)),
+    }
+  })
+  const barPage = pages.find(({ isHeld }) => isHeld) ?? pages.at(0)
   const findsInSight = found.finds.filter(({ section, words }) => (
     words.some(([character]) => isShown({ section, character }))
   )).length
@@ -411,26 +420,17 @@ export function BookReader({
     read({ type: 'goBack' })
     go(back.held)
   }
-  const toggleBookmark = () => {
-    if (inSight.length > 0) actions.remove(inSight)
-    else if (sight && shown) {
-      actions.addBookmark(sight.held, namedPlace(order, sight.held), mark => {
-        // The notices give their focus back when they lose it, which would take it out of the dialog again.
-        focusPages()
-        setNoted({ kind: 'mark', mark })
-      })
-    }
+  const toggleBookmark = (page = barPage) => {
+    if (!page || !sight) return
+    const place = page.isHeld ? sight.held : page.start
+    if (page.bookmarks.length > 0) actions.remove(page.bookmarks)
+    else actions.addBookmark(place, namedPlace(order, place), setOffered)
   }
 
   const closeBar = () => {
     if (selected) send({ type: 'select', passage: null })
     setPressed(null)
     focusPages()
-  }
-  const copyWords = (text: string) => {
-    copyText(text)
-      .then(() => toast('Copied', { id: COPY_NOTICE }))
-      .catch(() => toast.error('The words could not be copied.', { id: COPY_NOTICE }))
   }
   const wordsOf = ({ section, start, end, text }: Selected) => ({
     passage: { section, start, end, text },
@@ -474,7 +474,7 @@ export function BookReader({
       else onLeave()
     },
     onFullScreen: () => onSwitchFull?.(!full),
-    onBookmark: toggleBookmark,
+    onBookmark: () => toggleBookmark(),
     onSwitchLists: () => panel.switchLists(true),
     onSearch: panel.openSearch,
     onFindStep: found.finds.length > 0 ? steps.step : null,
@@ -496,11 +496,7 @@ export function BookReader({
     focusPages()
   }, [sight, onControlFocus, focusPages])
 
-  const ribbons = (sight?.pages ?? []).flatMap((page, _, pages) => (
-    inSight.some(({ section, start }) => holds(page, { section, character: start }))
-      ? { box: page.box, isLeft: pages.length > 1 && pages.every(({ box }) => page.box.left <= box.left) }
-      : []
-  ))
+  const offeredOn = offered && !enlarged ? pages.find(({ bookmarks }) => bookmarks.some(({ publicId }) => publicId === offered.publicId)) : undefined
 
   return (
     <BookFrame
@@ -515,8 +511,8 @@ export function BookReader({
     >
       <Pages inert={panel.tab !== null && coversPages} {...pointer}>
         <Stage ref={stage} lang={language ?? undefined} />
-        <BookRibbons pages={ribbons} />
-        <SpokenText spoken={{ count: moves, text: shownName + (inSight.length > 0 ? ', bookmarked' : '') }} />
+        <BookRibbons places={pages.filter(({ bookmarks }) => bookmarks.length > 0).map(({ ribbonAt }) => ribbonAt)} />
+        <SpokenText spoken={{ count: moves, text: shownName + (pages.some(({ bookmarks }) => bookmarks.length > 0) ? ', bookmarked' : '') }} />
         <SpokenText
           spoken={{
             count: moves,
@@ -543,15 +539,28 @@ export function BookReader({
           <TopBar>
             <BookToolbar
               book={book}
-              bookmarked={inSight.length > 0}
+              bookmarked={barPage !== undefined && barPage.bookmarks.length > 0}
               look={look}
               isFixed={isFixed}
               full={full}
               panel={panel.tab}
               short={stageSize.width < TOOLBAR_ROOM}
               hasWords={!coversPages}
+              noteOffer={offered && offeredOn && (
+                <NoteOffer
+                  key={offered.publicId}
+                  label={noteLabel(offered)}
+                  at={offeredOn.ribbonAt}
+                  isLeft={offeredOn.isLeft}
+                  onPress={() => {
+                    setOffered(null)
+                    setNoted({ kind: 'mark', mark: offered })
+                  }}
+                  onEnd={() => setOffered(null)}
+                />
+              )}
               onBack={onLeave}
-              onBookmark={toggleBookmark}
+              onBookmark={() => toggleBookmark()}
               onSwitchSearch={panel.switchSearch}
               onSwitchLists={panel.switchLists}
               onChooseLook={chooseLook}
@@ -559,6 +568,16 @@ export function BookReader({
               onFocusPages={focusPages}
             />
           </TopBar>
+          {pages.length === 2 && pages.map(page => (
+            <RibbonControl
+              key={page.ribbonAt.x}
+              at={page.ribbonAt}
+              label={`${page.bookmarks.length > 0 ? 'Remove the bookmark of' : 'Bookmark'} the ${page.isLeft ? 'left' : 'right'} page`}
+              on={page.bookmarks.length > 0}
+              isRepeated={page === barPage}
+              onPress={() => toggleBookmark(page)}
+            />
+          ))}
           <TurnButtons
             rightToLeft={rightToLeft}
             hasPrevious={sight !== null && sight.share.start > 0}
@@ -661,6 +680,8 @@ export function BookReader({
         <NoteDialog
           title={placeName(noted.kind === 'mark' ? noted.mark : noted.at)}
           note={noted.kind === 'mark' ? noted.mark.note ?? '' : ''}
+          passage={noted.kind === 'mark' ? noted.mark.text : noted.passage.text}
+          overPages
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={text => saveNote(noted, text)}
           onClose={() => setNoted(null)}

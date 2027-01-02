@@ -218,14 +218,17 @@ function DialogContent({
   children,
   showCloseButton = true,
   size = 'default',
+  dims = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   size?: DialogSize
+  /** False where somebody looks at what stands behind the dialog while it is open. */
+  dims?: boolean
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      {dims && <DialogOverlay />}
       <StyledContent data-size={size} $size={size} {...props}>
         {children}
         {showCloseButton && (
