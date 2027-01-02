@@ -210,6 +210,8 @@ The address of a feed can hold a key. No message, log entry or exception contain
 
 `ReadDueFeedsCommand` runs every 15 minutes and sends one message for each feed whose time has come. [`FeedSchedule`](../../../src/SpokenAudio/Domain/Service/FeedSchedule.php) says when the next time is. A reading writes only when the feed still has the time with which it began, so a message that is delivered twice files once.
 
+The end of a subscription removes the podcast while the request waits, in transactions of about 20 ms with a pause after each ([`PodcastRemoval`](../../../src/SpokenAudio/Application/Service/PodcastRemoval.php)). The feed goes first. From then on no reading files an episode again, and the podcast can be added anew beside the removal. The episodes follow, up to 500 at a time, and the show is last. A show of a kept library without a feed is one whose removal broke off: the next run of `ReadDueFeedsCommand` finishes it. That also holds for the shows that an interrupted deletion of their library left, but not while a deletion holds the library's claim. With 10,000 episodes the request took 2 s, and nobody who reported a place, added another podcast or signed in waited for more than 20 ms (PostgreSQL 18, 2027-01-02).
+
 [`FeedReading`](../../../src/SpokenAudio/Application/Service/FeedReading.php) files each portion in a transaction of its own, so that nobody waits for a feed with thousands of episodes:
 
 1. The first transaction writes what the feed says of the show and moves the next reading two minutes ahead, and so does each portion. No other worker takes the feed meanwhile, and one whose worker was killed is read again then. After a deadlock the feed is due at once, for the next delivery of the message.
@@ -317,7 +319,8 @@ Episodes of feeds cost less, because nobody has to ask for the file of an awaite
 | A feed that moved to another address | The library's row `FOR KEY SHARE`; the advisory lock; the show `FOR NO KEY UPDATE`; the feed |
 | Arrival of a file, or its removal for room | The library's row `FOR KEY SHARE`; the show `FOR NO KEY UPDATE`; the enclosure and the episode; the file index; the chapters |
 | Correction of a show or an episode | The library's row `FOR KEY SHARE`; the advisory lock, shared and only when the server does not keep the library; the show `FOR NO KEY UPDATE`; the episode |
-| End of a subscription | The library's row `FOR KEY SHARE`; the advisory lock; the member's row `FOR SHARE`; the show `FOR UPDATE`; the episodes `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of episodes and members; the choices for the show; the feed; the file index; the show with its cascade |
+| End of a subscription, its feed | The [lock of the deletions](library.md#locks-of-a-deletion), shared; the library's row `FOR KEY SHARE`; the advisory lock; the show `FOR NO KEY UPDATE`; the feed |
+| End of a subscription, each part | The lock of the deletions, shared; the library's row `FOR KEY SHARE`; the show `FOR NO KEY UPDATE`; some episodes `FOR UPDATE`, in the order of their IDs; the file index; the cascade of the episodes. The last part takes the show `FOR UPDATE` instead, and its cascade |
 | Position, finished mark, speed | The member's row `FOR SHARE`; the book or the episode `FOR KEY SHARE`; the position |
 | Choice for a show | The member's row `FOR SHARE`; the show `FOR KEY SHARE`; the choice |
 | Part of the library's [deletion](library.md#deletion-in-parts) | The [lock of the deletions](library.md#locks-of-a-deletion); the library's row `FOR KEY SHARE`; the advisory lock; some books, episodes or emptied shows `FOR UPDATE`, in the order of their IDs; the feeds; the cascade of those titles |
@@ -327,7 +330,7 @@ Episodes of feeds cost less, because nobody has to ask for the file of an awaite
 - An import takes the changed books `FOR UPDATE` before their files and positions. A report holds its book while it waits for a position, and for the row of a file when its foreign key is checked. The import locks that row against the check when it gives the file another path, because the path is part of a unique key.
 - An import adds no position. An insert checks the foreign key to the member and would wait for a deletion that waits for the positions.
 - An import of podcasts locks no position, because an episode takes its positions with it. A report holds one episode and then waits for nothing that the import holds.
-- Who adds, removes or moves a podcast locks the library before the member. A sign-in locks the member's row too, and would otherwise wait as long as the request waits for the library.
+- Who adds or moves a podcast locks the library before the member. A sign-in locks the member's row too, and would otherwise wait as long as the request waits for the library.
 - A job that works on one show of a library that the server keeps locks that show and not the library (`PodcastRepositoryInterface::lockShow()`), so members subscribe meanwhile. In a library of files an import moves episodes between shows, and `lockShow()` shares the advisory lock there.
 - [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions and choices before the cascade does, whose order no plan promises.
 

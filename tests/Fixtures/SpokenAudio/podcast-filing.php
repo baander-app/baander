@@ -15,7 +15,6 @@ declare(strict_types=1);
  */
 
 use App\Shared\Domain\Model\Uuid;
-use App\SpokenAudio\Infrastructure\Doctrine\PodcastFeedStore;
 use App\SpokenAudio\Infrastructure\Doctrine\Repository\PodcastRepository;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Party\PartyCreationRace;
@@ -37,10 +36,7 @@ try {
         'file' => PodcastFilingRace::file($manager, Uuid::fromString($arguments[4]), $arguments[5]),
         'move' => PodcastFilingRace::move($manager, Uuid::fromString($arguments[4]), $arguments[5], $arguments[6]),
         'remove' => PartyCreationRace::transaction($manager, null)->run(static fn () => new PodcastRepository($manager)->removeShows(array_slice($arguments, 4))),
-        'end' => PartyCreationRace::transaction($manager, null)->run(static function () use ($manager, $connection, $arguments): void {
-            new PodcastRepository($manager)->lockLibrary(Uuid::fromString($arguments[4]));
-            new PodcastFeedStore($connection)->remove(Uuid::fromString($arguments[5]));
-        }),
+        'end' => PodcastFilingRace::end($manager, Uuid::fromString($arguments[4]), Uuid::fromString($arguments[5])),
         default => throw new InvalidArgumentException("No operation {$operation}."),
     };
     $outcome = ['done' => true];

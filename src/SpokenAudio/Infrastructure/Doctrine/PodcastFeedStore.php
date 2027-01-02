@@ -7,7 +7,7 @@ namespace App\SpokenAudio\Infrastructure\Doctrine;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Application\DTO\FiledEntry;
-use App\SpokenAudio\Application\DTO\RemovedShow;
+use App\SpokenAudio\Application\DTO\RemovedEpisodes;
 use App\SpokenAudio\Application\Port\PodcastFeedStoreInterface;
 use App\SpokenAudio\Domain\Model\PodcastFeed;
 use App\SpokenAudio\Domain\Model\PodcastFeedState;
@@ -165,32 +165,60 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
         ));
     }
 
-    /** The locks come before the cascade, in the order in which the deletion of an account takes those of its member. */
     #[\Override]
-    public function remove(Uuid $show): RemovedShow
+    public function remove(Uuid $show): void
+    {
+        $this->connection->delete('podcast_feeds', ['show_id' => $show->toString()]);
+    }
+
+    #[\Override]
+    public function withoutFeed(int $most): array
+    {
+        return array_map(
+            static fn (array $row): array => [Uuid::fromString($row[0]), Uuid::fromString($row[1])],
+            $this->connection->fetchAllNumeric(
+                // The deletion of a library takes all its feeds first and holds a claim while it works.
+                'SELECT show.library_id, show.id FROM podcast_shows show JOIN libraries library ON library.id = show.library_id AND library.kept'
+                . " AND (library.claim_kind IS DISTINCT FROM 'delete' OR library.claim_expires_at < now())"
+                . ' WHERE NOT EXISTS (SELECT 1 FROM podcast_feeds feed WHERE feed.show_id = show.id) ORDER BY show.id LIMIT :most',
+                ['most' => $most],
+                ['most' => Types::INTEGER],
+            ),
+        );
+    }
+
+    /** Who stores a place in an episode or a choice for a show holds the episode or the show, so the cascades wait for nobody. */
+    #[\Override]
+    public function lockSome(Uuid $show, int $most): ?\Closure
     {
         $of = ['show' => $show->toString()];
-        // Against a reading of the feed, which locks the show and not the library.
-        $this->connection->executeQuery('SELECT 1 FROM podcast_shows WHERE id = :show FOR UPDATE', $of)->free();
-        $episodes = $this->connection->fetchAllAssociative('SELECT public_id, cover_image_id FROM podcast_episodes WHERE show_id = :show ORDER BY id FOR UPDATE', $of);
-        foreach ([
-            'SELECT 1 FROM listening_positions WHERE podcast_episode_id IN (SELECT id FROM podcast_episodes WHERE show_id = :show) ORDER BY podcast_episode_id, user_id FOR UPDATE',
-            'SELECT 1 FROM podcast_show_choices WHERE show_id = :show ORDER BY user_id FOR UPDATE',
-            'SELECT 1 FROM podcast_feeds WHERE show_id = :show FOR UPDATE',
-        ] as $locking) {
-            $this->connection->executeQuery($locking, $of)->free();
-        }
-        $this->connection->executeStatement(
-            'DELETE FROM library_file_index known USING podcast_episodes episode WHERE episode.show_id = :show AND known.library_id = episode.library_id AND known.path = episode.path',
-            $of,
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT id, public_id, cover_image_id FROM podcast_episodes WHERE id IN (SELECT id FROM podcast_episodes WHERE show_id = :show LIMIT :most) ORDER BY id FOR UPDATE',
+            [...$of, 'most' => $most],
+            ['most' => Types::INTEGER],
         );
-        $cover = $this->connection->fetchOne('DELETE FROM podcast_shows WHERE id = :show RETURNING cover_image_id', $of);
+        if ($rows === []) {
+            $cover = $this->connection->fetchNumeric('SELECT cover_image_id FROM podcast_shows WHERE id = :show FOR UPDATE', $of);
 
-        return new RemovedShow(
-            array_column($episodes, 'public_id'),
-            [...array_column($episodes, 'cover_image_id'), $cover] |> (static fn (array $images): array => array_filter($images, is_string(...)))
-                |> array_unique(...) |> array_values(...) |> (static fn (array $images): array => array_map(Uuid::fromString(...), $images)),
-        );
+            return $cover === false ? null : function () use ($of, $cover): RemovedEpisodes {
+                $this->connection->executeStatement('DELETE FROM podcast_shows WHERE id = :show', $of);
+
+                return new RemovedEpisodes([], self::images($cover));
+            };
+        }
+        $episodes = ['episodes' => array_column($rows, 'id')];
+        $types = ['episodes' => ArrayParameterType::STRING];
+
+        return function () use ($rows, $episodes, $types): RemovedEpisodes {
+            $this->connection->executeStatement(
+                'DELETE FROM library_file_index known USING podcast_episodes episode WHERE episode.id IN (:episodes) AND known.library_id = episode.library_id AND known.path = episode.path',
+                $episodes,
+                $types,
+            );
+            $this->connection->executeStatement('DELETE FROM podcast_episodes WHERE id IN (:episodes)', $episodes, $types);
+
+            return new RemovedEpisodes(array_column($rows, 'public_id'), self::images(array_column($rows, 'cover_image_id')));
+        };
     }
 
     #[\Override]
@@ -366,6 +394,16 @@ final readonly class PodcastFeedStore implements PodcastFeedStoreInterface
             'failing_since' => $state->failingSince,
             'failure' => $state->failure?->value,
         ];
+    }
+
+    /**
+     * @param list<mixed> $ids
+     *
+     * @return list<Uuid>
+     */
+    private static function images(array $ids): array
+    {
+        return array_filter($ids, is_string(...)) |> array_unique(...) |> array_values(...) |> (static fn (array $images): array => array_map(Uuid::fromString(...), $images));
     }
 
     /** @param array<string, string> $parameters */

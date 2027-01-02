@@ -11,6 +11,7 @@ use App\SpokenAudio\Application\Message\SubscribeFromListMessage;
 use App\SpokenAudio\Application\Port\AwaitedSubscriptionsInterface;
 use App\SpokenAudio\Application\Port\EpisodeQueueInterface;
 use App\SpokenAudio\Application\Port\PodcastFeedStoreInterface;
+use App\SpokenAudio\Application\Service\PodcastRemoval;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -24,6 +25,7 @@ final readonly class ReadDueFeedsHandler
         private PodcastFeedStoreInterface $feeds,
         private EpisodeQueueInterface $files,
         private AwaitedSubscriptionsInterface $awaited,
+        private PodcastRemoval $removal,
         private MessageBusInterface $bus,
         private ClockInterface $clock,
     ) {}
@@ -42,6 +44,7 @@ final readonly class ReadDueFeedsHandler
         foreach ($this->awaited->due($this->clock->now()) as $member) {
             $this->bus->dispatch(new SubscribeFromListMessage($member->toString()));
         }
+        $this->removal->finish();
 
         return sprintf('Queued the reading of %d %s.', count($due), count($due) === 1 ? 'feed' : 'feeds');
     }

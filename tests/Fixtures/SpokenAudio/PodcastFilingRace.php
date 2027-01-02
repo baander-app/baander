@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Fixtures\SpokenAudio;
 
 use App\Library\Application\Message\DiscoveredFile;
+use App\Library\Application\Port\KeptLibraryFilesInterface;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
@@ -13,9 +14,12 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\DTO\PreparedAudioFile;
 use App\SpokenAudio\Application\DTO\PreparedEpisodes;
 use App\SpokenAudio\Application\DTO\ReadAudioFile;
+use App\SpokenAudio\Application\Service\CoverImages;
 use App\SpokenAudio\Application\Service\EpisodeFiling;
 use App\SpokenAudio\Application\Service\EpisodeNews;
 use App\SpokenAudio\Application\Service\FileRecognition;
+use App\SpokenAudio\Application\Service\PodcastCovers;
+use App\SpokenAudio\Application\Service\PodcastRemoval;
 use App\SpokenAudio\Application\Service\ShowDescription;
 use App\SpokenAudio\Application\Service\ShowPlacement;
 use App\SpokenAudio\Domain\Service\EpisodeDescriber;
@@ -26,9 +30,14 @@ use App\SpokenAudio\Domain\ValueObject\AudioCondition;
 use App\SpokenAudio\Domain\ValueObject\AudioFileContents;
 use App\SpokenAudio\Domain\ValueObject\ShowFacts;
 use App\SpokenAudio\Infrastructure\Doctrine\EpisodeNewsStore;
+use App\SpokenAudio\Infrastructure\Doctrine\PodcastCoverStore;
+use App\SpokenAudio\Infrastructure\Doctrine\PodcastFeedStore;
 use App\SpokenAudio\Infrastructure\Doctrine\Repository\PodcastRepository;
+use App\SpokenAudio\Infrastructure\EpisodeFiles;
 use App\Tests\Fixtures\Party\PartyCreationRace;
+use App\Tests\Fixtures\Shared\Deletions;
 use Doctrine\ORM\EntityManager;
+use Psr\Log\NullLogger;
 use ReflectionClass;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -59,6 +68,37 @@ final class PodcastFilingRace
 
             return [new PreparedAudioFile(new DiscoveredFile(self::ROOT . $to, $to, 'mp3', 1000, 0, $known->getHash())), [self::ROOT . $from]];
         });
+    }
+
+    /** Ends the subscription to a show whose episodes have neither files nor pictures. */
+    public static function end(EntityManager $manager, Uuid $libraryId, Uuid $showId): void
+    {
+        $covers = new ReflectionClass(PodcastCovers::class)->newInstanceWithoutConstructor();
+        new ReflectionClass(PodcastCovers::class)->getProperty('store')->setValue($covers, new PodcastCoverStore($manager));
+        new ReflectionClass(PodcastCovers::class)->getProperty('covers')->setValue($covers, new ReflectionClass(CoverImages::class)->newInstanceWithoutConstructor());
+
+        new PodcastRemoval(
+            new PodcastRepository($manager),
+            new PodcastFeedStore($manager->getConnection()),
+            new EpisodeFiles(new readonly class implements KeptLibraryFilesInterface {
+                public function folder(Uuid $libraryId): string
+                {
+                    return sys_get_temp_dir() . '/no-episodes';
+                }
+
+                public function record(Uuid $libraryId, DiscoveredFile $file): void
+                {
+                }
+
+                public function forget(Uuid $libraryId, array $paths): void
+                {
+                }
+            }, new NativeClock()),
+            $covers,
+            Deletions::in(PartyCreationRace::transaction($manager, null), $manager->getConnection()),
+            Deletions::inParts(),
+            new NullLogger(),
+        )->remove($libraryId, $showId);
     }
 
     /**

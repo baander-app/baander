@@ -16,6 +16,8 @@ use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\SpokenAudio\Application\Command\EndPodcastSubscriptionCommand;
 use App\SpokenAudio\Application\Message\ReadPodcastFeedMessage;
 use App\Tests\Fixtures\Audio\TaggedAudioFixture;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
@@ -94,6 +96,13 @@ final class MembersBesideDeletionsTest extends TestCase
         yield 'a movie' => [static fn (self $test): object => new DeleteMovieCommand($test->libraryWithATitle(LibraryType::Movie)[1]['movie']['public_id']), 1];
         yield 'an album' => [static fn (self $test): object => new DeleteAlbumCommand($test->libraryWithATitle(LibraryType::Music)[1]['album']['public_id']), 1];
         yield 'a song' => [static fn (self $test): object => new DeleteSongCommand($test->libraryWithATitle(LibraryType::Music)[1]['song']['public_id']), 1];
+        yield 'the subscription to a podcast' => [static function (self $test): object {
+            [$library, $titles] = $test->libraryWithATitle(LibraryType::Podcast);
+            $test->observer()->executeStatement('UPDATE libraries SET kept = TRUE WHERE id = ?', [$library['id']]);
+            $test->insert('podcast_feeds', ['show_id' => $titles['show']['id'], 'library_id' => $library['id'], 'address' => self::FEED, 'address_digest' => hash('sha256', self::FEED), 'added_by' => $test->leaving['id']]);
+
+            return new EndPodcastSubscriptionCommand(Uuid::fromString($test->leaving['id']), LibraryReadScope::unrestricted(), PublicId::fromString($titles['show']['public_id']), isAdministrator: false);
+        }, 3];
         yield 'an account' => [static function (self $test): object {
             foreach (LibraryType::cases() as $type) {
                 $test->libraryWithATitle($type);
@@ -239,8 +248,8 @@ final class MembersBesideDeletionsTest extends TestCase
             LibraryType::Publication => ['issue' => $this->insert('publication_issues', $in + ['publication_id' => $this->insert('publications', $in)['id']])],
             LibraryType::Book => ['book' => $this->insert('books', $in + ['title' => 'Pelle Erobreren'])],
             LibraryType::Audiobook => ['audiobook' => $this->insert('audiobooks', $in + ['title' => 'Pelle Erobreren'])],
-            LibraryType::Podcast => ['episode' => $this->insert('podcast_episodes', $in + [
-                'show_id' => $this->insert('podcast_shows', $in)['id'], 'condition' => 'readable', 'hash' => 'hash', 'length_ms' => 1, 'date_source' => 'feed',
+            LibraryType::Podcast => ['show' => $show = $this->insert('podcast_shows', $in), 'episode' => $this->insert('podcast_episodes', $in + [
+                'show_id' => $show['id'], 'condition' => 'readable', 'hash' => 'hash', 'length_ms' => 1, 'date_source' => 'feed',
             ])],
         };
         $rows = match ($type) {

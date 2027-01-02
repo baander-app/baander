@@ -42,7 +42,7 @@ use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
-/** A subscription begins with the account of its member, and its end locks the places of all listeners in the order of an account deletion. */
+/** A subscription begins with the account of its member, and its end and the deletion of a listener's account take turns. */
 final class AccountDeletionSubscriptionLockTest extends TestCase
 {
     use RacesAccountDeletion {
@@ -93,8 +93,6 @@ final class AccountDeletionSubscriptionLockTest extends TestCase
     {
         $this->subscribe();
         [$first, $second] = $this->observer->fetchFirstColumn('SELECT id FROM podcast_episodes ORDER BY id');
-        // A cascade reaches the episodes by their day or as they lie in the table. In both, the one with the later ID is first here.
-        $this->observer->executeStatement('UPDATE podcast_episodes SET updated_at = now() WHERE id = ?', [$first]);
         $listener = $this->user('Listener');
         foreach ([$second, $first] as $episode) {
             $this->observer->executeStatement(
@@ -108,13 +106,7 @@ final class AccountDeletionSubscriptionLockTest extends TestCase
         self::assertStringStartsWith('listening_positions', $this->awaitWait($deletion));
         $end = PartyRaceChild::start('../SpokenAudio/podcast-filing.php', 'podcast_filing_', $this->schema, 'end', $this->library->toString(), $this->observer->fetchOne('SELECT id FROM podcast_shows'));
         $this->children[] = $end;
-        self::assertStringStartsWith('listening_positions', $this->awaitWait($end));
-        // A deletion that deadlocks runs again, so its success would not show that the two met in one order.
-        self::assertSame(
-            [$second],
-            $this->observer->fetchFirstColumn('SELECT podcast_episode_id FROM listening_positions WHERE podcast_episode_id = ? FOR UPDATE SKIP LOCKED', [$second]),
-            'Neither holds the place in the later episode while it waits for that in the earlier one.',
-        );
+        self::assertSame('advisory', $this->awaitWait($end, advisory: true), 'It waits for the lock of the deletions and holds nothing.');
 
         $this->gate->rollBack();
 

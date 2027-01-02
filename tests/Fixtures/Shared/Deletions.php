@@ -8,6 +8,7 @@ use App\Shared\Application\DTO\DeletionLimits;
 use App\Shared\Application\Port\DeletionLockInterface;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\DeletionInParts;
 use App\Shared\Application\Service\DeletionTransaction;
 use App\Shared\Infrastructure\Doctrine\DeletionLock;
 use App\Tests\Fixtures\Library\PatientDeletionLock;
@@ -27,6 +28,11 @@ final class Deletions
     public static function in(TransactionPortInterface $transaction, Connection $connection): DeletionTransaction
     {
         return self::with($transaction, new PatientDeletionLock(new DeletionLock($connection)), new NativeClock());
+    }
+
+    public static function inParts(): DeletionInParts
+    {
+        return new DeletionInParts(self::sleeper(new NativeClock()), new NativeClock());
     }
 
     /** Without a database, so there is nothing to lock, and a pause takes no time. */
@@ -53,7 +59,12 @@ final class Deletions
 
     private static function with(TransactionPortInterface $transaction, DeletionLockInterface $lock, ClockInterface $clock): DeletionTransaction
     {
-        return new DeletionTransaction($transaction, $lock, new readonly class ($clock) implements SleeperInterface {
+        return new DeletionTransaction($transaction, $lock, self::sleeper($clock), $clock);
+    }
+
+    private static function sleeper(ClockInterface $clock): SleeperInterface
+    {
+        return new readonly class ($clock) implements SleeperInterface {
             public function __construct(private ClockInterface $clock)
             {
             }
@@ -62,6 +73,6 @@ final class Deletions
             {
                 $this->clock->sleep($seconds);
             }
-        }, $clock);
+        };
     }
 }

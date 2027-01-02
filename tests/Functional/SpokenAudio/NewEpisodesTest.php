@@ -126,6 +126,7 @@ final class NewEpisodesTest extends TestCase
         [$member, $library, $show] = $this->subscribed();
         $this->wants($member, $show);
         $deletion = static::getContainer()->get(SpokenAudioLibraryDeletion::class);
+        $this->connection()->executeStatement("UPDATE libraries SET claim_id = gen_random_uuid(), claim_kind = 'delete', claim_expires_at = now() + INTERVAL '1 hour' WHERE id = ?", [$library->getId()->toString()]);
         $this->connection()->transactional(static fn (): mixed => $deletion->lockSome($library->getId(), 100)?->__invoke());
         $left = fn (): array => array_map($this->connection()->fetchOne(...), ['SELECT count(*) FROM podcast_shows', 'SELECT count(*) FROM podcast_episodes']);
         self::assertSame([1, 0], $left());
