@@ -26,6 +26,7 @@ import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { sizeStepOf } from '@/features/reader/lib/size-keys'
 import { ONE_ROW_FROM, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { useOpenReader } from '@/features/reader/stores/open-reader-store'
 import type { Highlight, IssueDetail, PageMark } from '../../api/types'
 import { usePageMarks } from '../../hooks/use-page-marks'
 import { issueFullName } from '../../lib/issue-label'
@@ -178,6 +179,7 @@ export function IssueReader({
   const barButtons = useRef<HTMLDivElement>(null)
   /** The selection as a finger found it when it took one of its handles. */
   const taken = useRef<WordSelection | null>(null)
+  useOpenReader(issue.kind === 'comic' ? 'comic' : 'magazine')
   const { view, chooseView } = useReaderView()
   const direction = useReadingDirection(issue.publication)
   const [state, change] = useReducer(applyChange, null, () => openReader({

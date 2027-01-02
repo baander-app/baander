@@ -34,6 +34,8 @@ export interface ShortcutEntry {
   hidden?: boolean
   /** Whether an open issue or book has another use for the key, or the shortcut none there. */
   restsInReader?: boolean
+  /** Whether it does nothing in an open issue or book that has no words, such as a comic. */
+  needsWords?: boolean
 }
 
 // ── Internal store ──
@@ -73,18 +75,18 @@ export function clearRegistry(): void {
 /**
  * The shortcuts that the help lists, in the order of their categories.
  *
- * @param overReader puts the keys of the open issue or book first, and leaves out those that rest there
+ * @param reader puts the keys of the open issue or book first, and leaves out those that rest there
  */
-export function getShortcutsByCategory(overReader = false): Map<ShortcutCategory, ShortcutEntry[]> {
+export function getShortcutsByCategory(reader: { hasWords: boolean } | null = null): Map<ShortcutCategory, ShortcutEntry[]> {
   const map = new Map<ShortcutCategory, ShortcutEntry[]>()
-  if (overReader) map.set(ShortcutCategory.Reading, [])
+  if (reader) map.set(ShortcutCategory.Reading, [])
 
   for (const cat of Object.values(ShortcutCategory)) {
     if (!map.has(cat)) map.set(cat, [])
   }
 
   for (const entry of registry.values()) {
-    if (entry.hidden || (overReader && entry.restsInReader)) continue
+    if (entry.hidden || (reader && (entry.restsInReader || (entry.needsWords && !reader.hasWords)))) continue
     const list = map.get(entry.category)
     if (list) {
       list.push(entry)

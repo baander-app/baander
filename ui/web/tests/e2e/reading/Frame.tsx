@@ -1,11 +1,11 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { VisuallyHidden } from 'radix-ui'
-import { Routes, useLocation } from 'react-router-dom'
+import { Routes } from 'react-router-dom'
 import { useFocusBehindReader } from '@/features/layout/hooks/use-focus-behind-reader'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
 import { usePlayerStore } from '@/features/player/stores/player-store'
-import { isReaderPath } from '@/features/reader/lib/reader-paths'
+import { useReaderHands } from '@/features/reader/stores/open-reader-store'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
 
@@ -18,7 +18,6 @@ declare global {
  * global shortcuts with their help, and the player bar.
  */
 export function Frame({ routes }: { routes: ReactNode }) {
-  const { pathname } = useLocation()
   const [helpOpen, setHelpOpen] = useState(false)
   const onToggleHelp = useCallback(() => setHelpOpen(open => !open), [])
   useKeyboardShortcuts({ onToggleHelp })
@@ -38,7 +37,7 @@ export function Frame({ routes }: { routes: ReactNode }) {
       </div>
       <VisuallyHidden.Root>{playing ? 'Music plays' : 'Music is paused'}</VisuallyHidden.Root>
       <NowPlayingBar />
-      <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} overReader={isReaderPath(pathname)} />
+      <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} reader={useReaderHands()} />
     </div>
   )
 }

@@ -355,7 +355,7 @@ function createMediaTypeEntries(offered?: readonly MediaType[]): ShortcutEntry[]
 
 // ── Entries of the open issue or book (display-only) ──
 
-const READER_SHORTCUTS = [
+const READER_SHORTCUTS: readonly (Pick<ShortcutEntry, 'id' | 'description' | 'needsWords'> & { keys: string })[] = [
   { id: 'reader.turn', keys: 'ArrowLeft or ArrowRight', description: 'Turn the page, or move on an enlarged one' },
   { id: 'reader.move', keys: 'ArrowUp or ArrowDown', description: 'Go back or on, in small steps on an enlarged page or in scrolling text' },
   { id: 'reader.onward', keys: 'Space', description: 'Go on to the next page' },
@@ -366,19 +366,21 @@ const READER_SHORTCUTS = [
   { id: 'reader.save-note', keys: 'Ctrl+Enter', description: 'Save the note that you write' },
   { id: 'reader.lists', keys: 'O', description: 'Pages or contents, and bookmarks' },
   { id: 'reader.full-screen', keys: 'F', description: 'Full screen' },
-  { id: 'reader.words', keys: 'Enter', description: 'Select words on the page' },
+  { id: 'reader.words', needsWords: true, keys: 'Enter', description: 'Select words on the page' },
+  { id: 'reader.more-words', needsWords: true, keys: 'Shift+ArrowLeft or Shift+ArrowRight', description: 'Select more words, after Enter' },
   { id: 'reader.go-back', keys: 'Backspace', description: 'Back to the page before a jump' },
-  { id: 'reader.search', keys: 'Ctrl+F', description: 'Search the words of the issue or book' },
-  { id: 'reader.next-find', keys: 'F3', description: 'Next find' },
-  { id: 'reader.previous-find', keys: 'Shift+F3', description: 'Previous find' },
+  { id: 'reader.search', needsWords: true, keys: 'Ctrl+F', description: 'Search the words of the issue or book' },
+  { id: 'reader.next-find', needsWords: true, keys: 'F3', description: 'Next find' },
+  { id: 'reader.previous-find', needsWords: true, keys: 'Shift+F3', description: 'Previous find' },
   { id: 'reader.larger', keys: 'Plus', description: 'Larger text in a book, or zoom in on a page' },
   { id: 'reader.smaller', keys: 'Minus', description: 'Smaller text in a book, or zoom out' },
   { id: 'reader.ordinary', keys: '0', description: 'Text or page at 100\u00a0%' },
 ]
 
 function createReaderEntries(offered?: readonly MediaType[]): ShortcutEntry[] {
-  return READER_SHORTCUTS.map(({ id, keys, description }) => ({
+  return READER_SHORTCUTS.map(({ id, keys, description, needsWords }) => ({
     id,
+    needsWords,
     category: ShortcutCategory.Reading,
     keys: { mac: keys.replace('Ctrl', 'Cmd'), default: keys },
     description,

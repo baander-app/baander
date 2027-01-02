@@ -35,7 +35,6 @@ function TextSize() {
 }
 
 interface IssueViewPanelProps {
-  isComic: boolean
   view: Pick<ReaderView, 'layout' | 'fit' | 'paper'>
   /** How much larger than the chosen size the page is shown. */
   zoom: number
@@ -55,7 +54,6 @@ interface IssueViewPanelProps {
 
 /** How the pages stand, which way they go, how large they are and on what paper. */
 export function IssueViewPanel({
-  isComic,
   view,
   zoom,
   twoPages,
@@ -72,7 +70,7 @@ export function IssueViewPanel({
   const percent = Math.round(zoom * 100)
 
   return (
-    <ViewPanel entries={entries} reads={isComic ? 'comic' : 'magazine'} onDone={onDone}>
+    <ViewPanel entries={entries} onDone={onDone}>
       <Options label="Pages" value={view.layout} choices={PAGE_LAYOUTS} onChoose={layout => onChoose({ layout })} />
       {twoPages && <OnOff label="Move pairs by one page" on={shifted} onSwitch={onShiftPairs} />}
       {asText !== null && <OnOff label="Read as text" on={asText} onSwitch={onReadAsText} />}

@@ -35,6 +35,7 @@ import { markRefusal, NOT_HIGHLIGHTED, NOTE_BUTTON, noteLabel } from '@/features
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { useOpenReader } from '@/features/reader/stores/open-reader-store'
 import { Button } from '@/shared/components/ui/button'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole, touchSize } from '@/shared/theme'
@@ -240,7 +241,9 @@ export function BookReader({
     },
   })
 
-  /** A section of one character is a picture. Only such a cover has a small one that can stand in for it. */
+  // A section of one character is a picture.
+  useOpenReader(book.sections.every(({ length }) => length <= 1) ? 'pictureBook' : 'book')
+  /** Only a cover that is a picture has a small one that can stand in for it. */
   const beginsWithPicture = book.sections.find(({ linear }) => linear)?.length === 1
   const { src: cover } = useImageBlob(beginsWithPicture ? book.coverUrl : null)
   const send = useBookView({

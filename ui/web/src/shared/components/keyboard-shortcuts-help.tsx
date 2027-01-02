@@ -30,8 +30,21 @@ import {
 interface KeyboardShortcutsHelpProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Whether an issue or a book is open, whose keys then come first. */
-  overReader?: boolean
+  /** What keys and mouse do in the open issue or book, which then comes first. Null while none is open. */
+  reader?: ReaderHands | null
+}
+
+export interface MouseHand {
+  effect: string
+  /** What is held meanwhile. */
+  key?: string
+  hand: string
+}
+
+export interface ReaderHands {
+  /** Whether there are words to select and to search. */
+  hasWords: boolean
+  mouse: readonly MouseHand[]
 }
 
 interface KeyIcon {
@@ -123,6 +136,12 @@ const Kbd = styled.kbd`
   white-space: nowrap;
 `
 
+const Hand = styled.span`
+  ${textRole('caption')}
+  color: var(--color-foreground);
+  white-space: nowrap;
+`
+
 const Or = styled.span`
   ${textRole('caption')}
   color: var(--color-muted-foreground);
@@ -135,8 +154,8 @@ const Footer = styled.p`
   text-align: center;
 `
 
-export function KeyboardShortcutsHelp({ open, onOpenChange, overReader = false }: KeyboardShortcutsHelpProps) {
-  const categories = getShortcutsByCategory(overReader)
+export function KeyboardShortcutsHelp({ open, onOpenChange, reader = null }: KeyboardShortcutsHelpProps) {
+  const categories = getShortcutsByCategory(reader)
   const mac = isPlatformMac()
   const keyIcons = mac ? MAC_KEY_ICONS : ARROW_KEY_ICONS
 
@@ -146,7 +165,7 @@ export function KeyboardShortcutsHelp({ open, onOpenChange, overReader = false }
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>
-            {overReader
+            {reader
               ? 'Turn pages, set bookmarks and search from your keyboard.'
               : 'Navigate and control playback from your keyboard.'}
           </DialogDescription>
@@ -155,35 +174,37 @@ export function KeyboardShortcutsHelp({ open, onOpenChange, overReader = false }
         <ScrollArea>
           {Array.from(categories.entries()).map(([category, shortcuts]) => {
             if (shortcuts.length === 0) return null
+            const isReading = reader !== null && category === ShortcutCategory.Reading
             return (
-              <CategoryGroup key={category}>
-                <CategoryTitle>
-                  {overReader && category === ShortcutCategory.Reading ? 'Reading' : category}
-                </CategoryTitle>
-                <ShortcutList>
-                  {shortcuts.map((shortcut) => {
-                    const display = mac ? shortcut.keys.mac : shortcut.keys.default
+              <Fragment key={category}>
+                <CategoryGroup>
+                  <CategoryTitle>{isReading ? 'Reading' : category}</CategoryTitle>
+                  <ShortcutList>
+                    {shortcuts.map((shortcut) => {
+                      const display = mac ? shortcut.keys.mac : shortcut.keys.default
 
-                    return (
-                      <ShortcutRow key={shortcut.id}>
-                        <ShortcutDescription>{shortcut.description}</ShortcutDescription>
-                        <KeyGroup>
-                          {parseKeyAlternatives(display).map((keys, index) => (
-                            <Fragment key={keys.join('+')}>
-                              {index > 0 && <Or>or</Or>}
-                              {keys.map(name => (
-                                <Kbd key={name}>
-                                  <KeyLabel name={name} icon={keyIcons[name]} />
-                                </Kbd>
-                              ))}
-                            </Fragment>
-                          ))}
-                        </KeyGroup>
-                      </ShortcutRow>
-                    )
-                  })}
-                </ShortcutList>
-              </CategoryGroup>
+                      return (
+                        <ShortcutRow key={shortcut.id}>
+                          <ShortcutDescription>{shortcut.description}</ShortcutDescription>
+                          <KeyGroup>
+                            {parseKeyAlternatives(display).map((keys, index) => (
+                              <Fragment key={keys.join('+')}>
+                                {index > 0 && <Or>or</Or>}
+                                {keys.map(name => (
+                                  <Kbd key={name}>
+                                    <KeyLabel name={name} icon={keyIcons[name]} />
+                                  </Kbd>
+                                ))}
+                              </Fragment>
+                            ))}
+                          </KeyGroup>
+                        </ShortcutRow>
+                      )
+                    })}
+                  </ShortcutList>
+                </CategoryGroup>
+                {isReading && <MouseInReader hands={reader.mouse} keyIcons={keyIcons} />}
+              </Fragment>
             )
           })}
         </ScrollArea>
@@ -191,6 +212,30 @@ export function KeyboardShortcutsHelp({ open, onOpenChange, overReader = false }
         <Footer>Shortcuts work when no text field is focused.</Footer>
       </StyledDialogContent>
     </Dialog>
+  )
+}
+
+interface MouseInReaderProps {
+  hands: readonly MouseHand[]
+  keyIcons: Partial<Record<string, KeyIcon>>
+}
+
+function MouseInReader({ hands, keyIcons }: MouseInReaderProps) {
+  return (
+    <CategoryGroup>
+      <CategoryTitle>With the mouse</CategoryTitle>
+      <ShortcutList>
+        {hands.map(({ effect, key, hand }) => (
+          <ShortcutRow key={effect}>
+            <ShortcutDescription>{effect}</ShortcutDescription>
+            <KeyGroup>
+              {key && <Kbd><KeyLabel name={key} icon={keyIcons[key]} /></Kbd>}
+              <Hand>{hand}</Hand>
+            </KeyGroup>
+          </ShortcutRow>
+        ))}
+      </ShortcutList>
+    </CategoryGroup>
   )
 }
 

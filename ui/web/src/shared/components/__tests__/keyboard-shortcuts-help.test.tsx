@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { KeyboardShortcutsHelp } from '../keyboard-shortcuts-help'
 import { createShortcutDefinitions, type ShortcutDependencies } from '@/shared/lib/shortcut-definitions'
+import { handsOf, type Read } from '@/features/reader/lib/gestures'
 import { clearRegistry, registerShortcut, resetPlatformCache } from '@/shared/lib/shortcut-registry'
 
 const KEY_SYMBOLS = /[←→↑↓⌘⇧↵⌫]/u
 
-function renderHelp(platform: string, overReader = false) {
+function renderHelp(platform: string, reads?: Read) {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
   resetPlatformCache()
-  render(<KeyboardShortcutsHelp open onOpenChange={() => {}} overReader={overReader} />)
+  render(<KeyboardShortcutsHelp open onOpenChange={() => {}} reader={reads && handsOf(reads)} />)
 
   return screen.getByRole('dialog')
 }
@@ -90,8 +91,8 @@ describe('keyboard shortcuts help', () => {
     expect(screen.getByText('Play / Pause')).toBeInTheDocument()
     cleanup()
 
-    renderHelp('Linux x86_64', true)
-    expect(headings()).toEqual(['Reading', 'Transport', 'Navigation', 'Search', 'Media type', 'Queue & panel'])
+    renderHelp('Linux x86_64', 'magazine')
+    expect(headings()).toEqual(['Reading', 'With the mouse', 'Transport', 'Navigation', 'Search', 'Media type', 'Queue & panel'])
     expect(keysOf('Turn the page, or move on an enlarged one')).toBe('Left arrow,Right arrow')
     expect(keysOf('Go on to the next page')).toBe('Space')
     expect(keysOf('Go back or on by a page')).toBe('Page Up,Page Down')
@@ -100,9 +101,20 @@ describe('keyboard shortcuts help', () => {
     expect(keysOf('Search the words of the issue or book')).toBe('Ctrl,F')
     expect(keysOf('Next find')).toBe('F3')
     expect(keysOf('Previous find')).toBe('Shift,F3')
+    expect(keysOf('Select more words, after Enter')).toBe('Left arrow,Right arrow')
+    expect(shortcutRow('Zoom in or out')).toHaveTextContent('CtrlWheel')
+    expect(shortcutRow('Select words')).toHaveTextContent('Drag over them')
     const others = ['Play / Pause', 'Seek forward 10 seconds', 'Volume up', 'Go back', 'Fullscreen lyrics', 'Open / Play selected item', 'Grid view']
     for (const other of others) expect(screen.queryByText(other)).toBeNull()
     expect(screen.getByText('Next track')).toBeInTheDocument()
+  })
+
+  it.each(['comic', 'pictureBook'] as const)('leaves out over a %s what needs words, for the keys and for the mouse', reads => {
+    renderHelp('Linux x86_64', reads)
+    expect(shortcutRow('Zoom in or out')).toBeVisible()
+    expect(shortcutRow('Go on to the next page')).toBeVisible()
+    const withWords = ['Select words on the page', 'Select more words, after Enter', 'Select words', 'Next find', 'Previous find', 'Search the words of the issue or book']
+    for (const other of withWords) expect(screen.queryByText(other)).toBeNull()
   })
 
   it('names modifiers in words on other platforms and keeps arrow keys as icons', () => {

@@ -14,7 +14,7 @@ import { useMediaSession } from '@/shared/hooks/use-media-session'
 import { PlaybackSessionRuntime } from '@/features/session/components/PlaybackSessionRuntime'
 import { VideoPlaybackRuntime } from '@/features/catalog/components/VideoPlaybackRuntime'
 import { PartyRuntime } from '@/features/party/components/PartyRuntime'
-import { isReaderPath } from '@/features/reader/lib/reader-paths'
+import { useReaderHands } from '@/features/reader/stores/open-reader-store'
 import { useContextPanelSelection } from '../hooks/use-context-panel-selection'
 import { useFocusBehindReader } from '../hooks/use-focus-behind-reader'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
@@ -71,6 +71,7 @@ export function AppShell() {
   useFocusBehindReader()
   useClearedQueueOffer()
 
+  const readerHands = useReaderHands()
   const toggleHelp = useCallback(() => setHelpOpen((o) => !o), [])
 
   useMediaShortcuts()
@@ -107,7 +108,7 @@ export function AppShell() {
           <SidebarEditor />
           <LyricsFullscreenOverlay />
           <SpotlightOverlay />
-          <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} overReader={isReaderPath(pathname)} />
+          <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} reader={readerHands} />
           <MediatorDevPanel />
         </Shell>
       </MovieActionProvider>

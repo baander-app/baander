@@ -46,6 +46,17 @@ test('stands with the first page at the right and turns to the left, by key and 
   await expect(announced(page)).toHaveText('Pages 6 and 7 of 12')
 })
 
+test('has a help without the keys and the gestures that need words', async ({ page }) => {
+  await openIssue(page, { comic: true, readPage: 2 })
+  await page.keyboard.press('Shift+?')
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(help.getByText('Back to the page before a jump')).toBeVisible()
+  await expect(help.getByText('Zoom in or out')).toBeVisible()
+  for (const needsWords of ['Select words on the page', 'Search the words of the issue or book', 'Next find', 'Drag over them']) {
+    await expect(help.getByText(needsWords)).toHaveCount(0)
+  }
+})
+
 test('is read on from the upper right corner of an enlarged page, column by column', async ({ page }) => {
   await openIssue(page, { ...MANGA, readPage: 4 })
   const stage = await box(page.getByRole('region', { name: /Sample Tales/ }))

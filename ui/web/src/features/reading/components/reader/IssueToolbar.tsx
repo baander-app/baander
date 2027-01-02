@@ -97,7 +97,6 @@ export function IssueToolbar({
       width={width}
       renderView={entries => (
         <IssueViewPanel
-          isComic={isComic}
           view={view}
           zoom={zoom}
           twoPages={twoPages}

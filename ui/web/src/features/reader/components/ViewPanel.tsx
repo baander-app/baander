@@ -8,7 +8,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/shared/components/ui/sheet'
 import { Switch } from '@/shared/components/ui/switch'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
-import type { Read } from '../lib/gestures'
 import { COVERS_APP } from '../lib/thresholds'
 import { IconControl } from './IconControl'
 import { PanelHeading } from './panel-heading'
@@ -216,8 +215,6 @@ export interface PanelEntry {
 interface ViewPanelProps {
   /** What the upper bar has no room for. */
   entries: readonly PanelEntry[]
-  /** What is open, for the help. */
-  reads?: Read
   /** Gives the focus to the pages after a panel that a pointer opened. */
   onDone: () => void
   /** The choices of the open issue or book. */
@@ -225,7 +222,7 @@ interface ViewPanelProps {
 }
 
 /** How the pages look. It stays open after a choice, beside the page or below it. */
-export function ViewPanel({ entries, reads = 'book', onDone, children }: ViewPanelProps) {
+export function ViewPanel({ entries, onDone, children }: ViewPanelProps) {
   const isSheet = useMediaQuery(COVERS_APP)
   const [isOpen, setIsOpen] = useState(false)
   const byPointer = useRef(false)
@@ -286,7 +283,7 @@ export function ViewPanel({ entries, reads = 'book', onDone, children }: ViewPan
       </Entries>
     </>
   )
-  const helpDialog = <ReaderHelp open={isHelpOpen} onOpenChange={setIsHelpOpen} reads={reads} />
+  const helpDialog = <ReaderHelp open={isHelpOpen} onOpenChange={setIsHelpOpen} />
 
   if (isSheet) {
     return (
