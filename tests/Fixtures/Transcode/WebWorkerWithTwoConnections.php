@@ -20,6 +20,7 @@ use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use App\Tests\Fixtures\Shared\CommittedRows;
 use App\Tests\Fixtures\Swoole\CoroutineProbe;
 use App\Tests\Fixtures\Swoole\YieldingQueries;
 use Doctrine\ORM\EntityManagerInterface;
@@ -38,6 +39,7 @@ trait WebWorkerWithTwoConnections
     /** @var K */
     private ProductionOAuthKernel $kernel;
     private EntityManagerInterface $manager;
+    private CommittedRows $committedRows;
     private UserEntity $member;
     private Library $library;
     private AccessTokenTestKey $tokenKey;
@@ -59,6 +61,7 @@ trait WebWorkerWithTwoConnections
         $this->kernel = $this->kernel($this->directory, $url);
         $this->kernel->boot();
         $this->manager = $this->service('oauth.acceptance.entity_manager', EntityManagerInterface::class);
+        $this->committedRows = CommittedRows::watch($this->manager->getConnection());
     }
 
     protected function tearDown(): void
@@ -69,11 +72,17 @@ trait WebWorkerWithTwoConnections
         if (isset($this->member)) {
             $this->manager->getConnection()->executeStatement('DELETE FROM users WHERE id = ?', [$this->member->getId()->toString()]);
         }
-        if (isset($this->kernel)) {
-            $this->kernel->shutdown();
-        }
-        if (isset($this->directory)) {
-            new Filesystem()->remove($this->directory);
+        try {
+            if (isset($this->committedRows)) {
+                $this->committedRows->end();
+            }
+        } finally {
+            if (isset($this->kernel)) {
+                $this->kernel->shutdown();
+            }
+            if (isset($this->directory)) {
+                new Filesystem()->remove($this->directory);
+            }
         }
     }
 

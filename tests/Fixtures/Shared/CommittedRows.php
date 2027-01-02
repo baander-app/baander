@@ -19,6 +19,9 @@ final readonly class CommittedRows
     /** What no library owns, so that the deletion of a library leaves it. The end of the test deletes what is new. */
     private const array OF_NO_LIBRARY = ['artists', 'people'];
 
+    /** What the server makes for itself when it first needs it. The end of the test deletes what was not there. */
+    private const array MADE_ON_FIRST_USE = ['push_server_keys'];
+
     /** The client of the web app, which a first test creates for all, and the last revision of each audience. */
     private const array SHARED = ['doctrine_migration_versions', 'oauth_clients', 'query_scope_revision'];
 
@@ -47,6 +50,11 @@ final readonly class CommittedRows
         }
         foreach ($this->kept as $table => $ids) {
             $this->connection->executeStatement("DELETE FROM {$table} WHERE id <> ALL (CAST(? AS uuid[]))", ['{' . implode(',', $ids) . '}']);
+        }
+        foreach (self::MADE_ON_FIRST_USE as $table) {
+            if ($this->before[$table] === 0) {
+                $this->connection->executeStatement("DELETE FROM {$table}");
+            }
         }
         $now = self::count($this->connection);
 

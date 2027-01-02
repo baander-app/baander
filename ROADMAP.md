@@ -128,8 +128,10 @@ Seen before and not reproduced:
   full runner-image release runs (four isolated runs passed) and, for `load-033`, in
   GitHub runs 51259638383 and 53140959104, for `load-034` in run 52151113292, and "Registry workload
   generated an unbounded request backlog." or "Normal latency exceeded release
-  threshold." at a host load of about 7.5. It needs a run on a quiet host. The next failure
-  of a lookup names the server's reason, the time it took and the requests that were open.
+  threshold." at a host load of about 7.5. In run 53232515947 a lookup got "Database request
+  capacity exhausted." after 2 ms with 24 requests open: `DatabasePool::request()` refuses at
+  once when all its connections are busy. To do: a request waits for a free connection
+  until its own deadline, in a queue with a limit.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
 - "In-flight capacity write failed." in the same contract, in `registry-quality (release)`
