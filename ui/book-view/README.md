@@ -302,7 +302,8 @@ The engine takes commands.
 What is in sight, whenever that changes. `by` is `open`, `jump`, `turn`, `scroll` or `layout`; only a turn and a scroll
 tell where somebody reads. `end` stands behind the last character in sight, whatever section that is in: at the end of a
 section it is the length of that section, and not the beginning of the next one. `share.start` is the place of the slider and `share.end` the share that is read. `chapter` is
-the index of the chapter that the place lies in, or `null` before the first one. `pages` has one entry for each page in
+the index of the chapter that `held` lies in, or `null` before the first one: after a jump that of its target, also on the
+second page, and after a turn that of the first page. `pages` has one entry for each page in
 sight, in reading order, and one for the window while the text scrolls: a bookmark hangs on the page whose `start` and
 `end` hold its place. `text` is what the page says, with a line for each paragraph and the names of its pictures. `held` is a character in sight that stays there when the size or the look
 of the pages changes, so a bookmark there keeps its ribbon. `around` has up to 32 characters before and after the place, by which it is found again when the

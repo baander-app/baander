@@ -1,7 +1,15 @@
-import type { Book } from '../api/types'
+import type { Book, BookDetail } from '../api/types'
 
 /** File systems take 255 bytes, and a title has up to four for each character. */
 const MAX_FILE_NAME_BYTES = 200
+
+/** What a section of pictures has for each of them and for the spaces between them, in characters. */
+const CHARACTERS_OF_PICTURES = 4
+
+/** Whether a book has anything to search and to measure the time by. One of pictures alone counts a character for each. */
+export function hasWords({ sections }: Pick<BookDetail, 'sections'>): boolean {
+  return sections.some(({ length }) => length > CHARACTERS_OF_PICTURES)
+}
 
 export function bookCountText(count: number): string {
   return `${count} ${count === 1 ? 'book' : 'books'}`

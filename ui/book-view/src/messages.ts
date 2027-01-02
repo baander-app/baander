@@ -183,7 +183,7 @@ export type BookEvent =
     readonly held: Place
     /** The share of the book before `start`, and up to `end`, from 0 to 1. */
     readonly share: { readonly start: number; readonly end: number }
-    /** The index of the chapter that `start` lies in, or null before the first one. */
+    /** The index of the chapter that `held` lies in, or null before the first one: after a jump that of its target. */
     readonly chapter: number | null
     /** In reading order. One that fills the window while the text scrolls. */
     readonly pages: readonly ShownPage[]

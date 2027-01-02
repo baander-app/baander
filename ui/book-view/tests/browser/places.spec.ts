@@ -47,6 +47,22 @@ test('says which words stand beside a place', async ({ page }) => {
   expect(larger.pages[0].text).toContain('Priser på')
 })
 
+test('names the chapter that a jump led to, also on the second page, until the next turn', async ({ page }) => {
+  const reader = new Reader(page)
+  const command = book([STORY, WILD], { look: { ...LOOK, pages: 'two' }, at: 'start' })
+  await page.setViewportSize({ width: 1000, height: 760 })
+  await reader.open(command)
+  const { pages: [, second] } = await reader.next('place')
+  const chapters = [{ title: 'Først', place: { section: 2, character: 0 } }, { title: 'Så', place: { section: 2, character: second.start.character + 40 } }]
+  await reader.open({ ...command, chapters })
+  expect((await reader.next('place')).chapter).toBe(0)
+  const there = await reader.go(chapters[1].place)
+  expect(there).toMatchObject({ start: { section: 2, character: 0 }, held: chapters[1].place, chapter: 1 })
+
+  await reader.turn()
+  expect((await reader.turn(-1)).chapter).toBe(0)
+})
+
 for (const pages of ['one', 'two'] as const) {
   test(`turning shows every character once, with ${pages} in sight`, async ({ page }) => {
     const reader = new Reader(page)

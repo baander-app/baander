@@ -3,6 +3,7 @@ import { ReaderToolbar } from '@/features/reader/components/ReaderToolbar'
 import { ContentTextList } from '@/shared/typography'
 import { useDownloadBook } from '../../api/hooks'
 import type { BookDetail } from '../../api/types'
+import { hasWords } from '../../lib/book-text'
 import type { BookLook } from '../../stores/book-look-store'
 import type { BookTab } from './BookPanel'
 import { BookViewPanel } from './BookViewPanel'
@@ -16,6 +17,7 @@ interface BookToolbarProps {
   full: boolean
   panel: BookTab | null
   short: boolean
+  /** Whether the buttons of the bar are words. */
   hasWords: boolean
   noteOffer: ReactNode
   onBack: () => void
@@ -35,7 +37,7 @@ export function BookToolbar({
   full,
   panel,
   short,
-  hasWords,
+  hasWords: barHasWords,
   noteOffer,
   onBack,
   onBookmark,
@@ -59,7 +61,7 @@ export function BookToolbar({
         press: onBookmark,
       }}
       noteOffer={noteOffer}
-      search={{ label: 'Search this book', on: panel === 'search', press: onSwitchSearch }}
+      search={hasWords(book) ? { label: 'Search this book', on: panel === 'search', press: onSwitchSearch } : null}
       lists={{
         label: 'Contents and bookmarks',
         word: 'Contents',
@@ -75,7 +77,7 @@ export function BookToolbar({
       onSwitchFull={onSwitchFull}
       onBack={onBack}
       short={short}
-      hasWords={hasWords}
+      hasWords={barHasWords}
       renderView={entries => (
         <BookViewPanel
           look={look}

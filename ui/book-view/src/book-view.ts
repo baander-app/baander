@@ -368,14 +368,15 @@ export class BookView implements FlowHost {
     const sight = this.flow?.sight
     if (!sight) return
     this.leaveSelection(sight)
+    const held = this.flow?.anchor ?? sight.start
     this.tell({
       type: 'place',
       by,
       start: sight.start,
       end: sight.end,
-      held: this.flow?.anchor ?? sight.start,
+      held,
       share: { start: this.book.shareOf(sight.start), end: this.book.shareOf(sight.end) },
-      chapter: this.book.chapterAt(sight.start),
+      chapter: this.book.chapterAt(held),
       pages: sight.pages,
       around: this.around(sight.start.section, sight.start.character, sight.start.character),
     })

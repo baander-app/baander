@@ -6,7 +6,8 @@ import { marksAsText } from '@/features/reader/lib/marks-as-text'
 import { PageMessage } from '@/shared/components/page-layout'
 import type { useBookMarks } from '../../api/marks'
 import type { BookDetail, BookMark, BookPlace } from '../../api/types'
-import { bookHighlightLabel, bookMarkName, isBookHighlight, NO_BOOK_MARKS_YET, placeName } from '../../lib/book-marks'
+import { bookHighlightLabel, bookMarkName, isBookHighlight, NO_BOOK_MARKS_YET, NO_MARKS_IN_PICTURES_YET, placeName } from '../../lib/book-marks'
+import { hasWords } from '../../lib/book-text'
 import type { BookFinds } from '../../services/use-book-finds'
 import { BookContents } from '../BookContents'
 import { ChapterPlace } from '../ChapterPlace'
@@ -67,6 +68,7 @@ export function BookPanel({
   onLoseFocus,
   onClose,
 }: BookPanelProps) {
+  const hasText = hasWords(book)
   const contents = book.chapters.length === 0
     ? <Edge><PageMessage>This book has no list of its chapters.</PageMessage></Edge>
     : (
@@ -80,7 +82,7 @@ export function BookPanel({
     <MarkList
       {...marks}
       remove={onRemoveMark}
-      emptyText={NO_BOOK_MARKS_YET}
+      emptyText={hasText ? NO_BOOK_MARKS_YET : NO_MARKS_IN_PICTURES_YET}
       asText={() => marksAsText(book.title, marks.marks.map(mark => ({ ...mark, place: placeName(mark) })))}
       namesOf={mark => ({
         place: isBookHighlight(mark) || mark.note !== null
@@ -116,7 +118,7 @@ export function BookPanel({
       lists={[
         { tab: 'contents', name: 'Contents', content: contents },
         { tab: 'bookmarks', name: 'Bookmarks', content: bookmarks },
-        { tab: 'search', name: 'Search', content: search },
+        ...(hasText ? [{ tab: 'search' as const, name: 'Search', content: search }] : []),
       ]}
       onSwitchTab={onSwitchTab}
       onClose={onClose}

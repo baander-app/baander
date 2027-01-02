@@ -101,6 +101,41 @@ test('leads to a chapter from the contents, and back again', async ({ page }) =>
   await expect(page.getByRole('button', { name: /^Back to/ })).toHaveCount(0)
 })
 
+test('marks a chosen chapter that begins on the right-hand page, until the next turn', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 })
+  const text = lighthouse()
+  const chapters = [...text.chapters.slice(0, 3), { title: 'The Museum', depth: 1, place: { section: 3, character: 2300 } }, ...text.chapters.slice(3)]
+  await openBook(page, { text: { ...text, chapters }, place: { section: 2, character: 0 } })
+  await page.keyboard.press('o')
+  const museum = page.getByRole('button', { name: /^The Museum/ })
+  await museum.click()
+  await expect(museum).toHaveAttribute('aria-current', 'location')
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', /^The Museum, /)
+  // Its first page has the chapter before it.
+  expect((await wordsInSight(page, 'The Harbour')).x).toBeLessThan(500)
+
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
+  await wordsInSight(page, 'The Harbour')
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', /^The Harbour, /)
+  await expect(page.getByRole('button', { name: /^The Harbour/ })).toHaveAttribute('aria-current', 'location')
+})
+
+test('gives the names in the lower bar their room before the slider, beside the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await withNavigation(page)
+  const { back } = await jumpFromLongChapter(page)
+  await expect(back).toBeVisible()
+  const track = await box(slider(page).locator('xpath=ancestor::*[@data-slot="slider"]'))
+  const names = await box(back.locator('xpath=..'))
+  expect(track.width).toBeGreaterThan(150)
+  expect(track.width).toBeLessThan(190)
+  expect(names.width).toBeGreaterThan(track.width)
+  // A cut name takes its comma along, which would stand apart from it.
+  await expect(back.locator(':scope > :last-child')).toHaveText(/^\s?\d+\s%$/)
+  await expect(back).toHaveAccessibleName(/said, \d+\s%$/)
+})
+
 test('keeps the first words in sight when the text gets larger, and the choice after a reload', async ({ page }) => {
   await openBook(page, { place: { section: 3, character: 2500 } })
   const words = await page.evaluate(() => {
@@ -334,7 +369,7 @@ for (const { name, viewport, hasTouch } of [
       expect(await coveredWords(page)).toEqual([])
 
       const bar = await box(back)
-      const end = await box(back.getByText(/^, \d+\s%$/))
+      const end = await box(back.locator(':scope > :last-child'))
       expect(end.x + end.width).toBeLessThanOrEqual(bar.x + bar.width)
       expect(bar.x + bar.width).toBeLessThan(viewport.width)
       const isCut = await back.getByText(/^Back to In which/).evaluate(words => words.scrollWidth > words.clientWidth)

@@ -46,8 +46,9 @@ import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '.
 import { isPlaceToRead, isReadAt } from '../../lib/book-end'
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
 import { pagesInSight, type BookPage } from '../../lib/book-pages'
+import { hasWords } from '../../lib/book-text'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
-import { holds, isBeginning, isBehind, isSameView, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
+import { holds, isBeginning, isBehind, isSameView, NOTHING_SEEN, readingState } from '../../lib/reading-state'
 import { placeOfFind } from '../../lib/book-finds'
 import { hasBookChanged } from '../../lib/refusals'
 import { useBookFinds } from '../../services/use-book-finds'
@@ -288,7 +289,8 @@ export function BookReader({
   const findsInSight = found.finds.filter(({ section, words }) => (
     words.some(([character]) => isShown({ section, character }))
   )).length
-  const shown = sight && namedPlace(order, sight.start)
+  /** After a jump its target has the name, also where that begins on the second page. */
+  const shown = sight && namedPlace(order, sight.held)
   /** The share is that of the last word in sight, as the lower bar has it. */
   const nameOf = ({ start, share }: Sight) => placeName({ ...namedPlace(order, start), progress: share.end })
   const shownName = sight ? nameOf(sight) : ''
@@ -477,7 +479,7 @@ export function BookReader({
     onFullScreen: () => onSwitchFull?.(!full),
     onBookmark: () => toggleBookmark(),
     onSwitchLists: () => panel.switchLists(true),
-    onSearch: panel.openSearch,
+    onSearch: hasWords(book) ? panel.openSearch : null,
     onFindStep: found.finds.length > 0 ? steps.step : null,
     onGoBack: goBack,
     onSize: step => {
@@ -596,14 +598,14 @@ export function BookReader({
               <BookPlaceBar
                 sight={sight}
                 shown={shown}
-                back={back ? { ...namedPlace(order, back.start), progress: back.share.end, isBeginning: isBeginning(back) } : null}
+                back={back ? { ...namedPlace(order, back.held), progress: back.share.end, isBeginning: isBeginning(back) } : null}
                 strip={strip}
                 wayOn={hasBeenRead && next !== undefined && (
                   <BookWayOn {...{ next, rightToLeft, onOpenBook, onLeaveForBooks }} />
                 )}
                 isNarrow={isNarrow}
                 language={language}
-                minutes={minutesLeft(book, order, sight.chapter, sight.share.end)}
+                minutes={hasWords(book) ? minutesLeft(book, order, sight.chapter, sight.share.end) : null}
                 rightToLeft={rightToLeft}
                 placeAt={share => namedPlace(order, order.placeAt(share))}
                 onGo={share => go({ share })}

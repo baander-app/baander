@@ -355,6 +355,36 @@ it('names the way back to pages before the first chapter, whose share would say 
   expect(button('Back to 5\u00a0%')).toBeInTheDocument()
 })
 
+it('names the chapter that was chosen, also when it begins on the second page, until the next turn', async () => {
+  await open()
+  const end = { section: 3, character: 400 }
+  const pages = { ...seen('jump', { section: 2, from: 2500, to: 2800, share: [0.3, 0.38] }), end, held: { section: 3, character: 0 }, chapter: 2 }
+  say(pages)
+  const name = () => screen.getByRole('slider').getAttribute('aria-valuetext')
+  expect(name()).toBe('The Harbour, 38\u00a0%')
+  expect(screen.getAllByText('The Harbour').length).toBeGreaterThan(0)
+
+  say({ ...pages, by: 'turn', held: pages.start, chapter: 0 })
+  expect(name()).toBe('The Road North, 38\u00a0%')
+  say(seen('jump', FIRST_PAGE))
+  // The way back leads to the place that had the name.
+  expect(button('Back to The Road North, 38\u00a0%')).toBeInTheDocument()
+})
+
+it('has no search and no minutes for a book of pictures', async () => {
+  const picture = { length: 1, linear: true, size: null, side: null }
+  await open({ sections: [picture, picture, picture, picture], characterCount: 4, chapters: [{ title: 'Winter', depth: 0, place: { section: 1, character: 0 } }] })
+  expect(screen.queryByRole('button', { name: 'Search this book' })).toBeNull()
+  expect(screen.queryByText(/left in this chapter/)).toBeNull()
+  // The key is the browser's.
+  expect(fireEvent.keyDown(document.body, { key: 'f', ctrlKey: true })).toBe(true)
+
+  fireEvent.keyDown(document.body, { key: 'o' })
+  expect(screen.getAllByRole('tab').map(({ textContent }) => textContent)).toEqual(['Contents', 'Bookmarks'])
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Bookmarks' }))
+  expect(await screen.findByText(/^No bookmarks yet/)).not.toHaveTextContent('select words')
+})
+
 describe('bookmarks', () => {
   it('stand at the word that stays in sight when the pages get another width', async () => {
     await open()

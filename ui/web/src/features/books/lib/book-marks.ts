@@ -124,3 +124,4 @@ export function restoring(mark: BookMark): AddedMark {
 }
 
 export const NO_BOOK_MARKS_YET = noMarksYet(true)
+export const NO_MARKS_IN_PICTURES_YET = noMarksYet(false)

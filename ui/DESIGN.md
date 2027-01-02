@@ -1137,15 +1137,17 @@ as well, except where this section says something else.
   passed over. "The cover alone" and "Shift pairs" are not there.
 - **Where one is:** the lower bar shows the chapter, the share of the book that is read, and the minutes that are left
   in the chapter: "The Road North", "38 %", "12 minutes left in this chapter". The share is that of the last word in
-  sight, so the last page shows 100 %. The chapter has up to 28 rem, and no more than 30 % of the bar.
+  sight, so the last page shows 100 %. After a jump the chapter is that of its target, also where that begins on the
+  second page, and with the next turn that of the first page again. The names have up to 28 rem and take their room
+  before the slider, which keeps 10 rem. A book of pictures alone has no minutes.
 - **Narrow pages:** below 720px the lower bar has two rows, the slider above and the words below, each 44px high for a
   finger.
 - **Above the lower bar:** the words of a page end above it in every window, whatever the margins, so it lies on none of
   them and nothing moves when the bars come.
 - **Way back:** it stands before the chapter, and takes the place of the chapter and the minutes where the bar has two
-  rows. A long name ends with an ellipsis, and the share is never cut. In one row that leaves the words less than 280 dp
-  the way back takes the place of the chapter on Android. Where the pages scroll it goes after five
-  heights of the window.
+  rows. A long name ends with an ellipsis and without its comma, and the share is never cut. In one row that leaves the
+  words less than 280 dp the way back takes the place of the chapter on Android. Where the pages scroll it goes after
+  five heights of the window.
 - **Slider:** it covers the whole book in shares. While it moves, a label at its thumb names the chapter and the share,
   and the pages follow when it is let go. The page field is not there. Home and End lead to the first and the last page.
 - **End:** once the text of the book is over, in front of its licence and the like, or else on its last page, the lower
@@ -1179,7 +1181,7 @@ The panel has the tabs Contents, Bookmarks and Search.
   The list is one stop of the Tab key; Up, Down, Home and End move in it.
 - **Bookmarks** shows chapter and share above each note or passage, and above the first words at a bookmark without a
   note, without a heading that names its chapter already. **Search** shows them above the line of a find, and says how
-  many finds the book has.
+  many finds the book has. A book of pictures alone has neither this tab nor the button for it.
 
 Bookmarks stand at words and not at pages.
 

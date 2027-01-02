@@ -20,12 +20,15 @@ const KEY_STEPS: Partial<Record<string, number>> = {
   PageUp: 0.1,
 }
 
-/** One row, and in narrow pages the slider above the words. The words keep their room, so that the slider keeps its length. */
+/**
+ * One row, and in narrow pages the slider above the words. The names take their room first, and the slider has what is
+ * left. Both follow from the width of the bar alone, so that no name moves the slider.
+ */
 const Row = styled.div`
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: min(28rem, 30%) minmax(6rem, 1fr) 2.75rem 14.5rem;
+  grid-template-columns: minmax(0, 28rem) minmax(10rem, 1fr) 2.75rem 14.5rem;
   align-items: center;
   gap: var(--space-md);
 

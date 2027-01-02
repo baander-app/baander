@@ -27,8 +27,9 @@ interface BackOfferProps {
 export function BackOffer({ to, share, onGoBack }: BackOfferProps) {
   return (
     <Back variant="ghost" aria-label={['Back to ' + to, share].filter(Boolean).join(', ')} onClick={onGoBack}>
-      <Cut>Back to <bdi>{to}</bdi></Cut>
-      {share && <Whole>, {share}</Whole>}
+      {/* The comma is cut together with the name, behind which it would stand apart. */}
+      <Cut>Back to <bdi>{to}</bdi>{share && ','}</Cut>
+      {share && <Whole>{` ${share}`}</Whole>}
     </Back>
   )
 }
