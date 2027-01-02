@@ -1133,7 +1133,7 @@ as well, except where this section says something else.
   times as wide as its type is high, and the sheet stands in the middle of a wider window. Two sheets stand side by
   side from 880px on. A section begins on a new sheet, at the left one of two; the other stays empty where the last
   one ends. A section that is one picture, such as the cover, has the whole sheet for it, without the background of
-  the publisher's box around it. Pages without words are
+  the publisher's box around it. A heading goes to the next page together with its text. Pages without words are
   passed over. "The cover alone" and "Shift pairs" are not there.
 - **Where one is:** the lower bar shows the chapter, the share of the book that is read, and the minutes that are left
   in the chapter: "The Road North", "38 %", "12 minutes left in this chapter". The share is that of the last word in

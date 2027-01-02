@@ -1,5 +1,6 @@
 import { test } from '@playwright/test'
 import type { BookEvent, Look } from '../../src/messages.ts'
+import { WITH_HEADINGS } from './chapters.ts'
 import { colorAt, expect, Reader } from './reader.ts'
 import {
   ARABIC,
@@ -386,6 +387,57 @@ test.describe('the look', () => {
 
     await reader.after('place', { type: 'look', look })
     expect((await styleOf('p'))[0]).toBe('justify')
+  })
+
+  test('a heading stays on the page of its text, whatever the window and the size', async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([WITH_HEADINGS, SHORT]))
+    for (const [height, size] of [[470, 24], [620, 16], [430, 24], [700, 20], [390, 20], [844, 18]] as const) {
+      await page.setViewportSize({ width: 1000, height })
+      await reader.after('place', { type: 'look', look: { ...LOOK, size } })
+      await reader.rest()
+      const headings = await page.evaluate(() => {
+        const inside = document.querySelector<HTMLIFrameElement>('[data-section="15"] iframe')!.contentDocument!
+        const width = parseFloat(inside.documentElement.style.columnWidth)
+        const pageOf = ({ left }: DOMRect) => Math.floor((left + inside.defaultView!.scrollX) / width)
+        const lines = (element: Element) => {
+          const range = inside.createRange()
+          range.selectNodeContents(element.querySelector('p') ?? element)
+
+          return [...range.getClientRects()].filter(box => box.width > 0 && box.height > 0)
+        }
+
+        return [...inside.querySelectorAll('h1, h2, h3, h4')].map(heading => {
+          const [own, next] = [lines(heading), lines(heading.nextElementSibling!)]
+
+          return { name: heading.textContent, pages: [pageOf(own[0]), pageOf(own.at(-1)!), pageOf(next[0])], above: own.at(-1)!.bottom <= next[0].top + 1 }
+        })
+      })
+      for (const { name, pages: [first, last, next], above } of headings) {
+        expect([name, last, next, above], `${height} px high, text of ${size} px`).toEqual([name, first, first, true])
+      }
+    }
+  })
+
+  test('another size lays a table over several pages out as a book that opens with that size', async ({ page }) => {
+    const reader = new Reader(page)
+    const at = { section: 11, character: 0 }
+    const rows = () => page.evaluate(() => {
+      const inside = document.querySelector<HTMLIFrameElement>('[data-section="11"] iframe')!.contentDocument!
+
+      return [...inside.querySelectorAll('tr, td')].map(cell => [...cell.getClientRects()].map(({ top, height }) => [Math.round(top), Math.round(height)]))
+    })
+    for (const [height, size] of [[470, 24], [390, 22], [430, 32]] as const) {
+      const look: Look = { ...LOOK, size, margins: 'narrow' }
+      await page.setViewportSize({ width: 1440, height: 700 })
+      await reader.open(book([NOTES], { at }))
+      await page.setViewportSize({ width: 1440, height })
+      await reader.after('place', { type: 'look', look })
+      await reader.rest()
+      const again = await rows()
+      await reader.open(book([NOTES], { at, look }))
+      expect(await rows(), `${height} px high, text of ${size} px`).toEqual(again)
+    }
   })
 
   test('words are divided in a narrow column alone, and never in headings and code', async ({ page, browserName }) => {

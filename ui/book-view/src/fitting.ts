@@ -14,6 +14,12 @@ const PLATE_GROWTH = 3
 /** The place of a picture whose size nobody knows yet: as shares of the text's width and of a page, and in sizes of the text. */
 const PLACE = { widest: 20, flat: 0.6, lowest: 8, highest: 0.5 } as const
 
+/** Firefox has no break between columns that a style can ask for. */
+const knowsBreaks = () => CSS.supports('break-before', 'column')
+
+/** How far behind a heading its text is looked for, in characters. */
+const NEAR_BEHIND = 200
+
 /** What is seen of a box without words. */
 const CONTENT = 'img, svg, math, hr'
 
@@ -44,6 +50,8 @@ export class Fitting {
   private readonly isVertical: boolean
   /** The style attributes of the publisher that give way to a page, to be put back before the next layout. */
   private readonly former = new Map<HTMLElement, string | null>()
+  /** The breaks that the last layout made before headings. */
+  private readonly breaks: HTMLElement[] = []
 
   constructor(document: Document, box: Element, text: SectionText, { hasSolid, hasBreaks, placed }: Traits, isVertical: boolean) {
     this.view = document.defaultView as Window & typeof globalThis
@@ -58,7 +66,7 @@ export class Fitting {
     this.solid = hasSolid
       ? [...this.body.querySelectorAll<HTMLElement>('*')].filter(element => SOLID.test(this.view.getComputedStyle(element).display))
       : [...document.querySelectorAll('table')]
-    if (hasBreaks && !CSS.supports('break-before', 'column')) this.makeBreaks()
+    if (hasBreaks && !knowsBreaks()) this.makeBreaks()
     this.placed = placed.flatMap(selector => {
       try {
         return [...document.querySelectorAll<HTMLElement>(selector)]
@@ -73,31 +81,33 @@ export class Fitting {
   }
 
   /**
-   * Makes the page breaks of the publisher where the browser has none for columns. A box as high as a page, which may not be
-   * divided, goes to the next one unless it stands at the top already, and its margin takes the text there along.
+   * A page break where the browser has none for columns. A box as high as a page, which may not be divided, goes to the next
+   * one unless it stands at the top already, and its margin takes the text there along.
    */
-  private makeBreaks(): void {
+  private makeBreak(): HTMLElement {
     const page = `100 * var(${this.isVertical ? '--book-width' : '--book-height'})`
-    const makeBreak = () => {
-      const box = this.body.ownerDocument.createElementNS(this.body.namespaceURI, 'div') as HTMLElement
-      put(box, {
-        'display': 'block',
-        'break-inside': 'avoid',
-        'block-size': `calc(${page})`,
-        'margin': '0',
-        'margin-block-end': `calc(-1 * ${page})`,
-        'padding': '0',
-        'border': '0',
-      })
-      box.setAttribute('aria-hidden', 'true')
+    const box = this.body.ownerDocument.createElementNS(this.body.namespaceURI, 'div') as HTMLElement
+    put(box, {
+      'display': 'block',
+      'break-inside': 'avoid',
+      'block-size': `calc(${page})`,
+      'margin': '0',
+      'margin-block-end': `calc(-1 * ${page})`,
+      'padding': '0',
+      'border': '0',
+    })
+    box.setAttribute('aria-hidden', 'true')
 
-      return box
-    }
+    return box
+  }
+
+  /** Makes the page breaks of the publisher. */
+  private makeBreaks(): void {
     for (const element of [...this.body.querySelectorAll('*')]) {
       const { breakBefore, breakAfter, display } = this.view.getComputedStyle(element)
       if (display.startsWith('table-') || display === 'inline') continue
-      if (isBreak(breakBefore)) this.outermost(element, 'previousSibling')?.before(makeBreak())
-      if (isBreak(breakAfter)) this.outermost(element, 'nextSibling')?.after(makeBreak())
+      if (isBreak(breakBefore)) this.outermost(element, 'previousSibling')?.before(this.makeBreak())
+      if (isBreak(breakAfter)) this.outermost(element, 'nextSibling')?.after(this.makeBreak())
     }
   }
 
@@ -132,21 +142,75 @@ export class Fitting {
     if (!this.isVertical) {
       this.openTallBoxes(room.height)
       this.placeBesideText(page)
+      this.keepHeadings(page)
     }
     this.keepWhole()
   }
 
   /**
-   * WebKit keeps a picture on one page when it lays a section out for the first time. When it does so again, for another size or
-   * window, it can leave the first lines of the picture on the page before. Then the section is laid out from the start.
+   * WebKit keeps a picture on one page, and the lines of a table that goes on over pages, when it lays a section out for the
+   * first time. When it does so again, for another size or window, it can leave the first lines of the picture on the page
+   * before, and a line of the table in the margin below it. Then the section is laid out from the start.
    */
   private keepWhole(): void {
-    if (!this.pictures.some(picture => picture.getClientRects().length > 1)) return
+    if (![...this.pictures, ...this.tables].some(element => element.getClientRects().length > 1)) return
     const style = this.body.getAttribute('style')
     put(this.body, { display: 'none' })
     this.body.getBoundingClientRect()
     if (style === null) this.body.removeAttribute('style')
     else this.body.setAttribute('style', style)
+  }
+
+  /**
+   * Keeps headings on the page of their text, which Chromium does by itself. Some that follow one another go to the next
+   * page together. A title that has a page for itself stays, and so does a heading before a picture or a box that needs a
+   * whole one.
+   */
+  private keepHeadings(page: number): void {
+    const headings = [...this.body.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')]
+    const pageOf = ({ left, width }: DOMRect) => Math.floor((left + this.view.scrollX + width / 2) / page)
+    const stands = (heading: HTMLElement) => {
+      const [own, next] = [[...heading.getClientRects()].at(-1), this.boxBehind(heading)]
+
+      return !own || own.height === 0 || next === null || pageOf(own) === pageOf(next)
+    }
+    const follows = (index: number) => index > 0
+      && this.text.slice(this.text.endOf(headings[index - 1]), this.text.placeOf(headings[index])).trim() === ''
+    headings.forEach((heading, index) => {
+      if (stands(heading)) return
+      let first = index
+      while (follows(first)) first--
+      const box = this.outermost(headings[first], 'previousSibling')
+      if (!(box instanceof this.view.HTMLElement)) return
+      const takeBack = this.breakBefore(box)
+      if (!stands(heading)) takeBack()
+    })
+  }
+
+  /** Lets a box begin a page until the next layout, and answers how to take that back. */
+  private breakBefore(box: HTMLElement): () => void {
+    if (!knowsBreaks()) {
+      const made = this.makeBreak()
+      box.before(made)
+      this.breaks.push(made)
+
+      return () => made.remove()
+    }
+    const before = [box.style.getPropertyValue('break-before'), box.style.getPropertyPriority('break-before')] as const
+    this.lend(box, { 'break-before': 'column' })
+
+    return () => box.style.setProperty('break-before', ...before)
+  }
+
+  /** The first box of what follows an element. */
+  private boxBehind(element: Element): DOMRect | null {
+    const end = this.text.endOf(element)
+    for (const leaf of this.text.leavesOf(end, end + NEAR_BEHIND)) {
+      const box = [...this.text.rangeIn(leaf, leaf.start, leaf.end).getClientRects()].find(({ width, height }) => width > 0 && height > 0)
+      if (box) return box
+    }
+
+    return null
   }
 
   private restore(): void {
@@ -155,6 +219,7 @@ export class Fitting {
       else element.setAttribute('style', style)
     }
     this.former.clear()
+    this.breaks.splice(0).forEach(made => made.remove())
   }
 
   private lend(element: HTMLElement, styles: Styles): void {

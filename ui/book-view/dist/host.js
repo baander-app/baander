@@ -2266,6 +2266,8 @@
   var MANY_LEAVES = 1e4;
   var PLATE_GROWTH = 3;
   var PLACE = { widest: 20, flat: 0.6, lowest: 8, highest: 0.5 };
+  var knowsBreaks = () => CSS.supports("break-before", "column");
+  var NEAR_BEHIND = 200;
   var CONTENT = "img, svg, math, hr";
   function put(element2, styles) {
     for (const [property, value] of Object.entries(styles)) element2.style.setProperty(property, value, "important");
@@ -2290,6 +2292,8 @@
     isVertical;
     /** The style attributes of the publisher that give way to a page, to be put back before the next layout. */
     former = /* @__PURE__ */ new Map();
+    /** The breaks that the last layout made before headings. */
+    breaks = [];
     constructor(document2, box, text, { hasSolid, hasBreaks, placed }, isVertical) {
       this.view = document2.defaultView;
       this.body = document2.body;
@@ -2301,7 +2305,7 @@
       this.text = text;
       this.tables = [...document2.querySelectorAll("table")].filter((table) => !table.parentElement?.closest("table"));
       this.solid = hasSolid ? [...this.body.querySelectorAll("*")].filter((element2) => SOLID.test(this.view.getComputedStyle(element2).display)) : [...document2.querySelectorAll("table")];
-      if (hasBreaks && !CSS.supports("break-before", "column")) this.makeBreaks();
+      if (hasBreaks && !knowsBreaks()) this.makeBreaks();
       this.placed = placed.flatMap((selector) => {
         try {
           return [...document2.querySelectorAll(selector)];
@@ -2314,30 +2318,31 @@
       this.plate = isPlate ? leaf.node : null;
     }
     /**
-     * Makes the page breaks of the publisher where the browser has none for columns. A box as high as a page, which may not be
-     * divided, goes to the next one unless it stands at the top already, and its margin takes the text there along.
+     * A page break where the browser has none for columns. A box as high as a page, which may not be divided, goes to the next
+     * one unless it stands at the top already, and its margin takes the text there along.
      */
-    makeBreaks() {
+    makeBreak() {
       const page = `100 * var(${this.isVertical ? "--book-width" : "--book-height"})`;
-      const makeBreak = () => {
-        const box = this.body.ownerDocument.createElementNS(this.body.namespaceURI, "div");
-        put(box, {
-          "display": "block",
-          "break-inside": "avoid",
-          "block-size": `calc(${page})`,
-          "margin": "0",
-          "margin-block-end": `calc(-1 * ${page})`,
-          "padding": "0",
-          "border": "0"
-        });
-        box.setAttribute("aria-hidden", "true");
-        return box;
-      };
+      const box = this.body.ownerDocument.createElementNS(this.body.namespaceURI, "div");
+      put(box, {
+        "display": "block",
+        "break-inside": "avoid",
+        "block-size": `calc(${page})`,
+        "margin": "0",
+        "margin-block-end": `calc(-1 * ${page})`,
+        "padding": "0",
+        "border": "0"
+      });
+      box.setAttribute("aria-hidden", "true");
+      return box;
+    }
+    /** Makes the page breaks of the publisher. */
+    makeBreaks() {
       for (const element2 of [...this.body.querySelectorAll("*")]) {
         const { breakBefore, breakAfter, display } = this.view.getComputedStyle(element2);
         if (display.startsWith("table-") || display === "inline") continue;
-        if (isBreak(breakBefore)) this.outermost(element2, "previousSibling")?.before(makeBreak());
-        if (isBreak(breakAfter)) this.outermost(element2, "nextSibling")?.after(makeBreak());
+        if (isBreak(breakBefore)) this.outermost(element2, "previousSibling")?.before(this.makeBreak());
+        if (isBreak(breakAfter)) this.outermost(element2, "nextSibling")?.after(this.makeBreak());
       }
     }
     /**
@@ -2369,20 +2374,66 @@
       if (!this.isVertical) {
         this.openTallBoxes(room.height);
         this.placeBesideText(page);
+        this.keepHeadings(page);
       }
       this.keepWhole();
     }
     /**
-     * WebKit keeps a picture on one page when it lays a section out for the first time. When it does so again, for another size or
-     * window, it can leave the first lines of the picture on the page before. Then the section is laid out from the start.
+     * WebKit keeps a picture on one page, and the lines of a table that goes on over pages, when it lays a section out for the
+     * first time. When it does so again, for another size or window, it can leave the first lines of the picture on the page
+     * before, and a line of the table in the margin below it. Then the section is laid out from the start.
      */
     keepWhole() {
-      if (!this.pictures.some((picture) => picture.getClientRects().length > 1)) return;
+      if (![...this.pictures, ...this.tables].some((element2) => element2.getClientRects().length > 1)) return;
       const style = this.body.getAttribute("style");
       put(this.body, { display: "none" });
       this.body.getBoundingClientRect();
       if (style === null) this.body.removeAttribute("style");
       else this.body.setAttribute("style", style);
+    }
+    /**
+     * Keeps headings on the page of their text, which Chromium does by itself. Some that follow one another go to the next
+     * page together. A title that has a page for itself stays, and so does a heading before a picture or a box that needs a
+     * whole one.
+     */
+    keepHeadings(page) {
+      const headings = [...this.body.querySelectorAll("h1, h2, h3, h4, h5, h6")];
+      const pageOf = ({ left, width }) => Math.floor((left + this.view.scrollX + width / 2) / page);
+      const stands = (heading) => {
+        const [own, next] = [[...heading.getClientRects()].at(-1), this.boxBehind(heading)];
+        return !own || own.height === 0 || next === null || pageOf(own) === pageOf(next);
+      };
+      const follows = (index) => index > 0 && this.text.slice(this.text.endOf(headings[index - 1]), this.text.placeOf(headings[index])).trim() === "";
+      headings.forEach((heading, index) => {
+        if (stands(heading)) return;
+        let first = index;
+        while (follows(first)) first--;
+        const box = this.outermost(headings[first], "previousSibling");
+        if (!(box instanceof this.view.HTMLElement)) return;
+        const takeBack = this.breakBefore(box);
+        if (!stands(heading)) takeBack();
+      });
+    }
+    /** Lets a box begin a page until the next layout, and answers how to take that back. */
+    breakBefore(box) {
+      if (!knowsBreaks()) {
+        const made = this.makeBreak();
+        box.before(made);
+        this.breaks.push(made);
+        return () => made.remove();
+      }
+      const before = [box.style.getPropertyValue("break-before"), box.style.getPropertyPriority("break-before")];
+      this.lend(box, { "break-before": "column" });
+      return () => box.style.setProperty("break-before", ...before);
+    }
+    /** The first box of what follows an element. */
+    boxBehind(element2) {
+      const end = this.text.endOf(element2);
+      for (const leaf of this.text.leavesOf(end, end + NEAR_BEHIND)) {
+        const box = [...this.text.rangeIn(leaf, leaf.start, leaf.end).getClientRects()].find(({ width, height }) => width > 0 && height > 0);
+        if (box) return box;
+      }
+      return null;
     }
     restore() {
       for (const [element2, style] of this.former) {
@@ -2390,6 +2441,7 @@
         else element2.setAttribute("style", style);
       }
       this.former.clear();
+      this.breaks.splice(0).forEach((made) => made.remove());
     }
     lend(element2, styles) {
       if (!this.former.has(element2)) this.former.set(element2, element2.getAttribute("style"));
