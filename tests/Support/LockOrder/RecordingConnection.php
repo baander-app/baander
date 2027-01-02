@@ -7,6 +7,7 @@ namespace App\Tests\Support\LockOrder;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Application\Service\DeletionTransaction;
 use App\Shared\Application\Service\RepeatedTransaction;
+use App\Shared\Infrastructure\Doctrine\Platform\BaanderConnection;
 use App\Shared\Infrastructure\Doctrine\UniqueConflictRetry;
 use Doctrine\DBAL\Driver\Connection;
 use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
@@ -22,7 +23,7 @@ use Doctrine\DBAL\ParameterType;
 final class RecordingConnection extends AbstractConnectionMiddleware
 {
     /** Classes that run a transaction for the class that calls them, beside every implementation of the port. */
-    private const array RUNNERS = [UniqueConflictRetry::class, RepeatedTransaction::class, DeletionTransaction::class];
+    private const array RUNNERS = [UniqueConflictRetry::class, RepeatedTransaction::class, DeletionTransaction::class, BaanderConnection::class];
 
     /** @var array<string, true> the records this process has written, by directory and digest */
     private static array $written = [];
