@@ -25,6 +25,8 @@ struct DatabaseConfig {
     std::string username;
     std::string password_file;
     std::size_t connections = 8;
+    // How many requests may wait while every connection is taken; 0 refuses them at once.
+    std::size_t waiting_requests = 0;
     std::chrono::milliseconds deadline{2000};
 };
 struct DatabaseResponse {
@@ -40,17 +42,29 @@ Json parse_json_body(const std::string &body, std::size_t maximum_bytes, unsigne
 // hybrid group.
 void restrict_tls(boost::asio::ssl::context &tls);
 // Confined to one io_context event-loop thread; construction/destruction and all calls
-// must be serialized. The pool must outlive every request coroutine. A future multi-thread
-// runner must add a strand or synchronized state rather than running these slots concurrently.
+// must be serialized. The slots and the queue of waiting requests have no lock for that reason:
+// a coroutine on that thread changes them without suspending in between. The pool must outlive
+// every request coroutine. A future multi-thread runner must add a strand or synchronized state
+// rather than running these slots concurrently.
 class DatabasePool {
   public:
     DatabasePool(boost::asio::io_context &context, DatabaseConfig config);
     ~DatabasePool();
     DatabasePool(const DatabasePool &) = delete;
     DatabasePool &operator=(const DatabasePool &) = delete;
+    // Sends the request over a free connection. While every connection is taken it waits in line
+    // for at most half of the time it has, so the database keeps the other half to answer in.
+    // `departed` runs only during that wait and withdraws the request when it completes. A
+    // request refused during the wait was never sent.
     boost::asio::awaitable<DatabaseResponse>
     request(DatabaseRequest request,
-            std::optional<std::chrono::steady_clock::time_point> request_deadline = std::nullopt);
+            std::optional<std::chrono::steady_clock::time_point> request_deadline = std::nullopt,
+            boost::asio::awaitable<void> departed = {});
+    // Answers every waiting request with 503 and this reason, which has to be a string literal.
+    void refuse_waiting(const char *reason);
+    // Refuses the waiting requests and every later one; those already sent go on.
+    void drain();
+    // drain(), and closes every connection.
     void stop();
 
   private:

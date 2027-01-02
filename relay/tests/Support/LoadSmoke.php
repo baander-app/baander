@@ -61,7 +61,12 @@ final class LoadSmoke
                 break;
             }
             $maximumLag = max($maximumLag, Runtime::now() - $start - $due);
-            Runtime::requireThat($pending < 64, 'Registry workload generated an unbounded request backlog.');
+            // After a pause of its own, which may last a second, the generator sends everything
+            // that fell due in it at once. Those requests are not the registry's backlog.
+            Runtime::requireThat(
+                $pending < 64 + $maximumLag * ($lookupRate + $heartbeatRate),
+                sprintf('Registry workload generated an unbounded request backlog: %d requests, with the generator at most %.3fs late.', $pending, $maximumLag),
+            );
             ++$pending;
             $maximumPending = max($maximumPending, $pending);
             Coroutine::create(static function () use ($apis, $registrations, $kind, $index, $slots, &$pending, &$latencies, &$failures): void {

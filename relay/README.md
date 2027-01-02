@@ -149,17 +149,17 @@ runs the native contracts first and checks that a known use-after-free is detect
 It does not fuzz the HTTP protocol or instrument external rqlite binaries.
 
 For a manual TSan build, add `-DREGISTRY_THREAD_SANITIZER=ON`,
-`-DCMAKE_CXX_COMPILER=clang++` and `-DCMAKE_BUILD_TYPE=RelWithDebInfo` to CMake.
-This option is mutually exclusive with `REGISTRY_SANITIZERS`. A runner must allow
-the TSan runtime to reserve its address space; failures fail qualification and
-must be resolved in the runner environment without suppressions. The pool is
-confined to one event-loop thread. The concurrent transport fixture uses producer
-threads to post work to that loop; it does not qualify calls directly from
-multiple threads or multiple concurrent event-loop runners.
-The manual commands below also work with an appropriately pinned environment.
-Dependencies are fetched from versioned archives and verified with SHA-256 in
-CMake. OpenSSL 3.5.9 must be supplied by the build environment; CMake verifies its
-exact reported version. Build outputs belong outside the checkout.
+`-DCMAKE_CXX_COMPILER=clang++` and `-DCMAKE_BUILD_TYPE=RelWithDebInfo` to CMake. This
+option is mutually exclusive with `REGISTRY_SANITIZERS`. A runner must allow the TSan
+runtime to reserve its address space; failures fail qualification and must be resolved
+in the runner environment without suppressions. The pool and its queue of waiting
+requests are confined to one event-loop thread. The concurrent transport fixture uses
+producer threads to post work to that loop; it does not qualify calls directly from
+multiple threads or multiple concurrent event-loop runners. The manual commands below
+also work with an appropriately pinned environment. Dependencies are fetched from
+versioned archives and verified with SHA-256 in CMake. OpenSSL 3.5.9 must be supplied
+by the build environment; CMake verifies its exact reported version. Build outputs
+belong outside the checkout.
 
 ```sh
 cmake -S relay -B /tmp/baander-registry-build -G Ninja -DCMAKE_BUILD_TYPE=Debug
@@ -180,11 +180,11 @@ php relay/tests/run_rqlite_contract.php \
 
 The transport test uses a disposable CA, authenticated TLS upstream and client
 certificate. It checks SNI and hostname verification, untrusted and expired
-certificates, legacy TLS rejection, deadlines, pool saturation, reconnection
-within the same pool, connection reuse, redirects, invalid JSON and a response
-chunk-size line that never ends.
-The API test uses native rqlite with authentication and mTLS, and verifies the
-public contract, concurrent claims, readiness, limits, outage and shutdown.
+certificates, legacy TLS rejection, deadlines, pool saturation, the order, limit and
+end of the queue of waiting requests, reconnection within the same pool, connection
+reuse, redirects, invalid JSON and a response chunk-size line that never ends. The API
+test uses native rqlite with authentication and mTLS, and verifies the public
+contract, concurrent claims, readiness, limits, outage and shutdown.
 
 The transport, API and cluster tests assert which key-exchange group a handshake
 negotiated. PHP's TLS streams do not report the group, so these tests run the
@@ -484,16 +484,54 @@ The server runs one Asio event-loop thread. Session capacity is fixed (default
 64, configurable 1–256); excess connections close without queued tasks. Each
 session has a deadline covering TLS, request reads, database work and response
 writes. The per-instance token bucket has constant state, without a growing
-client-IP map. The rqlite pool has 1–16 fixed slots and no waiting queue;
-saturation fails with 503. DNS, connection, TLS and response reads share a database
-deadline (50–10000 ms). API calls cap that deadline at their remaining budget,
-reserving up to 100 ms (at most one quarter of the API deadline) to write a known
-failure as 503 with `Retry-After`. Incomplete/slow TLS or headers and disconnected
-clients remain transport cutoffs. An HTTP 200 database response containing a
-statement/top-level error evicts the connection for the next request; the failed
-write is never replayed. Shutdown stops accepting and closes idle sessions. Admitted requests drain until
-`shutdownGraceMs` (default 5000, configurable 50–10000 ms); remaining sockets and
-rqlite work are then cancelled. The event loop drains before destroying their owners.
+client-IP map.
+
+The rqlite pool has 1–16 fixed connections. A request that finds all of them taken
+waits in a queue, first come, first served, and a request that arrives later never
+overtakes it. The queue takes `maximumSessions / 2 - connections` requests, 24 with the
+defaults, so that half of the sessions stay free for answers that need no database, such
+as `/health`. With `maximumSessions` at twice `connections` or less there is no queue,
+and below that the requests with rqlite can take more than half of the sessions.
+
+The wait counts against the request's deadline and takes at most half of the time the
+request has when it joins the queue; rqlite keeps the rest. A write cut off by its
+deadline is uncertain, so a waiting request is sent only with enough time left for the
+next exchange. The pool estimates that time from the last exchange that rqlite answered,
+on any connection, and refuses a request unsent when its turn comes with less.
+
+An exchange that times out gives no such time. Its connection is closed, and the next
+exchange goes to the next endpoint. The estimate stays as it is in two cases: the exchange
+had less than the estimated time to begin with, or another connection got an answer in its
+second half, so that only this one hung. Otherwise rqlite may have stopped answering. The
+waiting requests whose turn comes are then refused until it answers again, and the
+connection goes to the next request that arrives, which still has all of its time. A pool
+of one connection has no other to compare with.
+
+A request that leaves the queue without a connection has sent nothing to rqlite and gets
+a 503 with one of these errors:
+
+| Error | Cause |
+|---|---|
+| `Database request capacity exhausted.` | The queue was full; the answer comes at once |
+| `No database connection became free in time.` | The wait used up its share of the deadline, or rqlite was expected to need more time than was left |
+| `Registry schema is not ready.` | rqlite reported an incompatible schema during the wait |
+| `Registry is shutting down.` | SIGTERM arrived during the wait |
+| `Request was withdrawn while it waited for the database.` | The client closed its sending side during the wait; only a client that still reads gets to see it |
+
+A client that closes its connection, or only its sending side, leaves the queue. The
+registry no longer notices this after the client has sent more bytes behind its request in
+a TLS record of their own. Once the request is with rqlite, it runs to its end.
+
+DNS, connection, TLS and response reads share a database deadline (50–10000 ms). API
+calls cap that deadline at their remaining budget, reserving up to 100 ms (at most one
+quarter of the API deadline) to write a known failure as 503 with `Retry-After`.
+Incomplete/slow TLS or headers and disconnected clients remain transport cutoffs. An
+HTTP 200 database response containing a statement/top-level error evicts the
+connection for the next request; the failed write is never replayed. Shutdown stops
+accepting, closes idle sessions and answers the requests that wait for a connection
+with 503. Requests already with rqlite drain until `shutdownGraceMs` (default 5000,
+configurable 50–10000 ms); remaining sockets and rqlite work are then cancelled. The
+event loop drains before destroying their owners.
 
 Database connections require an explicit CA, hostname verification and SNI,
 client certificate/key, and Basic authentication read from a bounded password
@@ -669,7 +707,8 @@ smoke: 100 registrations, 20 lookups/s and 100/60 heartbeats/s for ten seconds,
 then fivefold rates for ten seconds. It then holds 32 requests open against one
 API, each after 4 MiB of a chunk-size line that never ends. It fails on request
 errors, backlog, missed pacing, normal p95/p99 above one/two seconds, burst p99
-above three seconds, or sampled API RSS above 64 MiB. This smoke does not
+above three seconds, or sampled API RSS above 64 MiB. Requests that fell due while the
+load generator itself was late do not count as backlog. This smoke does not
 establish the five-host resource, regional-network or five-minute burst acceptance. Select a stable performance
 runner and record an accepted baseline before adding fixed-runner comparison
 that enforces confirmed regressions above 10%; existing smoke results do not

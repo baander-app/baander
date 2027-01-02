@@ -10,12 +10,14 @@
 #include <boost/beast/ssl.hpp>
 #include <boost/url.hpp>
 #include <charconv>
+#include <deque>
 #include <fstream>
 #include <limits>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/ssl.h>
 #include <optional>
+#include <utility>
 
 namespace registry {
 namespace asio = boost::asio;
@@ -136,6 +138,7 @@ Endpoint endpoint(const EndpointConfig &config) {
 }
 } // namespace
 struct DatabasePool::Impl {
+    using Clock = std::chrono::steady_clock;
     struct Slot {
         explicit Slot(asio::io_context &context) : resolver(context) {}
         tcp::resolver resolver;
@@ -152,11 +155,44 @@ struct DatabasePool::Impl {
             endpoint_index.reset();
         }
     };
+    struct Release {
+        Impl *pool;
+        void operator()(Slot *slot) const { pool->release(*slot); }
+    };
+    using Lease = std::unique_ptr<Slot, Release>;
+    // Lives in the frame of the coroutine that waits, so a cancelled request leaves the queue, and
+    // gives back a connection it was handed but never used, when that frame unwinds.
+    struct Waiter {
+        Impl &pool;
+        const Clock::time_point deadline;
+        asio::steady_timer timer;
+        Lease lease;
+        Waiter(Impl &pool, Clock::time_point deadline)
+            : pool(pool), deadline(deadline),
+              timer(pool.context, deadline - (deadline - Clock::now()) / 2) {
+            pool.waiting.push_back(this);
+        }
+        ~Waiter() { std::erase(pool.waiting, this); }
+        Waiter(const Waiter &) = delete;
+        Waiter &operator=(const Waiter &) = delete;
+        // Also ends a wait that starts after this call, which cancel() would miss.
+        void wake() { timer.expires_at((Clock::time_point::min)()); }
+    };
     asio::io_context &context;
     DatabaseConfig config;
     ssl::context tls{ssl::context::tls_client};
     std::vector<Endpoint> endpoints;
     std::vector<std::unique_ptr<Slot>> slots;
+    // Holds a request only while every slot is busy: release() passes a slot on and leaves it
+    // busy, so a request that arrives later cannot take it first.
+    std::deque<Waiter *> waiting;
+    // A request that holds a connection but has not resumed yet is no longer in the queue. It sees
+    // by this count that the waiting requests were refused in between.
+    std::uint64_t refusals = 0;
+    const char *refusal = "";
+    // What the next exchange on any connection is expected to take.
+    Clock::duration estimate{};
+    Clock::time_point last_answer{};
     std::string auth;
     std::size_t next_endpoint = 0;
     bool stopping = false;
@@ -167,7 +203,7 @@ struct DatabasePool::Impl {
             this->config.endpoints.empty() || this->config.endpoints.size() > 5 ||
             this->config.deadline.count() < 50 || this->config.deadline.count() > 10000 ||
             this->config.ca_file.empty() || this->config.client_certificate.empty() ||
-            this->config.client_key.empty()) {
+            this->config.client_key.empty() || this->config.waiting_requests > 128) {
             throw std::invalid_argument("Invalid bounded database pool configuration.");
         }
         restrict_tls(tls);
@@ -184,6 +220,66 @@ struct DatabasePool::Impl {
             slots.push_back(std::make_unique<Slot>(context));
     }
     ~Impl() { OPENSSL_cleanse(auth.data(), auth.size()); }
+
+    Lease take() {
+        const auto found =
+            std::find_if(slots.begin(), slots.end(), [](const auto &slot) { return !slot->busy; });
+        if (found == slots.end())
+            return {};
+        (*found)->busy = true;
+        return Lease(found->get(), Release{this});
+    }
+    // An exchange that its deadline cut off after the estimated time says only that the next one
+    // may take longer, so nothing that waited is sent until the database answers again. The
+    // estimate stays when another connection got an answer in the second half of the exchange:
+    // then only this connection hung. An answer in the first half is no such proof, because a
+    // database that stops answering leaves exchanges behind that were sent just before its last
+    // answer.
+    void learn(Clock::time_point sent, bool answered, bool cut_off) {
+        const auto now = Clock::now();
+        const auto taken = now - sent;
+        if (answered) {
+            last_answer = now;
+            estimate = taken;
+        } else if (cut_off && taken >= estimate && last_answer < sent + taken / 2) {
+            estimate = (Clock::duration::max)();
+        }
+    }
+    // A request with less time left than the estimate is refused unsent, because a write cut off
+    // by its deadline is uncertain.
+    void release(Slot &slot) {
+        while (!waiting.empty()) {
+            auto &next = *waiting.front();
+            waiting.pop_front();
+            next.wake();
+            if (next.deadline - Clock::now() >= estimate) {
+                next.lease = Lease(&slot, Release{this});
+                return;
+            }
+        }
+        slot.busy = false;
+    }
+    asio::awaitable<Lease> wait(Clock::time_point deadline, asio::awaitable<void> departed) {
+        if (waiting.size() >= config.waiting_requests)
+            throw Failure(503, "Database request capacity exhausted.");
+        Waiter waiter(*this, deadline);
+        const auto refused_before = refusals;
+        boost::system::error_code ignored;
+        if (departed.valid()) {
+            const auto ended = co_await (
+                waiter.timer.async_wait(asio::redirect_error(asio::use_awaitable, ignored)) ||
+                std::move(departed));
+            if (ended.index() == 1)
+                throw Failure(503, "Request was withdrawn while it waited for the database.");
+        } else {
+            co_await waiter.timer.async_wait(asio::redirect_error(asio::use_awaitable, ignored));
+        }
+        if (refusals != refused_before)
+            throw Failure(503, refusal);
+        if (!waiter.lease)
+            throw Failure(503, "No database connection became free in time.");
+        co_return std::move(waiter.lease);
+    }
 
     asio::awaitable<DatabaseResponse> exchange(Slot &slot, const DatabaseRequest &request,
                                                std::chrono::steady_clock::time_point deadline) {
@@ -245,42 +341,49 @@ struct DatabasePool::Impl {
 DatabasePool::DatabasePool(asio::io_context &context, DatabaseConfig config)
     : impl_(std::make_unique<Impl>(context, std::move(config))) {}
 DatabasePool::~DatabasePool() = default;
-void DatabasePool::stop() {
+void DatabasePool::refuse_waiting(const char *reason) {
+    ++impl_->refusals;
+    impl_->refusal = reason;
+    for (auto *waiter : std::exchange(impl_->waiting, {}))
+        waiter->wake();
+}
+void DatabasePool::drain() {
     impl_->stopping = true;
+    refuse_waiting("Registry is shutting down.");
+}
+void DatabasePool::stop() {
+    drain();
     for (auto &slot : impl_->slots)
         slot->close();
 }
 asio::awaitable<DatabaseResponse>
 DatabasePool::request(DatabaseRequest request,
-                      std::optional<std::chrono::steady_clock::time_point> request_deadline) {
+                      std::optional<std::chrono::steady_clock::time_point> request_deadline,
+                      asio::awaitable<void> departed) {
     if (impl_->stopping)
         throw Failure(503, "Registry is shutting down.");
-    auto found = std::find_if(impl_->slots.begin(), impl_->slots.end(),
-                              [](const auto &slot) { return !slot->busy; });
-    if (found == impl_->slots.end())
-        throw Failure(503, "Database request capacity exhausted.");
-    auto &slot = **found;
-    slot.busy = true;
-    struct Release {
-        Impl::Slot &slot;
-        ~Release() { slot.busy = false; }
-    } release{slot};
     const auto now = std::chrono::steady_clock::now();
     const auto configured_deadline = now + impl_->config.deadline;
     const auto deadline =
         request_deadline ? std::min(configured_deadline, *request_deadline) : configured_deadline;
     if (deadline <= now)
         throw Failure(503, "Database request budget exhausted.");
+    auto slot = impl_->take();
+    if (!slot)
+        slot = co_await impl_->wait(deadline, std::move(departed));
     asio::steady_timer timer(impl_->context, deadline);
-    auto result = co_await (impl_->exchange(slot, request, deadline) ||
+    const auto sent = std::chrono::steady_clock::now();
+    auto result = co_await (impl_->exchange(*slot, request, deadline) ||
                             timer.async_wait(asio::use_awaitable));
-    if (result.index() != 0) {
-        slot.close();
-        throw Failure(503, "Database request deadline exceeded.");
+    const bool answered = result.index() == 0 && std::get<0>(result).status == 200;
+    // The stream has the same deadline as the timer, and either may end the exchange first.
+    const bool cut_off = !answered && std::chrono::steady_clock::now() >= deadline;
+    impl_->learn(sent, answered, cut_off);
+    if (!answered) {
+        slot->close();
+        throw Failure(503, cut_off ? "Database request deadline exceeded."
+                                   : "Authoritative database result unavailable.");
     }
-    auto response = std::get<0>(std::move(result));
-    if (response.status != 200)
-        throw Failure(503, "Authoritative database result unavailable.");
-    co_return response;
+    co_return std::get<0>(std::move(result));
 }
 } // namespace registry

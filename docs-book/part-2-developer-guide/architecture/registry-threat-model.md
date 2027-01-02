@@ -207,11 +207,37 @@ headers are a separate case: a first claim requires exactly one such header.
 ### Rate abuse and resource exhaustion
 
 The API uses one token bucket per instance, fixed session capacity and deadlines.
-The database pool has fixed slots and no waiting queue; saturation fails with
-`503`. Rate exhaustion answers `429`; both statuses include `Retry-After: 1`.
+The database pool has fixed connections and a queue with a limit. Rate exhaustion
+answers `429`, a full queue `503`; both statuses include `Retry-After: 1`.
 `/health` bypasses the request token bucket but still needs a session and TLS work.
-The HTTP and transport contracts exercise rate exhaustion, pool saturation,
-deadlines, slow requests and shutdown behavior.
+The HTTP and transport contracts exercise rate exhaustion, pool saturation, waiting
+requests, deadlines, slow requests and shutdown behavior.
+
+The queue holds no session that was not already counted: a waiting request keeps the
+session it came with, its parsed body of at most 8 KiB and a timer. With
+`maximumSessions` at twice `connections` or more, connections and waiting requests
+together take at most half of the sessions, so a slow or unreachable database cannot
+fill the listener and close `/health` off. The API also starts with fewer sessions. Then
+there is no queue, and the requests with the database can take more than half of the
+sessions, up to all of them.
+
+First come, first served bounds what one client can do to another: with 8 connections
+and 24 places in the queue, the last in line waits for about three exchanges. A flood
+that fills the queue has everybody else refused at once; the queue gives no fairness
+between clients. A client that disconnects loses its place, unless it sent more bytes
+behind its request in a TLS record of their own: the API reads the first of them and then
+no longer watches the connection. A client can therefore leave requests behind that keep
+their places. Each keeps its place until its turn comes, for half of its time at most.
+
+A wait must not turn refusals into uncertain writes. It never takes more than half of
+the request's time, and a request whose turn comes with less time left than an exchange
+is estimated to take is refused. The estimate is the time that the last answer took.
+After an exchange that had the estimated time and still timed out, no request that has
+waited is sent until the database answers again, unless another connection got an answer
+in the second half of that exchange. So one connection that hangs does not empty the
+queue, and after a timeout without such an answer the database gets only writes that
+have not waited. Requests refused in the queue never reach the database, and neither do
+those that wait when the schema becomes incompatible or the registry stops.
 
 The bucket is global to an API instance, not per owner or source address and not
 coordinated across instances. One client can consume another client's allowance;
@@ -222,21 +248,24 @@ or denial-of-service resistance.
 
 ### Readiness and lost lookups
 
-A readiness request that fails on pool capacity, its time budget, the database
-deadline or the transport answers `503` and changes nothing else. Only an answer in
-which rqlite reports a migration record or registry columns that differ from what the
-API serves closes registration and lookup. While they are closed, one timer re-reads
-readiness once a second and reopens them after the first compatible answer, and a
-generation counter keeps an answer read before a later incompatible one from
-reopening them. Earlier, any failed `/ready` closed lookups until another `/ready`
-succeeded: a client that finished its request just before the session deadline, or
-eight concurrent lookups plus one `/ready`, took the registry out of service.
+A readiness request waits for a connection like any other. One that fails on pool
+capacity, its time budget, the database deadline or the transport answers `503` and
+changes nothing else. Only an answer in which rqlite reports a migration record or
+registry columns that differ from what the API serves closes registration and lookup,
+also for the requests that wait for a connection at that moment. While they are
+closed, one timer re-reads readiness once a second and reopens them after the first
+compatible answer, and a generation counter keeps an answer read before a later
+incompatible one from reopening them. Earlier, any failed `/ready` closed lookups
+until another `/ready` succeeded: a client that finished its request just before the
+session deadline, or eight concurrent lookups plus one `/ready`, took the registry out
+of service.
 
-`relay/tests/run_http_contract.php` checks that a readiness transport failure and a
-saturated pool leave lookups open, and that a malformed schema reopens them without
-a readiness request. `relay/tests/run_cluster_contract.php` checks lookups after a
-minority heals. Stopping cancels the timer and any probe in flight; no test checks
-that a stop during the startup schema loop or a probe wait ends the readiness
+`relay/tests/run_http_contract.php` checks that a readiness transport failure leaves
+lookups open, that lookups and readiness wait while every connection is taken, that an
+incompatible schema refuses the lookup in the queue too, and that lookups reopen
+without a readiness request. `relay/tests/run_cluster_contract.php` checks lookups
+after a minority heals. Stopping cancels the timer and any probe in flight; no test
+checks that a stop during the startup schema loop or a probe wait ends the readiness
 coroutine.
 
 ### Binary hardening

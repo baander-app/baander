@@ -106,6 +106,7 @@ final class TransportFixture
                         'target' => $target[1] ?? '',
                         'authorization' => $authorization[1] ?? null,
                         'peer' => $peer !== null,
+                        'body' => $body,
                     ]) . "\n",
                     FILE_APPEND | LOCK_EX,
                 );
@@ -123,7 +124,9 @@ final class TransportFixture
                 }
                 flock($stateHandle, LOCK_UN);
                 fclose($stateHandle);
-                $pending[$id] = ['at' => microtime(true) + $state['delay'], 'state' => $state];
+                // A scripted request selects its own name, by which the contract can delay it alone.
+                $name = preg_match("/^\\[\"SELECT '(\\w+)'\"\\]$/", $body, $select) === 1 ? $select[1] : '';
+                $pending[$id] = ['at' => microtime(true) + ($state['delays'][$name] ?? $state['delay']), 'state' => $state];
                 $buffers[$id] = '';
             }
             foreach ($pending as $id => $response) {

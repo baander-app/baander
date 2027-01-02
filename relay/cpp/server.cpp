@@ -3,6 +3,7 @@
 #include "registry/http_limits.hpp"
 #include "registry/transport.hpp"
 #include <algorithm>
+#include <array>
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/beast.hpp>
@@ -14,6 +15,7 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <utility>
 
 namespace registry {
 namespace asio = boost::asio;
@@ -26,11 +28,20 @@ using tcp = asio::ip::tcp;
 // never logged, so the log neither grows with traffic nor carries request data.
 void log_state(std::string_view line) { std::cerr << line << '\n'; }
 
+// Half of the sessions may hold a database connection or wait for one. The other half stays free
+// for requests that need neither, such as /health: a slow database must not fill every session,
+// because the listener then closes new connections unanswered.
+DatabaseConfig with_queue(DatabaseConfig database, std::size_t sessions) {
+    database.waiting_requests = std::max(sessions / 2, database.connections) - database.connections;
+    return database;
+}
+
 struct Server {
     struct Session;
     asio::io_context &context;
     ssl::context tls{ssl::context::tls_server};
     tcp::acceptor acceptor;
+    std::size_t maximum_sessions;
     DatabasePool database;
     std::set<std::shared_ptr<Session>> sessions;
     Json schema_snapshot;
@@ -45,7 +56,6 @@ struct Server {
     asio::steady_timer shutdown_timer;
     const std::chrono::milliseconds shutdown_grace;
     bool stopping = false;
-    std::size_t maximum_sessions;
     double tokens;
     const double rate;
     const double burst;
@@ -53,10 +63,11 @@ struct Server {
     const std::chrono::milliseconds deadline;
 
     Server(asio::io_context &context, const Json &config, DatabaseConfig database_config)
-        : context(context), acceptor(context), database(context, std::move(database_config)),
+        : context(context), acceptor(context),
+          maximum_sessions(config.value("maximumSessions", 64u)),
+          database(context, with_queue(std::move(database_config), maximum_sessions)),
           retry_timer(context), shutdown_timer(context),
           shutdown_grace(config.value("shutdownGraceMs", 5000)),
-          maximum_sessions(config.value("maximumSessions", 64u)),
           tokens(config.value("burst", 200.0)), rate(config.value("requestsPerSecond", 200.0)),
           burst(config.value("burst", 200.0)), deadline(config.value("deadlineMs", 2000)) {
         if (maximum_sessions < 1 || maximum_sessions > 256 || rate < 1 || rate > 10000 ||
@@ -108,7 +119,8 @@ struct Server {
             .count();
     }
     asio::awaitable<Json> route(const http::request<http::string_body> &request,
-                                std::chrono::steady_clock::time_point database_deadline) {
+                                std::chrono::steady_clock::time_point database_deadline,
+                                asio::awaitable<void> departed) {
         const std::string target(request.target());
         if (request.method() == http::verb::get && target == "/health")
             co_return Json{{"data", {{"alive", true}}}};
@@ -117,7 +129,7 @@ struct Server {
         if (request.method() == http::verb::get && target == "/ready") {
             if (!schema_bootstrapped)
                 throw Failure(503, "Registry schema is not ready.");
-            co_await probe_readiness(database_deadline);
+            co_await probe_readiness(database_deadline, std::move(departed));
             co_return Json{{"data", {{"ready", true}}}};
         }
         if (!initialized)
@@ -138,14 +150,15 @@ struct Server {
             const bool allowed =
                 enrollment_headers == 1 &&
                 validate_enrollment(registration, enrollment, enrollment_key, timestamp);
-            auto result = co_await database.request(
-                register_request(registration, timestamp, allowed), database_deadline);
+            auto result =
+                co_await database.request(register_request(registration, timestamp, allowed),
+                                          database_deadline, std::move(departed));
             co_return register_result(registration, result.status, result.body);
         }
         const std::string prefix = "/api/servers/";
         if (request.method() == http::verb::get && target.starts_with(prefix)) {
             auto result = co_await database.request(lookup_request(target.substr(prefix.size())),
-                                                    database_deadline);
+                                                    database_deadline, std::move(departed));
             co_return lookup_result(result.status, result.body, now_ms());
         }
         throw Failure(404, "Route not found.");
@@ -186,14 +199,18 @@ struct Server {
     // Only an incompatible answer from rqlite closes the gate; a capacity, budget, deadline
     // or transport failure answers this probe with 503 and leaves the gate as it was.
     asio::awaitable<void>
-    probe_readiness(std::optional<std::chrono::steady_clock::time_point> database_deadline) {
+    probe_readiness(std::optional<std::chrono::steady_clock::time_point> database_deadline,
+                    asio::awaitable<void> departed = {}) {
         const auto generation = readiness_generation;
         try {
-            const auto result = co_await database.request(readiness_request(), database_deadline);
+            const auto result = co_await database.request(readiness_request(), database_deadline,
+                                                          std::move(departed));
             validate_readiness_result(schema_snapshot, result.status, result.body);
         } catch (const SchemaIncompatible &incompatible) {
             if (initialized)
                 log_state(std::string("Readiness lost: ") + incompatible.what());
+            // They passed the gate before it closed and must not reach this schema either.
+            database.refuse_waiting("Registry schema is not ready.");
             initialized = false;
             ++readiness_generation;
             throw;
@@ -234,6 +251,18 @@ struct Server::Session : std::enable_shared_from_this<Session> {
                 }
             });
     }
+    // Completes when the client closes its connection. A client that sends more than its one
+    // request is not watched any longer, so reading never goes past what the request limits allow.
+    asio::awaitable<void> departed() {
+        std::array<char, 1> byte;
+        boost::system::error_code error;
+        co_await stream.async_read_some(asio::buffer(byte),
+                                        asio::redirect_error(asio::use_awaitable, error));
+        if (error)
+            co_return;
+        asio::steady_timer never(server.context, (asio::steady_timer::time_point::max)());
+        co_await never.async_wait(asio::use_awaitable);
+    }
     asio::awaitable<void> run() {
         try {
             beast::get_lowest_layer(stream).expires_at(deadline_time);
@@ -259,7 +288,8 @@ struct Server::Session : std::enable_shared_from_this<Session> {
                     // Slow TLS/headers retain the full-session transport cutoff.
                     const auto reserve =
                         std::min(std::chrono::milliseconds(100), server.deadline / 4);
-                    body = co_await server.route(parser.release(), deadline_time - reserve);
+                    body = co_await server.route(parser.release(), deadline_time - reserve,
+                                                 departed());
                 } catch (const Failure &failure) {
                     status = failure.status;
                     body = {{"error", failure.what()}};
@@ -325,6 +355,9 @@ void Server::stop() {
     stopping = true;
     log_state("Registry API stopping.");
     readiness_cancellation.emit(asio::cancellation_type::terminal);
+    // Nothing of a waiting request has reached the database, so its client gets a certain answer
+    // now; only the requests already sent need the grace period.
+    database.drain();
     boost::system::error_code ignored;
     acceptor.close(ignored);
     for (const auto &session : sessions) {

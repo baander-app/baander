@@ -120,6 +120,27 @@ final class TransportContract
             $begin = microtime(true);
             $run(['503', '503'], 2);
             Runtime::requireThat(microtime(true) - $begin < 1.5, 'Pool saturation/deadline exceeded bound');
+            // Producer threads post six requests at once; five of them wait for the one connection.
+            $change(['delay' => 0]);
+            $config = [...$config, 'deadlineMs' => 5000, 'waitingRequests' => 5];
+            $run(array_fill(0, 6, '200'), 6);
+            $config['deadlineMs'] = 250;
+            unset($config['waitingRequests']);
+            self::waitingRequests(
+                static function (float $delay, array $script, array $delays = []) use ($change, &$config, $directory, $options, $requests): array {
+                    $change(['delay' => $delay, 'delays' => $delays]);
+                    $before = $requests() |> count(...);
+                    file_put_contents($directory . '/script.json', json_encode([...$config, ...$script], JSON_THROW_ON_ERROR));
+                    $output = Runtime::checked([$options['fixture'], $directory . '/script.json', '1'], timeout: 15);
+                    $lines = explode("\n", trim($output));
+                    $answers = array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines);
+                    $sent = array_map(
+                        static fn(array $event): string => substr(json_decode($event['body'], true, flags: JSON_THROW_ON_ERROR)[0], 8, -1),
+                        array_slice($requests(), $before),
+                    );
+                    return [array_column($answers, null, 'name'), $sent];
+                },
+            );
             $change(['delay' => 0.6, 'delayOnce' => true]);
             $run(['503', '200'], -2);
             $before = $names() |> count(...);
@@ -302,7 +323,7 @@ final class TransportContract
                 ], ['-tls1_2']) === 'ecdh_x25519',
                 'Database client refused a TLS 1.2 peer with an ECDHE suite.',
             );
-            echo "PASS: native TLS authentication/SNI, saturation/deadline, same-pool reconnect/keepalive, "
+            echo "PASS: native TLS authentication/SNI, saturation/deadline, waiting requests, same-pool reconnect/keepalive, "
                 . "observed-error rotation without replay, redirect, malformed response, bounded response reads, "
                 . "hostname verification, "
                 . "untrusted server/client chains, expired server certificate, TLS 1.1 and static-RSA rejection with positive controls, "
@@ -318,5 +339,143 @@ final class TransportContract
             }
             Runtime::removeTree($directory);
         }
+    }
+
+    /**
+     * Requests that find every connection taken. `$play` runs a script of the fixture against an
+     * upstream that answers after a delay in seconds, which single names can have of their own. It
+     * returns the answers by name, in the order they ended, and the names the upstream received,
+     * in the order they arrived.
+     *
+     * @param \Closure(float,array<string,mixed>,array<string,float>=):array{array<string,array{name:string,status:int,error:?string,ms:int}>,list<string>} $play
+     */
+    private static function waitingRequests(\Closure $play): void
+    {
+        $late = 'No database connection became free in time.';
+        $stopping = 'Registry is shutting down.';
+        $check = static function (string $case, array $expected, array $played, array $received): void {
+            [$answers, $sent] = $played;
+            $actual = array_map(static fn(array $answer): int|string => $answer['error'] ?? $answer['status'], $answers);
+            Runtime::requireThat(
+                $actual === $expected && $sent === $received,
+                $case . ': ' . json_encode(['answers' => $answers, 'sent' => $sent], JSON_THROW_ON_ERROR),
+            );
+        };
+        // One millisecond apart, because timers that expire together fire in no fixed order.
+        $at = static fn(int $at, string ...$names): array => array_map(
+            static fn(string $name, int $index): array => ['name' => $name, 'at' => $at + $index],
+            $names,
+            array_keys($names),
+        );
+
+        $played = $play(0.2, ['connections' => 2, 'waitingRequests' => 2, 'deadlineMs' => 5000, 'requests' => $at(0, 'a', 'b', 'c', 'd')]);
+        ksort($played[0]);
+        sort($played[1]);
+        $check('Two requests more than connections were not all served', array_fill_keys(['a', 'b', 'c', 'd'], 200), $played, ['a', 'b', 'c', 'd']);
+
+        // The refusal comes before the first answer, so it did not wait.
+        $check(
+            'A full queue did not refuse the next request at once',
+            ['c' => 'Database request capacity exhausted.', 'a' => 200, 'b' => 200],
+            $play(0.3, ['waitingRequests' => 1, 'deadlineMs' => 5000, 'requests' => $at(0, 'a', 'b', 'c')]),
+            ['a', 'b'],
+        );
+
+        // "b" gives up after half of its time, while "a" still holds the connection. "c" has
+        // waited less than half of its time when "a" ends, but has less left than "a" needed.
+        $check(
+            'A request waited into the time of the database, or was sent without the time the database had just needed',
+            ['b' => $late, 'a' => 200, 'c' => $late],
+            $play(3.0, ['waitingRequests' => 2, 'deadlineMs' => 4000, 'requests' => [...$at(0, 'a', 'b'), ...$at(1400, 'c')]]),
+            ['a'],
+        );
+
+        // "a" hangs until its deadline at 3.0 s. "b" got its answer at 2.7 s, so the database is
+        // well, and "d" and "e" are served although "a" took longer than they have left.
+        $played = $play(
+            0.4,
+            ['connections' => 2, 'waitingRequests' => 3, 'deadlineMs' => 3000, 'requests' => [...$at(0, 'a'), ...$at(2300, 'b', 'c', 'd', 'e')]],
+            ['a' => 9.0],
+        );
+        ksort($played[0]);
+        $check(
+            'One exchange that hung had waiting requests refused',
+            ['a' => 'Database request deadline exceeded.', 'b' => 200, 'c' => 200, 'd' => 200, 'e' => 200],
+            $played,
+            ['a', 'b', 'c', 'd', 'e'],
+        );
+
+        // "c" waits for "a" and hangs from 1.5 to 4.0 s. The last answer, for "b" at 1.9 s, came in
+        // its first half, so nothing shows that the database still answers, and "e" and "f" are not
+        // sent, although they have more time left than "c" had.
+        $check(
+            'A waiting request was sent to a database that had stopped answering',
+            ['a' => 200, 'b' => 200, 'c' => 'Database request deadline exceeded.', 'e' => $late, 'f' => $late, 'd' => 'Authoritative database result unavailable.'],
+            $play(
+                9.0,
+                ['connections' => 2, 'waitingRequests' => 2, 'deadlineMs' => 4000, 'requests' => [...$at(0, 'a', 'b', 'c'), ...$at(2200, 'd'), ...$at(3000, 'e', 'f')], 'end' => ['at' => 4500]],
+                ['a' => 1.5, 'b' => 1.9],
+            ),
+            ['a', 'b', 'c', 'd'],
+        );
+
+        // "b" had 350 ms where the last answer took 800 ms, so its timeout says nothing about the
+        // database.
+        $check(
+            'A request that came too late had the waiting requests refused',
+            ['a' => 200, 'b' => 'Database request deadline exceeded.', 'c' => 200, 'd' => 200],
+            $play(0.8, ['waitingRequests' => 2, 'deadlineMs' => 10000, 'requests' => [
+                ...$at(0, 'a'),
+                ['name' => 'b', 'at' => 1100, 'deadline' => 1450],
+                ...$at(1101, 'c', 'd'),
+            ]]),
+            ['a', 'b', 'c', 'd'],
+        );
+
+        // "b" leaves and "c" is cancelled, which makes room for "e" and "f".
+        $withdrawn = 'Request was withdrawn while it waited for the database.';
+        $check(
+            'A request that was given up stayed in the queue',
+            ['b' => $withdrawn, 'c' => $late, 'a' => 200, 'd' => 200, 'e' => 200, 'f' => 200],
+            $play(0.8, ['waitingRequests' => 3, 'deadlineMs' => 10000, 'requests' => [
+                ...$at(0, 'a'),
+                ['name' => 'b', 'at' => 1, 'departs' => 100],
+                ['name' => 'c', 'at' => 2, 'cancelled' => 150],
+                ...$at(3, 'd'),
+                ...$at(250, 'e', 'f'),
+            ]]),
+            ['a', 'd', 'e', 'f'],
+        );
+
+        // "g" starts in the moment in which "a" gives its connection back.
+        $check(
+            'Waiting requests were not served in the order they came',
+            ['a' => 200, 'b' => 200, 'c' => 200, 'd' => 200, 'g' => 200],
+            $play(0.1, ['waitingRequests' => 4, 'deadlineMs' => 10000, 'requests' => [
+                ['name' => 'a', 'at' => 0, 'then' => 'g'],
+                ...$at(1, 'b', 'c', 'd'),
+            ]]),
+            ['a', 'b', 'c', 'd', 'g'],
+        );
+
+        $requests = [...$at(0, 'a', 'b', 'c'), ...$at(300, 'd')];
+        $check(
+            'Draining did not refuse the waiting requests, or cut off the sent one',
+            ['b' => $stopping, 'c' => $stopping, 'd' => $stopping, 'a' => 200],
+            $play(0.8, ['waitingRequests' => 2, 'deadlineMs' => 10000, 'requests' => $requests, 'end' => ['at' => 200, 'drain' => true]]),
+            ['a'],
+        );
+        $check(
+            'Stopping did not end every request',
+            ['b' => $stopping, 'c' => $stopping, 'a' => 'Authoritative database result unavailable.', 'd' => $stopping],
+            $play(0.8, ['waitingRequests' => 2, 'deadlineMs' => 10000, 'requests' => $requests, 'end' => ['at' => 200]]),
+            ['a'],
+        );
+        $check(
+            'Refusing the waiting requests did not leave the pool open',
+            ['b' => 'Refused by the script.', 'c' => 'Refused by the script.', 'a' => 200, 'd' => 200],
+            $play(0.8, ['waitingRequests' => 2, 'deadlineMs' => 10000, 'requests' => $requests, 'end' => ['at' => 200, 'refuse' => true]]),
+            ['a', 'd'],
+        );
     }
 }

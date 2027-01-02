@@ -129,24 +129,15 @@ Seen before and not reproduced:
 - Frontend coverage run 45653910522: four `waitFor` failures in three files. CI runs
   the suite unshuffled, so the principal leak fixed in batch three does not explain
   them.
-- The registry's load smoke: `lookup failed for load-057: HTTP 503` in two of three
-  full runner-image release runs (four isolated runs passed) and, for `load-033`, in
-  GitHub runs 51259638383 and 53140959104, for `load-034` in run 52151113292, and "Registry workload
-  generated an unbounded request backlog." or "Normal latency exceeded release
-  threshold." at a host load of about 7.5. In run 53232515947 a lookup got "Database request
-  capacity exhausted." after 2 ms with 24 requests open: `DatabasePool::request()` refuses at
-  once when all its connections are busy. To do: a request waits for a free connection
-  until its own deadline, in a queue with a limit.
+- The registry's load smoke: "Normal latency exceeded release threshold." at a host load
+  of about 7.5. The normal phase sends 17 heartbeats in its ten seconds, so their p95 is
+  the slowest of them, and a single commit that takes more than a second fails the run. To
+  do: a phase long enough for a percentile.
 - `ApplicationInventoryTest::testInterruptedCollectionReturnsSignalAndCleansOwnedResources`
   (interrupt) left its staging folder in `tooling-runner-image` of run 53263348596.
-- "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
-  second at a load of 8.6; reruns passed.
-- "In-flight capacity write failed." in the same contract, in `registry-quality (release)`
-  of the scheduled run 51565458766. The write had 500 ms, of which the test itself held
-  250. It has two seconds since, and the message names the status.
-- "Native TLS registry never became ready." within 15 seconds in the same contract, in
-  `registry-quality (release)` of run 51498627214. The run kept no server log; the
-  contract prints the end of both logs since.
+- "Native TLS registry never became ready." within 15 seconds in the registry's HTTP
+  contract, in `registry-quality (release)` of run 51498627214. The run kept no server
+  log; the contract prints the end of both logs since.
 - "Actual application worker check ready failed" in `worker-chromium` of run 51508389820.
   The execution unit stopped because its control unit was already draining, and the drill
   kept only the execution unit's log. It keeps both since. The same image passed the drill

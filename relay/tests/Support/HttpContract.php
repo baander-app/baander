@@ -168,7 +168,11 @@ final class HttpContract
 
     private function socket(int $port): mixed
     {
-        $context = stream_context_create(['ssl' => $this->tls + ['peer_name' => 'api.registry.baander.app', 'verify_peer' => true, 'verify_peer_name' => true]]);
+        $context = stream_context_create([
+            // A second write leaves at once instead of after the acknowledgement of the first.
+            'socket' => ['tcp_nodelay' => true],
+            'ssl' => $this->tls + ['peer_name' => 'api.registry.baander.app', 'verify_peer' => true, 'verify_peer_name' => true],
+        ]);
         $socket = @stream_socket_client('tls://127.0.0.1:' . $port, $code, $error, 3, STREAM_CLIENT_CONNECT, $context);
         self::check(is_resource($socket), 'Disposable TLS connection failed: ' . $error);
         stream_set_timeout($socket, 3);
@@ -180,14 +184,27 @@ final class HttpContract
      */
     private function raw(string $wire): array
     {
-        $socket = $this->socket($this->port);
+        return $this->send($wire, $this->port) |> $this->answer(...);
+    }
+
+    /** Returns the connection with its request sent and the answer still to read. */
+    private function send(string $wire, int $port): mixed
+    {
+        $socket = $this->socket($port);
+        while ($wire !== '') {
+            $written = fwrite($socket, $wire);
+            self::check($written !== false && $written > 0, 'Raw TLS request write failed.');
+            $wire = substr($wire, $written);
+        }
+        return $socket;
+    }
+
+    /**
+     * @return array{int,array<string,mixed>}
+     */
+    private function answer(mixed $socket): array
+    {
         try {
-            $remaining = $wire;
-            while ($remaining !== '') {
-                $written = fwrite($socket, $remaining);
-                self::check($written !== false && $written > 0, 'Raw TLS request write failed.');
-                $remaining = substr($remaining, $written);
-            }
             $response = '';
             while (!feof($socket)) {
                 $chunk = fread($socket, 65536);
@@ -337,9 +354,10 @@ final class HttpContract
     /**
      * @return array{int,Process}
      */
-    private function graceful(int $grace, string $name, ?int $deadline = 1000, ?int $databaseDeadline = 500, string $log = 'api.log'): array
+    private function graceful(int $grace, string $name, ?int $deadline = 1000, ?int $databaseDeadline = 500, string $log = 'api.log', int $sessions = 64): array
     {
         $config = $this->config;
+        $config['api']['maximumSessions'] = $sessions;
         $port = Runtime::port();
         $config['api']['port'] = $port;
         $config['api']['shutdownGraceMs'] = $grace;
@@ -428,6 +446,7 @@ final class HttpContract
             $this->statePath,
             self::json([
                 'delay' => 0,
+                'holdWrites' => false,
                 'hangSchema' => false,
                 'readinessDelay' => 0,
                 'malformedReadiness' => false,
@@ -615,7 +634,7 @@ final class HttpContract
         $this->noSecrets(file_get_contents($d . '/api.log'));
         $this->noSecrets(file_get_contents($d . '/rqlite.log'));
         echo "PASS: native TLS API enrollment, owner replay, concurrent ownership, malformed JSON/wire types, "
-            . "unchanged snapshots, secret exclusion, bounds, rate/pool limits, uncertain commits, transient readiness "
+            . "unchanged snapshots, secret exclusion, bounds, rate limits, waiting requests, uncertain commits, transient readiness "
             . "failures that keep lookups open, schema recovery without a readiness request, "
             . "outage, deadlines, shutdown during a schema write or readiness probe, and graceful/forced shutdown.\n";
     }
@@ -1208,31 +1227,7 @@ final class HttpContract
         $this->change(['delay' => 0]);
         $process->signal(SIGTERM);
         self::check($process->wait(3) === 0, 'Default-budget instance did not stop.');
-        // The default two-second budget leaves the writes time to commit on a slow disk after the delay.
-        [$port, $process] = $this->graceful(3000, 'capacity', null, null);
-        $this->change(['delay' => 0.5, 'arrivals' => 0]);
-        $writes = [];
-        foreach (['capacity-0', 'capacity-1'] as $publicId) {
-            $body = self::json(array_replace($registration, ['publicId' => $publicId]));
-            $writes[] = $this->async($body, $port);
-        }
-        $this->waitState(static fn(array $state): bool => $state['arrivals'] >= 2);
-        $result = $this->request('GET', '/api/servers/server-one', port: $port);
-        self::check($result[0] === 503 && ($result[2]['retry-after'] ?? null) === '1', 'Saturated pool accepted lookup.');
-        $result = $this->request('GET', '/ready', port: $port);
-        self::check($result[0] === 503 && ($result[2]['retry-after'] ?? null) === '1', 'Saturated pool answered readiness.');
-        foreach ($writes as $write) {
-            $result = $this->await($write);
-            self::check($result[0] === 200, 'In-flight capacity write failed with status ' . $result[0] . '.');
-        }
-        $this->change(['delay' => 0, 'arrivals' => 0]);
-        self::check(
-            $this->request('GET', '/api/servers/server-one', port: $port)[0] === 200,
-            'Pool did not recover, or saturated readiness closed lookups.',
-        );
-        self::check($this->request('GET', '/ready', port: $port)[0] === 200, 'Readiness did not recover after saturation.');
-        $process->signal(SIGTERM);
-        self::check($process->wait(3) === 0, 'Capacity instance did not stop.');
+        $this->waitingRequests($registration);
         [$port, $process] = $this->graceful(500, 'deadline', 100);
         $this->change(['delay' => 0.3, 'arrivals' => 0]);
         $start = microtime(true);
@@ -1257,13 +1252,15 @@ final class HttpContract
         $this->ready($port, failure: 'Deadline instance did not recover.');
         $process->signal(SIGTERM);
         self::check($process->wait(2) === 0, 'Deadline instance did not stop.');
-        [$port, $process] = $this->graceful(1000, 'drain');
+        // The default two-second budget leaves the write time to commit on a slow disk after the delay.
+        [$port, $process] = $this->graceful(3000, 'drain', null, null);
         $this->change(['delay' => 0.25, 'arrivals' => 0]);
         $drainedRegistration = array_replace($registration, ['publicId' => 'drained-commit']);
         $write = $this->async(self::json($drainedRegistration), $port);
         $this->waitState(static fn(array $state): bool => $state['arrivals'] > 0);
         $process->signal(SIGTERM);
-        self::check($this->await($write)[0] === 200, 'Graceful drain lost committed response.');
+        $result = $this->await($write);
+        self::check($result[0] === 200, 'Graceful drain lost committed response, with status ' . $result[0] . '.');
         self::check($process->wait(3) === 0, 'Graceful drain did not stop.');
         $this->change(['delay' => 0]);
         self::check($this->request('GET', '/api/servers/drained-commit')[0] === 200, 'Drained commit unavailable.');
@@ -1302,6 +1299,102 @@ final class HttpContract
         stream_set_timeout($pending, 1);
         self::check(fread($pending, 1) === '' && feof($pending), 'Shutdown retained incomplete session.');
         fclose($pending);
+    }
+
+    /**
+     * Requests that find both database connections taken by writes, which the proxy holds until
+     * it is told to go on. A budget of five seconds for the database leaves the writes time to
+     * commit on a slow disk afterwards.
+     *
+     * @param array<string,mixed> $registration
+     */
+    private function waitingRequests(array $registration): void
+    {
+        $get = static fn(string $target): string => "GET {$target} HTTP/1.1\r\nHost: api.registry.baander.app\r\n\r\n";
+        $lookup = $get('/api/servers/server-one');
+        $hold = function (int $port, string ...$names) use ($registration): array {
+            $this->change(['holdWrites' => true, 'arrivals' => 0]);
+            $writes = [];
+            foreach ($names as $name) {
+                $body = self::json(array_replace($registration, ['publicId' => $name]));
+                $writes[] = $this->async($body, $port);
+            }
+            $this->waitState(static fn(array $state): bool => $state['arrivals'] >= count($names));
+            return $writes;
+        };
+        $commit = function (array $writes): void {
+            $this->change(['holdWrites' => false]);
+            foreach ($writes as $write) {
+                $status = $this->await($write)[0];
+                self::check($status === 200, 'In-flight capacity write failed with status ' . $status . '.');
+            }
+        };
+        $refused = static fn(string $reason): array => [503, ['error' => $reason]];
+
+        // Half of the eight sessions may use the database: two hold its connections, two wait.
+        [$port, $process] = $this->graceful(5000, 'capacity', 10000, 5000, sessions: 8);
+        $writes = $hold($port, 'capacity-0', 'capacity-1');
+        $waiting = [$this->send($lookup, $port), $this->send($get('/ready'), $port)];
+        [$status, $body, $headers] = $this->request('GET', '/api/servers/server-one', port: $port);
+        self::check(
+            [$status, $body] === $refused('Database request capacity exhausted.') && ($headers['retry-after'] ?? null) === '1',
+            'A full queue accepted a lookup.',
+        );
+        self::check($this->request('GET', '/health', port: $port)[0] === 200, 'A full queue broke liveness.');
+        $commit($writes);
+        [[$status, $body], $ready] = array_map($this->answer(...), $waiting);
+        self::check($status === 200 && $body['data']['publicId'] === 'server-one', 'A lookup was refused instead of waiting for a connection.');
+        self::check($ready === [200, ['data' => ['ready' => true]]], 'Readiness was refused instead of waiting for a connection.');
+
+        // The queue has room for two: the last two lookups fit only when all three clients before
+        // them have lost their place.
+        $writes = $hold($port, 'capacity-0', 'capacity-1');
+        $left = array_replace($registration, ['publicId' => 'left-the-queue']);
+        $body = self::json($left);
+        $wire = "POST /api/servers/register HTTP/1.1\r\nHost: api.registry.baander.app\r\nContent-Length: " . strlen($body) . "\r\n";
+        foreach ($this->headers('POST', '/api/servers/register', $body, true) as $name => $value) {
+            $wire .= $name . ': ' . $value . "\r\n";
+        }
+        foreach ([$wire . "\r\n" . $body, $lookup, $get('/ready')] as $request) {
+            $this->send($request, $port) |> fclose(...);
+            // An answered request shows that the server has seen the one before it leave.
+            self::check($this->request('GET', '/health', port: $port)[0] === 200, 'A client that left the queue broke liveness.');
+        }
+        $waiting = [$this->send($lookup, $port), $this->send($lookup, $port)];
+        // Bytes after the request, in a TLS record of their own, do not end the wait.
+        foreach ($waiting as $socket) {
+            self::check(fwrite($socket, 'x') === 1, 'Raw TLS request write failed.');
+        }
+        // An answered request shows that the two before it have been read.
+        self::check($this->request('GET', '/health', port: $port)[0] === 200, 'Waiting requests broke liveness.');
+        $commit($writes);
+        foreach ($waiting as $socket) {
+            self::check($this->answer($socket)[0] === 200, 'A client that left kept its place in the queue, or one that stayed lost it.');
+        }
+        self::check(HttpProxy::state($this->statePath)['arrivals'] === 2, 'The write of a client that left the queue was sent.');
+        self::check($this->request('GET', '/api/servers/left-the-queue', port: $port)[0] === 404, 'A client that left the queue was registered.');
+
+        // The readiness answer arrives first and would pass its connection on to the lookup.
+        $this->change(['malformedReadiness' => true, 'readinessDelay' => 0.4]);
+        $writes = $hold($port, 'capacity-0');
+        $ready = $this->send($get('/ready'), $port);
+        $this->waitState(static fn(array $state): bool => $state['arrivals'] >= 2);
+        $waiting = $this->send($lookup, $port);
+        self::check($this->answer($ready)[0] === 503, 'Malformed readiness accepted.');
+        self::check($this->answer($waiting) === $refused('Registry schema is not ready.'), 'A waiting lookup passed the closed readiness gate.');
+        $commit($writes);
+        $this->change(['malformedReadiness' => false, 'readinessDelay' => 0]);
+        $this->ready($port);
+
+        $writes = $hold($port, 'capacity-0', 'capacity-1');
+        $waiting = [$this->send($lookup, $port), $this->send($get('/ready'), $port)];
+        self::check($this->request('GET', '/health', port: $port)[0] === 200, 'Waiting requests broke liveness.');
+        $process->signal(SIGTERM);
+        foreach ($waiting as $socket) {
+            self::check($this->answer($socket) === $refused('Registry is shutting down.'), 'Shutdown did not answer a waiting request.');
+        }
+        $commit($writes);
+        self::check($process->wait(3) === 0, 'Capacity instance did not stop.');
     }
 
     /**

@@ -72,13 +72,17 @@ final class HttpProxy
                             $drop = $state['armed'];
                             $state['armed'] = false;
                         }
-                        if ($state['delay'] > 0) {
+                        if ($state['delay'] > 0 || $state['holdWrites']) {
                             ++$state['arrivals'];
                         }
                     },
                 );
                 if (str_contains($body, 'INSERT INTO registries') && $state['delay'] > 0) {
                     usleep((int) ($state['delay'] * 1000000));
+                }
+                while (str_contains($body, 'INSERT INTO registries') && $state['holdWrites']) {
+                    usleep(10000);
+                    $state = self::state($config['state']);
                 }
                 if ($schema && $state['hangSchema']) {
                     // Held until the contract releases it, then dropped unanswered.
@@ -138,7 +142,8 @@ final class HttpProxy
                         $response->close();
                         return;
                     }
-                    if ($state['malformedReadiness'] && $readiness) {
+                    // Read now, because a probe that was held may outlast the fault.
+                    if ($readiness && self::state($config['state'])['malformedReadiness']) {
                         $corrupted = json_decode($payload, true, 64, JSON_THROW_ON_ERROR);
                         $corrupted['results'][1] = ['types' => ['public_id' => 'text']];
                         $payload = json_encode($corrupted, JSON_THROW_ON_ERROR);

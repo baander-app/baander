@@ -70,12 +70,13 @@ These are registry endpoints, independent of the application endpoints with the
 same names. Probe with the configured TLS hostname and trusted CA. Do not disable
 certificate verification to make a health check pass.
 
-A readiness probe cannot switch the registry off. When `GET /ready` fails because the
-database pool is busy, the read ran out of time or the connection failed, it answers
-`503` and the registry keeps serving. When rqlite itself reports a schema checksum or
-registry columns that differ from what the API expects, registration and lookup
-answer `503` until the schema matches again. The API checks again every second and
-reopens by itself; it does not need a monitor to call `/ready`.
+A readiness probe cannot switch the registry off. When `GET /ready` fails because
+too many requests already wait for the database, the read ran out of time or the
+connection failed, it answers `503` and the registry keeps serving. When rqlite
+itself reports a schema checksum or registry columns that differ from what the API
+expects, registration and lookup answer `503` until the schema matches again. The
+API checks again every second and reopens by itself; it does not need a monitor to
+call `/ready`.
 
 If the API is alive but unready, inspect the API log, then database reachability,
 TLS and credentials, then voter membership and available quorum. The API logs one
