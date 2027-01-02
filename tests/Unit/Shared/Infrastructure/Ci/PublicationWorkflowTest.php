@@ -1065,7 +1065,7 @@ SH;
     {
         $projectDir = dirname(__DIR__, 5);
         $pullRequestWorkflows = array_filter(self::documents($projectDir), static fn(array $entry, string $path): bool => str_starts_with($path, '.github/workflows/') && isset($entry['document']['on']['pull_request']), ARRAY_FILTER_USE_BOTH) |> array_keys(...);
-        self::assertSame(['.github/workflows/android-emulator.yml', '.github/workflows/audio-core.yml', '.github/workflows/client-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/qt-media-cross.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
+        self::assertSame(['.github/workflows/android-emulator.yml', '.github/workflows/audio-core.yml', '.github/workflows/client-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/qt-packages.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
         foreach ($pullRequestWorkflows as $path) {
             foreach ($this->workflow(basename($path))['jobs'] as $jobName => $job) {
                 $matrix = $job['strategy']['matrix']['include'][0] ?? [];
@@ -1801,6 +1801,9 @@ SH;
     public function testTheQtPackagesAreBuiltOnEachSystemAndOnlyATagReachesTheSigningSecrets(): void
     {
         $workflow = $this->workflow('qt-packages.yaml');
+        $paths = $workflow['on']['push']['paths'];
+        self::assertSame($paths, $workflow['on']['pull_request']['paths']);
+        self::assertSame(['ui/qt/**', 'packages/baander-client-core/**', 'docker/ffmpeg/**'], array_intersect(['src/**', 'ui/qt/**', 'packages/baander-client-core/**', 'docker/ffmpeg/**'], $paths) |> array_values(...));
         ['desktop' => $desktop, 'media-prefix' => $prefix, 'build-linux-rpm' => $rpm, 'publish-release' => $publish] = $workflow['jobs'];
         $targets = array_column($desktop['strategy']['matrix']['include'], null, 'target');
         self::assertSame(['windows-x86_64', 'macos-arm64', 'macos-x86_64'], array_keys($targets));

@@ -1,7 +1,8 @@
 name: Qt client packages
 
-# Builds, tests and packages the Qt client on Windows and on Macs with an Apple or an Intel chip. Each target
-# offers its packages for a few days, named after the run and the commit.
+# Builds, tests and packages the Qt client on Windows and on Macs with an Apple or an Intel chip, on every change to
+# it. On master each target offers its packages for a few days, named after the run and the commit. Pushes that come
+# while a run is under way share the next one, which builds the newest.
 #
 # On a `v<major>.<minor>.<patch>[-pre]` tag (or a run by hand that names an existing tag) the packages carry that
 # version, the RPMs of the Linux TV box join them, and all go to a GitHub release with SHA256SUMS.txt. Tags
@@ -9,9 +10,32 @@ name: Qt client packages
 # ui/qt/README.md for the tags and the secrets.
 
 on:
+    # Everything that a target builds from. GitHub does not compare paths for a tag.
     push:
-        tags:
-            - 'v*'
+        branches: [ master ]
+        tags: [ 'v*' ]
+        paths:
+            - 'ui/qt/**'
+            - '!ui/qt/README.md'
+            - 'ui/book-view/dist/**'
+            - 'ui/design-tokens/build/qml/**'
+            - 'packages/baander-client-core/**'
+            - 'packages/baander-audio-core/**'
+            - 'tests/Fixtures/LiveUpdates/**'
+            - 'docker/ffmpeg/**'
+            - '.github/workflows/qt-packages.yaml'
+    pull_request:
+        types: [ opened, synchronize, reopened ]
+        paths:
+            - 'ui/qt/**'
+            - '!ui/qt/README.md'
+            - 'ui/book-view/dist/**'
+            - 'ui/design-tokens/build/qml/**'
+            - 'packages/baander-client-core/**'
+            - 'packages/baander-audio-core/**'
+            - 'tests/Fixtures/LiveUpdates/**'
+            - 'docker/ffmpeg/**'
+            - '.github/workflows/qt-packages.yaml'
     workflow_dispatch:
         inputs:
             tag:
@@ -370,7 +394,8 @@ jobs:
                 run: python3 docker/ffmpeg/qt-media-check.py --prefix "$QT_MEDIA_CACHE_PREFIX"
 
             -   name: Save the media libraries
-                if: env.RELEASE != 'true' && github.event_name != 'pull_request' && steps.media.outputs.cache-hit != 'true'
+                # Nobody but the pull request could read what it saves.
+                if: env.RELEASE != 'true' && github.event_name != 'pull_request' && steps.media.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ui/qt/build/qt-media
@@ -402,7 +427,7 @@ jobs:
 
             -   name: Save the compiler cache
                 # Also after errors, because the next try compiles what was right.
-                if: ${{ !cancelled() && env.RELEASE != 'true' && github.event_name != 'pull_request' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
+                if: ${{ !cancelled() && env.RELEASE != 'true' && github.event_name != 'pull_request' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ui/qt/build/ccache

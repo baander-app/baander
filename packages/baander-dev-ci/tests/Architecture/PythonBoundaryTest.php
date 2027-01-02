@@ -85,7 +85,6 @@ final class PythonBoundaryTest extends TestCase
 
     private const array MEDIA_PREFIX_CALLERS = [
         'docker/ffmpeg/qt-media-check.sh',
-        '.github/workflows/qt-media-cross.yaml',
         '.github/workflows/qt-packages.yaml',
     ];
 
@@ -152,7 +151,7 @@ final class PythonBoundaryTest extends TestCase
         yield 'Audio-core FLAC test script' => ['packages/baander-audio-core/tests/flac-reference.sh', 'python3 -c "print(1)"'];
         yield 'Other Python in the FFmpeg image sources' => ['docker/ffmpeg/tools/probe.py', 'print("ready")'];
         yield 'Python in the image media prefix build' => ['docker/ffmpeg/qt-media-build.sh', "python3 - \"\$PREFIX\" <<'PY'\nimport re\nPY\n"];
-        yield 'Inline Python in the native build workflow' => ['.github/workflows/qt-media-cross.yaml', 'run: python3 -c "print(1)"'];
+        yield 'Inline Python in the native build workflow' => ['.github/workflows/qt-packages.yaml', 'run: python3 -c "print(1)"'];
         yield 'Inline Python in an upstream reference' => ['packages/tsduck-php-ffi/src/FFI/Symbols.php', '<?php $argv = ["python3", "-c", "import tsduck"];'];
     }
 
@@ -187,7 +186,7 @@ final class PythonBoundaryTest extends TestCase
         yield 'Native media build' => ['docker/ffmpeg/build-qt-media-native.py', 'print("ready")'];
         yield 'Media prefix check' => ['docker/ffmpeg/qt-media-check.py', 'print("ready")'];
         yield 'Check wrapper' => ['docker/ffmpeg/qt-media-check.sh', 'exec "$python" "$script_dir/qt-media-check.py" "$@"'];
-        yield 'Native build workflow' => ['.github/workflows/qt-media-cross.yaml', 'run: python3 docker/ffmpeg/build-qt-media-native.py --prefix out'];
+        yield 'Native build workflow' => ['.github/workflows/qt-packages.yaml', 'run: python3 docker/ffmpeg/build-qt-media-native.py --prefix out'];
     }
 
     #[DataProvider('mediaPrefixExceptions')]

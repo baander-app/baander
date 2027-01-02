@@ -13,7 +13,6 @@ on:
             - Android emulator
             - Audio Core
             - Build FFmpeg Image
-            - Qt Media Prefix (macOS / Windows)
             - Qt client packages
         types: [ completed ]
         branches: [ master ]
@@ -46,8 +45,6 @@ jobs:
                         coverage-frontend-
                         gradle-checks-
                         gradle-emulator-
-                        install-qt-action-
-                        msys2-pkgs-
                         qt-compiler-cache-
                         qt-macos-arm64-compiler-cache-
                         qt-macos-x86_64-compiler-cache-

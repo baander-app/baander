@@ -84,7 +84,7 @@ The last run that passed every job is 53160578558 on `f132a165a` (2027-01-01). O
   `ffmpeg.yaml` has published it there.
 - `registry.opensuse.org` deletes Tumbleweed images after about eleven weeks, so the
   build `20261229.37.417` that `qt-client-quality`, `android-client-quality`,
-  `client-core.yml` and `qt-release.yaml` pin has to be renewed or mirrored before the
+  `client-core.yml` and `qt-packages.yaml` pin has to be renewed or mirrored before the
   middle of March 2027.
 - No GitHub run has shown yet that `prune-caches.yaml` deletes the older cache entries and
   that `qt-media-prefix` builds a missing media prefix on a hosted runner.

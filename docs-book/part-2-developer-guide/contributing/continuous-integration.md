@@ -389,7 +389,7 @@ The Qt client links an FFmpeg and a libmpv that `docker/ffmpeg/Dockerfile` build
 `qt-media-dist` stage. GitHub may evict the finished prefix at any time, so the job
 `qt-media-prefix` puts it in place before `qt-client-quality` starts. Its steps are in the
 composite action `.github/actions/qt-media-prefix`, which `ffmpeg.yaml` and the Linux job
-of `qt-release.yaml` use as well:
+of `qt-packages.yaml` use as well:
 
 1. Restore the prefix. On Forgejo the job has fetched the package before this step.
 2. When it is missing, build the stage. On a hosted runner that takes 52 to 82 minutes:
@@ -424,22 +424,23 @@ Sizes from runs between 29 December 2026 and 2 January 2027:
 | --- | --- | --- |
 | `buildkit-cache-backend-` | `ci.yaml` | 1.48 GB |
 | `gradle-checks-` | `ci.yaml` | about 0.6 GB (estimated) |
-| `msys2-pkgs-` | The MSYS2 action in `qt-media-cross.yaml` and `qt-release.yaml` | 0.42 GB |
-| `install-qt-action-` | The Qt action in `qt-media-cross.yaml` and `qt-release.yaml` | 0.39 GB |
 | `yarn-cache-frontend-` | `ci.yaml` | 0.34 GB |
 | `gradle-emulator-` | `android-emulator.yml` | 0.24 GB |
 | `bac-flac-testbench-` | `audio-core.yml` | 0.20 GB |
 | `qt-compiler-cache-` | `ci.yaml` | 0.13 GB |
 | `qt-media-ffmpeg-` | `ci.yaml`, `ffmpeg.yaml` | 0.06 GB |
-| `qt-media-windows-x86_64-` | `qt-media-cross.yaml`, `qt-release.yaml` | 0.03 GB |
-| `qt-media-macos-arm64-` | `qt-media-cross.yaml`, `qt-release.yaml` | 0.02 GB |
+| `qt-windows-compiler-cache-` | `qt-packages.yaml` | 0.12 GB |
+| `qt-macos-arm64-compiler-cache-` | `qt-packages.yaml` | 0.12 GB |
+| `qt-macos-x86_64-compiler-cache-` | `qt-packages.yaml` | about 0.12 GB (estimated) |
+| `qt-media-windows-x86_64-` | `qt-packages.yaml` | 0.03 GB |
+| `qt-media-macos-arm64-`, `qt-media-macos-x86_64-` | `qt-packages.yaml` | 0.02 GB each |
 | `bac-flac-reference-` | `audio-core.yml` | 0.003 GB |
 | `coverage-backend-`, `coverage-frontend-` | `ci.yaml` | Under 1 KB |
-| **Total** | | **About 3.9 GB** |
+| **Total** | | **About 3.5 GB** |
 
 After a change of the `Dockerfile`, the old and the new BuildKit entry lie beside each
-other until the clean-up, which makes 5.4 GB. If every entry had a second copy at the same
-time, it would be 7.8 GB.
+other until the clean-up, which makes 5 GB. If every entry had a second copy at the same
+time, it would be 7 GB.
 
 Two rules keep the clean-up correct, and `PublicationWorkflowTest` checks both. Every name
 that a workflow saves is in `CACHE_NAMES`, those of third-party actions included. No name
