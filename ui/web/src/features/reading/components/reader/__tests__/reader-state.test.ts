@@ -154,6 +154,31 @@ describe('the way back after a jump', () => {
     expect(goBack()(back)).toBe(back)
   })
 
+  it('shows the page as large as it was and at the same place, whatever a find has enlarged', () => {
+    const wide = { left: 800, right: 9200, line: 4050, lineHeight: 50 }
+    const narrow = { ...wide, right: 3000 }
+    const fitted = after(reader(PHONE, 12, 100), goToFind(20), showFind(20, [1000, 4000, 1400, 4050], narrow))
+    expect(fitted.view.zoom).toBeGreaterThan(2)
+    expect(goBack()(fitted).view).toEqual(reader(PHONE, 12, 100).view)
+
+    const enlarged = after(reader(PHONE, 12, 100), zoomTo(3, { x: 100, y: 200 }, { x: 100, y: 200 }))
+    const away = after(enlarged, goToPage(60), zoomTo(1, { x: 0, y: 0 }, { x: 0, y: 0 }))
+    expect(goBack()(away)).toMatchObject({ page: 12, view: enlarged.view })
+  })
+
+  it('leads to the same place in pages that follow each other, also on a stage of another width', () => {
+    const upperEdge = (state: ReaderState) => pointOnPage(state, 12, { x: 0, y: 0 }).y
+    const read = after(reader(PHONE, 12, 100), chooseLayout('scroll'), dragPage({ x: 0, y: -200 }))
+    const away = goToPage(60)(read)
+    expect(goBack()(away).scroll).toMatchObject({ top: read.scroll.top, isOrdered: true })
+    const wider = after(away, resizeStage({ width: 500, height: 700 }), goBack())
+    expect(wider.page).toBe(read.page)
+    // Less than half a pixel of the page apart.
+    expect(Math.abs(upperEdge(wider) - upperEdge(read))).toBeLessThan(5)
+    // In pages that turn the one that was left is shown.
+    expect(after(away, chooseLayout('one'), goBack())).toMatchObject({ page: read.page, view: { zoom: 1 } })
+  })
+
   it('leads through several jumps, the last one first', () => {
     const jumped = after(reader(PHONE, 12, 100), goToPage(60), pressKey('End'), pressKey('Home'))
     expect([1, 2, 3].map(count => after(jumped, ...Array.from({ length: count }, () => goBack())).page)).toEqual([100, 60, 12])

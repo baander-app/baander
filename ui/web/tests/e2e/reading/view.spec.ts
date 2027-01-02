@@ -71,8 +71,18 @@ test('leads from an enlarged page to the fitted one with Escape, before it leave
   const fitted = await restingBox(picture(page, 4))
   await page.keyboard.press('+')
   await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeGreaterThan(fitted.width * 1.2)
-  // It is for a finger, which has no Escape key.
-  await expect(button(page, 'Back to the page')).toHaveCount(0)
+  // A mouse finds the way back with the bars, and a finger also without them.
+  const whole = button(page, 'Whole page')
+  await expect(whole).toHaveCSS('opacity', '1')
+  await expect(reader(page)).toHaveAttribute('data-rested', 'true', { timeout: 6000 })
+  await expect(whole).toHaveCSS('opacity', '0')
+  await wake(page)
+  await whole.click()
+  await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeCloseTo(fitted.width, 0)
+  await expect(whole).toHaveCount(0)
+
+  await page.keyboard.press('+')
+  await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeGreaterThan(fitted.width * 1.2)
   await page.keyboard.press('Escape')
   await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeCloseTo(fitted.width, 0)
   await expect(reader(page)).toBeVisible()
@@ -236,15 +246,29 @@ test.describe('by touch', () => {
     expect(at.height).toBeGreaterThan(12)
     expect(Math.abs(at.y + at.height / 2 - PHONE.height / 2)).toBeLessThan(20)
 
+    // It stands beside the way back to page 2, and the finds below both.
+    const [whole, back] = [button(page, 'Whole page'), button(page, 'Back to page 2')]
+    const [out, before, finds] = [await box(whole), await box(back), await box(page.getByRole('group', { name: 'Finds' }))]
+    expect(out.height).toBe(44)
+    expect(before.y).toBe(out.y)
+    expect(before.x).toBeGreaterThan(out.x + out.width)
+    expect(finds.y).toBeGreaterThan(out.y + out.height)
     // The button stays when the bars go.
     await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
-    const back = button(page, 'Back to the page')
-    await expect(back).toHaveCSS('opacity', '1')
-    expect((await box(back)).height).toBe(44)
-    await back.click()
+    await expect(whole).toHaveCSS('opacity', '1')
+    await whole.tap()
     await expect.poll(async () => (await restingBox(picture(page, 4))).width).toBeCloseTo(fitted.width, 0)
-    await expect(back).toHaveCount(0)
+    await expect(whole).toHaveCount(0)
     await expect(announced(page)).toHaveText('Page 4 of 12')
+
+    // The way back shows the page where the search began as it was.
+    await wake(page)
+    await button(page, 'Next find').tap()
+    await expect(announced(page)).toHaveText('Page 9 of 12')
+    await expect(whole).toBeVisible()
+    await back.tap()
+    await expect(announced(page)).toHaveText('Page 2 of 12')
+    await expect.poll(async () => (await restingBox(picture(page, 2))).width).toBeCloseTo(fitted.width, 0)
   })
 
   for (const [place, viewport] of Object.entries({ 'a phone': PHONE, 'a tablet': { width: 820, height: 1180 } })) {

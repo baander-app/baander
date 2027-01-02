@@ -452,7 +452,7 @@ test.describe('by touch', () => {
     const width = () => page.evaluate(() => document.querySelector('iframe')!.getBoundingClientRect().width)
     const whole = await width()
     await doubleTap(page, 195, 420)
-    const back = page.getByRole('button', { name: 'Back to the page' })
+    const back = page.getByRole('button', { name: 'Whole page' })
     await expect(back).toBeVisible()
     await expect.poll(async () => await width() / whole).toBeCloseTo(2.5, 1)
     await expect(reader(page)).toHaveAttribute('data-rested', 'true')

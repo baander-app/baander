@@ -661,11 +661,11 @@ it('keeps its bars away while a picture is enlarged, and leads back with a butto
   say({ type: 'enlarged', part: 'picture' })
   expect(region).toHaveAttribute('data-rested')
   expect(screen.getByText('The picture is enlarged')).toBeInTheDocument()
-  fireEvent.click(button('Back to the page'))
+  fireEvent.click(button('Whole page'))
   expect(engine().sent('key').at(-1)).toMatchObject({ key: 'Escape' })
   say({ type: 'enlarged', part: null })
   expect(region).not.toHaveAttribute('data-rested')
-  expect(screen.queryByRole('button', { name: 'Back to the page' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Whole page' })).toBeNull()
 
   say({ type: 'enlarged', part: 'table' })
   const keys = engine().sent('key').length

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { DEFAULT_LOOK, nextSize, useBookLook } from '@/features/books/stores/book-look-store'
 import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
@@ -195,6 +195,8 @@ export function IssueReader({
   const [asText, setAsText] = useState(false)
   const { look: { size: textSize }, chooseLook } = useBookLook()
   const text = useRef<HTMLDivElement>(null)
+  const wayOn = useRef<HTMLDivElement>(null)
+  const { height: wayOnHeight } = useSize(wayOn)
   const { spoken, speak } = useSpoken()
   const coversPages = useSize(reader).width < WIDE_READER
   const focusPages = () => reader.current?.focus({ preventScroll: true })
@@ -429,6 +431,7 @@ export function IssueReader({
       data-rested={hidden || undefined}
       data-paper={view.paper}
       data-panel-covers={coversPages || undefined}
+      style={{ '--way-on': `${wayOnHeight}px` } as CSSProperties}
     >
       <Pages inert={panel.tab !== null && coversPages} {...pointer}>
         {/* The text says the same words. */}
@@ -528,6 +531,7 @@ export function IssueReader({
             />
           )}
           <WayOn
+            ref={wayOn}
             issue={issue}
             returnPage={isNarrow ? back : null}
             previous={shown.includes(1) ? issue.previous : null}

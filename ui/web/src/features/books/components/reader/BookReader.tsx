@@ -530,7 +530,7 @@ export function BookReader({
           }}
         />
         <SpokenText spoken={spoken} />
-        {enlarged && <Shrink variant="secondary" onClick={shrink}>Back to the page</Shrink>}
+        {enlarged && <Shrink variant="secondary" onClick={shrink}>Whole page</Shrink>}
         {lost.isLost && (
           <Failure role="alert">
             <Reason>This part of the book could not be loaded.</Reason>

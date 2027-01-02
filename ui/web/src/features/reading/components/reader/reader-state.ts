@@ -31,8 +31,8 @@ import {
 } from './reader-thresholds'
 import type { Box } from './word-selection'
 
-/** A page that a jump left. */
-interface LeftPage {
+/** A page that a jump left, with the part of it that was in sight. */
+interface LeftPage extends Pick<ReaderState, 'stage' | 'layout' | 'view' | 'scroll'> {
   readonly page: number
   readonly turned: boolean
   /** Whether it was only looked at, as after a jump before it. */
@@ -505,6 +505,10 @@ function turnToSide(side: Side): ReaderChange {
   return state => side === sideOfNext(state) ? turnPage(1)(state) : turnPage(-1, AT_FAR_EDGE)(state)
 }
 
+const leftPage = ({ page, turned, isLook, stage, layout, view, scroll }: ReaderState): LeftPage => (
+  { page, turned, isLook, stage, layout, view, scroll }
+)
+
 /** Shows `page` without movement. Of two pages that are larger than the stage, the wanted one comes into view. */
 function openAt(state: ReaderState, page: number): ReaderState {
   const moved = { ...state, page, swipe: 0, settles: false, forward: page > state.page }
@@ -519,6 +523,16 @@ function openAt(state: ReaderState, page: number): ReaderState {
   return { ...moved, view: landed(state, isSecondPage ? AT_FAR_EDGE : AT_START) }
 }
 
+/** Shows a page as a jump has left it. In another layout it begins where every page does. */
+function openAsLeft(state: ReaderState, { page, layout, stage, view, scroll }: LeftPage): ReaderState {
+  const opened = openAt(state, page)
+  if (isScrolled({ layout }) !== isScrolled(state)) return opened
+  if (!isScrolled(state)) return { ...opened, view: seen(opened, view) }
+
+  // The stage can have another width by now.
+  return resizeStage(state.stage)({ ...opened, stage, view, scroll: { ...scroll, isOrdered: true, countedAt: scroll.top } })
+}
+
 /** Jumps to a page, and remembers the one before when it goes out of sight. */
 export function goToPage(wanted: number): ReaderChange {
   return state => {
@@ -531,7 +545,7 @@ export function goToPage(wanted: number): ReaderChange {
       ...openAt(state, page),
       turned: false,
       isLook: true,
-      jumps: [...state.jumps, { page: state.page, turned: state.turned, isLook: state.isLook }],
+      jumps: [...state.jumps, leftPage(state)],
       turnsSinceJump: 0,
       findRun: null,
     }
@@ -568,14 +582,14 @@ export function returnPage({ jumps }: ReaderState): number | null {
   return jumps.at(-1)?.page ?? null
 }
 
-/** Goes back to the page before the last jump. A place that was reported since then gives way to that page, unless that was only looked at. */
+/** Goes back to the page before the last jump, as large as it was and at the same place. A place that was reported since then gives way to that page, unless that was only looked at. */
 export function goBack(): ReaderChange {
   return state => {
     const left = state.jumps.at(-1)
     if (!left) return state
 
     return {
-      ...openAt(state, left.page),
+      ...openAsLeft(state, left),
       turned: !left.isLook && (state.turned || left.turned),
       isLook: left.isLook,
       jumps: state.jumps.slice(0, -1),

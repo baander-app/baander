@@ -865,14 +865,14 @@ bar, on Android with the system's media controls. Every client uses the values b
   navigation, and Back leads out of it. What it covers takes no focus. Full screen stands in the panel View there only
   where the browser has it.
 - One page stands alone below 880px of the reader's own width, and two stand side by side from there on,
-  with the cover alone. A member can also choose one page or two pages for every width. "Shift pairs" moves
-  the pairs by one page. A page that is wider than high always stands alone.
-- The page fits the window, or its width does. Zoom reaches 400 % of that size and keeps what lies under
-  the pointer or the fingers in its place. A double tap on words fits their column, with 4 % of the window free at each
-  side and the line under the finger in the middle; the next one leads back. On a picture, in a comic, and while the
-  words are on their way it leads to 250 %. The zoom stays when the
-  page turns. Escape leads back to the page that fits before it leaves the issue, and for a finger "Back to the page"
-  stands above the lower bar, also while the bars are away. Android's Back does the same, and ends a selection before.
+  with the cover alone. A member can also choose one page or two pages for every width. "Move pairs by one page" makes
+  other pairs of them. A page that is wider than high always stands alone.
+- The page fits the window, or its width does. Zoom reaches 400 % of that size and keeps what lies under the pointer or
+  the fingers in its place. A double tap on words fits their column, with 4 % of the window free at each side and the
+  line under the finger in the middle; the next one leads back. On a picture, in a comic, and while the words are on
+  their way it leads to 250 %. The zoom stays when the page turns. Escape leads back to the page that fits before it
+  leaves the issue, and so does "Whole page" above the lower bar, which a mouse sees with the bars and a finger also
+  without them. Android's Back does the same, and ends a selection before.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
   global shortcuts while the reader is open.
@@ -1030,7 +1030,8 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
   step and after other reading it says "48 finds" or "12 pages", and the next step begins at the pages in sight.
 - F3 and Shift+F3 step, and Enter does in the field of the search. After the last find nothing follows.
 - The strip stands at the end of the lower bar, in the place of the minutes. In narrow pages of a book it has the lower
-  row of the bar but for the share; in those of an issue it stands on the bar, below the way back and the offers.
+  row of the bar but for the share; in those of an issue it stands on the bar. "Whole page", the way back and the offers
+  stand before it in one row, and above it where they do not fit. A page that is read as text ends above all of them.
 - All steps together are one jump, so one way back leads to where the search began.
 - Where a whole page would show the line of a find lower than 9px, as on a phone, its column fills the window instead, with
   the line in the middle.
@@ -1039,11 +1040,11 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
 
 #### The way back and the next issue
 
-- After a jump a button on `card` says "Back to page 12"; the key is Backspace. It stands at the start of the lower
-  bar, where its place is kept free so that the slider keeps its length, and above the bar where the pages are
-  narrower than 720px. The slider, the page field, Home, End and the entries of the panel are jumps when they show
-  other pages. A turn is none, and the button stays for four of them. Several jumps lead back one after the other.
-  They are forgotten with the fifth turn, and when the issue closes.
+- After a jump a button on `card` says "Back to page 12"; the key is Backspace. It shows that page as large as it was
+  and at the same place. It stands at the start of the lower bar, where its place is kept free so that the slider keeps
+  its length, and above the bar where the pages are narrower than 720px. The slider, the page field, Home, End and the
+  entries of the panel are jumps when they show other pages. A turn is none, and the button stays for four of them.
+  Several jumps lead back one after the other. They are forgotten with the fifth turn, and when the issue closes.
 - At the end edge the last page offers "Next issue" and the first page "Previous issue", each with the name of
   the issue. Where no newer issue follows, the last page says "This is the newest issue." and offers "All issues". The controls come into view on the last page. Keys and swipes still end there. The new issue
   takes the place of the old one in the history and keeps full screen.
@@ -1170,7 +1171,7 @@ as well, except where this section says something else.
 - **Enlarged:** a press on a picture within the text enlarges it until its width or its height fills the reader, and one on
   a table that was made narrower shows it at its own width. What fills the reader already keeps a press for the bars, as a
   cover, a plate and a page with a fixed layout do; a double press enlarges it 2.5 times. Two fingers, and the wheel with
-  Ctrl, go up to four times. What is enlarged moves with the hand, the bars stay away, and "Back to the page" stands at the
+  Ctrl, go up to four times. What is enlarged moves with the hand, the bars stay away, and "Whole page" stands at the
   lower edge. A press, Escape and a turn lead back too. No place is reported meanwhile.
 - **On its way, or failed:** a section on its way is a blank sheet, which says "Loading the page…" after one second. One
   that fails says so in the middle of the reader, with Retry. A cover, a plate and a page with a fixed layout that is one
