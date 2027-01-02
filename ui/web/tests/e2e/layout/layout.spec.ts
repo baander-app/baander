@@ -79,6 +79,25 @@ test.describe('Context Panel', () => {
   })
 })
 
+test('the first stop of the Tab key leads past the navigation to the content', async ({ populatedCatalog: page }) => {
+  const skip = page.getByRole('link', { name: 'Skip to content', exact: true })
+  for (const path of ['/music/albums', `/music/albums/${catalogAlbum.publicId}`, '/admin']) {
+    await spaNavigate(page)(path)
+    await expect(main(page).getByRole('heading', { level: 1 }).first()).toBeVisible()
+    // Nothing that takes the focus stands before it, whatever had the focus last.
+    await expect(page.locator('a[href], button, input, [tabindex="0"]').first()).toHaveText('Skip to content')
+    await sidebar(page).getByRole('link').first().focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(skip).toBeFocused()
+    await expect(skip).toHaveCSS('clip-path', 'none')
+    await page.keyboard.press('Enter')
+    await expect(main(page)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(main(page).locator(':focus')).toHaveCount(1)
+    await expect(main(page)).not.toHaveAttribute('tabindex')
+  }
+})
+
 test('keyboard shortcuts help opens with ? key', async ({ asAdmin: page }) => {
   await main(page).getByRole('heading', { name: 'Home', exact: true, level: 1 }).click()
   await page.keyboard.press('Shift+?')

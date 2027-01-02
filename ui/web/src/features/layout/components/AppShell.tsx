@@ -3,11 +3,13 @@ import styled from 'styled-components'
 import { useState, useCallback, useLayoutEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { SkipNavigation } from './SkipNavigation'
 import { SidebarEditor } from './SidebarEditor'
 import { ContextPanel } from './ContextPanel'
 import { SpotlightOverlay } from './SpotlightOverlay'
 import { LyricsFullscreenOverlay } from './LyricsFullscreenOverlay'
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary'
+import { MainArea } from '@/shared/components/page-layout'
 import { useAudioPlayback } from '@/features/player/hooks/use-audio-playback'
 import { useRadioAudio } from '@/features/radio/hooks/use-radio-audio'
 import { useMediaSession } from '@/shared/hooks/use-media-session'
@@ -45,13 +47,6 @@ const ShellRow = styled.div`
   min-height: 0;
 `
 
-const MainContent = styled.main`
-  min-width: 0;
-  flex: 1;
-  position: relative;
-  overflow-y: auto;
-`
-
 export function AppShell() {
   const [helpOpen, setHelpOpen] = useState(false)
   const { pathname } = useLocation()
@@ -87,6 +82,7 @@ export function AppShell() {
     <NotificationReader>
       <MovieActionProvider>
         <Shell>
+          <SkipNavigation />
           <PlaybackSessionRuntime />
           <VideoPlaybackRuntime />
           <PartyRuntime />
@@ -95,11 +91,11 @@ export function AppShell() {
             <PodcastCorrectionProvider>
               <ShellRow>
                 <Sidebar />
-                <MainContent>
+                <MainArea>
                   <ErrorBoundary>
                     <Outlet />
                   </ErrorBoundary>
-                </MainContent>
+                </MainArea>
                 <ContextPanel />
               </ShellRow>
             </PodcastCorrectionProvider>

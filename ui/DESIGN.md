@@ -162,6 +162,11 @@ on every device.
 ### App Shell
 Three-panel structure: **Sidebar** (56px / 224px) | **Main Content** (flex) | **Context Panel** (0–360px).
 
+In the web app the first stop of the Tab key is the link "Skip to content", beside every navigation, that of the
+administration included. It stands at the upper left on `card` while it has the focus, and is out of sight otherwise. It
+gives the focus to the main area, which shows a ring of 2px in `ring` within its edges, and the next Tab leads to the
+first control there. While an open issue or book covers the navigation the link is away.
+
 The main content area adapts to context — it is not a fixed page. It reshapes based on what the user is doing:
 - **Browse mode:** Shows the active view (grid, list, columns, etc.)
 - **Preview (click):** Context panel expands with item preview. Browse view stays visible.

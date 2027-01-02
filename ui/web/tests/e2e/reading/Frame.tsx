@@ -1,12 +1,14 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { VisuallyHidden } from 'radix-ui'
 import { Routes } from 'react-router-dom'
+import { SkipNavigation } from '@/features/layout/components/SkipNavigation'
 import { useFocusBehindReader } from '@/features/layout/hooks/use-focus-behind-reader'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useReaderHands } from '@/features/reader/stores/open-reader-store'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
+import { MainArea } from '@/shared/components/page-layout'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
 
 declare global {
@@ -14,8 +16,8 @@ declare global {
 }
 
 /**
- * Stands for the application around the reader: the navigation, where a spec asks for it, the main area, the
- * global shortcuts with their help, and the player bar.
+ * Stands for the application around the reader: the navigation with the link past it, where a spec asks for them, the
+ * main area, the global shortcuts with their help, and the player bar.
  */
 export function Frame({ routes }: { routes: ReactNode }) {
   const [helpOpen, setHelpOpen] = useState(false)
@@ -27,13 +29,14 @@ export function Frame({ routes }: { routes: ReactNode }) {
 
   return (
     <div style={{ display: 'flex', height: '100vh', flexDirection: 'column' }}>
+      {window.hasNavigation && <SkipNavigation />}
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {window.hasNavigation && (
           <nav inert={isCovered} style={{ flex: 'none', width: 224 }}><button type="button">Home</button></nav>
         )}
-        <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+        <MainArea>
           <Routes>{routes}</Routes>
-        </main>
+        </MainArea>
       </div>
       <VisuallyHidden.Root>{playing ? 'Music plays' : 'Music is paused'}</VisuallyHidden.Root>
       <NowPlayingBar />

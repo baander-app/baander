@@ -2,6 +2,22 @@ import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { focusVisibleRing, textRole, touchLine } from '@/shared/theme'
 
+export const CONTENT_ID = 'content'
+
+/** The main area beside a navigation, past which `SkipLink` leads to it. */
+export const MainArea = styled.main.attrs({ id: CONTENT_ID })`
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+
+  /* It reaches to the edges of the window, which would cut off a ring around it. */
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+`
+
 export const Page = styled.div`
   display: flex;
   flex-direction: column;

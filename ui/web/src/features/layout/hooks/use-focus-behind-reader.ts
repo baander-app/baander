@@ -73,7 +73,8 @@ export function useFocusBehindReader(): void {
     let heading: HTMLElement | null = null
     const giveBack = () => {
       const { activeElement } = document
-      if (activeElement && activeElement !== document.body && activeElement !== heading) return true
+      // The link past the navigation led to the main area, which says no more of a place than the body does.
+      if (activeElement && !activeElement.matches('body, main') && activeElement !== heading) return true
       const control = findControl(sought, readerPath)
       if (!control && !heading) {
         heading = pageHeading()

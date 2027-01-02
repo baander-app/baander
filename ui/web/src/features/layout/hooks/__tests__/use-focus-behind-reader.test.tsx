@@ -29,30 +29,32 @@ function Titles() {
   const isThere = useSyncExternalStore(onAnswer, () => isListThere)
 
   return (
-    <main>
+    <>
       <h1>Sample Weekly</h1>
       <input aria-label="Search" />
       {isThere && cards.includes('continue') && <Link to={`${ISSUE}?page=${page}`}>{`Continue, page ${page}`}</Link>}
       {isThere && cards.includes('cover') && <button onClick={() => navigate(ISSUE)}>Preview Spring</button>}
       {isThere && cards.includes('name') && <Link to={ISSUE}>Spring</Link>}
-    </main>
+    </>
   )
 }
 
 function Reader() {
   const navigate = useNavigate()
 
-  return <main><button autoFocus onClick={() => navigate(-1)}>Back</button></main>
+  return <button autoFocus onClick={() => navigate(-1)}>Back</button>
 }
 
 function App() {
   useFocusBehindReader()
 
   return (
-    <Routes>
-      <Route path="/reading" element={<Titles />} />
-      <Route path="/reading/issues/:issueId" element={<Reader />} />
-    </Routes>
+    <main>
+      <Routes>
+        <Route path="/reading" element={<Titles />} />
+        <Route path="/reading/issues/:issueId" element={<Reader />} />
+      </Routes>
+    </main>
   )
 }
 
@@ -90,6 +92,17 @@ describe('the focus behind a closed reader', () => {
 
     // Its address has changed along with its name.
     await waitFor(() => expect(screen.getByText('Continue, page 12')).toHaveFocus())
+  })
+
+  it('comes back also from the main area, to which the link past the navigation leads', async () => {
+    await openAndClose('Spring')
+    act(() => {
+      screen.getByRole('main').tabIndex = -1
+      screen.getByRole('main').focus()
+    })
+    act(() => window.history.back())
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Spring' })).toHaveFocus())
   })
 
   it('waits on the heading for a list that is still read', async () => {

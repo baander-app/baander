@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { box, leaveFixture, PHONE, reachFixture, share, slider, wordsInSight } from './book-page'
-import { BOOK_ID, serveSampleBooks } from './sample-library'
+import { box, leaveFixture, PHONE, press, reachFixture, share, slider, withNavigation, wordsInSight } from './book-page'
+import { BOOK_ID, READER_PATH, serveSampleBooks } from './sample-library'
 
 test.beforeEach(reachFixture)
 test.afterEach(leaveFixture)
@@ -45,6 +45,44 @@ test('gives the focus back to the card of a book that is closed, and names the o
   await expect(slider(page)).toBeAttached()
   await page.goBack()
   await expect(card).toBeFocused()
+})
+
+test('leads past the navigation with the first press of Tab, and a book that a mouse closed still gives the focus back', async ({ page }) => {
+  await withNavigation(page)
+  await serveSampleBooks(page, { place: { section: 3, character: 400 } })
+  await page.goto('/reading/books')
+  const card = page.getByRole('link', { name: 'Continue Fyrmesteren by Ghita Nørby' })
+  await expect(card).toBeVisible()
+  const skip = page.getByRole('link', { name: 'Skip to content' })
+  await expect(skip).toHaveCSS('clip-path', 'inset(50%)')
+  await page.keyboard.press('Tab')
+  await expect(skip).toBeFocused()
+  await expect(skip).toHaveCSS('clip-path', 'none')
+  await page.keyboard.press('Enter')
+  const main = page.getByRole('main')
+  await expect(main).toBeFocused()
+  await expect(main).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('textbox', { name: 'Title, author or series' })).toBeFocused()
+  await expect(main).not.toHaveAttribute('tabindex')
+  await expect(page).toHaveURL(/\/reading\/books$/)
+
+  await card.click()
+  await expect(slider(page)).toBeAttached()
+  await press(page, page.getByRole('button', { name: 'Back', exact: true }))
+  await expect(card).toBeFocused()
+})
+
+test('has no way past a navigation that an open book covers', async ({ page }) => {
+  await withNavigation(page)
+  await page.setViewportSize(PHONE)
+  await serveSampleBooks(page)
+  await page.goto(READER_PATH)
+  await expect(slider(page)).toBeAttached()
+  const skip = page.getByRole('link', { name: 'Skip to content', includeHidden: true })
+  await expect(skip).toHaveCount(0)
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await expect(skip).toHaveCount(1)
 })
 
 /** The row of authors, which goes on beyond the edge of a narrow window. */

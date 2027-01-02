@@ -3,6 +3,8 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { AdminSidebar } from './AdminSidebar'
 import { AdminNotificationBell } from './AdminNotificationBell'
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary'
+import { MainArea } from '@/shared/components/page-layout'
+import { SkipLink } from '@/shared/components/skip-link'
 
 const ShellLayout = styled.div<{ $bounded: boolean }>`
   display: flex;
@@ -34,15 +36,11 @@ const HeaderBar = styled.header`
   padding: 0 1rem;
 `
 
-const MainContent = styled.main<{ $bounded: boolean }>`
-  flex: 1;
-  position: relative;
-  overflow-y: auto;
+const MainContent = styled(MainArea)<{ $bounded: boolean }>`
   ${({ $bounded }) => $bounded && css`
     display: flex;
     flex-direction: column;
     min-height: 0;
-    min-width: 0;
     overflow: hidden;
   `}
 `
@@ -53,6 +51,7 @@ export function AdminShell() {
 
   return (
     <ShellLayout $bounded={bounded}>
+      <SkipLink />
       <AdminSidebar />
       <MainColumn>
         <HeaderBar>
