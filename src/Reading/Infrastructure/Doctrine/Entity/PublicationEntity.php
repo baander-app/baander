@@ -42,6 +42,18 @@ class PublicationEntity
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $directionLocked;
 
+    /** A code of two letters. PublicationLanguageStore alone writes this and the next two; the repository leaves them out. */
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $language = null;
+
+    /** Whether an administrator set the language. */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $languageLocked = false;
+
+    /** The last change of an issue or a file whose words have been counted. */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?DateTimeImmutable $languageReadAt = null;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $createdAt;
 

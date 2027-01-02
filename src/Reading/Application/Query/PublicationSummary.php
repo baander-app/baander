@@ -11,6 +11,7 @@ final readonly class PublicationSummary
         public string $publicId,
         public string $title,
         public bool $isRightToLeft,
+        public ?string $language,
         public string $libraryPublicId,
         public int $issueCount,
         public int $unreadCount,

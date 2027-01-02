@@ -36,10 +36,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * SQL because DQL has neither a lateral join, which finds the best copy of each issue, nor
  * DISTINCT ON.
  *
- * @phpstan-type PublicationRow array{id: string, public_id: string, title: string, right_to_left: bool, library_public_id: string}
+ * @phpstan-type PublicationRow array{id: string, public_id: string, title: string, right_to_left: bool, language: ?string, library_public_id: string}
  * @phpstan-type IssueRow array{
  *     id: string, public_id: string, publication_id: string, publication_public_id: string, title: string,
- *     right_to_left: bool, library_public_id: string, kind: string, issue_date: ?string, date_precision: ?string, week: ?int,
+ *     right_to_left: bool, language: ?string, library_public_id: string, kind: string, issue_date: ?string, date_precision: ?string, week: ?int,
  *     number: ?int, year: ?int, name: ?string,
  *     available: bool, condition: string, page_count: int, page_sizes: string, has_text: bool, cover_public_id: ?string,
  *     page: ?int, read_at: ?string, observed_at: ?string, ...
@@ -68,7 +68,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
 
     private const string ISSUE_COLUMNS = <<<'SQL'
         issue.id, issue.public_id, issue.publication_id, issue.kind, issue.issue_date, issue.date_precision, issue.week, issue.number, issue.year, issue.name,
-        publication.public_id AS publication_public_id, publication.title, publication.right_to_left, library.public_id AS library_public_id,
+        publication.public_id AS publication_public_id, publication.title, publication.right_to_left, publication.language, library.public_id AS library_public_id,
         best.available, best.condition, best.page_count, best.has_text OR best.has_recognized_text AS has_text, cover.public_id AS cover_public_id,
         CASE WHEN reading.page > best.page_count AND best.page_count > 0 THEN best.page_count ELSE reading.page END AS page,
         reading.read_at, reading.observed_at
@@ -129,7 +129,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         ];
         /** @var list<PublicationRow> $rows */
         $rows = $this->rows(
-            "SELECT publication.id, publication.public_id, publication.title, publication.right_to_left, library.public_id AS library_public_id {$from}"
+            "SELECT publication.id, publication.public_id, publication.title, publication.right_to_left, publication.language, library.public_id AS library_public_id {$from}"
             . ' ORDER BY ' . ($lovedFirst ? 'publication.id = ANY(CAST(:loved AS uuid[])) DESC, ' : '') . 'publication.title, publication.public_id LIMIT :limit OFFSET :offset',
             $parameters + self::page($options) + ($lovedFirst ? ['loved' => '{' . implode(',', $this->loves->page($member, LoveKind::Publication, 0, self::ALL_LOVES)) . '}'] : []),
         );
@@ -144,7 +144,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         /** @var list<PublicationRow> $rows */
         $rows = $this->rows(
             <<<SQL
-                SELECT publication.id, publication.public_id, publication.title, publication.right_to_left, library.public_id AS library_public_id
+                SELECT publication.id, publication.public_id, publication.title, publication.right_to_left, publication.language, library.public_id AS library_public_id
                 FROM publications publication
                 JOIN libraries library ON library.id = publication.library_id
                 WHERE publication.public_id = :id AND {$allowed}
@@ -328,6 +328,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             publicId: $publication['public_id'],
             title: $publication['title'],
             isRightToLeft: $publication['right_to_left'],
+            language: $publication['language'],
             libraryPublicId: $publication['library_public_id'],
             issueCount: $counts[$publication['id']]['issues'] ?? 0,
             unreadCount: $counts[$publication['id']]['unread'] ?? 0,
@@ -392,6 +393,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             publicationPublicId: $row['publication_public_id'],
             publicationTitle: $row['title'],
             isRightToLeft: $row['right_to_left'],
+            language: $row['language'],
             libraryPublicId: $row['library_public_id'],
             kind: IssueKind::from($row['kind']),
             designation: IssueDesignation::fromStored($row['issue_date'], $row['date_precision'], $row['week'], $row['number'], $row['year'], $row['name']),

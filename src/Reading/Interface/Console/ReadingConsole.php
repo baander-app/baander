@@ -95,6 +95,7 @@ final class ReadingConsole
         $io->definitionList(
             ['Publication' => TerminalText::literal($data['publication']['title'] . ' (' . $data['publication']['publicId'] . ')')],
             ['Read from' => TerminalText::literal($data['publication']['rightToLeft'] ? 'right to left' : 'left to right')],
+            ['Language' => TerminalText::literal($data['publication']['language'] ?? '-')],
             ['Issue' => TerminalText::literal(self::designation($data))],
             ['Kind' => TerminalText::literal($data['kind'])],
             ['Public ID' => TerminalText::literal($data['publicId'])],

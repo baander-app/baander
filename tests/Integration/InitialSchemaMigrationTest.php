@@ -166,6 +166,7 @@ final class InitialSchemaMigrationTest extends TestCase
                 'DoctrineMigrations\\Version20270102060000',
                 'DoctrineMigrations\\Version20270102070000',
                 'DoctrineMigrations\\Version20270102140000',
+                'DoctrineMigrations\\Version20270102150000',
             ],
             $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'),
         );

@@ -12,6 +12,7 @@ use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Reading\Application\Command\RecognizePagesCommand;
+use App\Reading\Application\Message\FindLanguagesMessage;
 use App\Reading\Application\Message\RecognizePagesMessage;
 use App\Reading\Application\Port\PageSearchInterface;
 use App\Reading\Application\Settings\ReadingSettingDefinitions;
@@ -82,6 +83,35 @@ final class PageRecognitionTest extends KernelTestCase
         self::assertSame(['Forside', 'to ord'], $this->connection()->fetchFirstColumn('SELECT text FROM issue_page_texts WHERE words IS NULL ORDER BY page'));
     }
 
+    public function testTheLanguageOfATitleIsFoundAfterItsImportAndAfterItsPagesWereRecognized(): void
+    {
+        $this->danish('Sample.Weekly.Week.52.2026.pdf');
+        $this->import();
+        $this->work();
+        self::assertSame('da', $this->language());
+
+        $this->connection()->executeStatement('UPDATE publications SET language = NULL, language_read_at = now()');
+        $this->scanned('Sample.Weekly.Week.53.2026.pdf', ['Forside']);
+        $this->import();
+        self::assertNull($this->language());
+        $this->work();
+        self::assertSame('da', $this->language(), 'The words of both issues count.');
+    }
+
+    public function testTheHourlyJobFindsLanguagesWhileTheRecognitionIsOff(): void
+    {
+        self::getContainer()->get(SystemSettingStoreInterface::class)->save([ReadingSettingDefinitions::RECOGNIZE_TEXT => false]);
+        $this->danish('Sample.Weekly.Week.52.2026.pdf');
+        $this->import();
+        $this->transport()->reset();
+        self::assertNull($this->language());
+
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new RecognizePagesCommand());
+        $this->work();
+
+        self::assertSame('da', $this->language());
+    }
+
     public function testTheSwitchStopsTheImportAndTheHourlyJobButNotTheCommand(): void
     {
         self::getContainer()->get(SystemSettingStoreInterface::class)->save([ReadingSettingDefinitions::RECOGNIZE_TEXT => false]);
@@ -111,6 +141,13 @@ final class PageRecognitionTest extends KernelTestCase
 
         self::assertSame(1, $this->work());
         self::assertCount(1, $this->search('nyheder'));
+    }
+
+    /** A file with a text of its own, a short line on each page. */
+    private function danish(string $name): void
+    {
+        $pages = array_fill(0, 40, 'hun er her efter det, og nu blev der ikke');
+        file_put_contents($this->root . '/' . $name, SamplePdf::document($pages, 'autumn'));
     }
 
     /** @param non-empty-list<string> $texts */
@@ -150,6 +187,9 @@ final class PageRecognitionTest extends KernelTestCase
         while (($sent = $this->transport()->getSent()) !== []) {
             $this->transport()->reset();
             foreach ($sent as $envelope) {
+                if ($envelope->getMessage() instanceof FindLanguagesMessage) {
+                    self::getContainer()->get(MessageBusInterface::class)->dispatch($envelope->with(new ReceivedStamp('async')));
+                }
                 if ($envelope->getMessage() instanceof RecognizePagesMessage) {
                     self::getContainer()->get(MessageBusInterface::class)->dispatch($envelope->with(new ReceivedStamp('async')));
                     $turns += count(array_filter($this->transport()->getSent(), static fn ($next): bool => $next->getMessage() instanceof RecognizePagesMessage));
@@ -158,6 +198,11 @@ final class PageRecognitionTest extends KernelTestCase
         }
 
         return $turns;
+    }
+
+    private function language(): ?string
+    {
+        return $this->connection()->fetchOne('SELECT language FROM publications');
     }
 
     /** @return array<int, string> the text of each page that is found, by its number */

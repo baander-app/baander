@@ -2394,13 +2394,18 @@ export interface UndoPublicationReadRequest {
 }
 
 /**
- * A field left out stays as it is; one of the two is needed.
+ * A field left out stays as it is; one of them is needed.
  */
 export interface RenamePublicationRequest {
   /** @minLength 1 */
   title?: string;
   /** Whether the title is read from right to left */
   rightToLeft?: boolean;
+  /**
+     * A code of two letters, which no scan changes afterwards, or an empty text to let the server find the language in the words of the pages
+     * @pattern ^([a-z]{2})?$
+     */
+  language?: string;
 }
 
 /**
@@ -9927,6 +9932,12 @@ export type MarkInIssueResourceIssuePublication = {
   title: string;
   /** Whether the title is read from right to left */
   rightToLeft: boolean;
+  /**
+     * The language of the pages as a code of two letters. Null while it is not known; the pictures of a comic do not tell it
+     * @nullable
+     * @pattern ^[a-z]{2}$
+     */
+  language: string | null;
 };
 
 export type MarkInIssueResourceIssueKind = typeof MarkInIssueResourceIssueKind[keyof typeof MarkInIssueResourceIssueKind];
@@ -10069,6 +10080,12 @@ export type IssueSummaryResourcePublication = {
   title: string;
   /** Whether the title is read from right to left */
   rightToLeft: boolean;
+  /**
+     * The language of the pages as a code of two letters. Null while it is not known; the pictures of a comic do not tell it
+     * @nullable
+     * @pattern ^[a-z]{2}$
+     */
+  language: string | null;
 };
 
 export interface IssueSummaryResource {
@@ -10105,6 +10122,12 @@ export interface PublicationResource {
   title: string;
   /** Whether the title is read from right to left */
   rightToLeft: boolean;
+  /**
+     * The language of the pages as a code of two letters. Null while it is not known; the pictures of a comic do not tell it
+     * @nullable
+     * @pattern ^[a-z]{2}$
+     */
+  language: string | null;
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   libraryPublicId: string;
   /** @minimum 0 */
@@ -58382,8 +58405,8 @@ export const getAdminReadingPublicationRenameUrl = (publicId: string,) => {
 }
 
 /**
- * Both survive a rescan, and files that carry the old name still belong to the publication.
- * @summary Rename a publication, or set the direction it is read in
+ * What is set survives a rescan, and files that carry the old name still belong to the publication. An empty language gives it back to the server, which looks for it in the background.
+ * @summary Rename a publication, or set the direction it is read in or its language
  * @param publicId Publication public ID
  */
 export const adminReadingPublicationRename = async (publicId: string,
@@ -58439,8 +58462,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 publicId: string;data: BodyType<RenamePublicationRequest>}
 
     /**
- * Both survive a rescan, and files that carry the old name still belong to the publication.
- * @summary Rename a publication, or set the direction it is read in
+ * What is set survives a rescan, and files that carry the old name still belong to the publication. An empty language gives it back to the server, which looks for it in the background.
+ * @summary Rename a publication, or set the direction it is read in or its language
  */
 export const useAdminReadingPublicationRename = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingPublicationRename>>, TError,AdminReadingPublicationRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}

@@ -29,7 +29,7 @@ const BOOKMARK_PATH = /^\/api\/reading\/issues\/issue-1\/bookmarks\/(\d+)$/
 
 export const ISSUE: IssueDetail = {
   publicId: 'issue-1',
-  publication: { publicId: 'publication-1', title: 'Sample Weekly', rightToLeft: false },
+  publication: { publicId: 'publication-1', title: 'Sample Weekly', rightToLeft: false, language: null },
   kind: 'magazine',
   designation: known({ date: '2026-12-17', week: 51, year: 2026 }),
   pageCount: 12,

@@ -15,8 +15,9 @@ declare(strict_types=1);
  *   undo-read <member's ID> <public ID of the title> <the time of the mark>, without places
  *   keep-words <library's ID> <copy's ID> <path> <hash>, recognized on page 1
  *   take-path <library's ID> <hash of a known file> <its former path> <the path it took from another file>
- * Prints {"done": true}, for mark-read with its "issues" and "places" and for undo-read with the "count"
- * of issues, or {"failed": the database error}.
+ *   find-language, one turn of a round of its own
+ * Prints {"done": true}, for mark-read with its "issues" and "places", for undo-read with the "count"
+ * of issues and for find-language with the "delay" of the next turn, or {"failed": the database error}.
  */
 
 use App\Library\Application\Message\DiscoveredFile;
@@ -37,6 +38,8 @@ use App\Reading\Application\CommandHandler\SetBookmarkHandler;
 use App\Reading\Application\CommandHandler\UndoPublicationReadHandler;
 use App\Reading\Application\DTO\PageToRecognize;
 use App\Reading\Application\DTO\PreparedIssueFile;
+use App\Reading\Application\Message\FindLanguagesMessage;
+use App\Reading\Application\MessageHandler\FindLanguagesTurnHandler;
 use App\Reading\Application\Query\PublicationRead;
 use App\Reading\Application\Service\IssueCoverStore;
 use App\Reading\Application\Service\IssueFiling;
@@ -45,10 +48,14 @@ use App\Reading\Domain\Service\ComicNameParser;
 use App\Reading\Domain\Service\IssueFileNaming;
 use App\Reading\Domain\Service\IssueNameParser;
 use App\Reading\Domain\Service\PublicationTitleKey;
+use App\Reading\Domain\Service\TextLanguage;
 use App\Reading\Infrastructure\Doctrine\PageMarkStore;
 use App\Reading\Infrastructure\Doctrine\PageRecognitionStore;
+use App\Reading\Infrastructure\Doctrine\PublicationLanguageStore;
 use App\Reading\Infrastructure\Doctrine\ReadingPositionStore;
 use App\Reading\Infrastructure\Doctrine\Repository\PublicationRepository;
+use App\Shared\Application\Port\JobCancellationCheckpointInterface;
+use App\Shared\Application\Service\WorkRounds;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -58,7 +65,11 @@ use App\Tests\Fixtures\Reading\ListedPublications;
 use App\Tests\Fixtures\Reading\ReadableIssueCopies;
 use App\Transcode\Infrastructure\Pdf\PopplerDocument;
 use Doctrine\DBAL\Exception\DriverException;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -114,6 +125,27 @@ $write = match ($command) {
             ['text' => 'gammel', 'box' => [1, 2, 3, 4], 'line' => 0, 'block' => 0],
         ]));
     },
+    'find-language' => static function () use ($manager): array {
+        $bus = new class implements MessageBusInterface {
+            public ?int $delay = null;
+
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                $envelope = new Envelope($message, $stamps);
+                $this->delay = $envelope->last(DelayStamp::class)?->getDelay();
+
+                return $envelope;
+            }
+        };
+        $cancellation = new class implements JobCancellationCheckpointInterface {
+            public function check(): void
+            {
+            }
+        };
+        new FindLanguagesTurnHandler(new PublicationLanguageStore($manager), new TextLanguage(), new WorkRounds(new ArrayAdapter()), $cancellation, $bus)(new FindLanguagesMessage());
+
+        return ['delay' => $bus->delay];
+    },
     default => throw new InvalidArgumentException('Unknown command: ' . $command),
 };
 
@@ -121,6 +153,7 @@ try {
     $result = $write();
     $outcome = ['done' => true] + match (true) {
         is_int($result) => ['count' => $result],
+        is_array($result) => $result,
         $result instanceof PublicationRead => ['issues' => $result->issues, 'places' => $result->places],
         default => [],
     };

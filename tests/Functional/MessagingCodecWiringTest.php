@@ -35,6 +35,7 @@ use App\Notification\Application\DTO\SendWebhookCommand;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Radio\Application\Command\SyncCountryStationsCommand;
 use App\Recommendation\Application\Command\ExecuteRecommendationJobCommand;
+use App\Reading\Application\Message\FindLanguagesMessage;
 use App\Reading\Application\Message\RecognizePagesMessage;
 use App\Recommendation\Application\Message\MeasureSongSoundsMessage;
 use App\Scheduler\Application\Command\ExecuteScheduledOccurrenceCommand;
@@ -76,6 +77,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ExecuteRecommendationJobCommand($id),
             new MeasureSongSoundsMessage(true, $id->toString(), $id->toString(), 12, 2),
             new RecognizePagesMessage(true, $id->toString(), $id->toString(), 2),
+            new FindLanguagesMessage($id->toString()),
             new ReadPodcastFeedMessage($id->toString()),
             new FetchEpisodesMessage($id->toString()),
             new SubscribeFromListMessage($id->toString(), $id->toString()),
@@ -102,7 +104,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ComputeOriginalChecksum($id),
         ];
 
-        self::assertCount(37, $messages);
+        self::assertCount(38, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);

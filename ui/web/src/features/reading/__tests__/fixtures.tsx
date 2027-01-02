@@ -25,7 +25,7 @@ export function known(designation: Partial<IssueDesignation> = {}): IssueDesigna
 export function anIssue(publicId: string, changes: Partial<IssueSummary> = {}): IssueSummary {
   return {
     publicId,
-    publication: { publicId: 'harbour', title: 'Harbour Weekly', rightToLeft: false },
+    publication: { publicId: 'harbour', title: 'Harbour Weekly', rightToLeft: false, language: null },
     kind: 'magazine',
     designation: known(),
     pageCount: 64,
@@ -46,7 +46,7 @@ export function anIssueOf(date: string, changes: Partial<IssueSummary> = {}): Is
 
 export function aComic(publicId: string, designation: Partial<IssueDesignation>, changes: Partial<IssueSummary> = {}): IssueSummary {
   return anIssue(publicId, {
-    publication: { publicId: 'tales', title: 'Sample Tales', rightToLeft: false },
+    publication: { publicId: 'tales', title: 'Sample Tales', rightToLeft: false, language: null },
     kind: 'comic',
     designation: known(designation),
     pageCount: 24,
@@ -72,6 +72,7 @@ export function aPublication(changes: Partial<Publication> = {}): Publication {
     publicId: 'harbour',
     title: 'Harbour Weekly',
     rightToLeft: false,
+    language: null,
     libraryPublicId: 'newsstand',
     issueCount: 2,
     unreadCount: 2,

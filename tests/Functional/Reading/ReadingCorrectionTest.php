@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Reading;
 
 use App\Auth\Domain\Model\User;
 use App\Library\Domain\Model\Library;
+use App\Reading\Application\Message\FindLanguagesMessage;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\ValueObject\CopyCondition;
@@ -15,6 +16,8 @@ use App\Tests\Functional\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /** The administrator's routes under /api/admin/reading and the `app:reading:*` commands run the same use cases. */
 final class ReadingCorrectionTest extends TestCase
@@ -80,6 +83,32 @@ final class ReadingCorrectionTest extends TestCase
         self::assertStringContainsString('"Sample Week" is now read from left to right.', $console->getDisplay());
         self::assertSame(Command::INVALID, $this->console('app:reading:publication:rename', ['publication' => $id])->getStatusCode());
         self::assertSame(Command::INVALID, $this->console('app:reading:publication:rename', ['publication' => $id, '--left-to-right' => true, '--right-to-left' => true])->getStatusCode());
+    }
+
+    public function testSettingTheLanguageOfATitleAndGivingItBack(): void
+    {
+        $id = $this->weekly->getState()->publicId->toString();
+        $path = '/api/admin/reading/publications/' . $id;
+        self::assertNull($this->send('PATCH', $path, $this->administrator, ['title' => 'Prøveugen'])['language']);
+
+        $corrected = $this->send('PATCH', $path, $this->administrator, ['language' => 'no']);
+        self::assertSame(['Prøveugen', 'no'], [$corrected['title'], $corrected['language']]);
+        self::assertSame('no', $corrected['latestIssue']['publication']['language']);
+        self::assertSame('no', $this->send('PATCH', $path, $this->administrator, ['rightToLeft' => true])['language'], 'What is left out stays.');
+        foreach (['xx', 'dan', 'DA', 'da-DK', ' ', 'dansk', 5] as $language) {
+            self::assertSame(422, $this->authenticatedRequest('PATCH', $path, $this->administrator, ['language' => $language])->getStatusCode(), json_encode($language, JSON_THROW_ON_ERROR));
+        }
+        self::assertSame(0, $this->languageRounds());
+
+        self::assertNull($this->send('PATCH', $path, $this->administrator, ['language' => ''])['language']);
+        self::assertSame(1, $this->languageRounds(), 'The server looks for it again.');
+
+        self::assertSame('is', $this->json('app:reading:publication:rename', ['publication' => $id, '--language' => 'is'])['language'], 'The server cannot find this one.');
+        self::assertMatchesRegularExpression('/Language\s+is/', $this->console('app:reading:list', ['--issue' => $this->id($this->issue)])->getDisplay());
+        $console = $this->console('app:reading:publication:rename', ['publication' => $id, '--language' => 'da']);
+        self::assertStringContainsString('The language of "Prøveugen" is now Danish.', $console->getDisplay());
+        self::assertSame(Command::INVALID, $this->console('app:reading:publication:rename', ['publication' => $id, '--language' => 'xx'])->getStatusCode());
+        self::assertNull($this->json('app:reading:publication:rename', ['publication' => $id, '--language' => ''])['language']);
     }
 
     public function testNamingTheStoryOfAComic(): void
@@ -359,6 +388,15 @@ final class ReadingCorrectionTest extends TestCase
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getErrorOutput());
 
         return json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** How many rounds that find languages wait in the queue since the last request or command. */
+    private function languageRounds(): int
+    {
+        $transport = self::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        return count(array_filter($transport->getSent(), static fn (Envelope $sent): bool => $sent->getMessage() instanceof FindLanguagesMessage));
     }
 
     /** @param array<string, mixed> $input */

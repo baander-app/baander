@@ -6,6 +6,7 @@ namespace App\Reading\Application\CommandHandler;
 
 use App\Reading\Application\Command\RecognizePagesCommand;
 use App\Reading\Application\Message\RecognizePagesMessage;
+use App\Reading\Application\Service\LanguageRound;
 use App\Reading\Application\Settings\ReadingSettingDefinitions;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -16,6 +17,7 @@ final readonly class RecognizePagesHandler
     public function __construct(
         private SystemSettingsPortInterface $settings,
         private MessageBusInterface $bus,
+        private LanguageRound $languages,
     ) {
     }
 
@@ -23,6 +25,8 @@ final readonly class RecognizePagesHandler
     #[AsMessageHandler]
     public function __invoke(RecognizePagesCommand $command): string
     {
+        // Most magazines bring their words along, so their languages do not depend on the recognition.
+        $this->languages->start();
         if ($this->settings->get(ReadingSettingDefinitions::RECOGNIZE_TEXT) !== true) {
             return 'skipped: ' . ReadingSettingDefinitions::RECOGNIZE_TEXT . ' is off';
         }

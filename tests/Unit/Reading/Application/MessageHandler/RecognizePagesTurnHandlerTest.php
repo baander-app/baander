@@ -6,9 +6,11 @@ namespace App\Tests\Unit\Reading\Application\MessageHandler;
 
 use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Reading\Application\DTO\PageToRecognize;
+use App\Reading\Application\Message\FindLanguagesMessage;
 use App\Reading\Application\Message\RecognizePagesMessage;
 use App\Reading\Application\MessageHandler\RecognizePagesTurnHandler;
 use App\Reading\Application\Port\PageRecognitionStoreInterface;
+use App\Reading\Application\Service\LanguageRound;
 use App\Reading\Application\Service\PageRecognition;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
 use App\Shared\Application\JobCancelledException;
@@ -52,6 +54,9 @@ final class RecognizePagesTurnHandlerTest extends TestCase
 
     /** @var list<RecognizePagesMessage> */
     private array $sent = [];
+
+    /** How many rounds that find languages were asked for. */
+    private int $languageRounds = 0;
 
     private bool $isSwitchedOn = true;
     private bool $settingsFail = false;
@@ -228,6 +233,18 @@ final class RecognizePagesTurnHandlerTest extends TestCase
         self::assertSame([1, 2], $this->read);
     }
 
+    public function testTheEndOfARoundThatLookedAtPagesAsksForTheLanguages(): void
+    {
+        $this->handler(0)(new RecognizePagesMessage(automatic: true));
+        self::assertSame(0, $this->languageRounds, 'No words have come.');
+
+        $handler = $this->handler(2);
+        $handler(new RecognizePagesMessage(automatic: true));
+        self::assertSame(0, $this->languageRounds);
+        $this->work($handler);
+        self::assertSame(1, $this->languageRounds);
+    }
+
     private function work(RecognizePagesTurnHandler $handler): void
     {
         while (($next = array_shift($this->sent)) !== null) {
@@ -239,7 +256,7 @@ final class RecognizePagesTurnHandlerTest extends TestCase
     {
         $store = $this->createStub(PageRecognitionStoreInterface::class);
         $store->method('next')->willReturnCallback(function () use ($pages): ?PageToRecognize {
-            $page = array_find(range(1, $pages), fn (int $page): bool => !isset($this->kept[$page]) && !isset($this->waiting[$page]));
+            $page = array_find($pages === 0 ? [] : range(1, $pages), fn (int $page): bool => !isset($this->kept[$page]) && !isset($this->waiting[$page]));
 
             return $page === null ? null : new PageToRecognize(Uuid::v7(), Uuid::v7(), $this->file, 'hash', 5, 1_798_500_000, $page);
         });
@@ -285,8 +302,12 @@ final class RecognizePagesTurnHandlerTest extends TestCase
         });
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {
-            self::assertInstanceOf(RecognizePagesMessage::class, $message);
-            $this->sent[] = $message;
+            if ($message instanceof FindLanguagesMessage) {
+                $this->languageRounds++;
+            } else {
+                self::assertInstanceOf(RecognizePagesMessage::class, $message);
+                $this->sent[] = $message;
+            }
 
             return new Envelope($message);
         });
@@ -298,6 +319,7 @@ final class RecognizePagesTurnHandlerTest extends TestCase
             $settings,
             $cancellation,
             $bus,
+            new LanguageRound($bus, new NullLogger()),
             new NullLogger(),
         );
     }

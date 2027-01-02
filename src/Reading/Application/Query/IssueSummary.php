@@ -20,6 +20,7 @@ final readonly class IssueSummary
         public string $publicationPublicId,
         public string $publicationTitle,
         public bool $isRightToLeft,
+        public ?string $language,
         public string $libraryPublicId,
         public IssueKind $kind,
         public IssueDesignation $designation,

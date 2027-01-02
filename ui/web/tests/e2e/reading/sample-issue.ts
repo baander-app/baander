@@ -93,7 +93,7 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
   let readPage = issue.readPage ?? null
   const summary = () => ({
     publicId: ISSUE_ID,
-    publication: { publicId: 'samplePublication0001', title: comic ? 'Sample Tales' : 'Sample Weekly', rightToLeft },
+    publication: { publicId: 'samplePublication0001', title: comic ? 'Sample Tales' : 'Sample Weekly', rightToLeft, language: comic ? null : 'en' },
     kind,
     designation: comic
       ? { date: null, week: null, number: 12, year: 2019, name: 'The Long Night at the End of the Harbour' }

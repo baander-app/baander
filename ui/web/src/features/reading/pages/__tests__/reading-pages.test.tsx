@@ -116,7 +116,7 @@ describe('the home of Reading', () => {
         title: 'Garden Almanac',
         issueCount: 1,
         unreadCount: 1,
-        latestIssue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac', rightToLeft: false } }),
+        latestIssue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac', rightToLeft: false, language: null } }),
       }),
     ]
     const { router } = renderAt('/reading', PAGES)

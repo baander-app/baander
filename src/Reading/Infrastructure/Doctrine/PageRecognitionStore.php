@@ -107,7 +107,8 @@ final readonly class PageRecognitionStore implements PageRecognitionStoreInterfa
                 $words,
             )],
         );
-        $this->change('UPDATE issue_copies SET has_recognized_text = TRUE, updated_at = clock_timestamp() WHERE id = :copy AND NOT has_recognized_text', $page);
+        // Each page moves the time, by which PublicationLanguageStore knows that words have come.
+        $this->change('UPDATE issue_copies SET has_recognized_text = TRUE, updated_at = clock_timestamp() WHERE id = :copy', $page);
     }
 
     #[\Override]

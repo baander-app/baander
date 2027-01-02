@@ -10,6 +10,7 @@ use App\Reading\Application\Service\ComicInfoReader;
 use App\Reading\Application\Service\IssueCoverStore;
 use App\Reading\Application\Service\IssueFileReader;
 use App\Reading\Application\Service\IssueFiling;
+use App\Reading\Application\Service\LanguageRound;
 use App\Reading\Application\Service\PublicationIngest;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -271,6 +272,7 @@ final class ComicImportTest extends KernelTestCase
             $container->get(LibraryMediaFilesInterface::class),
             $container->get(TransactionPortInterface::class),
             $container->get(MessageBusInterface::class),
+            new LanguageRound($container->get(MessageBusInterface::class), new NullLogger()),
             new NullLogger(),
         );
         foreach ($this->scan() as $message) {

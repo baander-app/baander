@@ -40,6 +40,7 @@ final class ReadingCatalogTest extends TestCase
                 'publicId' => $weekly->getState()->publicId->toString(),
                 'title' => 'Sample Weekly',
                 'rightToLeft' => false,
+                'language' => null,
                 'libraryPublicId' => $library->getPublicId()->toString(),
                 'issueCount' => 3,
                 'unreadCount' => 2,
@@ -47,7 +48,7 @@ final class ReadingCatalogTest extends TestCase
                 'loved' => false,
                 'latestIssue' => [
                     'publicId' => $newest->getPublicId()->toString(),
-                    'publication' => ['publicId' => $weekly->getState()->publicId->toString(), 'title' => 'Sample Weekly', 'rightToLeft' => false],
+                    'publication' => ['publicId' => $weekly->getState()->publicId->toString(), 'title' => 'Sample Weekly', 'rightToLeft' => false, 'language' => null],
                     'kind' => 'magazine',
                     'designation' => ['date' => null, 'week' => 52, 'number' => null, 'year' => 2026, 'name' => null],
                     'pageCount' => 40,
@@ -82,7 +83,7 @@ final class ReadingCatalogTest extends TestCase
         self::assertSame(['comic', 'comic', 'comic', 'comic'], array_column($listed, 'kind'));
 
         $comic = $this->read('/api/reading/issues/' . $issues[1], $member);
-        self::assertSame(['publicId' => $tales->getState()->publicId->toString(), 'title' => 'Sample Tales', 'rightToLeft' => true], $comic['publication']);
+        self::assertSame(['publicId' => $tales->getState()->publicId->toString(), 'title' => 'Sample Tales', 'rightToLeft' => true, 'language' => null], $comic['publication']);
         self::assertSame(['date' => null, 'week' => null, 'number' => 13, 'year' => 2019, 'name' => 'The Return'], $comic['designation']);
         self::assertSame(['comic', 'cbr', false], [$comic['kind'], $comic['fileType'], $comic['hasText']]);
         self::assertSame(

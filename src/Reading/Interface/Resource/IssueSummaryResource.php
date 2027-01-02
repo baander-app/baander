@@ -19,8 +19,9 @@ use OpenApi\Spec as OA;
                 'publicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
                 'title' => new OA\Schema(type: 'string'),
                 'rightToLeft' => new OA\Schema(type: 'boolean', description: 'Whether the title is read from right to left'),
+                'language' => new OA\Schema(type: 'string', nullable: true, pattern: '^[a-z]{2}$', description: 'The language of the pages as a code of two letters. Null while it is not known; the pictures of a comic do not tell it'),
             ],
-            required: ['publicId', 'title', 'rightToLeft'],
+            required: ['publicId', 'title', 'rightToLeft', 'language'],
         ),
         'kind' => new OA\Schema(type: 'string', enum: ['magazine', 'comic'], description: 'A comic has pictures for pages and no words: nothing of it can be searched or selected'),
         'designation' => new OA\Schema(ref: IssueDesignationResource::class),
@@ -50,7 +51,12 @@ final class IssueSummaryResource extends AbstractResource
     {
         return [
             'publicId' => $source->publicId,
-            'publication' => ['publicId' => $source->publicationPublicId, 'title' => $source->publicationTitle, 'rightToLeft' => $source->isRightToLeft],
+            'publication' => [
+                'publicId' => $source->publicationPublicId,
+                'title' => $source->publicationTitle,
+                'rightToLeft' => $source->isRightToLeft,
+                'language' => $source->language,
+            ],
             'kind' => $source->kind->value,
             'designation' => IssueDesignationResource::from($source->designation),
             'pageCount' => $source->pageCount,

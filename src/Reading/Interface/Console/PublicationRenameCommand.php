@@ -12,6 +12,7 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Console\AdminCommandSupport;
 use App\Shared\Interface\Console\TerminalText;
+use Locale;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -24,7 +25,7 @@ use Throwable;
 /** The CLI counterpart of PATCH /api/admin/reading/publications/{publicId}. */
 #[AsCommand(
     name: 'app:reading:publication:rename',
-    description: 'Rename a publication, or set the direction it is read in, for good.',
+    description: 'Rename a publication, or set the direction it is read in or its language, for good.',
 )]
 final class PublicationRenameCommand extends Command
 {
@@ -41,7 +42,8 @@ final class PublicationRenameCommand extends Command
             ->addArgument('publication', InputArgument::REQUIRED, 'The public ID of the publication')
             ->addArgument('title', InputArgument::OPTIONAL, 'The new title; without it the publication keeps its own')
             ->addOption('right-to-left', null, InputOption::VALUE_NONE, 'It is read from right to left')
-            ->addOption('left-to-right', null, InputOption::VALUE_NONE, 'It is read from left to right');
+            ->addOption('left-to-right', null, InputOption::VALUE_NONE, 'It is read from left to right')
+            ->addOption('language', null, InputOption::VALUE_REQUIRED, 'The language of its pages as a code of two letters, such as da; an empty value lets the server find it');
         AdminCommandSupport::addJsonOption($this);
     }
 
@@ -53,7 +55,8 @@ final class PublicationRenameCommand extends Command
             $id = AdminCommandSupport::publicId($input->getArgument('publication'), 'The publication');
             $title = $input->getArgument('title');
             $rightToLeft = self::direction($input);
-            $this->support->dispatch(new RenamePublicationCommand($id, $title === null ? null : (string) $title, $rightToLeft));
+            $language = AdminCommandSupport::stringOption($input, 'language');
+            $this->support->dispatch(new RenamePublicationCommand($id, $title === null ? null : (string) $title, $rightToLeft, $language));
             $publication = $this->catalog->publication($id, LibraryReadScope::unrestricted(), member: null, administered: true)
                 ?? throw ReadingNotFoundException::publication($id);
             if (AdminCommandSupport::wantsJson($input)) {
@@ -62,6 +65,11 @@ final class PublicationRenameCommand extends Command
             $lines = array_filter([
                 $title === null ? null : sprintf('The publication is now called "%s".', $publication->title),
                 $rightToLeft === null ? null : sprintf('"%s" is now read from %s.', $publication->title, $publication->isRightToLeft ? 'right to left' : 'left to right'),
+                match ($language) {
+                    null => null,
+                    '' => sprintf('The workers look for the language of "%s".', $publication->title),
+                    default => sprintf('The language of "%s" is now %s.', $publication->title, Locale::getDisplayLanguage($language, 'en')),
+                },
             ]);
             array_map(TerminalText::clean(...), $lines) |> array_values(...) |> $io->success(...);
 

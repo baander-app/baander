@@ -38,6 +38,7 @@ final readonly class PublicationIngest implements LibraryFilesIngestInterface
         private LibraryMediaFilesInterface $mediaFiles,
         private TransactionPortInterface $transaction,
         private MessageBusInterface $bus,
+        private LanguageRound $languages,
         private LoggerInterface $logger,
     ) {
     }
@@ -86,6 +87,7 @@ final readonly class PublicationIngest implements LibraryFilesIngestInterface
         }
         if ($imported !== []) {
             $this->startRecognition();
+            $this->languages->start();
         }
 
         return new LibraryFilesImport($imported, $failures);

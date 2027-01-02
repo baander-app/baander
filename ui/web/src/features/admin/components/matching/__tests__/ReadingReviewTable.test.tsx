@@ -14,7 +14,7 @@ const get = vi.mocked(AXIOS_INSTANCE.get)
 const patch = vi.mocked(AXIOS_INSTANCE.patch)
 
 const unnamed: ReadingReview = {
-  issue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac', rightToLeft: false } }),
+  issue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac', rightToLeft: false, language: null } }),
   copy: { publicId: 'almanac-file', path: 'Garden Almanac.pdf' },
   reason: 'no_issue_in_name',
 }

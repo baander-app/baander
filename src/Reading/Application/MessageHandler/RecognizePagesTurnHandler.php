@@ -7,6 +7,7 @@ namespace App\Reading\Application\MessageHandler;
 use App\Reading\Application\DTO\PageToRecognize;
 use App\Reading\Application\Message\RecognizePagesMessage;
 use App\Reading\Application\Port\PageRecognitionStoreInterface;
+use App\Reading\Application\Service\LanguageRound;
 use App\Reading\Application\Service\PageRecognition;
 use App\Reading\Application\Settings\ReadingSettingDefinitions;
 use App\Shared\Application\JobCancelledException;
@@ -42,6 +43,7 @@ final readonly class RecognizePagesTurnHandler
         private SystemSettingsPortInterface $settings,
         private JobCancellationCheckpointInterface $cancellation,
         private MessageBusInterface $bus,
+        private LanguageRound $languages,
         private LoggerInterface $logger,
     ) {
     }
@@ -67,6 +69,10 @@ final readonly class RecognizePagesTurnHandler
             throw $failure;
         }
         $this->rounds->end(self::WORK, $round);
+        // Without a copy the round has looked at no page before this turn.
+        if ($message->copy !== null) {
+            $this->languages->start();
+        }
     }
 
     /**
