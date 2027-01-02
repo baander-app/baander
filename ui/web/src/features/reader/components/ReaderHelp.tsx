@@ -8,6 +8,7 @@ import { GESTURES, type Read } from '../lib/gestures'
 
 const Gestures = styled.dl`
   ${textRole('body')}
+  position: relative;
   max-height: 60dvh;
   margin: 0;
   overflow-y: auto;
