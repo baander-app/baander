@@ -175,6 +175,22 @@ test('says that the place could not be saved after three turns, and no more once
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
+  test('leaves the end of a page that is read as text free of the finds, and its buttons under its edges', async ({ page }) => {
+    await openIssue(page, { readPage: 4 })
+    await page.goto(`${page.url()}?q=harbour`)
+    await button(page, 'View').tap()
+    await panel(page).getByRole('switch', { name: 'Read as text' }).tap()
+    await page.touchscreen.tap(195, 120)
+    await expect(panel(page)).toHaveCount(0)
+    const text = page.locator('[data-page-text]')
+    await text.evaluate(element => { element.scrollTop = element.scrollHeight })
+    const [next, finds] = [await box(button(page, 'Next page')), await box(page.getByRole('group', { name: 'Finds' }))]
+    expect(next.y + next.height).toBeLessThanOrEqual(finds.y)
+    const column = await box(text.locator('article'))
+    expect((await box(button(page, 'Previous page'))).x).toBeCloseTo(column.x, 0)
+    expect(next.x + next.width).toBeCloseTo(column.x + column.width, 0)
+  })
+
   test('reads a page as text, moves through it with the keys and turns at its end', async ({ page }) => {
     await openIssue(page, { readPage: 4 })
     await button(page, 'View').click()

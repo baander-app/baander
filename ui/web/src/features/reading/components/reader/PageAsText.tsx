@@ -6,6 +6,7 @@ import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole, touchSize } from '@/shared/theme'
 import type { PageWords } from '../../services/use-reader-queries'
 import { paragraphsOf, type Paragraph } from './page-paragraphs'
+import { pageAspect } from './page-spreads'
 import { spreadsAround, turnPage, type ReaderChange, type ReaderState } from './reader-state'
 import { useTextGestures } from './use-text-gestures'
 
@@ -13,7 +14,8 @@ import { useTextGestures } from './use-text-gestures'
 const Sheet = styled.div`
   position: absolute;
   inset: 0;
-  padding: calc(var(--upper-bar) + var(--space-lg)) var(--space-lg) calc(var(--lower-bar) + var(--space-xl));
+  /* What stands above the lower bar would cover the end of the text. */
+  padding: calc(var(--upper-bar) + var(--space-lg)) var(--space-lg) calc(var(--lower-bar) + var(--way-on, 0px) + var(--space-xl));
   overflow: hidden auto;
   overscroll-behavior: contain;
   outline: none;
@@ -31,9 +33,12 @@ const Sheet = styled.div`
   }
 `
 
-/** A line has as many letters as in a book. It follows a finger that may turn. */
+/** The width of a line by the size of its letters, as in a book. */
+const LETTERS = 38
+
+/** It follows a finger that may turn. */
 const Text = styled.article`
-  max-width: 38em;
+  max-width: ${LETTERS}em;
   margin: 0 auto;
   font-family: var(--font-ui);
   line-height: 1.6;
@@ -72,7 +77,6 @@ const Find = styled.mark`
 
 const Turns = styled.div`
   display: flex;
-  max-width: 38rem;
   justify-content: space-between;
   gap: var(--space-sm);
   margin: var(--space-xl) auto 0;
@@ -105,8 +109,12 @@ export function PageAsText({ ref, state, change, words, chosenPage, onTap }: Pag
   const { forward } = state
   const [first] = pages
   const openedAt = useRef<number | null>(first)
-  const shown = pages.map(page => ({ page, known: words.get(page) }))
-  const isEmpty = shown.every(({ known }) => known?.text?.words.length === 0)
+  const shown = pages.map(page => {
+    const { text = null, failed = false } = words.get(page) ?? {}
+
+    return { page, failed, paragraphs: text && paragraphsOf(text, pageAspect(state.pageSizes, page)) }
+  })
+  const isEmpty = shown.every(({ paragraphs }) => paragraphs?.length === 0)
 
   useLayoutEffect(() => { if (ref.current) ref.current.scrollTop = 0 }, [ref, first])
   const hasChosenFind = chosenPage !== null
@@ -123,25 +131,26 @@ export function PageAsText({ ref, state, change, words, chosenPage, onTap }: Pag
   useEffect(() => { if (isEmpty) passOver() }, [isEmpty, first])
 
   return (
+    // The server does not tell the language of an issue, and the one of the application would be a wrong one.
     <Sheet ref={ref} data-page-text="" {...gestures}>
       {/* Another page is another text, which comes at once instead of from where the finger left the last one. */}
       <Text
         key={first}
+        lang=""
         data-settles={(state.settles && !reducedMotion) || undefined}
         style={{
           fontSize: textSizeInPx(size),
           transform: state.swipe !== 0 && !reducedMotion ? `translateX(${state.swipe}px)` : undefined,
         }}
       >
-        {shown.flatMap(({ page, known }) => [
+        {shown.flatMap(({ page, failed, paragraphs }) => [
           <PageName key={page}>Page {page}</PageName>,
-          ...known?.text
-            ? paragraphsOf(known.text).map((paragraph, index) => <Words key={`${page}-${index}`} size={size} {...paragraph} />)
-            : [<p key={`${page}-none`} role="status">{known?.failed ? 'The words of this page could not be read.' : 'Loading the words…'}</p>],
+          ...paragraphs?.map((paragraph, index) => <Words key={`${page}-${index}`} size={size} {...paragraph} />)
+            ?? [<p key={`${page}-none`} role="status">{failed ? 'The words of this page could not be read.' : 'Loading the words…'}</p>],
         ])}
         {isEmpty && <p>{pages.length > 1 ? 'These pages have no words.' : 'This page has no words.'}</p>}
       </Text>
-      <Turns>
+      <Turns style={{ maxWidth: textSizeInPx(size) * LETTERS }}>
         <Button variant="secondary" disabled={!before} onClick={() => change(turnPage(-1))}>Previous page</Button>
         <Button variant="secondary" disabled={!after} onClick={() => change(turnPage(1))}>Next page</Button>
       </Turns>

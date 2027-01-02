@@ -76,7 +76,9 @@ describe('reading a page as text', () => {
 
   it('shows its paragraphs with divided words closed, and turns to the next page with words', async () => {
     reader.words.set(5, [])
-    reader.words.set(6, SAMPLE_WORDS.map((word, index) => ({ ...word, block: index < 3 ? 0 : 1, continues: false })))
+    reader.words.set(6, SAMPLE_WORDS.map((word, index) => (
+      { ...word, text: index === 3 ? 'Rye' : word.text, block: index < 3 ? 0 : 1, continues: false }
+    )))
     await openWords()
     await switchText()
     await waitFor(() => expect(text()).toHaveTextContent('Page 4The harbour library opens again'))
@@ -85,7 +87,7 @@ describe('reading a page as text', () => {
     press('ArrowRight')
     // Page 5 is an advertisement.
     await waitFor(() => expect(text()).toHaveTextContent('Page 6The harbour libra'))
-    expect([...text().querySelectorAll('p')].map(({ textContent }) => textContent)).toEqual(['The harbour libra', 'ry opens again'])
+    expect([...text().querySelectorAll('p')].map(({ textContent }) => textContent)).toEqual(['The harbour libra', 'Rye opens again'])
     expect(announced()).toHaveTextContent('Page 6 of 12')
     await userEvent.click(screen.getByRole('button', { name: 'Previous page' }))
     await waitFor(() => expect(text()).toHaveTextContent('Page 4'))
@@ -170,6 +172,13 @@ describe('reading a page as text', () => {
     touch('pointerMove', 200, 300)
     touch('pointerUp', 200, 300)
     expect(announced()).toHaveTextContent('Page 5 of 12')
+  })
+
+  it('names no language, which the server does not tell, neither in the text nor behind the picture', async () => {
+    await openWords()
+    expect((await screen.findByText('Words of page 4')).closest('[lang]')).toHaveAttribute('lang', '')
+    await switchText()
+    expect(text().querySelector('article')).toHaveAttribute('lang', '')
   })
 
   it('marks the finds of a search in the text', async () => {

@@ -70,11 +70,11 @@ function NamedWait({ page }: { page: number }) {
   return <Waiting aria-live="polite">{isLong && `Drawing page ${page}…`}</Waiting>
 }
 
-/** The page's words, which a picture cannot give to a screen reader. */
+/** The page's words, which a picture cannot give to a screen reader. The server does not tell their language. */
 function PageText({ issueId, page }: { issueId: string; page: number }) {
   const { data: text } = usePageText(issueId, page)
 
-  return text ? <VisuallyHidden.Root>{text}</VisuallyHidden.Root> : null
+  return text ? <VisuallyHidden.Root lang="">{text}</VisuallyHidden.Root> : null
 }
 
 /** The stored cover, which is there at once, while the server draws the first page. */

@@ -1100,9 +1100,13 @@ A title has a direction. One that is read from right to left turns the reader ro
   at their ends, and two buttons at the end turn as well. A turn passes over pages without words. The choice ends with the
   open issue, and with Escape.
 - As text, paragraphs whose letters are at least 1.4 times as high as the ordinary ones of the page are headlines, up to
-  160 characters. Finds have the outline that they have on the page; highlights are not shown there. A tap at the edge and
-  a swipe turn as on the pages, and up and down the browser scrolls. The panel has "Text size" in the place of the size,
-  the same one as for books, also on the keys `+`, `-` and `0`.
+  160 characters. The running head and the number of the page are left out: short lines above or below everything else.
+  A large initial is given back to the word that it begins, and paragraphs that stand close below each other in one
+  column follow each other, whatever the order of the file. What reads up the page, and letters strewn over it, stand at
+  the end. Finds have the outline that they have on the page; highlights are not shown there. A tap at the edge and a
+  swipe turn as on the pages, and up and down the browser scrolls. The panel has "Text size" in the place of the size,
+  the same one as for books, also on the keys `+`, `-` and `0`. The text has no language, since the server does not tell
+  it.
 - A group is one stop of the Tab key, and its arrows choose. Escape and a press outside close the panel, and that
   press does nothing else.
 - While a page is enlarged the group is called "Size, 156 %" and none of its choices is on. Either of them leads back.

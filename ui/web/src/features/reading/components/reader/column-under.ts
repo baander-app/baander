@@ -24,7 +24,7 @@ function paragraphs({ words }: PageText): Box[] {
 }
 
 /** Whether a paragraph stands in a column: both sides agree, or one does and it is the shorter one. */
-function isWithin([left, , right]: Box, column: Pick<Column, 'left' | 'right'>): boolean {
+export function isWithin([left, , right]: Box, column: Pick<Column, 'left' | 'right'>): boolean {
   const isInside = left >= column.left - SAME_SIDE && right <= column.right + SAME_SIDE
 
   return isInside && (Math.abs(left - column.left) <= SAME_SIDE || Math.abs(right - column.right) <= SAME_SIDE)
