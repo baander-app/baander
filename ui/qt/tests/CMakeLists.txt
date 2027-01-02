@@ -542,6 +542,12 @@ if(WIN32 OR APPLE)
     # It skips itself without OpenGL, which would pass for a picture that was drawn.
     set_tests_properties(tst_mpv_video_surface PROPERTIES FAIL_REGULAR_EXPRESSION "This platform has no OpenGL")
 endif()
+# A container lets no process make the namespaces that the sandbox of the browser view is built from.
+set_tests_properties(tst_start_check PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_DISABLE_SANDBOX=1")
+if(WIN32 OR APPLE)
+    # Without this backend it skips every check that a film refuses a server it cannot trust.
+    set_tests_properties(tst_media_certificates PROPERTIES FAIL_REGULAR_EXPRESSION "needs Qt's OpenSSL backend")
+endif()
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endif()

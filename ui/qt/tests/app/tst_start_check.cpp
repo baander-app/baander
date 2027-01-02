@@ -70,19 +70,43 @@ private slots:
         QCOMPARE(left, QStringList({u".config/baander/desktop.ini"_s, u"report.txt"_s}));
     }
 
+    /** The data folders stay those of the user there, and the check removes its own when it ends. */
+    void anotherHomeOnAMacEndsTheCheckAtOnce()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("Only macOS finds the folders of the user without the environment.");
+#endif
+        const QString report = home_->filePath(u"report.txt"_s);
+        QCOMPARE(run({u"--check-start"_s, report}, QStringLiteral(BAANDER_APP_BINARY), home_->path()), 1);
+        QVERIFY(!QFile::exists(report));
+    }
+
     void aReportThatCannotBeWrittenIsAFailure()
     {
         QCOMPARE(run({u"--check-start"_s, home_->filePath(u"no folder/report.txt"_s)}), 1);
     }
 
 private:
+#ifdef Q_OS_LINUX
+    QString ownHome() const { return home_->path(); }
+#else
+    QString ownHome() const { return QDir::homePath(); }
+#endif
+
     int run(const QStringList &arguments, const QString &program = QStringLiteral(BAANDER_APP_BINARY)) const
+    {
+        return run(arguments, program, ownHome());
+    }
+
+    int run(const QStringList &arguments, const QString &program, const QString &home) const
     {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         // The offscreen platform has OpenGL on Linux only.
         environment.insert(u"QT_QPA_PLATFORM"_s, u"offscreen"_s);
         environment.insert(u"QT_QUICK_BACKEND"_s, u"software"_s);
-        environment.insert(u"HOME"_s, home_->path());
+        environment.insert(u"HOME"_s, home);
+        // As after the launcher of the package: the process of the browser view must not search our media libraries.
+        environment.insert(u"BAANDER_QT_MEDIA_PATH"_s, environment.value(u"LD_LIBRARY_PATH"_s));
         for (const QString &name : {u"XDG_CONFIG_HOME"_s, u"XDG_DATA_HOME"_s, u"XDG_CACHE_HOME"_s, u"XDG_SESSION_DESKTOP"_s,
                                     u"BAANDER_TV_KIOSK"_s}) {
             environment.remove(name);

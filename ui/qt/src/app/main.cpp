@@ -154,6 +154,10 @@ int main(int argc, char *argv[])
     QApplication application(argc, argv);
     identity::apply();
     const auto startCheck = startReport ? std::make_unique<baander::app::StartCheck>(*startReport) : nullptr;
+    if (startCheck && !startCheck->isApart()) {
+        qCritical() << "The start is not checked: this system gives the check the data folders of the user.";
+        return EXIT_FAILURE;
+    }
     baander::platform::SingleInstance instance;
     if (!startCheck) {
         if (const auto exitCode = handOver(instance, activationToken)) return *exitCode;
