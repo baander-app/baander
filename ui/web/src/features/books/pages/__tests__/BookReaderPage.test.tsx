@@ -498,6 +498,8 @@ describe('links', () => {
     expect(screen.queryByRole('group', { name: 'Note 1' })).toBeNull()
 
     say(note)
+    say(seen('layout', FIRST_PAGE))
+    expect(screen.getByRole('group', { name: 'Note 1' })).toBeInTheDocument()
     fireEvent.pointerDown(screen.getByText('On'))
     expect(screen.getByRole('group', { name: 'Note 1' })).toBeInTheDocument()
     fireEvent.pointerDown(button('Search this book'))

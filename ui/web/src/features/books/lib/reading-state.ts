@@ -5,6 +5,11 @@ import { percent } from './book-state'
 
 export type Sight = Omit<BookEventOf<'place'>, 'type'>
 
+/** Whether the engine has only laid the pages out again, as for a picture of another page, and nothing in sight has moved. */
+export function isSameView(now: Sight, before: Sight | null): boolean {
+  return now.by === 'layout' && before !== null && JSON.stringify(now.pages) === JSON.stringify(before.pages)
+}
+
 /** What is reported of a place: the first character in sight, and where the sight ends. */
 export type StoodAt = BookPlace & { end: BookPlace }
 
