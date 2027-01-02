@@ -133,6 +133,8 @@ private slots:
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray contents = file.readAll();
+        // Windows replaces no file that is open.
+        file.close();
         QVERIFY(!contents.contains("2468"));
         const QJsonObject json = QJsonDocument::fromJson(contents).object();
         QCOMPARE(json.value(u"version"_s).toInt(), 1);

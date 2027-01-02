@@ -1492,6 +1492,8 @@ private slots:
         QFile written(path);
         QVERIFY(written.open(QIODevice::ReadOnly));
         const QByteArray text = written.readAll();
+        // Windows replaces no file that is open.
+        written.close();
         QVERIFY(text.contains("# box settings"));
         QVERIFY(text.contains("# keep this comment"));
         QVERIFY(text.contains("refresh_rate_matching=on"));

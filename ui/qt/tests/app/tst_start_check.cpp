@@ -23,11 +23,12 @@ private slots:
         QCOMPARE(run({u"--check-start"_s, report}), complete ? 0 : 1);
 
         const QStringList lines = QString::fromUtf8(read(report)).split(u'\n', Qt::SkipEmptyParts);
-        QCOMPARE(lines.size(), 4);
+        QCOMPARE(lines.size(), 5);
         QCOMPARE(lines.at(0), u"window: ok"_s);
-        QCOMPARE(lines.at(1) == u"libmpv: ok"_s, BAANDER_HAS_LIBMPV);
-        QCOMPARE(lines.at(2) == u"books: ok"_s, BAANDER_HAS_BOOKS);
-        QCOMPARE(lines.at(3) == u"gamepads: ok"_s, BAANDER_HAS_GAMEPADS);
+        QCOMPARE(lines.at(1), u"fonts: ok"_s);
+        QCOMPARE(lines.at(2) == u"libmpv: ok"_s, BAANDER_HAS_LIBMPV);
+        QCOMPARE(lines.at(3) == u"books: ok"_s, BAANDER_HAS_BOOKS);
+        QCOMPARE(lines.at(4) == u"gamepads: ok"_s, BAANDER_HAS_GAMEPADS);
     }
 
     void aMissingPartIsNamed()
@@ -42,7 +43,7 @@ private slots:
         QCOMPARE(run({u"--check-start"_s, report}, alone), 1);
         const QList<QByteArray> lines = read(report).split('\n');
         QCOMPARE(lines.at(0), "window: ok"_ba);
-        QVERIFY2(lines.at(2).startsWith("books: ") && !lines.at(2).endsWith(": ok"), lines.at(2).constData());
+        QVERIFY2(lines.at(3).startsWith("books: ") && !lines.at(3).endsWith(": ok"), lines.at(3).constData());
     }
 
     void theFilesOfTheUserStayAsTheyAre()
@@ -97,7 +98,7 @@ private:
     static QByteArray read(const QString &path)
     {
         QFile file(path);
-        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        return file.open(QIODevice::ReadOnly | QIODevice::Text) ? file.readAll() : QByteArray();
     }
 
     std::unique_ptr<QTemporaryDir> home_;

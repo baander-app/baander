@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFontDatabase>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStandardPaths>
@@ -87,6 +88,7 @@ void StartCheck::finish(const QString &windowProblem)
     if (std::exchange(finished_, true)) return;
     const QList<Part> parts{
         {u"window"_s, windowProblem},
+        {u"fonts"_s, QFontDatabase::hasFamily(u"Geist"_s) ? QString() : u"those of the app were not loaded"_s},
         {u"libmpv"_s, playback::mpvDecoderCodecs().isEmpty() ? u"it is missing or does not start"_s : QString()},
         {u"books"_s, bookProblem()},
         {u"gamepads"_s, gamepadProblem()},

@@ -933,7 +933,8 @@ TestCase {
         const router = at("/reading/books/fyr/read");
         const page = create(readerComponent, { client: f.client, router: router, params: { publicId: "fyr" } });
         tryCompare(page.notice, "visible", true);
-        verify(page.reader.message.includes("baander-books"), page.reader.message);
+        // Only Linux has a package of its own for it.
+        verify(page.reader.message.includes(Qt.platform.os === "linux" ? "baander-books" : "Install Bånder again"), page.reader.message);
         tryCompare(page, "noticeName", "Fyrmesteren");
         verify(!page.reading);
         // Installed meanwhile, the next try opens the book.

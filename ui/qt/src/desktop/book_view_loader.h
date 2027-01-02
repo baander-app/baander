@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <expected>
+#include <optional>
 
 namespace baander::desktop {
 
@@ -14,7 +15,7 @@ namespace baander::desktop {
  */
 std::expected<books::ViewModule *, QString> bookViewModule();
 
-/** Tests give their own module, or null for the one of the installation. */
-void setBookViewModule(books::ViewModule *module);
+/** Tests give their own module, null for an installation without one, or nothing for the one of the installation. */
+void setBookViewModule(std::optional<books::ViewModule *> module);
 
 } // namespace baander::desktop

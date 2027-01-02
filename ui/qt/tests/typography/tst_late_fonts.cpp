@@ -31,7 +31,7 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray packed = file.readAll();
         QVERIFY(packed.startsWith("wOF2"));
-#ifdef Q_OS_LINUX
+#ifndef Q_OS_MACOS
         const QByteArray font = unpackedFont(packed);
         QVERIFY(font.startsWith(QByteArray("\0\1\0\0", 4)));
         QVERIFY(font.size() > packed.size());

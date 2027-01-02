@@ -6,6 +6,7 @@
 
 #include "baander/client/downloads/transfers.h"
 
+#include "../private_file.h"
 #include "transfer_server.h"
 
 #include <QCryptographicHash>
@@ -230,8 +231,7 @@ private slots:
         QVERIFY(client.entry(id).status == DownloadStatus::Ready);
         QCOMPARE(readFile(toCore(folder) + "/Nattog Night Train.mp4"), content);
         QCOMPARE(server.requests.first().headers.value("range"), "bytes=2500-");
-        QCOMPARE(QFile::permissions(root.filePath(u"state/downloads.json"_s)) & ~(QFileDevice::ReadUser | QFileDevice::WriteUser),
-                 QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QVERIFY(baander::tests::isPrivateFile(root.filePath(u"state/downloads.json"_s)));
     }
 
     void aLostConnectionGoesOnWithTheRestByItself()

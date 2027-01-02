@@ -62,15 +62,16 @@ class ScriptedBookView : public QObject, private books::ViewModule
     Q_PROPERTY(bool installed READ installed WRITE setInstalled NOTIFY installedChanged)
 
 public:
-    explicit ScriptedBookView(QObject *parent = nullptr) : QObject(parent) { setBookViewModule(this); }
-    ~ScriptedBookView() override { setBookViewModule(nullptr); }
+    explicit ScriptedBookView(QObject *parent = nullptr) : QObject(parent) { setInstalled(true); }
+    ~ScriptedBookView() override { setBookViewModule(std::nullopt); }
 
     QQuickItem *pages() const { return pages_; }
     bool installed() const { return installed_; }
     void setInstalled(bool installed)
     {
         if (std::exchange(installed_, installed) == installed) return;
-        setBookViewModule(installed ? this : nullptr);
+        books::ViewModule *const module = installed ? this : nullptr;
+        setBookViewModule(module);
         emit installedChanged();
     }
 
@@ -90,7 +91,7 @@ private:
     }
 
     ScriptedPages *pages_ = nullptr;
-    bool installed_ = true;
+    bool installed_ = false;
 };
 
 } // namespace baander::desktop::test
