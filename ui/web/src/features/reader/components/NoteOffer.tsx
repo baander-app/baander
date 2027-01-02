@@ -3,7 +3,7 @@ import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import type { Point } from '../lib/geometry'
 import { SIGN_WIDTH } from '../lib/thresholds'
-import { STAYS } from './reader-frame'
+import { ringOnPaper, STAYS } from './reader-frame'
 
 /** Long enough to reach the button, in ms. */
 const OFFERED_FOR_MS = 8000
@@ -19,6 +19,7 @@ const Offer = styled(Button)`
   left: calc(var(--sign-x) + ${SIGN_WIDTH}px + var(--space-sm));
   border-color: var(--color-border);
   background-color: var(--color-card);
+  ${ringOnPaper}
 
   &:hover { background-color: var(--color-hover); }
   &[data-before] {

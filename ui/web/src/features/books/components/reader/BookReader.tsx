@@ -17,10 +17,12 @@ import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
 import { NoteOffer } from '@/features/reader/components/NoteOffer'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
+import { PlaceNotSaved } from '@/features/reader/components/PlaceNotSaved'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { RibbonControl } from '@/features/reader/components/RibbonControl'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
 import { useFindSteps } from '@/features/reader/hooks/use-find-steps'
+import { useFocusByTab } from '@/features/reader/hooks/use-focus-by-tab'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
@@ -29,7 +31,7 @@ import { useSpoken } from '@/features/reader/hooks/use-spoken'
 import { useTimeInSight } from '@/features/reader/hooks/use-time-in-sight'
 import { copyWords } from '@/features/reader/lib/copy-text'
 import { ribbonPlace, type Area } from '@/features/reader/lib/geometry'
-import { markRefusal, NOT_HIGHLIGHTED, noteLabel } from '@/features/reader/lib/mark-notices'
+import { markRefusal, NOT_HIGHLIGHTED, NOTE_BUTTON, noteLabel } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
@@ -84,19 +86,6 @@ const Stage = styled.div`
   inset: 0;
   isolation: isolate;
   outline: none;
-
-  /* While the bars are there the ring tells the pages from them. The rest of the time there is nothing else. */
-  &:focus-visible::after {
-    content: '';
-    position: absolute;
-    inset: var(--upper-bar) 0 var(--lower-bar);
-    z-index: 2;
-    outline: 2px solid var(--color-ring);
-    outline-offset: -2px;
-    pointer-events: none;
-  }
-
-  [data-rested] &::after { display: none; }
 `
 
 /** Stands over what is enlarged, and below the bars, which rest then. */
@@ -245,6 +234,7 @@ export function BookReader({
     at: asked ?? book.reading.place ?? 'start',
     onEvent: event => hear(event),
   })
+  const byTab = useFocusByTab()
   const focusPages = useCallback(() => send({ type: 'focus' }), [send])
   const go = (to: Target) => send({ type: 'go', to })
   const lost = useLostSections(askForFiles, () => send({ type: 'retry' }))
@@ -257,7 +247,7 @@ export function BookReader({
     focusPages,
   })
 
-  useBookPosition({ book, stoodAt, onChanged })
+  const isPlaceLost = useBookPosition({ book, stoodAt, onChanged })
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (hasTurned) turned() }, [hasTurned])
   const mayStay = isLooking && sight !== null && isPlaceToRead(book, sight) && !(panel.tab !== null && coversPages)
@@ -510,7 +500,7 @@ export function BookReader({
       onPointerDown={leaveNote}
     >
       <Pages inert={panel.tab !== null && coversPages} {...pointer}>
-        <Stage ref={stage} lang={language ?? undefined} />
+        <Stage ref={stage} lang={language ?? undefined} {...byTab} />
         <BookRibbons places={pages.filter(({ bookmarks }) => bookmarks.length > 0).map(({ ribbonAt }) => ribbonAt)} />
         <SpokenText spoken={{ count: moves, text: shownName + (pages.some(({ bookmarks }) => bookmarks.length > 0) ? ', bookmarked' : '') }} />
         <SpokenText
@@ -585,6 +575,7 @@ export function BookReader({
             near={enlarged ? null : near}
             onTurn={by => send({ type: 'turn', by })}
           />
+          {isPlaceLost && <PlaceNotSaved />}
           <BottomBar ref={lowerBar}>
             {sight && shown && (
               <BookPlaceBar
@@ -688,7 +679,8 @@ export function BookReader({
           restoreFocus={() => {
             const markId = noted.kind === 'mark' ? noted.mark.publicId : null
             const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark="${markId}"]`)
-            if (entry) entry.focus()
+            const opener = entry ?? barButtons.current?.querySelector<HTMLElement>(NOTE_BUTTON)
+            if (opener) opener.focus()
             else if (panel.tab) panel.focus()
             else focusPages()
           }}

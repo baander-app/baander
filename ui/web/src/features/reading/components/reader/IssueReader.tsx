@@ -7,11 +7,13 @@ import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
 import { NoteOffer } from '@/features/reader/components/NoteOffer'
 import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
+import { PlaceNotSaved } from '@/features/reader/components/PlaceNotSaved'
 import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { RibbonControl } from '@/features/reader/components/RibbonControl'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
 import { BackPlace } from '@/features/reader/components/way-on-styles'
 import { useFindSteps } from '@/features/reader/hooks/use-find-steps'
+import { useFocusByTab } from '@/features/reader/hooks/use-focus-by-tab'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
 import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
@@ -19,7 +21,7 @@ import { useSize } from '@/features/reader/hooks/use-size'
 import { useSpoken } from '@/features/reader/hooks/use-spoken'
 import { useTimeInSight } from '@/features/reader/hooks/use-time-in-sight'
 import { copyWords } from '@/features/reader/lib/copy-text'
-import { markRefusal, NOT_HIGHLIGHTED, noteLabel } from '@/features/reader/lib/mark-notices'
+import { markRefusal, NOT_HIGHLIGHTED, NOTE_BUTTON, noteLabel } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
@@ -172,6 +174,7 @@ export function IssueReader({
   const { spoken, speak } = useSpoken()
   const coversPages = useSize(reader).width < WIDE_READER
   const focusPages = () => reader.current?.focus({ preventScroll: true })
+  const byTab = useFocusByTab()
   const panel = usePanel<ReaderView['list']>({
     element: panelElement,
     lastList: view.list,
@@ -217,7 +220,7 @@ export function IssueReader({
   const stoodAt = readPage(state)
   // A look at the last page is no reason to call the issue read. One that opens there has nowhere to turn.
   const opensAtEnd = asked === null && state.jumps.length === 0 && stoodAt === pageCount
-  useIssuePosition(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
+  const isPlaceLost = useIssuePosition(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
   // The last page in sight would call the issue read.
   const showsEnd = isAtEnd(state)
   const isLooking = !state.turned && (asked !== null || state.jumps.length > 0) && !showsEnd
@@ -382,7 +385,8 @@ export function IssueReader({
   return (
     <Reader
       ref={reader}
-      tabIndex={-1}
+      {...byTab}
+      tabIndex={0}
       aria-label={issueFullName(issue)}
       data-rested={hidden || undefined}
       data-paper={view.paper}
@@ -492,6 +496,7 @@ export function IssueReader({
             onOpenIssue={onOpenIssue}
             onOpenTitle={onOpenTitle}
           />
+          {isPlaceLost && <PlaceNotSaved />}
           <BottomBar>
             {!isNarrow && pageCount > 1 && (
               <BackPlace>
@@ -583,7 +588,8 @@ export function IssueReader({
           onClose={() => setNoted(null)}
           restoreFocus={() => {
             const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark="${markOf(noted)?.publicId}"]`)
-            if (entry) entry.focus()
+            const opener = entry ?? barButtons.current?.querySelector<HTMLElement>(NOTE_BUTTON)
+            if (opener) opener.focus()
             else if (panel.tab) panel.focus()
             else focusPages()
           }}

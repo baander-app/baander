@@ -126,6 +126,10 @@ test('highlights with the keyboard alone, and writes a note', async ({ page }) =
   await expect(bar.getByRole('button', { name: 'Copy' })).toBeFocused()
   await bar.getByRole('button', { name: 'Note' }).press('Enter')
   const dialog = page.getByRole('dialog', { name: /^The Road North, 0/ })
+  await expect(dialog.locator('blockquote')).toHaveText('The Road North')
+  await dialog.getByRole('button', { name: 'Cancel' }).press('Enter')
+  await expect(bar.getByRole('button', { name: 'Note' })).toBeFocused()
+  await page.keyboard.press('Enter')
   await dialog.getByRole('textbox', { name: 'Note' }).fill('Read this to Ove')
   await dialog.getByRole('button', { name: 'Save' }).click()
 

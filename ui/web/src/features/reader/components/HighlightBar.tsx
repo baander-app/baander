@@ -126,6 +126,7 @@ export function HighlightBar({
           </IconControl>
         ))}
         <IconControl
+          data-note-button=""
           label={noteLabel}
           disabled={problem !== null}
           wrap={button => <Toolbar.Button asChild>{button}</Toolbar.Button>}

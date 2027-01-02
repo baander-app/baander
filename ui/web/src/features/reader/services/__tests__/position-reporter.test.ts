@@ -63,6 +63,29 @@ describe('position reports', () => {
     expect(onReported).toHaveBeenCalledExactlyOnceWith({ page: 12, readAt: null, updatedAt: NOON })
   })
 
+  it('tells once that three reports in a row have failed, and once that one came through again', async () => {
+    const onLost = vi.fn()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    reporter.close()
+    reporter = new PositionReporter(POSITION, onReported, undefined, onLost)
+    const turnTo = async (page: number) => {
+      reporter.stand({ page })
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    api.onPut(POSITION).networkError()
+    await turnTo(2)
+    await turnTo(3)
+    expect(onLost).not.toHaveBeenCalled()
+    await turnTo(4)
+    await turnTo(5)
+    expect(onLost).toHaveBeenCalledExactlyOnceWith(true)
+
+    api.onPut(POSITION).reply(200, { data: {} })
+    await turnTo(6)
+    await turnTo(7)
+    expect(onLost.mock.calls).toEqual([[true], [false]])
+  })
+
   it('reports at once when the reader closes, and only what was not reported', async () => {
     reporter.stand({ page: 12 })
     reporter.close()

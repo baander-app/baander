@@ -52,6 +52,64 @@ test('has words in the upper bar of a wide reader, and icons that name their key
   await expect(page.getByRole('tooltip', { name: 'Pages and bookmarks (O)' })).toBeAttached()
 })
 
+/** How much a color stands out from another one, as the rules for accessible pages count it. */
+const contrast = (page: Page, [one, other]: readonly [string, string]) => page.evaluate(colors => {
+  const canvas = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+  const [first, second] = colors.map(color => {
+    canvas.fillStyle = color
+    canvas.fillRect(0, 0, 1, 1)
+    const [red, green, blue] = [...canvas.getImageData(0, 0, 1, 1).data].map(value => (
+      value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4
+    ))
+
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+  })
+
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+}, [one, other])
+
+test('tells the pages by a ring once the Tab key led to them, and a control on them by a ring with an edge', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  const ring = () => reader(page).evaluate(element => getComputedStyle(element.firstElementChild!, '::after').boxShadow)
+  // The reader took the focus itself as it opened.
+  expect(await ring()).toBe('none')
+  await page.keyboard.press('Tab')
+  await expect(button(page, 'Back')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(reader(page)).toBeFocused()
+  await expect.poll(ring).toContain('inset')
+  await page.mouse.click(700, 400)
+  await expect.poll(ring).toBe('none')
+
+  await button(page, 'Next page').focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  const colors = await button(page, 'Next page').evaluate(element => {
+    const { outlineColor, outlineStyle, boxShadow } = getComputedStyle(element)
+
+    return { ring: outlineColor, style: outlineStyle, edge: /^(?:rgb|color|oklch)[^)]*\)/.exec(boxShadow)?.[0] ?? '' }
+  })
+  expect(colors.style).toBe('solid')
+  expect(await contrast(page, [colors.ring, colors.edge])).toBeGreaterThanOrEqual(3)
+})
+
+test('says that the place could not be saved after three turns, and no more once it was', async ({ page }) => {
+  await openIssue(page, { pageCount: 40, readPage: 2 })
+  const isRefused = { now: true }
+  await page.route('**/position', route => isRefused.now ? route.abort() : route.fallback())
+  const line = page.getByText('Your place could not be saved yet.')
+  for (let turn = 0; turn < 3; turn++) {
+    await expect(line).toHaveCount(0)
+    const sent = page.waitForEvent('requestfailed', request => request.url().endsWith('/position'))
+    await page.keyboard.press('ArrowRight')
+    await sent
+  }
+  await expect(line).toBeAttached()
+  isRefused.now = false
+  await page.keyboard.press('ArrowRight')
+  await expect(line).toHaveCount(0)
+})
+
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 

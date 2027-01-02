@@ -42,6 +42,19 @@ test('turns by key and by button, and reports where the member reads', async ({ 
   await expect.poll(() => server.reports.at(-1)?.character).toBe(0)
 })
 
+test('has a ring around the pages once the Tab key led to them, and none as it opens', async ({ page }) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  const ring = () => reader(page).evaluate(element => getComputedStyle(element.firstElementChild!, '::after').boxShadow)
+  await expect(pages(page)).toBeFocused()
+  expect(await ring()).toBe('none')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(pages(page)).toBeFocused()
+  await expect.poll(ring).toContain('inset')
+  await page.keyboard.press('ArrowRight')
+  await expect(pages(page)).toBeFocused()
+})
+
 test('opens where the member stopped, also after a reload', async ({ page }) => {
   const server = await openBook(page)
   await page.keyboard.press('PageDown')

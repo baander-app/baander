@@ -15,12 +15,16 @@ interface BookPositionOptions {
   onChanged: () => void
 }
 
-/** Reports the place that the member stands at in a book. */
-export function useBookPosition({ book: { publicId, revision }, stoodAt, onChanged }: BookPositionOptions): void {
+/**
+ * Reports the place that the member stands at in a book.
+ *
+ * @returns whether the last reports have failed
+ */
+export function useBookPosition({ book: { publicId, revision }, stoodAt, onChanged }: BookPositionOptions): boolean {
   const client = useQueryClient()
   const place = useMemo(() => stoodAt && { ...stoodAt, revision }, [stoodAt, revision])
 
-  usePositionReports(apiPath`/api/books/${publicId}/position`, place, (reading: BookReading) => {
+  return usePositionReports(apiPath`/api/books/${publicId}/position`, place, (reading: BookReading) => {
     applyBookReading(client, publicId, reading)
     invalidateReadBooks(client).catch(() => undefined)
   }, error => { if (hasBookChanged(error)) onChanged() })

@@ -588,6 +588,7 @@ describe('a highlight', () => {
     await userEvent.click(bar().getByRole('button', { name: 'Note' }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Note' }), 'For Ove')
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(bar().getByRole('button', { name: 'Note' })).toHaveFocus())
     expect(reader.api.history.post).toEqual([])
     expect(drawn()).toEqual([])
 

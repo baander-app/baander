@@ -1,4 +1,4 @@
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { markColorsOfPaper } from './highlight-colors'
 
@@ -21,13 +21,33 @@ export const Reader = styled.section`
   }
 `
 
-/** The pages with their controls, which make room for the panel beside them. None of them is drawn over one that covers them. */
+/** The ring of a control that lies on a page. Its edges tell it from paper of any color. */
+export const ringOnPaper = css`
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 6px var(--color-background);
+  }
+`
+
+/**
+ * The pages with their controls, which make room for the panel beside them. None of them is drawn over one that covers them.
+ * The ring tells that the focus came to the pages by the Tab key. Without the bars there is nothing else to tell them from.
+ */
 export const Pages = styled.div`
   position: relative;
   isolation: isolate;
   flex: 1;
   min-width: 0;
   overflow: hidden;
+
+  [data-by-tab]:not([data-rested]) > &::after, :not([data-rested]) > &:has(> [data-by-tab])::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 0 2px var(--color-ring), inset 0 0 0 4px var(--color-background);
+    pointer-events: none;
+  }
 `
 
 /** The attribute of an entry that stays while its bar goes away. */
@@ -82,6 +102,7 @@ export const TurnButton = styled(Button)`
   border-color: var(--color-border);
   background-color: var(--color-card);
   transition: opacity 120ms ease-out;
+  ${ringOnPaper}
 
   &:hover { background-color: var(--color-hover); }
   &:active:not(:has([aria-haspopup])) { transform: none; background-color: var(--color-pressed); }

@@ -18,6 +18,9 @@ export function markRefusal(error: unknown, otherwise: string): string {
   return status === 409 || status === 422 ? parseApiError(error, otherwise).message : otherwise
 }
 
+/** The button in the bar of a passage that opens its note, and gets the focus back from it. */
+export const NOTE_BUTTON = '[data-note-button]:not(:disabled)'
+
 export function noteLabel(mark: Pick<MemberMark, 'note'> | null): string {
   return mark?.note ? 'Edit the note' : 'Add a note'
 }
