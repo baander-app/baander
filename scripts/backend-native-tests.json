@@ -64,6 +64,7 @@
   "tests/Unit/Shared/Infrastructure/Security/WsTicketAuthenticatorTest.php": "native coroutine/reactor/server",
   "tests/Unit/Shared/Infrastructure/Swoole/CoWrapperSchedulingTest.php": "native coroutine/reactor/server",
   "tests/Unit/Shared/Infrastructure/Swoole/Control/ControlChannelProbeTest.php": "nested native Swoole probe",
+  "tests/Unit/Shared/Infrastructure/Swoole/OrphanedRequestsTest.php": "nested native Swoole probe",
   "tests/Unit/Shared/Infrastructure/Swoole/Control/Operation/WebSocketAccessTokenDisconnectOperationTest.php": "native shared table/channel/process-pool wrapper",
   "tests/Unit/Shared/Infrastructure/Swoole/Control/Operation/WebSocketUserDisconnectOperationTest.php": "native shared table/channel/process-pool wrapper",
   "tests/Unit/Shared/Infrastructure/Swoole/Control/ServerControlCoordinatorTest.php": "native coroutine/reactor/server",

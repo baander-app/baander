@@ -745,6 +745,12 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   that asked waits with it. PgBouncer's `query_timeout` releases the client without the
   server's help. It is set per user, so the web server would need a role and a pool of its
   own, and PostgreSQL more connections.
+- **Uploads that a web worker took with it.** A worker that dies leaves the requests that it had
+  not begun to answer to its replacement, which answers `503`. An upload larger than the
+  worker's pipe, which holds about 8 MB here and 0.4 MB where `net.core.wmem_max` is 212,992,
+  looks to Swoole as if its answer had begun, and the client waits for its own time limit. A
+  mark that the worker sets when it takes a request and when it sends the first byte would end
+  that.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
   workers and scans were healthy.
 - **Remote log viewing.** Physical remote-host TLS deployment of the

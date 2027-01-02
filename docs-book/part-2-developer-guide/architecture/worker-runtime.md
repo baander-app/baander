@@ -52,8 +52,11 @@ does, has to let a `ServerFault` through.
 within 10 seconds, so PostgreSQL has seen nothing of it. Both waits decide nothing about their
 own transaction, and the answer asks the client with `Retry-After` to send the request again.
 A request that has committed another transaction before is not asked, and its answer gives the
-reason `partly_done`, unless its method is safe, such as `GET`: what that commits is bookkeeping.
-The driver middleware notes each commit of a change for the coroutine of
+reason `partly_done`, unless its method is safe, such as `GET`. The Subsonic API writes by `GET`,
+so its route declares that
+([WritesByGet](../../../src/Shared/Application/Http/WritesByGet.php)), and the commits decide
+there too. A write that is as good when it happens twice, such as the time of an app key's last
+use, runs in `CommittedWork::bookkeeping()` and does not count. The driver middleware notes each commit of a change for the coroutine of
 the request ([CommittedWork](../../../src/Shared/Infrastructure/Doctrine/Platform/CommittedWork.php));
 it does not see a function that writes. A connection that is lost later
 stays Doctrine's `ConnectionLost` and a `500`, because its transaction may have been
@@ -98,6 +101,14 @@ Mail would hold the whole worker, because PHP's network streams do not yield the
 (`HookFlags::webServer()` says why). `MailProcessTransport` sends it from a process of
 its own, `bin/send-mail.php`, one message at a time; a message that has waited five
 minutes for its turn is given up.
+
+When a web worker dies, by a fatal error, by the kernel or at the end of a reload, the master
+keeps its connections and hands them to the worker that replaces it. That one knows nothing of
+the requests, so
+[OrphanedRequests](../../../src/Shared/Infrastructure/Swoole/OrphanedRequests.php)
+answers each one that the dead worker had not begun to answer with `503` and
+`Connection: close`, without `Retry-After`, because nobody knows what the request has changed.
+An answer that had begun stays as it is: the master sends a file to its end without the worker.
 
 `BackgroundWork` runs what a request leaves behind in a coroutine of its own, so that the
 next request on the same connection does not wait for it. A draining worker reports itself
