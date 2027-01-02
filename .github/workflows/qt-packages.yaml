@@ -378,7 +378,7 @@ jobs:
                     if [ "$RUNNER_OS" = Windows ]; then
                       mesa="$(cygpath "$RUNNER_TEMP")/mesa/ucrt64/bin"
                       # Windows takes its own OpenGL before one on the search path, but not before one beside the program.
-                      cp "$mesa/opengl32.dll" "$mesa/libgallium_wgl.dll" ui/qt/build/bin/
+                      cp "$mesa/opengl32.dll" "$mesa/libgallium_wgl.dll" ui/qt/build/
                       export PATH="$PATH:$mesa"
                       jobs=$(nproc)
                     else

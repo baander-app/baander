@@ -73,6 +73,7 @@ if (-not [string]::IsNullOrWhiteSpace($App)) {
         Fail "build directory $BuildDir does not exist"
     }
     $candidates = @(
+        (Join-Path $BuildDir "baander.exe"),
         (Join-Path $BuildDir "bin\baander.exe"),
         (Join-Path $BuildDir "src\app\baander.exe"),
         (Join-Path $BuildDir "src\app\Release\baander.exe"),
