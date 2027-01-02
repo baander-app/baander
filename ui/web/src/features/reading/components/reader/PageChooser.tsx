@@ -5,12 +5,18 @@ import { Slider } from '@/shared/components/ui/slider'
 import { textRole } from '@/shared/theme'
 import { spreadName } from './page-spreads'
 
-const Field = styled.form`
-  display: flex;
+const Form = styled.form`
   flex: none;
+`
+
+/** All of it leads into the field, which is lower than a finger needs in a low window. */
+const Field = styled.label`
+  display: flex;
   align-items: center;
   gap: var(--space-sm);
   ${textRole('mono-sm')}
+
+  @media (pointer: coarse) { min-height: 2.75rem; }
 `
 
 const PageInput = styled(Input)`
@@ -21,7 +27,7 @@ const PageInput = styled(Input)`
   border-color: var(--color-input-boundary);
   text-align: right;
 
-  @media (pointer: coarse) { height: 2.75rem; }
+  @media (pointer: coarse) and (min-height: 480px) { height: 2.75rem; }
 `
 
 const Track = styled.div`
@@ -91,30 +97,32 @@ export function PageChooser({ page, pageCount, spreads, shown, rightToLeft, onCh
           />
         </Track>
       )}
-      <Field
+      <Form
         onSubmit={event => {
           event.preventDefault()
           onDone()
         }}
       >
-        <PageInput
-          aria-label="Page number"
-          aria-description={shown}
-          inputMode="numeric"
-          autoComplete="off"
-          value={typed ?? current.join('–')}
-          style={{ '--digits': digits } as CSSProperties}
-          onFocus={event => event.currentTarget.select()}
-          onChange={event => setTyped(event.currentTarget.value)}
-          onBlur={endTyping}
-          onKeyDown={event => {
-            if (event.key !== 'Escape') return
-            cancelled.current = true
-            onDone()
-          }}
-        />
-        <span>of {pageCount}</span>
-      </Field>
+        <Field>
+          <PageInput
+            aria-label="Page number"
+            aria-description={shown}
+            inputMode="numeric"
+            autoComplete="off"
+            value={typed ?? current.join('–')}
+            style={{ '--digits': digits } as CSSProperties}
+            onFocus={event => event.currentTarget.select()}
+            onChange={event => setTyped(event.currentTarget.value)}
+            onBlur={endTyping}
+            onKeyDown={event => {
+              if (event.key !== 'Escape') return
+              cancelled.current = true
+              onDone()
+            }}
+          />
+          <span>of {pageCount}</span>
+        </Field>
+      </Form>
     </>
   )
 }

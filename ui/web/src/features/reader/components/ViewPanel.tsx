@@ -15,7 +15,9 @@ import { PanelHeading } from './panel-heading'
 import { ReaderHelp } from './ReaderHelp'
 
 const groups = css`
-  gap: var(--space-md);
+  --group-gap: var(--space-md);
+  --row-gap: var(--space-sm);
+  gap: var(--group-gap);
   padding: var(--space-md);
 `
 
@@ -26,6 +28,12 @@ const Panel = styled(PopoverContent)`
   width: 22.5rem;
   ${groups}
   overflow-y: auto;
+
+  /* All choices for a book stand in the window of a low laptop without scrolling. */
+  @media (max-height: 719px) {
+    --group-gap: var(--space-sm);
+    --row-gap: var(--space-xs);
+  }
 `
 
 /** Leaves the page in sight, which shows each choice. */
@@ -43,7 +51,7 @@ const SheetHead = styled(SheetHeader)`
 
 const Group = styled.div`
   display: grid;
-  gap: var(--space-sm);
+  gap: var(--row-gap);
 `
 
 /** Equal columns, of which one grows when its words need more. */
@@ -92,7 +100,7 @@ const SwitchLine = styled.label`
 `
 
 const Entries = styled(ButtonRow)`
-  padding-top: var(--space-md);
+  padding-top: var(--group-gap);
   border-top: 1px solid var(--color-border);
 `
 

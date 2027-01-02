@@ -9,6 +9,7 @@ import {
   pressTurn,
   reachFixture,
   restingBox,
+  wake,
 } from './reader-page'
 import { ISSUE_PATH, NEXT_ISSUE_ID, SMALL } from './sample-issue'
 
@@ -86,6 +87,7 @@ test('has an overview and a slider that begin at the right', async ({ page }) =>
   await page.keyboard.press('Escape')
   expect(server.pictures.some(({ width }) => width === SMALL)).toBe(true)
 
+  await wake(page)
   const slider = page.getByRole('slider', { name: 'Page' })
   const track = await box(page.locator('[data-slot="slider"]'))
   const thumb = await box(slider)

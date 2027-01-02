@@ -140,6 +140,14 @@ test.describe('by touch in a low window', () => {
       'the panel View': button(page, 'View'),
       'the slider': reader(page).getByRole('slider'),
     })
+
+    // The edge of the page field stands free of the bar, and a tap between the two still counts.
+    const field = page.getByRole('textbox', { name: 'Page number' })
+    const { x, y, height } = await box(field)
+    expect(y - lower.y).toBeGreaterThanOrEqual(4)
+    expect(lower.y + lower.height - y - height).toBeGreaterThanOrEqual(4)
+    await page.touchscreen.tap(x + 20, viewport.height - 2)
+    await expect(field).toBeFocused()
   })
 })
 

@@ -440,8 +440,10 @@ test.describe('by touch', () => {
     // A tap on the highlight opens its bar, and one beside it only ends that.
     await page.touchscreen.tap(word.x, word.y)
     await expect(bar(page, 'Yellow highlight')).toBeVisible()
+    const rested = page.locator('[data-rested]')
+    await expect(rested).toHaveCount(1)
     await page.touchscreen.tap(200, 200)
     await expect(bar(page, 'Yellow highlight')).toHaveCount(0)
-    await expect(page.locator('[data-rested]')).toHaveCount(0)
+    expect(await rested.count()).toBe(1)
   })
 })
