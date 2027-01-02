@@ -69,7 +69,7 @@ final class IntroDecisionStoreTest extends TestCase
         $configuration->setNamingStrategy(new UnderscoreNamingStrategy());
         $configuration->enableNativeLazyObjects(true);
         $this->manager = new EntityManager($this->connection, $configuration);
-        $this->store = new IntroDecisionStore($this->manager, new LibraryFileAvailability(new LibraryFileIndexRepository($this->manager)));
+        $this->store = new IntroDecisionStore($this->manager, $this->manager->getConnection(), new LibraryFileAvailability(new LibraryFileIndexRepository($this->manager)));
         $this->episodePublic = new PublicId()->toString();
         $this->videoPublic = new PublicId()->toString();
         $this->video = $this->insertVideo('original', '{"duration":3600.125}', $this->videoPublic);
@@ -126,7 +126,7 @@ final class IntroDecisionStoreTest extends TestCase
 
             return $actualFiles->findAvailableHashesByPaths($libraryId, $paths);
         });
-        $store = new IntroDecisionStore($this->manager, $files);
+        $store = new IntroDecisionStore($this->manager, $this->manager->getConnection(), $files);
         try {
             $result = $store->forPlayback(new PublicId($this->episodePublic), new PublicId($this->videoPublic), LibraryReadScope::unrestricted());
             self::assertNotNull($result);
@@ -285,7 +285,7 @@ final class IntroDecisionStoreTest extends TestCase
             $configuration->enableNativeLazyObjects(true);
             $manager = new \Doctrine\ORM\EntityManager($connection, $configuration);
             $files = new \App\Library\Infrastructure\LibraryFileAvailability(new \App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository($manager));
-            $store = new \App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore($manager, $files);
+            $store = new \App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore($manager, $manager->getConnection(), $files);
             $saved = $store->saveAutomatic(new \App\Catalog\Application\Model\IntroDecision(\App\Shared\Domain\Model\Uuid::fromString($argv[3]), 'original', 'worker-v1', 'chapter', 'interval', 10000, 60000));
             echo $saved ? 'saved' : 'guarded';
             CODE;

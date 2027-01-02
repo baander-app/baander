@@ -257,6 +257,8 @@ final class ServicePoolLifecycleTest extends TestCase
         yield 'a waiter that gives up takes no wake-up with it' => ['giving up', ['impatient gave up', 'holder served', 'next served'], 1];
         yield 'nor does a canceled one' => ['canceled', ['canceled one canceled', 'holder served', 'next served'], 1];
         yield 'a waiter whose instance fails passes its slot on' => ['not ready', ['holder served', 'unlucky not ready', 'next served'], 1];
+        $both = ['connection first 1', 'connection first 2', 'connection first 3', 'manager first 1', 'manager first 2', 'manager first 3'];
+        yield 'two pools whose instances are needed together do not block each other' => ['two pools', array_map(static fn (string $name): string => $name . ' served', $both), 0];
         yield 'a slot handed over as the wait ends is taken' => ['handed over at the deadline', ['next served'], 1];
     }
 

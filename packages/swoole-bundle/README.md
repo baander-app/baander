@@ -344,6 +344,8 @@ When Doctrine is present and coroutines are enabled, the bundle provides:
 - **EntityManager stability checking** — Detects closed or broken EntityManagers and replaces them.
 - **EntityManager resetting** — Clears EM state (identity map, etc.) between requests.
 - **Per-coroutine connection pooling** — Each coroutine gets its own EM with an isolated DB connection.
+  It takes the connection first, also when it asks for the EM: with the two taken in either order,
+  coroutines that hold all connections and others that hold all EMs would wait for each other.
 
 Configure limits in `doctrine_processor_config`:
 
@@ -352,7 +354,7 @@ swoole:
     platform:
         coroutines:
             doctrine_processor_config:
-                global_limit: 10        # Max pooled EMs across all connections
+                global_limit: 10        # Most connections, and EMs, that a worker's coroutines hold at once
                 limits:                 # Per-connection overrides (connection name => limit)
                     default: 10
 ```

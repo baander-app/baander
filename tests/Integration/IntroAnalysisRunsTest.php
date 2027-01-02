@@ -341,7 +341,7 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
         $link = $this->insertLink($this->insertPlacement($video, 'pilot.mkv'), $episode);
         $file = $this->insertIndexedFile('/media/tv/pilot.mkv', 'original');
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
-        $decisions = new IntroDecisionStore($manager, new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
+        $decisions = new IntroDecisionStore($manager, $manager->getConnection(), new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
         $runs = new DbalIntroAnalysisRuns($this->connection, $decisions);
         $baseline = $runs->claim();
         self::assertNotNull($baseline);

@@ -728,11 +728,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 - **Queries that hold their web worker.** PostgreSQL I/O does not yield, so a request that
   waits for a row keeps every other request of its worker waiting, for up to 5 s, and a
   server of 1 or 2 GB has one worker. In a trial with Swoole's PostgreSQL hook, 99 of 100
-  requests to `/live` took below 5 ms beside such a wait instead of 4.9 s. Before the hook:
-  the connection pool and the manager pool must not wait for each other, a socket that
-  closes during its handshake must not stay registered, a close must not wait for the frames
-  before it, and Swoole 6.2.5 or later ends a cancelled query. Then the database slots of the
-  small presets and their memory on a real host, and the hook behind a setting.
+  requests to `/live` took below 5 ms beside such a wait instead of 4.9 s. What requests
+  share, the pools and the sockets are ready for it. Open: Swoole 6.2.5 or later, which ends
+  a cancelled query; the database slots of the small presets and their memory on a real
+  host; then the hook, behind a setting.
 - **Live updates: a scope once for a transaction.** An import of 50 songs writes 7,566 rows
   into `query_change_inbox` for 226 scopes, because Doctrine changes one row per statement.
   In a prototype the ID of the transaction, a unique index and `ON CONFLICT DO NOTHING` left

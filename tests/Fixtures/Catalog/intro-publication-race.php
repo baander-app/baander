@@ -17,7 +17,7 @@ if (count($arguments) !== 4) {
 [, $schema, $encodedClaim, $link] = $arguments;
 $connection = ArtistImportIdentityRace::connect($schema, $schema . '_publication');
 $manager = ArtistImportIdentityRace::entityManager($connection);
-$decisions = new IntroDecisionStore($manager, new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
+$decisions = new IntroDecisionStore($manager, $manager->getConnection(), new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
 $runs = new DbalIntroAnalysisRuns($connection, $decisions);
 $claim = json_decode($encodedClaim, true, flags: JSON_THROW_ON_ERROR);
 echo "ready\n";

@@ -37,14 +37,11 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
             AND fi.hash = v.hash AND fi.available
         SQL;
 
-    private Connection $connection;
-
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private Connection $connection,
         private LibraryFileAvailabilityInterface $files,
-    ) {
-        $this->connection = $entityManager->getConnection();
-    }
+    ) {}
 
     private function placementDql(): string
     {

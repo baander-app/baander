@@ -103,7 +103,7 @@ final class Proxifier
 
         $wrappedServiceId = sprintf('%s.swoole_coop.wrapped', $serviceId);
         $svcPoolDef = $this->prepareServicePool($wrappedServiceId, $serviceDef, $resetMethods);
-        $svcPoolServiceId = sprintf('%s.swoole_coop.service_pool', $serviceId);
+        $svcPoolServiceId = self::poolId($serviceId);
         $proxyDef = $this->prepareProxy($svcPoolServiceId, $serviceDef);
         $this->prepareProxifiedService($serviceDef);
         $serviceDef->clearTags();
@@ -219,11 +219,17 @@ final class Proxifier
 
         $svcPoolDef->setArgument(6, $stabilityCheckerRef);
 
-        if ($serviceTag?->getInitializer() !== null) {
-            $svcPoolDef->setArgument(7, new Reference($serviceTag->getInitializer()));
-        }
+        $initializer = $serviceTag?->getInitializer();
+        $svcPoolDef->setArgument(7, $initializer === null ? null : new Reference($initializer));
+        $prerequisite = $serviceTag?->getPrerequisite();
+        $svcPoolDef->setArgument(8, $prerequisite === null ? null : new Reference(self::poolId($prerequisite)));
 
         return $svcPoolDef;
+    }
+
+    private static function poolId(string $serviceId): string
+    {
+        return sprintf('%s.swoole_coop.service_pool', $serviceId);
     }
 
     private function prepareServicePoolMutex(): Definition

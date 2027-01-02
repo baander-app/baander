@@ -77,7 +77,7 @@ final class IntroPublicationReplacementTest extends TestCase
             $this->connection->insert('video_placement_episode', ['id' => $link->toString(), 'episode_id' => $episode, 'placement_id' => $placement, 'sort_order' => $number]);
         }
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
-        $this->decisions = new IntroDecisionStore($manager, new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
+        $this->decisions = new IntroDecisionStore($manager, $manager->getConnection(), new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
         $this->runs = new DbalIntroAnalysisRuns($this->connection, $this->decisions);
         self::assertTrue($this->decisions->saveAutomatic(new IntroDecision($this->links[25], 'shared', 'old', 'fingerprint', 'interval', 1000, 2000)));
     }

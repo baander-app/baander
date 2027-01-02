@@ -60,7 +60,8 @@ final class DoctrineProcessor implements CompileProcessor
         foreach ($entityManagers as $emName => $emSvcId) {
             $emDef = $container->findDefinition($emSvcId);
             $emDef->setLazy(false); // no need for another level of proxy wihich is technically lazy itself
-            $tagParams = ['resetter' => EntityManagerResetter::class];
+            // A manager needs its connection for every query, and a coroutine may hold the connection alone.
+            $tagParams = ['resetter' => EntityManagerResetter::class, 'prerequisite' => $this->getConnectionId($emDef)];
             $limit = $this->getLimitFromEntityManagerConnection($container, $emDef);
 
             if ($limit !== null) {
@@ -129,15 +130,21 @@ final class DoctrineProcessor implements CompileProcessor
 
             $connectionDef->addTag(ContainerConstants::TAG_STATEFUL_SERVICE, $tagParams);
             $eventManager = $container->findDefinition(sprintf('doctrine.dbal.%s_connection.event_manager', $connectionName));
-            $eventManager->addTag(ContainerConstants::TAG_STATEFUL_SERVICE, $limit ? ['limit' => $limit] : []);
+            $eventManager->addTag(ContainerConstants::TAG_STATEFUL_SERVICE, ['prerequisite' => $connectionSvcId] + ($limit ? ['limit' => $limit] : []));
         }
+    }
+
+    private function getConnectionId(Definition $emDef): string
+    {
+        $connRef = $emDef->getArgument(0);
+        Assertion::isInstanceOf($connRef, Reference::class);
+
+        return (string) $connRef;
     }
 
     private function getLimitFromEntityManagerConnection(ContainerBuilder $container, Definition $emDef): int|string|null
     {
-        $connRef = $emDef->getArgument(0);
-        Assertion::isInstanceOf($connRef, Reference::class);
-        $connDef = $container->findDefinition((string) $connRef);
+        $connDef = $container->findDefinition($this->getConnectionId($emDef));
         $statefulSvcTag = $connDef->getTag(ContainerConstants::TAG_STATEFUL_SERVICE);
 
         return $statefulSvcTag && isset($statefulSvcTag[0]['limit']) ? $statefulSvcTag[0]['limit'] : null;

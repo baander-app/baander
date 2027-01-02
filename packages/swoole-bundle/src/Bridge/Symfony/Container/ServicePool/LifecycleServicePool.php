@@ -11,6 +11,13 @@ namespace SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool;
  */
 interface LifecycleServicePool extends ServicePool
 {
+    /**
+     * The instance that the coroutine holds, without lending it one.
+     *
+     * @return T|null
+     */
+    public function lentTo(int $cId): ?object;
+
     /** Keep the assignment accessible; retain failed reset state until release. */
     public function resetAssigned(int $cId): void;
 

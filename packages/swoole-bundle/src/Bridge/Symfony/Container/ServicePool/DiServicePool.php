@@ -18,6 +18,7 @@ use Symfony\Component\DependencyInjection\Container;
  */
 final class DiServicePool extends BaseServicePool
 {
+    /** @param ServicePool<covariant object>|null $prerequisite */
     public function __construct(
         private readonly string $wrappedServiceId,
         private readonly Container $container,
@@ -27,8 +28,9 @@ final class DiServicePool extends BaseServicePool
         ?Resetter $resetter = null,
         ?StabilityChecker $stabilityChecker = null,
         ?Initializer $initializer = null,
+        ?ServicePool $prerequisite = null,
     ) {
-        parent::__construct($swoole, $mutex, $instancesLimit, $resetter, $stabilityChecker, $initializer);
+        parent::__construct($swoole, $mutex, $instancesLimit, $resetter, $stabilityChecker, $initializer, $prerequisite);
     }
 
     /**

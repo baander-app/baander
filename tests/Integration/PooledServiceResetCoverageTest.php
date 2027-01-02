@@ -76,6 +76,15 @@ final class PooledServiceResetCoverageTest extends TestCase
         );
     }
 
+    public function testACoroutineTakesItsConnectionBeforeItsEntityManager(): void
+    {
+        $connection = 'doctrine.dbal.default_connection';
+
+        self::assertSame($connection, self::$kernel->pools['doctrine.orm.default_entity_manager']['prerequisite'] ?? null);
+        self::assertSame($connection, self::$kernel->pools[$connection . '.event_manager']['prerequisite'] ?? null);
+        self::assertNull(self::$kernel->pools[$connection]['prerequisite']);
+    }
+
     public function testTheLogProcessorsThatHoldRequestStateArePooled(): void
     {
         // Each coroutine logs its own request's URL and correlation ID.
@@ -140,7 +149,7 @@ final class PooledServiceResetCoverageKernel extends Kernel
     /** @var array<string, list<string>> by service id, the kernel.reset methods ResettableServicePass collected; a leading ? marks an optional one */
     public array $declared = [];
 
-    /** @var array<string, array{class: string, methods: list<string>, resetter: ?string}> by pooled service id */
+    /** @var array<string, array{class: string, methods: list<string>, resetter: ?string, prerequisite: ?string}> by pooled service id */
     public array $pools = [];
 
     /** @var array<string, bool> by service id, whether the container shares one instance of it */
@@ -206,12 +215,14 @@ final class PooledServiceResetCoverageKernel extends Kernel
             }
 
             $resetter = $definition->getArgument(5);
+            $prerequisite = $definition->getArgument(8);
             $this->pools[substr($id, 0, -strlen(self::POOL_SUFFIX))] = [
                 'class' => (string) $container->getDefinition((string) $definition->getArgument(0))->getClass(),
                 'methods' => $resetter instanceof Definition && $resetter->getClass() === SimpleResetter::class
                     ? $resetter->getArgument(0)
                     : [],
                 'resetter' => $resetter instanceof Reference ? (string) $resetter : null,
+                'prerequisite' => $prerequisite instanceof Reference ? substr((string) $prerequisite, 0, -strlen(self::POOL_SUFFIX)) : null,
             ];
         }
     }

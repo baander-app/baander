@@ -100,7 +100,7 @@ All endpoints are prefixed with `/api` and live under the admin namespace.
 | `DoctrineSchedulerRecoveryScheduleStore` | Doctrine store | Claims active schedules pending occurrence evaluation |
 | `DoctrineSchedulerOccurrenceMaterializer` | Doctrine materializer | Evaluates cron minutes from each job's durable cursor and writes due occurrences |
 | `DoctrineSchedulerManualOccurrenceRecorder` | Doctrine recorder | Records manual job occurrences keyed by request UUID |
-| `PerCallManualOccurrenceRecorder` | Doctrine recorder | Gives each call of the recorder above a dedicated connection, because the requests of a web worker overlap |
+| `PerCallManualOccurrenceRecorder` | Doctrine recorder | Gives each call of the recorder above a dedicated connection, because the requests of a web worker overlap; the calls of one worker take turns |
 | `DoctrineSchedulerOccurrenceStore` | Doctrine store | Persists and queries immutable scheduled and manual occurrences |
 | `DoctrineSchedulerOccurrenceDispatchStore` | Doctrine store | Claims unpublished occurrences and records transport publication receipts |
 | `DoctrineSchedulerOccurrenceExecutionStore` | Doctrine store | Claims due occurrences for execution and records return receipts |

@@ -31,15 +31,11 @@ final readonly class PeopleReadRepository implements PeopleReadPortInterface, Mo
 {
     private const int AVAILABILITY_BATCH_SIZE = 250;
 
-    private Connection $connection;
-
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private Connection $connection,
         private VideoWorkAvailability $availability,
-    )
-    {
-        $this->connection = $entityManager->getConnection();
-    }
+    ) {}
 
     public function search(SearchOptions $options, LibraryReadScope $scope, ?string $role = null): SearchResult
     {

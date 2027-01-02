@@ -50,6 +50,9 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
         return $this->instancesLimit;
     }
 
+    /**
+     * @param ServicePool<covariant object>|null $prerequisite the pool that a coroutine takes an instance of before one of this pool
+     */
     public function __construct(
         private readonly Swoole $swoole,
         private readonly Mutex $mutex,
@@ -57,6 +60,7 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
         private readonly ?Resetter $resetter = null,
         private readonly ?StabilityChecker $stabilityChecker = null,
         private readonly ?Initializer $initializer = null,
+        private readonly ?ServicePool $prerequisite = null,
     ) {}
 
     /**
@@ -69,6 +73,9 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
         if (isset($this->assignedPool[$cId])) {
             return $this->assignedPool[$cId];
         }
+
+        // Taken in the same order by all, so no two coroutines wait for what the other one holds.
+        $this->prerequisite?->get();
 
         // A free mutex is acquired at once and only marks the pool as full; the second acquire waits for a release.
         while ($this->assignedCount >= $this->instancesLimit) {
@@ -84,6 +91,14 @@ abstract class BaseServicePool implements LifecycleServicePool, IdleServicePool
 
             throw $error;
         }
+    }
+
+    /**
+     * @return T|null
+     */
+    public function lentTo(int $cId): ?object
+    {
+        return $this->assignedPool[$cId] ?? null;
     }
 
     public function releaseFromCoroutine(int $cId): void

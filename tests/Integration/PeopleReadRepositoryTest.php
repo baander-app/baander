@@ -407,7 +407,7 @@ final class PeopleReadRepositoryTest extends TestCase
             new NullLogger(),
         );
 
-        return new PeopleReadRepository($manager, new VideoWorkAvailability($connection, new VideoAvailability(new VideoRepository($manager), $files, $this->noDiscTitles())));
+        return new PeopleReadRepository($manager, $connection, new VideoWorkAvailability($connection, new VideoAvailability(new VideoRepository($manager), $files, $this->noDiscTitles())));
     }
 
     private function file(string $kind, string $owner, string $library, bool $available = true): string
