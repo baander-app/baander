@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
 import { BackOffer } from '@/features/reader/components/BackOffer'
@@ -50,8 +50,11 @@ import {
   goBack,
   goToFind,
   goToPage,
+  isAtEnd,
+  isScrolled,
   openReader,
   placeBox,
+  placePage,
   placeSpread,
   readPage,
   returnPage,
@@ -63,6 +66,7 @@ import {
   type ReaderChange,
   type ReaderState,
 } from './reader-state'
+import { ScrollStage } from './ScrollStage'
 import { SelectionHandles } from './SelectionHandles'
 import { useReaderKeys } from './use-reader-keys'
 import { useShownWords } from './use-shown-words'
@@ -94,8 +98,8 @@ function applyChange(state: ReaderState, change: ReaderChange): ReaderState {
 
 /** The shown pages that have more device pixels to fill than the usual picture holds, and can fill them. */
 function pagesToSharpen(state: ReaderState, shown: readonly number[], kind: IssueDetail['kind']): readonly number[] {
-  const { width } = placeSpread(state, shown, 0)
-  if (width / shown.length * window.devicePixelRatio <= PAGE_WIDTHS.usual) return []
+  const width = isScrolled(state) ? placePage(state, shown, 0, shown[0]).width : placeSpread(state, shown, 0).width / shown.length
+  if (width * window.devicePixelRatio <= PAGE_WIDTHS.usual) return []
   if (kind !== 'comic') return shown
 
   // The sizes of a comic are pixels, and the server makes no picture wider than its page.
@@ -184,8 +188,14 @@ export function IssueReader({
   })
   const highlights = marks.marks.filter(isHighlight)
 
+  // Text stands in the place of one page or a pair, which it follows by turns.
+  const layout = asText && view.layout === 'scroll' ? 'one' : view.layout
+  useLayoutEffect(() => change(chooseLayout(layout)), [layout])
+
   const { before, shown, after } = spreadsAround(state)
-  const name = spreadName(shown, pageCount, marks.isBookmarked)
+  const isStrip = isScrolled(state)
+  // Of pages that follow each other the one in the middle is named.
+  const name = spreadName(isStrip ? [state.page] : shown, pageCount, marks.isBookmarked)
   const pictures = usePagePictures(issue.publicId, {
     pages: shown,
     pageCount,
@@ -214,8 +224,9 @@ export function IssueReader({
   const opensAtEnd = asked === null && state.jumps.length === 0 && stoodAt === pageCount
   useIssuePosition(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
   // The last page in sight would call the issue read.
-  const isLooking = !state.turned && (asked !== null || state.jumps.length > 0) && !shown.includes(pageCount)
-  useTimeInSight(isLooking && !(panel.tab !== null && coversPages) ? shown[0] : null, () => change(stayHere()))
+  const showsEnd = isAtEnd(state)
+  const isLooking = !state.turned && (asked !== null || state.jumps.length > 0) && !showsEnd
+  useTimeInSight(isLooking && !(panel.tab !== null && coversPages) ? state.page : null, () => change(stayHere()))
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (state.turned) turned() }, [state.turned])
 
@@ -239,7 +250,6 @@ export function IssueReader({
   }
   const back = returnPage(state)
   const isNarrow = state.stage.width < ONE_ROW_FROM
-  const showsEnd = shown.includes(pageCount)
   useEffect(() => { if (showsEnd) wake() }, [showsEnd, wake])
   useNoticeRoom(isNarrow && pagesWithFinds.length > 0 ? '9.5rem' : undefined)
   // The notice offers a note, which only the open reader can take.
@@ -259,7 +269,6 @@ export function IssueReader({
   const choose = (choice: Partial<ReaderView>) => {
     chooseView(choice)
     if (choice.fit) change(chooseFit(choice.fit))
-    if (choice.layout) change(chooseLayout(choice.layout))
   }
 
   const turnRound = (rightToLeft: boolean) => {
@@ -362,6 +371,7 @@ export function IssueReader({
     reader.current?.focus({ preventScroll: true })
   }, [state.page, onControlFocus])
 
+  const Stage = isStrip ? ScrollStage : PageStage
   const strip = pagesWithFinds.length > 0 && (
     <FindStrip
       {...steps}
@@ -384,7 +394,7 @@ export function IssueReader({
       <Pages inert={panel.tab !== null && coversPages} {...pointer}>
         {/* The text says the same words. */}
         <div inert={asText}>
-          <PageStage
+          <Stage
             issueId={issue.publicId}
             coverUrl={issue.coverUrl}
             state={state}

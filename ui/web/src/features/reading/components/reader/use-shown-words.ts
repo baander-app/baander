@@ -11,27 +11,30 @@ const NO_WORDS: PageWords = { text: pageText([]), failed: false, askAgain: () =>
 const NO_PAGES: ReadonlyMap<number, PageWords> = new Map()
 
 /**
- * The words of the shown pages, one or two. They are asked for once the picture of their page is there, or at once where
+ * The words of the shown pages, of which there are three at most. They are asked for once the picture of their page is there, or at once where
  * they are read in its place.
  * Those of a comic are missing: nothing can be selected there, and nothing is said about it.
  */
 export function useShownWords(
   { publicId: issueId, kind }: Pick<IssueDetail, 'publicId' | 'kind'>,
   hasText: boolean,
-  [first, second]: readonly number[],
+  [first, second, third]: readonly number[],
   pictures: PagePictures,
   query: string,
   areReadAlone: boolean,
 ): ReadonlyMap<number, PageWords> {
   const isFirstDrawn = usePagePicture(pictures, first).src !== null || areReadAlone
   const isSecondDrawn = usePagePicture(pictures, second ?? 0).src !== null || areReadAlone
+  const isThirdDrawn = usePagePicture(pictures, third ?? 0).src !== null || areReadAlone
   const ofFirst = usePageWords(issueId, hasText && isFirstDrawn ? first : null, query)
   const ofSecond = usePageWords(issueId, hasText && second && isSecondDrawn ? second : null, query)
+  const ofThird = usePageWords(issueId, hasText && third && isThirdDrawn ? third : null, query)
 
   if (kind === 'comic') return NO_PAGES
 
   return new Map([
     [first, hasText ? ofFirst : NO_WORDS],
     ...(second ? [[second, hasText ? ofSecond : NO_WORDS] as const] : []),
+    ...(third ? [[third, hasText ? ofThird : NO_WORDS] as const] : []),
   ])
 }

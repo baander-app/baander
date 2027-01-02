@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import type { Point } from '@/features/reader/lib/geometry'
 import { WheelTurns } from '../../../../../../book-view/src/index.ts'
-import type { PageView } from './page-geometry'
 import {
   canMove,
   fitColumn,
+  isScrolled,
   movePage,
   pressKey,
   releaseSwipe,
@@ -17,6 +17,7 @@ import {
   zoomTo,
   type ReaderChange,
   type ReaderState,
+  type ZoomStart,
 } from './reader-state'
 import {
   DOUBLE_TAP_MS,
@@ -40,7 +41,7 @@ type Gesture =
   | { kind: 'move'; last: Point }
   | { kind: 'swipe'; start: Point; trail: Moment[] }
   | { kind: 'select' }
-  | { kind: 'pinch'; start: Point; spread: number; view: PageView }
+  | { kind: 'pinch'; start: Point; spread: number; begun: ZoomStart }
   | { kind: 'none' }
 
 interface PageGestures {
@@ -95,6 +96,8 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
   }, [restsAt])
 
   const onWheel = useEffectEvent((event: WheelEvent) => {
+    // The browser scrolls the pages that follow each other.
+    if (isScrolled(state) && !event.ctrlKey) return
     event.preventDefault()
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1
     if (event.ctrlKey) {
@@ -113,13 +116,19 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
     if (!element) return
     const listenToWheel = (event: WheelEvent) => onWheel(event)
     // A finger that lets go of a selection while it moves is no flick, whose end would swallow the next tap.
-    const onTouchMove = (event: TouchEvent) => { if (gesture.current.kind === 'select') event.preventDefault() }
+    // Two fingers enlarge the pages, and the browser would scroll with them where it may.
+    const onTouchMove = (event: TouchEvent) => {
+      if (gesture.current.kind === 'select' || gesture.current.kind === 'pinch') event.preventDefault()
+    }
+    const onTouchStart = (event: TouchEvent) => { if (event.touches.length > 1) event.preventDefault() }
+    element.addEventListener('touchstart', onTouchStart, { passive: false })
     element.addEventListener('wheel', listenToWheel, { passive: false })
     element.addEventListener('touchmove', onTouchMove, { passive: false })
 
     return () => {
       element.removeEventListener('wheel', listenToWheel)
       element.removeEventListener('touchmove', onTouchMove)
+      element.removeEventListener('touchstart', onTouchStart)
     }
   }, [stage])
 
@@ -149,6 +158,7 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
 
   /** What a press becomes once the hand has moved. A page with nothing left on that side turns under a finger. */
   const dragged = (start: Point, at: Point, byMouse: boolean): Gesture => {
+    if (isScrolled(state) && !byMouse) return { kind: 'none' }
     const room = roomToMove(state)
     const sideways = Math.abs(at.x - start.x) > Math.abs(at.y - start.y)
     const roomAhead = at.x < start.x ? room.right : room.left
@@ -173,7 +183,7 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
         kind: 'pinch',
         start: middle(first, second),
         spread: Math.max(1, distance(first, second)),
-        view: state.view,
+        begun: { view: state.view, scroll: state.scroll },
       }
     }
   }
@@ -200,8 +210,8 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
       words.extend(at)
     } else if (current.kind === 'pinch') {
       const [first, second] = fingers.current.values()
-      const zoom = current.view.zoom * distance(first, second) / current.spread
-      change(zoomTo(zoom, current.start, middle(first, second), current.view))
+      const zoom = current.begun.view.zoom * distance(first, second) / current.spread
+      change(zoomTo(zoom, current.start, middle(first, second), current.begun))
     } else if (current.kind === 'move') {
       change(movePage({ x: at.x - current.last.x, y: at.y - current.last.y }))
       gesture.current = { kind: 'move', last: at }

@@ -9,6 +9,7 @@ const LAYOUTS: { value: PageLayout; name: string }[] = [
   { value: 'fitting', name: 'Two where they fit' },
   { value: 'one', name: 'One page' },
   { value: 'two', name: 'Two pages' },
+  { value: 'scroll', name: 'Scroll' },
 ]
 
 const FITS: { value: PageFit; name: string }[] = [
@@ -74,13 +75,15 @@ export function IssueViewPanel({
           onChoose={direction => onChooseDirection(direction === 'rightToLeft')}
         />
       )}
-      {/* While a page is enlarged none of them is on, and each leads back. */}
-      <Options
-        label={percent === 100 ? 'Size' : `Size, ${percent}\u00a0%`}
-        value={percent === 100 ? view.fit : null}
-        choices={FITS}
-        onChoose={fit => onChoose({ fit })}
-      />
+      {/* While a page is enlarged none of them is on, and each leads back. Pages that scroll have one size. */}
+      {view.layout !== 'scroll' && (
+        <Options
+          label={percent === 100 ? 'Size' : `Size, ${percent}\u00a0%`}
+          value={percent === 100 ? view.fit : null}
+          choices={FITS}
+          onChoose={fit => onChoose({ fit })}
+        />
+      )}
       <Options
         label="Paper"
         value={view.paper}

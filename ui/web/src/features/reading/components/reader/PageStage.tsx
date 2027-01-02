@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties } from 'react'
+import { useRef, type ComponentProps, type CSSProperties } from 'react'
 import styled from 'styled-components'
 import { BookmarkSign } from '@/features/reader/components/BookmarkSign'
 import type { Point } from '@/features/reader/lib/geometry'
@@ -11,7 +11,6 @@ import {
   canMove,
   placeSign,
   placeSpread,
-  resizeStage,
   sideOfNext,
   spreadsAround,
   type ReaderChange,
@@ -19,6 +18,7 @@ import {
 } from './reader-state'
 import { SHEET_GAP } from './reader-thresholds'
 import { usePageGestures } from './use-page-gestures'
+import { useStageSize } from './use-stage-size'
 import type { WordHands } from './use-word-selection'
 import { WordMarks } from './WordMarks'
 
@@ -67,7 +67,7 @@ const Sign = styled.div`
   [data-settles] > * > & { transition: transform 120ms ease-out; }
 `
 
-interface PageStageProps {
+export interface PageStageProps {
   issueId: string
   coverUrl: string | null
   state: ReaderState
@@ -102,16 +102,7 @@ export function PageStage({
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const gestures = usePageGestures({ stage, state, change, words: hands, onTap })
 
-  useLayoutEffect(() => {
-    const element = stage.current
-    if (!element) return
-    const measure = () => change(resizeStage({ width: element.clientWidth, height: element.clientHeight }))
-    const observer = new ResizeObserver(measure)
-    measure()
-    observer.observe(element)
-
-    return () => observer.disconnect()
-  }, [change])
+  useStageSize(stage, change)
 
   const { before, shown, after } = spreadsAround(state)
   const slots = ([[before, -1], [shown, 0], [after, 1]] as const).filter(([spread]) => spread !== undefined)

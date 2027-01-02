@@ -14,6 +14,7 @@ import {
   type SheetRoom,
 } from './page-geometry'
 import { pageAspect, pageShares, pageSpreads, type PageLayout, type PageSizes } from './page-spreads'
+import { heightInStrip, pageAtHeight, pageStrip, STRIP_GAP, type PageStrip } from './page-strip'
 import type { Column } from './column-under'
 import {
   ARROW_STEP,
@@ -58,6 +59,17 @@ export interface ReaderState {
   readonly turnsSinceJump: number
   /** While somebody steps through the finds of a search: whether that has left a way back yet. All steps together are one jump. */
   readonly findRun: { readonly hasWayBack: boolean } | null
+  readonly scroll: ScrollPlace
+}
+
+/** What the stage shows of pages that follow each other without a turn. */
+export interface ScrollPlace {
+  readonly top: number
+  readonly left: number
+  /** Whether the reader went there, and the stage has to follow. Otherwise a hand has moved the stage. */
+  readonly isOrdered: boolean
+  /** Where the last height of the stage was counted that somebody has read on. */
+  readonly countedAt: number
 }
 
 export type ReaderChange = (state: ReaderState) => ReaderState
@@ -96,6 +108,7 @@ export function openReader({
     jumps: [],
     turnsSinceJump: 0,
     findRun: null,
+    scroll: { top: 0, left: 0, isOrdered: true, countedAt: 0 },
   }
 
   return { ...state, view: seen(state, FITTED) }
@@ -118,12 +131,69 @@ export function showsTwoPages({ layout, stage }: ReaderState): boolean {
   return layout === 'two' || (layout === 'fitting' && stage.width >= WIDE_READER)
 }
 
+/** Whether the pages follow each other without a turn. */
+export function isScrolled({ layout }: Pick<ReaderState, 'layout'>): boolean {
+  return layout === 'scroll'
+}
+
+function stripOf({ pageSizes, pageCount, stage, view }: ReaderState): PageStrip {
+  return pageStrip(pageSizes, pageCount, stage.width, view.zoom)
+}
+
+export const stripHeight = (state: ReaderState): number => stripOf(state).height
+
+/** How far the stage can go at most. */
+function scrollRoom(state: ReaderState): Point {
+  const strip = stripOf(state)
+
+  return { x: Math.max(0, strip.width - state.stage.width), y: Math.max(0, strip.height - state.stage.height) }
+}
+
+/** The stage at another place of the strip, as far as that goes. The page in its middle is the shown one. */
+function scrolledTo(state: ReaderState, { x, y }: Point, page?: number): ReaderState {
+  const room = scrollRoom(state)
+  const [top, left] = [Math.min(room.y, Math.max(0, y)), Math.min(room.x, Math.max(0, x))]
+
+  return {
+    ...state,
+    page: page ?? pageAtHeight(stripOf(state), top + state.stage.height / 2),
+    forward: top === state.scroll.top ? state.forward : top > state.scroll.top,
+    scroll: { ...state.scroll, top, left, isOrdered: true },
+  }
+}
+
+/** The page in the middle of the stage, with the one above and the one below it as far as they are in sight. */
+function pagesInSight(state: ReaderState): number[] {
+  const { scroll: { top }, stage: { height }, page } = state
+  const strip = stripOf(state)
+  const first = Math.max(page - 1, pageAtHeight(strip, top + STRIP_GAP))
+  const last = Math.min(page + 1, pageAtHeight(strip, top + height))
+
+  return [page - 1, page, page + 1].filter(other => other === page || (other >= first && other <= last))
+}
+
+/** Whether the last page is wholly in sight, or its end where it is higher than the stage. */
+export function isAtEnd(state: ReaderState): boolean {
+  if (!isScrolled(state)) return spreadsAround(state).shown.includes(state.pageCount)
+
+  return state.stage.height > 0 && state.scroll.top >= scrollRoom(state).y - 1
+}
+
 function spreadsOf(state: ReaderState): number[][] {
   return pageSpreads({ ...state, twoPages: showsTwoPages(state) })
 }
 
 /** The shown spread, with the one before and the one after it where there is one. */
 export function spreadsAround(state: ReaderState): { before?: number[]; shown: number[]; after?: number[] } {
+  if (isScrolled(state)) {
+    if (state.stage.height === 0) return { shown: [state.page] }
+
+    return {
+      before: state.scroll.top > 0 ? [Math.max(1, state.page - 1)] : undefined,
+      shown: pagesInSight(state),
+      after: isAtEnd(state) ? undefined : [Math.min(state.pageCount, state.page + 1)],
+    }
+  }
   const spreads = spreadsOf(state)
   const index = spreads.findIndex(spread => spread.includes(state.page))
 
@@ -145,6 +215,8 @@ function shownSize(state: ReaderState): Size {
  * begins, so that this edge is in sight once a pair or a narrower stage gives it room.
  */
 function seen(state: ReaderState, view: PageView): PageView {
+  if (isScrolled(state)) return view
+
   return shownSize(state).width * view.zoom <= state.stage.width ? { ...view, across: fromLeft(state, 0) } : view
 }
 
@@ -160,6 +232,18 @@ export function placeSpread(state: ReaderState, spread: readonly number[], step:
 
 /** Where a page of a spread stands on the stage. */
 export function placePage(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1, page: number): Area {
+  if (isScrolled(state)) {
+    const strip = stripOf(state)
+    const { width, tops } = strip
+    const beside = (state.stage.width - width) / 2
+
+    return {
+      left: beside > 0 ? beside : -state.scroll.left,
+      top: tops[page - 1] - state.scroll.top,
+      width,
+      height: heightInStrip(strip, page),
+    }
+  }
   const sheet = placeSpread(state, spread, step)
   const shares = pageShares(state.pageSizes, spread)
   const index = spread.indexOf(page)
@@ -256,6 +340,13 @@ export function placeSign(state: ReaderState, spread: readonly number[], step: -
 }
 
 export function roomToMove(state: ReaderState): SheetRoom {
+  if (isScrolled(state)) {
+    const { scroll: { top, left } } = state
+    const room = scrollRoom(state)
+
+    return { left: left > 0, right: left < room.x, up: top > 0, down: top < room.y }
+  }
+
   return sheetRoom(state.stage, shownSize(state), state.view)
 }
 
@@ -265,6 +356,7 @@ export function canMove(state: ReaderState): boolean {
 
 /** The side that a tap at the edge leads to, by a move of the page or a turn, or null in the middle and where nothing follows. */
 export function sideOfTap(state: ReaderState, { x }: Point): Side | null {
+  if (isScrolled(state)) return null
   const { width } = state.stage
   const edge = edgeWidth(width, showsTwoPages(state) ? 2 : 1)
   if (x >= edge && x <= width - edge) return null
@@ -278,6 +370,8 @@ export function sideOfTap(state: ReaderState, { x }: Point): Side | null {
 
 /** The page to remember: the first one shown, or the last page of the issue as soon as it is in view. */
 export function readPage(state: ReaderState): number {
+  // The last page counts once its end was in sight, since it would call the issue read.
+  if (isScrolled(state)) return isAtEnd(state) ? state.pageCount : Math.max(1, Math.min(state.page, state.pageCount - 1))
   const { shown } = spreadsAround(state)
 
   return shown.includes(state.pageCount) ? state.pageCount : shown[0]
@@ -296,14 +390,50 @@ function landed(state: ReaderState, { across, down }: Landing): PageView {
 }
 
 export function resizeStage(stage: Size): ReaderChange {
-  return state => (
-    stage.width === state.stage.width && stage.height === state.stage.height ? state : { ...state, stage, settles: false }
-  )
+  return state => {
+    if (stage.width === state.stage.width && stage.height === state.stage.height) return state
+    const resized = { ...state, stage, settles: false }
+    if (!isScrolled(state)) return resized
+    if (state.stage.width === 0) return scrolledTo(resized, { x: 0, y: stripOf(resized).tops[state.page - 1] }, state.page)
+
+    // What stood at the upper edge stays there.
+    const [before, after] = [stripOf(state), stripOf(resized)]
+    const first = pageAtHeight(before, state.scroll.top)
+    const inside = (state.scroll.top - before.tops[first - 1]) * after.width / before.width
+
+    return scrolledTo(resized, { x: state.scroll.left, y: after.tops[first - 1] + inside }, state.page)
+  }
+}
+
+/** A hand has scrolled the stage, which tells where somebody reads. */
+export function scrollStage({ top, left }: { top: number; left: number }): ReaderChange {
+  return state => {
+    if (!isScrolled(state) || (Math.abs(top - state.scroll.top) < 1 && Math.abs(left - state.scroll.left) < 1)) return state
+    const isFar = Math.abs(top - state.scroll.countedAt) >= state.stage.height
+    const turns = state.turnsSinceJump + (isFar ? 1 : 0)
+    const moved = scrolledTo(state, { x: left, y: top })
+
+    return {
+      ...moved,
+      scroll: { ...moved.scroll, isOrdered: false, countedAt: isFar ? top : state.scroll.countedAt },
+      settles: false,
+      turned: true,
+      turnsSinceJump: turns,
+      jumps: turns < FORGETS_JUMPS_AFTER ? state.jumps : [],
+      findRun: isFar ? null : state.findRun,
+    }
+  }
 }
 
 /** Turns to the spread before or after. At the ends of the issue nothing turns. The zoom stays. */
 export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
   return state => {
+    if (isScrolled(state)) {
+      const top = state.scroll.top + step * state.stage.height * PAGE_STEP
+      const moved = scrollStage({ top: Math.min(scrollRoom(state).y, Math.max(0, top)), left: state.scroll.left })(state)
+
+      return moved === state ? state : { ...moved, scroll: { ...moved.scroll, isOrdered: true }, settles: true }
+    }
     const { before, after } = spreadsAround(state)
     const next = step > 0 ? after : before
     if (!next) return { ...state, swipe: 0, settles: true }
@@ -331,6 +461,12 @@ function turnToSide(side: Side): ReaderChange {
 /** Shows `page` without movement. Of two pages that are larger than the stage, the wanted one comes into view. */
 function openAt(state: ReaderState, page: number): ReaderState {
   const moved = { ...state, page, swipe: 0, settles: false, forward: page > state.page }
+  if (isScrolled(state)) {
+    const top = stripOf(state).tops[page - 1]
+    const there = scrolledTo(moved, { x: state.scroll.left, y: top }, page)
+
+    return { ...there, scroll: { ...there.scroll, countedAt: there.scroll.top } }
+  }
   const isSecondPage = spreadsAround(moved).shown.indexOf(page) > 0
 
   return { ...moved, view: landed(state, isSecondPage ? AT_FAR_EDGE : AT_START) }
@@ -394,7 +530,14 @@ export function chooseFit(fit: PageFit): ReaderChange {
 }
 
 export function chooseLayout(layout: PageLayout): ReaderChange {
-  return state => ({ ...state, layout, settles: false })
+  return state => {
+    if (layout === state.layout) return state
+    const chosen = { ...state, layout, settles: false }
+    if (!isScrolled(state) && !isScrolled(chosen)) return chosen
+    const fitted = { ...chosen, view: FITTED }
+
+    return isScrolled(fitted) ? openAt(fitted, state.page) : { ...fitted, view: seen(fitted, FITTED) }
+  }
 }
 
 export function shiftPairs(): ReaderChange {
@@ -415,13 +558,34 @@ export function chooseDirection(rightToLeft: boolean): ReaderChange {
 }
 
 /** Follows two fingers, or the wheel: `start` is the view that `zoom` and `from` were measured in. */
-export function zoomTo(zoom: number, from: Point, to: Point, start?: PageView): ReaderChange {
-  return state => ({
-    ...state,
-    view: seen(state, zoomSheet(state.stage, shownSize(state), start ?? state.view, zoom, from, to)),
-    swipe: 0,
-    settles: false,
-  })
+export function zoomTo(zoom: number, from: Point, to: Point, start?: ZoomStart): ReaderChange {
+  return state => {
+    if (isScrolled(state)) return zoomStrip(state, zoom, from, to, start)
+
+    return {
+      ...state,
+      view: seen(state, zoomSheet(state.stage, shownSize(state), start?.view ?? state.view, zoom, from, to)),
+      swipe: 0,
+      settles: false,
+    }
+  }
+}
+
+/** What two fingers began with. */
+export type ZoomStart = Pick<ReaderState, 'view' | 'scroll'>
+
+/** The gaps between the pages keep their size, so the place is reckoned from the page that it is on. */
+function zoomStrip(state: ReaderState, wanted: number, from: Point, to: Point, start: ZoomStart = state): ReaderState {
+  const begun = { ...state, ...start }
+  const zoomed = { ...state, view: { ...FITTED, zoom: Math.min(MAX_ZOOM, Math.max(1, wanted)) }, settles: false }
+  const page = pageAtHeight(stripOf(begun), begun.scroll.top + from.y)
+  const [before, after] = [placePage(begun, [page], 0, page), placePage({ ...zoomed, scroll: { ...state.scroll, top: 0, left: 0 } }, [page], 0, page)]
+  const point = {
+    x: (from.x - before.left) * after.width / before.width,
+    y: (from.y - before.top) * after.height / before.height,
+  }
+
+  return scrolledTo(zoomed, { x: point.x - to.x, y: after.top + point.y - to.y })
 }
 
 export function zoomBy(factor: number, at: Point): ReaderChange {
@@ -451,6 +615,12 @@ export function fitColumn(page: number, { left, right, line }: Column, at: Point
 /** A page that cannot move leaves the state as it is, so nothing is drawn again. */
 export function movePage(by: Point): ReaderChange {
   return state => {
+    if (isScrolled(state)) {
+      const moved = scrolledTo(state, { x: state.scroll.left - by.x, y: state.scroll.top - by.y })
+      const isSame = moved.scroll.top === state.scroll.top && moved.scroll.left === state.scroll.left
+
+      return isSame ? state : { ...moved, settles: false }
+    }
     const view = seen(state, moveSheet(state.stage, shownSize(state), state.view, by))
     const moved = view.across !== state.view.across || view.down !== state.view.down
 
@@ -503,6 +673,21 @@ export function pressKey(key: ReaderKey): ReaderChange {
       const moved = move(-step * onward * width * PAGE_STEP, 0)
 
       return { ...moved, view: { ...moved.view, down } }
+    }
+
+    if (isScrolled(state)) {
+      const along = { ArrowDown: ARROW_STEP, ArrowUp: -ARROW_STEP }[key as string]
+      if (along !== undefined) {
+        const top = state.scroll.top + along * height
+        const moved = scrollStage({ top: Math.min(scrollRoom(state).y, Math.max(0, top)), left: state.scroll.left })(state)
+
+        return moved === state ? state : { ...moved, scroll: { ...moved.scroll, isOrdered: true }, settles: true }
+      }
+      if (key === 'PageDown' || key === ' ') return turnPage(1)(state)
+      if (key === 'PageUp') return turnPage(-1)(state)
+      if (key === 'ArrowRight' && !room.right) return turnPage(onward)(state)
+      if (key === 'ArrowLeft' && !room.left) return turnPage(onward === 1 ? -1 : 1)(state)
+      if (key === '0') return zoomTo(1, middle, middle)(state)
     }
 
     switch (key) {

@@ -18,8 +18,8 @@ export function pageShares(pageSizes: PageSizes, spread: readonly number[]): num
   return aspects.map(aspect => aspect / whole)
 }
 
-/** One page, two pages, or two where they fit. */
-export type PageLayout = 'one' | 'two' | 'fitting'
+/** One page, two pages, or two where they fit, which turn; or all of them one below the other. */
+export type PageLayout = 'one' | 'two' | 'fitting' | 'scroll'
 
 export interface SpreadLayout {
   pageCount: number

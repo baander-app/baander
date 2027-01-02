@@ -7,6 +7,7 @@ import {
   goBack,
   goToFind,
   goToPage,
+  isAtEnd,
   movePage,
   openReader,
   pageAt,
@@ -20,6 +21,7 @@ import {
   releaseSwipe,
   resizeStage,
   returnPage,
+  scrollStage,
   shiftPairs,
   showsTwoPages,
   sideOfTap,
@@ -29,6 +31,7 @@ import {
   turnPage,
   zoomBy,
   zoomInOrOut,
+  zoomTo,
   type ReaderChange,
   type ReaderKey,
   type ReaderState,
@@ -577,5 +580,87 @@ describe('from right to left', () => {
         }
       }
     }
+  })
+})
+
+describe('pages that follow each other', () => {
+  /** Pages of 390 by 500 px with 8 px between them, in a stage of 390 by 800 px. */
+  const strip = (page = 12, pageCount = 100) => after(
+    openReader({ pageCount, pageSizes: Array.from({ length: pageCount }, () => [390, 500] as const), page, layout: 'scroll' }),
+    resizeStage({ width: 390, height: 800 }),
+  )
+  const topOf = (page: number) => (page - 1) * 508
+  const scrollTo = (top: number) => scrollStage({ top, left: 0 })
+
+  it('open at the page that was shown, and keep it when they turn again', () => {
+    const turning = after(reader(PHONE, 12, 100))
+    const scrolled = after(turning, chooseLayout('scroll'))
+    expect(scrolled.page).toBe(12)
+    expect(placePage(scrolled, [12], 0, 12).top).toBeCloseTo(0, 5)
+    expect(after(scrolled, chooseLayout('one')).page).toBe(12)
+    expect(strip().scroll).toMatchObject({ top: topOf(12), isOrdered: true })
+  })
+
+  it('have the page in the middle of the stage as the shown one, and those beside it in sight', () => {
+    const moved = after(strip(), scrollTo(topOf(12) + 450))
+    expect(moved.page).toBe(13)
+    expect(shown(moved)).toEqual([12, 13, 14])
+    expect(moved.scroll.isOrdered).toBe(false)
+    expect(shown(strip())).toEqual([12, 13])
+    expect(shown(after(strip(), scrollTo(topOf(13) - 4)))).toEqual([13, 14])
+  })
+
+  it('move by 85 % of the stage with the Page keys and by a quarter with the arrows, and a hand counts as reading', () => {
+    expect(after(strip(), pressKey('PageDown')).scroll.top).toBe(topOf(12) + 680)
+    expect(after(strip(), pressKey('ArrowDown')).scroll.top).toBe(topOf(12) + 200)
+    expect(after(strip(), pressKey('PageUp')).scroll.top).toBe(topOf(12) - 680)
+    expect(after(strip(), pressKey('ArrowRight')).scroll.top).toBe(topOf(12) + 680)
+    const rightToLeft = { ...strip(), rightToLeft: true }
+    expect(after(rightToLeft, pressKey('ArrowLeft')).scroll.top).toBe(topOf(12) + 680)
+    expect(strip().turned).toBe(false)
+    expect(after(strip(), scrollTo(topOf(12) + 40)).turned).toBe(true)
+  })
+
+  it('call the issue read with the end of the last page alone', () => {
+    const near = after(strip(99), scrollTo(topOf(99) + 150))
+    expect(near.page).toBe(100)
+    expect(isAtEnd(near)).toBe(false)
+    expect(readPage(near)).toBe(99)
+    const end = after(near, scrollTo(1_000_000))
+    expect(isAtEnd(end)).toBe(true)
+    expect(readPage(end)).toBe(100)
+    expect(spreadsAround(end).after).toBeUndefined()
+  })
+
+  it('lead to a page with a way back, which goes after five heights of the stage', () => {
+    const jumped = after(strip(), goToPage(40))
+    expect(jumped.page).toBe(40)
+    expect(jumped.scroll).toMatchObject({ top: topOf(40), isOrdered: true })
+    expect(after(jumped, goBack()).scroll.top).toBe(topOf(12))
+    const read = (heights: number) => after(jumped, ...Array.from({ length: heights * 8 }, (_, step) => scrollTo(topOf(40) + (step + 1) * 100)))
+    expect(returnPage(read(4))).toBe(12)
+    expect(returnPage(read(5))).toBeNull()
+  })
+
+  it('grow around what lies between two fingers, and go back to the width of the stage', () => {
+    const at = { x: 100, y: 300 }
+    const before = pointOnPage(strip(), 12, at)
+    const larger = after(strip(), zoomTo(2, at, at))
+    expect(placePage(larger, [12], 0, 12).width).toBe(780)
+    const now = pointOnPage(larger, 12, at)
+    expect([now.x, now.y].map(Math.round)).toEqual([before.x, before.y].map(Math.round))
+    expect(after(larger, zoomInOrOut(at)).view.zoom).toBe(1)
+  })
+
+  it('keep what stands at the upper edge when the stage gets another width', () => {
+    const wider = after(strip(), scrollTo(topOf(12) + 250), resizeStage({ width: 780, height: 800 }))
+    expect(placePage(wider, [12], 0, 12).top).toBeCloseTo(-500, 0)
+  })
+
+  it('bring a find into sight', () => {
+    const sought = after(strip(), goToPage(40), bringIntoSight(40, [1000, 9500, 2000, 9700]))
+    const box = placeBox(sought, 40, [1000, 9500, 2000, 9700])
+    expect(box.top).toBeGreaterThan(0)
+    expect(box.top + box.height).toBeLessThan(800)
   })
 })

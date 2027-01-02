@@ -851,6 +851,11 @@ bar, on Android with the system's media controls. Every client uses the values b
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
   global shortcuts while the reader is open. The help of shortcuts names the keys `B`, `O`, Enter,
   Backspace and `F`.
+- "Scroll" puts all pages of a magazine or a comic one below the other, 8px apart, as wide as the window and 960px at
+  most. The page in the middle of the window is the shown one, which the slider and the bookmark follow. Arrows move
+  by a quarter of the window, and Page keys, Space and the turn buttons by 85 % of it. Zoom enlarges all pages alike,
+  and they scroll on at that size. The issue is read once the end of its last page was in sight. A title that is read
+  from right to left scrolls down like any other.
 - A swipe follows the finger. It turns after a fifth of the width, or at once when it is quick.
 - A tap at the left or right edge does what the arrow key of that side does, at once and without the wait for a
   second tap. The edge is an eighth of the width that one page has, and at least 48px. Where nothing follows on
@@ -1028,7 +1033,7 @@ A title has a direction. One that is read from right to left turns the reader ro
 #### View and paper
 
 - The panel View holds the pages, Shift pairs while two pages are shown, the direction where a title has the choice,
-  the size and the paper. The choices of a group stand side by side, and the chosen one has the `selected` fill. A
+  the size unless the pages scroll, and the paper. The choices of a group stand side by side, and the chosen one has the `selected` fill. A
   paper has a disc of 16px before its name, in the color that white has on it. The panel is 22.5 rem wide and hangs at
   the end of the upper bar; where the reader covers the navigation it is a sheet from below, at most 70 % of the window
   high. Neither darkens the page, and both stay open after a choice, so that the page shows it.
