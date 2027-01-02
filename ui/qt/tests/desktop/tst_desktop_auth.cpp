@@ -5,6 +5,8 @@
 
 #include "desktop_test_helpers.h"
 
+#include "../private_file.h"
+
 #include <QFile>
 #include <QJSEngine>
 #include <QJsonArray>
@@ -16,7 +18,6 @@
 
 #include <algorithm>
 #include <functional>
-#include <sys/stat.h>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -30,13 +31,6 @@ bool reported(const QSignalSpy &operations, const QString &operation)
 {
     return std::any_of(operations.begin(), operations.end(),
                        [&](const QVariantList &arguments) { return arguments.first().toString() == operation; });
-}
-
-mode_t fileMode(const QString &path)
-{
-    struct stat st {};
-    if (::stat(QFile::encodeName(path).constData(), &st) != 0) return 0;
-    return st.st_mode & 07777;
 }
 
 QJsonObject bodyOf(const LocalHttpServer::Request &request)
@@ -92,10 +86,10 @@ private slots:
             QCOMPARE(controller->keyStorageBackend(), u"file"_s);
             QVERIFY(controller->keyStorageSummary().contains(u"Files"_s));
         }
-        QCOMPARE(fileMode(fixture.sessionFile()), mode_t(0600));
+        QVERIFY(baander::tests::isPrivateFile(fixture.sessionFile()));
         QCOMPARE(fixture.fileKeyCount(), 1);
         const QDir keys(QDir(fixture.dataDirectory).filePath(u"keys"_s));
-        QCOMPARE(fileMode(keys.filePath(keys.entryList({u"*.key"_s}, QDir::Files).first())), mode_t(0600));
+        QVERIFY(baander::tests::isPrivateFile(keys.filePath(keys.entryList({u"*.key"_s}, QDir::Files).first())));
 
         user.insert(u"name"_s, u"Alice Cooper"_s);
         auto restored = fixture.controller();

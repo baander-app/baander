@@ -1,6 +1,7 @@
 #include "core/wincred_key_storage.h"
 
 #include "core/ed25519_key.h"
+#include "core/win_error.h"
 
 #include <QByteArray>
 #include <QString>
@@ -26,22 +27,6 @@ namespace {
 void setError(QString *error, const QString &message)
 {
     if (error != nullptr) *error = message;
-}
-
-QString winError(DWORD code)
-{
-    wchar_t *buffer = nullptr;
-    const DWORD length = FormatMessageW(
-        FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-        nullptr, code, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-        reinterpret_cast<LPWSTR>(&buffer), 0, nullptr);
-    QString message;
-    if (length > 0 && buffer != nullptr) {
-        message = QString::fromWCharArray(buffer, static_cast<qsizetype>(length)).trimmed();
-    }
-    if (buffer != nullptr) LocalFree(buffer);
-    if (!message.isEmpty()) return message;
-    return QStringLiteral("Win32 error %1").arg(code);
 }
 
 } // namespace
@@ -82,7 +67,7 @@ bool WinCredKeyStorage::isAvailable(QString *detail) const
     if (!CredWriteW(&credential, 0)) {
         const DWORD code = GetLastError();
         if (detail != nullptr) {
-            *detail = QStringLiteral("Windows Credential Manager unavailable: %1").arg(winError(code));
+            *detail = QStringLiteral("Windows Credential Manager unavailable: %1").arg(winErrorText(code));
         }
         return false;
     }
@@ -117,7 +102,7 @@ std::shared_ptr<DpopKey> WinCredKeyStorage::create(const QString &keyId, QString
     credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
     if (!CredWriteW(&credential, 0)) {
         setError(error, QStringLiteral("Could not store the key in Windows Credential Manager: %1")
-                            .arg(winError(GetLastError())));
+                            .arg(winErrorText(GetLastError())));
         return nullptr;
     }
     return key;
@@ -137,7 +122,7 @@ std::shared_ptr<DpopKey> WinCredKeyStorage::load(const QString &keyId, QString *
             setError(error, QStringLiteral("No Credential Manager key exists for this id."));
         } else {
             setError(error, QStringLiteral("Could not load the key from Windows Credential Manager: %1")
-                                .arg(winError(code)));
+                                .arg(winErrorText(code)));
         }
         return nullptr;
     }
@@ -165,7 +150,7 @@ bool WinCredKeyStorage::remove(const QString &keyId, QString *error)
     const DWORD code = GetLastError();
     if (code == ERROR_NOT_FOUND) return true;
     setError(error, QStringLiteral("Could not remove the key from Windows Credential Manager: %1")
-                        .arg(winError(code)));
+                        .arg(winErrorText(code)));
     return false;
 }
 

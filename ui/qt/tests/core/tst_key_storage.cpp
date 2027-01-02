@@ -9,6 +9,8 @@
 
 #include "baander/client/auth/signature_format.h"
 
+#include "../private_file.h"
+
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -24,7 +26,6 @@
 #include <openssl/obj_mac.h>
 
 #include <cstring>
-#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -179,9 +180,7 @@ private slots:
         QCOMPARE(key->algorithm(), std::string("EdDSA"));
 
         const QString path = store.keyFilePath(u"member-a"_s);
-        struct stat st {};
-        QCOMPARE(::stat(QFile::encodeName(path).constData(), &st), 0);
-        QCOMPARE(st.st_mode & 07777, 0600);
+        QVERIFY(baander::tests::isPrivateFile(path));
         QVERIFY(store.contains(u"member-a"_s));
 
         const QJsonObject jwk = objectToQt(key->publicJwk());
@@ -209,12 +208,11 @@ private slots:
         const auto key = store.create(u"member-b"_s);
         QVERIFY(key != nullptr);
         const QString path = store.keyFilePath(u"member-b"_s);
-        QCOMPARE(::chmod(QFile::encodeName(path).constData(), 0644), 0);
+        QVERIFY(baander::tests::letOthersRead(path));
 
         QString error;
         const auto loaded = store.load(u"member-b"_s, &error);
         QVERIFY(loaded == nullptr);
-        QVERIFY2(error.contains(u"0600"_s), qPrintable(error));
         QVERIFY2(error.contains(u"permissions"_s), qPrintable(error));
     }
 
@@ -228,9 +226,9 @@ private slots:
                                                    "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"_ba);
         QFile file(store.keyFilePath(u"member-stored"_s));
         QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
         file.write("-----BEGIN PRIVATE KEY-----\n" + der.toBase64() + "\n-----END PRIVATE KEY-----\n");
         file.close();
+        QVERIFY(baander::tests::keepToOwner(file.fileName()));
 
         QString error;
         const auto key = store.load(u"member-stored"_s, &error);

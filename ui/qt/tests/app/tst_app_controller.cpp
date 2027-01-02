@@ -3,11 +3,12 @@
 #include "core/box_config.h"
 #include "../input/fake_input_sources.h"
 
+#include "../private_file.h"
+
 #include <QFile>
 #include <QFileInfo>
 
 #include <memory>
-#include <unistd.h>
 
 namespace {
 
@@ -1524,7 +1525,7 @@ private slots:
         file.write("server_url=https://baander.app\nrefresh_rate_matching=on\n");
         file.close();
         const QString link = directory.filePath(u"link.conf"_s);
-        QCOMPARE(::symlink(QFile::encodeName(target).constData(), QFile::encodeName(link).constData()), 0);
+        QVERIFY(baander::tests::makeSymbolicLink(target, link));
 
         FakeSessionServer server({});
         AppOptions options = fixtureOptions(directory.path(), server);
