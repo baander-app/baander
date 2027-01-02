@@ -66,6 +66,8 @@ export interface Look {
   readonly simple: boolean
   /** The font families of simple text, as CSS writes them. Those that the page around the engine declares are taken along. */
   readonly simpleFont?: string
+  /** What simple text adds between letters and to the spaces between words, as shares of the size of the type. */
+  readonly simpleSpacing?: { readonly letters: number; readonly words: number }
   /** Turns without a movement. Without a value the setting of the system counts. */
   readonly still?: boolean
   /** What the app needs at the lower edge of the pages for its controls, in CSS pixels. The words end above it. */

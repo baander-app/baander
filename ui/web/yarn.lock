@@ -45,8 +45,10 @@ __metadata:
     "@dnd-kit/sortable": "npm:^10.0.0"
     "@dnd-kit/utilities": "npm:^3.2.2"
     "@eslint/js": "npm:^10.0.1"
+    "@fontsource-variable/atkinson-hyperlegible-next": "npm:^5.3.0"
     "@fontsource-variable/geist": "npm:^5.3.0"
     "@fontsource-variable/geist-mono": "npm:^5.3.0"
+    "@fontsource-variable/literata": "npm:^5.3.0"
     "@fontsource-variable/noto-sans": "npm:^5.3.0"
     "@fontsource-variable/noto-sans-jp": "npm:^5.3.0"
     "@fontsource-variable/noto-sans-kr": "npm:^5.3.0"
@@ -776,6 +778,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource-variable/atkinson-hyperlegible-next@npm:^5.3.0":
+  version: 5.3.1
+  resolution: "@fontsource-variable/atkinson-hyperlegible-next@npm:5.3.1"
+  checksum: 10c0/a58736df0c73e08fde6fc2f251571a0af0fd8ae9ca1c2e4b5f299a499898a0b943c291923a0d4c0b1c5633ee5e79f4c6072139a1c6ea6727e6e7c154e162dd27
+  languageName: node
+  linkType: hard
+
 "@fontsource-variable/geist-mono@npm:^5.3.0":
   version: 5.3.1
   resolution: "@fontsource-variable/geist-mono@npm:5.3.1"
@@ -787,6 +796,13 @@ __metadata:
   version: 5.3.1
   resolution: "@fontsource-variable/geist@npm:5.3.1"
   checksum: 10c0/ece06014113901c9e8d2a7cbd6325459596647f1f2b69c824073591c38312ad18cac80d3bf3c57178931e1b90ce07e6b0dd72e72c80eb2edb5b73a8e3fa30147
+  languageName: node
+  linkType: hard
+
+"@fontsource-variable/literata@npm:^5.3.0":
+  version: 5.3.1
+  resolution: "@fontsource-variable/literata@npm:5.3.1"
+  checksum: 10c0/e373d21514d4fdc4f9e4e8b416e4f1ba6adebff86e41a1f4df18ae71016256668276ce799fffe02499c7acba6ba5ec3fe00654d50ec83dc59c98429264b091b3
   languageName: node
   linkType: hard
 

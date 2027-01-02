@@ -22,6 +22,12 @@ const LINES: { value: BookLook['lines']; name: string }[] = [
   { value: 'wider', name: 'Wider' },
 ]
 
+const TYPEFACES: { value: BookLook['typeface']; name: string }[] = [
+  { value: 'sans', name: 'Sans-serif' },
+  { value: 'serif', name: 'Serif' },
+  { value: 'readable', name: 'Easy to read' },
+]
+
 interface BookViewPanelProps {
   look: BookLook
   /** Whether the publisher laid out every page, which leaves nothing to choose about the text. */
@@ -66,6 +72,14 @@ export function BookViewPanel({ look, isFixed, entries, onChoose, onDone }: Book
         onChoose={paper => onChoose({ paper })}
       />
       {!isFixed && <OnOff label="Simple text" on={look.simple} onSwitch={simple => onChoose({ simple })} />}
+      {!isFixed && look.simple && (
+        <Options
+          label="Typeface"
+          value={look.typeface}
+          choices={TYPEFACES}
+          onChoose={typeface => onChoose({ typeface })}
+        />
+      )}
     </ViewPanel>
   )
 }

@@ -691,6 +691,24 @@ describe('the search', () => {
   })
 })
 
+it('offers the faces of simple text while that is on, and only one of them with more room', async () => {
+  await open()
+  const lastLook = () => engine().sent('look').at(-1)?.look
+  fireEvent.click(button('View'))
+  expect(screen.queryByRole('radiogroup', { name: 'Typeface' })).toBeNull()
+
+  fireEvent.click(await screen.findByRole('switch', { name: 'Simple text' }))
+  const faces = within(screen.getByRole('radiogroup', { name: 'Typeface' }))
+  expect(faces.getByRole('radio', { name: 'Sans-serif' })).toBeChecked()
+  fireEvent.click(faces.getByRole('radio', { name: 'Serif' }))
+  expect(lastLook()?.simpleFont).toMatch(/^"Literata Variable", /)
+  expect(lastLook()?.simpleSpacing).toBeUndefined()
+
+  fireEvent.click(faces.getByRole('radio', { name: 'Easy to read' }))
+  expect(lastLook()?.simpleFont).toMatch(/^"Atkinson Hyperlegible Next Variable", /)
+  expect(lastLook()?.simpleSpacing).toEqual({ letters: 0.05, words: 0.18 })
+})
+
 it('offers nothing to choose about the text of a book with a fixed layout', async () => {
   const plate = { length: 1, linear: true, size: [600, 800] as [number, number], side: null }
   server.on('GET', PATH, { data: detailsOf(aBook('book-1'), { sections: [plate, plate, plate], chapters: [] }) })

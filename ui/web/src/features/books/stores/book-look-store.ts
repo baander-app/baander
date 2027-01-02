@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -19,6 +20,8 @@ export interface BookLook {
   lines: 'printed' | 'wide' | 'wider'
   /** Leaves out the fonts and colors of the publisher. */
   simple: boolean
+  /** What simple text is set in. */
+  typeface: 'sans' | 'serif' | 'readable'
   paper: PagePaper
   /** The list that the panel showed last. */
   list: 'contents' | 'bookmarks'
@@ -30,6 +33,7 @@ export const DEFAULT_LOOK: BookLook = {
   margins: 'normal',
   lines: 'printed',
   simple: false,
+  typeface: 'sans',
   paper: 'printed',
   list: 'contents',
 }
@@ -40,8 +44,8 @@ export function nextSize(size: TextSize, step: 1 | -1): TextSize {
 }
 
 interface BookLookState {
-  /** The choices of each account that reads on this device. */
-  looks: Readonly<Record<string, BookLook>>
+  /** The choices of each account that reads on this device. One that an earlier version stored lacks the later fields. */
+  looks: Readonly<Record<string, Partial<BookLook>>>
   choose: (account: string, choice: Partial<BookLook>) => void
 }
 
@@ -67,7 +71,8 @@ export const useBookLookStore = create<BookLookState>()(
 /** The look of the member who is signed in, and how they change it. */
 export function useBookLook() {
   const account = useAuthStore(({ user }) => user?.publicId ?? '')
-  const look = useBookLookStore(({ looks }) => looks[account]) ?? DEFAULT_LOOK
+  const stored = useBookLookStore(({ looks }) => looks[account])
+  const look = useMemo<BookLook>(() => ({ ...DEFAULT_LOOK, ...stored }), [stored])
   const choose = useBookLookStore(state => state.choose)
 
   return { look, chooseLook: (choice: Partial<BookLook>) => choose(account, choice) }

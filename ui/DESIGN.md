@@ -361,6 +361,9 @@ never falls to a system font.
 Every font is bundled and served from Bånder's own origin. A browser downloads a
 script's font only when text in that script appears on screen.
 
+Two more families are only for the text of books, where a reader chooses them: Literata
+and Atkinson Hyperlegible Next. No text of the interface uses them.
+
 ### Roles
 
 Every text element uses one of the ten type roles. Captions and a page that is read as text
@@ -1161,13 +1164,18 @@ The panel View has other choices for a book, in this order. They count for all b
 | Lines | As printed, Wide, Wider |
 | Paper | as for magazines, without "photos too" |
 | Simple text | off or on |
+| Typeface, while Simple text is on | Sans-serif, Serif, Easy to read |
 
 - A choice keeps the first word in sight in sight.
 - In columns narrower than 30 times the size of the text the browser divides words, where the book names its language and
   the browser has a dictionary for it. Headings and code stay whole, and a publisher's own rule comes first.
 - A double click selects the word below it. On a link or a highlight it is two clicks.
-- "Simple text" leaves out the fonts and colors of the publisher: Geist and the fonts that follow it, black on white,
-  with links underlined. Sizes, bold and italic words, pictures and tables stay.
+- "Simple text" leaves out the fonts and colors of the publisher: black on white, with links underlined. Sizes, bold and
+  italic words, pictures and tables stay.
+- "Typeface" sets simple text in Geist, in Literata, or in Atkinson Hyperlegible Next, which tells similar letters apart.
+  "Easy to read" also adds 0.05 times the size of the type between letters and 0.18 times between words, but not in code
+  and in scripts that space between letters tears apart. What a face lacks, such as Japanese, comes from the fonts of the
+  language. The files of a face load when it is chosen. The desktop app and the Android app have Geist alone so far.
 - The inverted paper turns the page and leaves pictures alone, on a white ground where they are transparent. A picture
   that stands in a line of text, such as a letter or a sign, turns with the text. Warm and Dimmed take in the pictures.
 - There is no zoom.

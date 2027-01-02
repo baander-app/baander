@@ -665,6 +665,15 @@
   body :is(pre, code, kbd, samp, tt), body :is(pre, code) * { font-family: monospace !important }
   a[href] { text-decoration: underline !important }
 `;
+  var NEVER_SPACED = ["ar", "fa", "ur", "ps", "sd", "ug", "ckb", "hi", "mr", "ne", "sa", "bn", "pa", "zh", "ja", "ko", "th", "lo", "km", "my"].map((language) => `:lang(${language})`).join(", ");
+  var SPACING = ({ letters, words }) => `
+  body, body :not(svg, svg *, math, math *) { letter-spacing: ${letters}em !important; word-spacing: ${words}em !important }
+  body :is(pre, code, kbd, samp, tt), body :is(pre, code) *, body:is(${NEVER_SPACED}), body :is(${NEVER_SPACED}) {
+    letter-spacing: normal !important;
+    word-spacing: normal !important;
+  }
+  svg, math { letter-spacing: normal; word-spacing: normal }
+`;
   var SPACED = (height) => `
   body :is(p, li, dd, dt, div, blockquote, td, th, figcaption, pre):not(:is(h1, h2, h3, h4, h5, h6) *) {
     line-height: ${height} !important;
@@ -682,6 +691,7 @@
     h1, h2, h3, h4, h5, h6 { break-inside: avoid; break-after: avoid }
     ${height ? SPACED(height) : ""}
     ${look.simple ? SIMPLE(look.simpleFont ?? "system-ui, sans-serif") : ""}
+    ${look.simple && look.simpleSpacing ? SPACING(look.simpleSpacing) : ""}
   `;
   }
 

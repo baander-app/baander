@@ -112,6 +112,10 @@ notices belonging to bundled or installed dependencies.
   Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP, Noto Sans KR and Noto Sans
   Mono under the SIL Open Font License 1.1. Their copyright notices and the license
   text are in [Noto-OFL.txt](public/licenses/Noto-OFL.txt).
+- The web app bundles Literata and Atkinson Hyperlegible Next, two of the typefaces for
+  simple text in books, under the SIL Open Font License 1.1. Their copyright notices and the
+  license text are in [Literata-OFL.txt](public/licenses/Literata-OFL.txt) and
+  [Atkinson-Hyperlegible-Next-OFL.txt](public/licenses/Atkinson-Hyperlegible-Next-OFL.txt).
 - The Android app bundles Geist and Geist Mono under the SIL Open Font License 1.1, which
   its build converts from WOFF2 to TrueType without changing an outline, and icons of
   Lucide under the ISC License, some of them MIT-licensed icons of Feather. It contains

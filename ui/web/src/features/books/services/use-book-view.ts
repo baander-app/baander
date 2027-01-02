@@ -10,14 +10,15 @@ import {
 import type { BookDetail, BookFind, BookMark } from '../api/types'
 import { isBookHighlight } from '../lib/book-marks'
 import { numberedSections } from '../lib/book-order'
+import { simpleType } from '../lib/simple-type'
 import type { BookLook } from '../stores/book-look-store'
 
 /** What 100 % is where the publisher keeps the browser's size, in CSS pixels. */
 const ORDINARY_SIZE = 18
 
 function engineLook(
-  { pages, size, margins, lines, simple, paper }: Omit<BookLook, 'list'>,
-  simpleFont: string,
+  { pages, size, margins, lines, simple, typeface, paper }: Omit<BookLook, 'list'>,
+  interfaceFonts: string,
   roomBelow: number,
 ): Look {
   return {
@@ -28,13 +29,13 @@ function engineLook(
     lines,
     paper,
     simple,
-    simpleFont,
+    ...simpleType(typeface, interfaceFonts),
     roomBelow,
   }
 }
 
 /** The fonts of the interface in the language of the element, which decides between the forms of Han characters. */
-function interfaceFonts(element: Element): string {
+function fontsOf(element: Element): string {
   return getComputedStyle(element).getPropertyValue('--font-ui') || 'sans-serif'
 }
 
@@ -83,7 +84,7 @@ export function useBookView({ stage, book, files, look, roomBelow, marks, finds,
       rightToLeft: book.rightToLeft,
       sections: numberedSections(book),
       chapters: book.chapters,
-      look: engineLook(look, interfaceFonts(element), roomBelow),
+      look: engineLook(look, fontsOf(element), roomBelow),
       marks: highlights,
       at,
       enlarges: true,
@@ -105,12 +106,12 @@ export function useBookView({ stage, book, files, look, roomBelow, marks, finds,
 
   useEffect(() => send({ type: 'files', files }), [send, files])
   // The list that the panel shows is a part of the choices, and no reason to lay the pages out again.
-  const { pages, size, margins, lines, simple, paper } = look
+  const { pages, size, margins, lines, simple, typeface, paper } = look
   useEffect(() => {
     if (!stage.current) return
-    const chosenLook = { pages, size, margins, lines, simple, paper }
-    send({ type: 'look', look: engineLook(chosenLook, interfaceFonts(stage.current), roomBelow) })
-  }, [send, stage, pages, size, margins, lines, simple, paper, roomBelow])
+    const chosenLook = { pages, size, margins, lines, simple, typeface, paper }
+    send({ type: 'look', look: engineLook(chosenLook, fontsOf(stage.current), roomBelow) })
+  }, [send, stage, pages, size, margins, lines, simple, typeface, paper, roomBelow])
   useEffect(() => send({ type: 'marks', marks: highlights }), [send, highlights])
   useEffect(() => send({ type: 'finds', finds: wordsOf(finds, chosenFind) }), [send, finds, chosenFind])
   useEffect(() => send({ type: 'choose', mark: chosen }), [send, chosen])

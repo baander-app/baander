@@ -330,6 +330,37 @@ test.describe('the look', () => {
     expect(await styleOf()).toMatchObject({ color: printed.color, fontFamily: printed.fontFamily })
   })
 
+  test('simple text can have room between letters and words, and keeps its first word and its scripts whole', async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([STORY, ARABIC]))
+    const { start } = await reader.turn()
+    const spacing = (section: number, element: string) => page.evaluate(({ number, name }) => {
+      const frame = document.querySelector<HTMLIFrameElement>(`[data-section="${number}"] iframe`)!
+      const inside = frame.contentDocument!
+      const added = inside.body.appendChild(inside.createElement(name))
+      const { letterSpacing, wordSpacing, fontSize } = frame.contentWindow!.getComputedStyle(added)
+      const size = parseFloat(fontSize)
+      added.remove()
+
+      return [letterSpacing, wordSpacing].map(space => Number((parseFloat(space) / size || 0).toFixed(3)))
+    }, { number: section, name: element })
+    const look: Look = { ...LOOK, simple: true, simpleFont: '"Reader Sans", sans-serif' }
+
+    const plain = await reader.after('place', { type: 'look', look })
+    expect(await spacing(2, 'p')).toEqual([0, 0])
+    const wide = await reader.after('place', { type: 'look', look: { ...look, simpleSpacing: { letters: 0.05, words: 0.18 } } })
+    expect(await spacing(2, 'p')).toEqual([0.05, 0.18])
+    expect(await spacing(2, 'h1')).toEqual([0.05, 0.18])
+    expect(await spacing(2, 'pre')).toEqual([0, 0])
+    for (const { start: first, end } of [plain, wide]) {
+      expect(first.character).toBeLessThanOrEqual(start.character)
+      expect(end.character).toBeGreaterThan(start.character)
+    }
+
+    await reader.go({ section: 7, character: 0 })
+    expect(await spacing(7, 'p')).toEqual([0, 0])
+  })
+
   test('words are divided in a narrow column alone, and never in headings and code', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const reader = new Reader(page)

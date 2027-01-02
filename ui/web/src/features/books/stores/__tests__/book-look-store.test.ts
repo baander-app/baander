@@ -25,6 +25,14 @@ describe('the look of books', () => {
     expect(result.current.look.size).toBe(150)
   })
 
+  it('takes the defaults for what an earlier version did not store', () => {
+    signIn('ghita')
+    act(() => useBookLookStore.setState({ looks: { ghita: { simple: true, size: 125, paper: 'warm' } } }))
+    const { result } = renderHook(() => useBookLook())
+
+    expect(result.current.look).toEqual({ ...DEFAULT_LOOK, simple: true, size: 125, paper: 'warm' })
+  })
+
   it('goes through the sizes and stays at the ends of the row', () => {
     expect(nextSize(100, 1)).toBe(110)
     expect(nextSize(125, -1)).toBe(110)

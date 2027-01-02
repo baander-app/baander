@@ -160,6 +160,7 @@ Another look. The first word that was in sight stays in sight.
 | `paper` | `printed`, `warm`, `dimmed`, `inverted` |
 | `simple` | leaves out the fonts and colors of the publisher |
 | `simpleFont` | the font families of simple text; the page's own `@font-face` rules for them are taken along |
+| `simpleSpacing` | optional: what simple text adds between `letters` and to the spaces between `words`, as shares of the size of the type, such as `{ "letters": 0.05, "words": 0.18 }`. Code keeps its own spacing, and so do scripts that space between letters tears apart, such as Arabic, Devanagari, Thai, Chinese, Japanese and Korean |
 | `still` | turns without a movement; without a value the setting of the system counts |
 | `roomBelow` | what the app needs at the lower edge of the pages for its controls, in CSS pixels; the words of a page end above it, and a smaller value than the margin changes nothing |
 
