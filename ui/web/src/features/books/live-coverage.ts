@@ -108,7 +108,7 @@ export const bookLiveCoverage = [
     family: 'catalog',
     policy: {
       kind: 'demand',
-      reason: 'The reader reads the book once when it opens, and again when the files say that its text has changed; a refresh would turn an open page. The address of the files is asked for again before it runs out. The member searches the book and saves the original file on request.',
+      reason: 'The reader reads the book once when it opens, and again when the files say that its text has changed; a refresh would turn an open page. The address of the files is asked for again before it runs out, and a file of another text has another address. The member searches the book and saves the original file on request.',
     },
     audiences: ['library'],
     sourceTables: ['books', 'book_files'],
@@ -116,12 +116,14 @@ export const bookLiveCoverage = [
     sources: [
       '/api/books/{publicId}',
       '/api/books/{publicId}/files',
+      '/api/books/files/{publicId}/{revision}/{name}',
       '/api/books/{publicId}/search',
       '/api/books/{publicId}/file',
     ],
     keyVariants: [
       "['book-opened', bookId]",
       "['book-files', bookId]",
+      "['book-section-text', files, section]",
       "['book-search', bookId, query]",
     ],
     dependentFamilies: [],
@@ -130,6 +132,8 @@ export const bookLiveCoverage = [
     consumers: [
       "src/features/books/services/opened-book.ts#useQuery:['book-opened',bookId]",
       "src/features/books/services/opened-book.ts#useQuery:['book-files',bookId]",
+      "src/features/books/services/opened-book.ts#useQuery:['book-section-text',files,section]",
+      'src/features/books/services/opened-book.ts#AXIOS_INSTANCE.get:`${files}${section}.xhtml`',
       "src/features/books/services/opened-book.ts#useInfiniteQuery:['book-search',bookId,query]",
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],

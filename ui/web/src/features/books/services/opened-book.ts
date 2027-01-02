@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { untilReady } from '@/features/reader/services/until-ready'
 import type { PageResponse } from '@/shared/api-client/answers'
+import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { bookFiles, bookShow, bookTextSearch } from '@/shared/api-client/gen/endpoints'
 import { retryOnce } from '@/shared/api-client/query-time-limit'
+import { SectionText } from '../../../../../book-view/src/index.ts'
 import type { BookDetail, BookFind } from '../api/types'
 import { isRefused } from '../lib/refusals'
 
@@ -46,6 +48,25 @@ export function useBookFiles(bookId: string, enabled: boolean) {
     ),
     refetchIntervalInBackground: true,
     retry: (count, error) => !isRefused(error) && retryOnce(count, error),
+  })
+}
+
+/**
+ * The text of a section, whose characters are those of every place in it. The browser keeps the file, which the pages load
+ * as well.
+ *
+ * @param files the address of the prepared files
+ */
+export function useSectionText(files: string, section: number) {
+  return useQuery({
+    queryKey: ['book-section-text', files, section],
+    queryFn: async ({ signal }) => {
+      const { data } = await AXIOS_INSTANCE.get<string>(`${files}${section}.xhtml`, { responseType: 'text', signal })
+
+      return new SectionText(new DOMParser().parseFromString(data, 'application/xhtml+xml').body)
+    },
+    staleTime: Infinity,
+    retry: false,
   })
 }
 

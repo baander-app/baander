@@ -648,6 +648,7 @@ export function BookReader({
           ref={panelElement}
           tab={panel.tab}
           book={book}
+          files={files}
           chapter={sight?.chapter ?? null}
           marks={marks}
           query={searched}

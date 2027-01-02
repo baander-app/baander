@@ -43,6 +43,13 @@ book.placeAt(0.268) // { section: 2, character: 1386 }
 book.chapterAt({ section: 2, character: 1386 }) // the index in `chapters`, or null before the first one
 ```
 
+`SectionText` counts the characters of a section in its document, for the words at a place that no page shows:
+
+```ts
+const { body } = new DOMParser().parseFromString(file, 'application/xhtml+xml')
+new SectionText(body).passage(1386, 1476)
+```
+
 The element needs a size. The engine gives it a tab stop, the role `group` and the title of the book as its name, and
 takes the keys while it has the focus.
 

@@ -10,6 +10,7 @@ import { bookHighlightLabel, bookMarkName, isBookHighlight, NO_BOOK_MARKS_YET, p
 import type { BookFinds } from '../../services/use-book-finds'
 import { BookContents } from '../BookContents'
 import { ChapterPlace } from '../ChapterPlace'
+import { BookmarkPlace } from './BookmarkPlace'
 import { BookSearch } from './BookSearch'
 
 export type BookTab = 'contents' | 'bookmarks' | 'search'
@@ -22,6 +23,8 @@ interface BookPanelProps {
   ref: Ref<HTMLElement>
   tab: BookTab
   book: BookDetail
+  /** The address of the prepared files. */
+  files: string
   /** The index of the chapter in sight. */
   chapter: number | null
   marks: ReturnType<typeof useBookMarks>
@@ -48,6 +51,7 @@ export function BookPanel({
   ref,
   tab,
   book,
+  files,
   chapter,
   marks,
   query,
@@ -79,7 +83,9 @@ export function BookPanel({
       emptyText={NO_BOOK_MARKS_YET}
       asText={() => marksAsText(book.title, marks.marks.map(mark => ({ ...mark, place: placeName(mark) })))}
       namesOf={mark => ({
-        place: <ChapterPlace at={mark} language={book.language} />,
+        place: isBookHighlight(mark) || mark.note !== null
+          ? <ChapterPlace at={mark} language={book.language} />
+          : <BookmarkPlace mark={mark} files={files} language={book.language} />,
         name: bookMarkName(mark),
         label: isBookHighlight(mark) ? bookHighlightLabel(mark) : undefined,
       })}

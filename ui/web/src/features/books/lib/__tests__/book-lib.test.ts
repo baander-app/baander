@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { SectionText } from '../../../../../../book-view/src/index.ts'
 import { aBook, aBookmark, aHighlight } from '../../__tests__/fixtures'
 import { soughtParts } from '../book-finds'
 import { bookFieldProblems, bookFields, changedBookFields } from '../book-form'
 import { bookMarkName, placeName, restoring, withBookMarkChange } from '../book-marks'
 import { percent } from '../book-state'
 import { bookFileName } from '../book-text'
+import { firstWords } from '../first-words'
 import { outsideAddress } from '../outside-address'
 
 describe('a share in percent', () => {
@@ -34,6 +36,25 @@ describe('the parts of a text that a find marks', () => {
     expect(marked('the lamp, the lamp!', 'lamp', ['lamp'])).toEqual(['lamp', 'lamp'])
     // The server has the words in quotation marks as one.
     expect(soughtParts([[10, 30], [32, 52]], '“the lamp of the harbour”')).toEqual([[10, 30], [32, 52]])
+  })
+})
+
+describe('the first words at a place', () => {
+  const textOf = (body: string) => new SectionText(
+    new DOMParser().parseFromString(`<html xmlns="http://www.w3.org/1999/xhtml"><body>${body}</body></html>`, 'application/xhtml+xml').body,
+  )
+
+  it('end with a whole word, and leave the heading out that the list names already', () => {
+    const text = textOf(`<h1>The Lamp</h1><p>It was <img src="r/1.png" alt="a star"/> dark. ${'The keeper had written. '.repeat(20)}</p>`)
+
+    expect(firstWords(text, 0, 'The Lamp')).toMatch(/^It was dark\. The keeper had .*[a-z.]…$/)
+    expect(firstWords(text, 0, 'The Lamp').length).toBeLessThan(92)
+    expect(firstWords(text, 0, null)).toMatch(/^The Lamp It was dark\./)
+    expect(firstWords(text, text.length - 24, 'The Lamp')).toBe('The keeper had written.')
+  })
+
+  it('end anywhere in a script without spaces', () => {
+    expect(firstWords(textOf(`<p>${'雪'.repeat(200)}</p>`), 10, null)).toBe(`${'雪'.repeat(90)}…`)
   })
 })
 

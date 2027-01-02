@@ -155,12 +155,16 @@ test('lists the marks by chapter and share, and leads to them', async ({ page })
     place: { section: 2, character: 0 },
     marks: [
       { publicId: 'one', kind: 'bookmark', section: 2, start: 0, end: null, text: null, color: null, note: 'From here on' },
+      { publicId: 'three', kind: 'bookmark', section: 3, start: 0, end: null, text: null, color: null, note: null },
       { publicId: 'two', kind: 'highlight', section: 4, start: 0, end: 8, text: 'The Lamp', color: 'pink', note: null },
     ],
   })
   await page.keyboard.press('o')
   await page.getByRole('tab', { name: 'Bookmarks' }).click()
   const list = page.getByRole('list', { name: 'Bookmarks' })
+  // A bookmark without a note has the words at its place, without the heading that names its chapter already.
+  const plain = list.getByRole('button').filter({ hasText: 'The Harbour' })
+  await expect(plain).toContainText(/\d+\s%She counted the poles beside it as she had done when she was a child, and lost count at…$/)
   await expect(list.getByRole('button', { name: /From here on/ })).toHaveAttribute('aria-current', 'page')
   await list.getByRole('button', { name: /^Pink highlight, The Lamp, \d+\s%, The Lamp$/ }).click()
 
