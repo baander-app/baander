@@ -19,9 +19,9 @@ export interface BookLook {
   size: TextSize
   margins: 'narrow' | 'normal' | 'wide'
   lines: 'printed' | 'wide' | 'wider'
-  /** Leaves out the fonts and colors of the publisher. */
+  /** Leaves out the fonts and colors of the publisher, for one of the other typefaces. */
   simple: boolean
-  /** What simple text is set in. */
+  /** What simple text is set in. It stays while the text stands as printed. */
   typeface: 'sans' | 'serif' | 'readable'
   paper: PagePaper
   /** The list that the panel showed last. */

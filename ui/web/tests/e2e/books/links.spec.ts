@@ -93,5 +93,5 @@ test('shows the pages of a picture book whole, side by side, with nothing to cho
   await page.getByRole('button', { name: 'View', exact: true }).click()
 
   await expect(page.getByRole('radio', { name: 'Inverted' })).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Simple text' })).toHaveCount(0)
+  await expect(page.getByRole('radiogroup', { name: 'Typeface' })).toHaveCount(0)
 })

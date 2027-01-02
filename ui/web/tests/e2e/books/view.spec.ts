@@ -16,8 +16,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 650
   test(`shows every choice at once in a window of ${viewport.width} x ${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await openView(page)
-    for (const name of ['Scroll', 'Narrow', 'Wider', 'Inverted']) await expect(page.getByRole('radio', { name })).toBeInViewport({ ratio: 1 })
-    await expect(page.getByRole('switch', { name: 'Simple text' })).toBeInViewport({ ratio: 1 })
+    for (const name of ['Scroll', 'Easy to read', 'Narrow', 'Wider', 'Inverted']) await expect(page.getByRole('radio', { name })).toBeInViewport({ ratio: 1 })
     expect(await panel(page).evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0)
   })
 }
@@ -54,7 +53,7 @@ test('sets simple text in the chosen face, and loads its files only then', async
     if (name) files.push(name)
   })
   await openView(page)
-  await panel(page).getByRole('switch', { name: 'Simple text' }).click()
+  await panel(page).getByRole('radio', { name: 'Sans-serif' }).click()
   await expect.poll(() => facesUsed(page)).toContain('Geist Variable')
   /** The width of the first words of their paragraph, which no face breaks into two lines. WebKit has a box for each word. */
   const size = async () => {
@@ -84,7 +83,6 @@ test('sets simple text in the chosen face, and loads its files only then', async
 test('sets a Japanese book in the fonts of its language, whatever the face', async ({ page }) => {
   await openBook(page, { text: japanese() })
   await press(page, page.getByRole('button', { name: 'View', exact: true }))
-  await panel(page).getByRole('switch', { name: 'Simple text' }).click()
   for (const [name, family] of [['Serif', 'Literata Variable'], ['Easy to read', 'Atkinson Hyperlegible Next Variable']]) {
     await panel(page).getByRole('radio', { name, exact: true }).click()
     const style = () => page.evaluate(() => {
@@ -107,10 +105,12 @@ test.describe('by touch', () => {
 
   test('reaches every choice on a phone', async ({ page }) => {
     await openView(page)
-    const simple = page.getByRole('switch', { name: 'Simple text' })
-    await simple.scrollIntoViewIfNeeded()
-    await simple.click()
-    await expect(simple).toBeChecked()
+    for (const name of ['Easy to read', 'Inverted']) {
+      const choice = page.getByRole('radio', { name })
+      await choice.scrollIntoViewIfNeeded()
+      await choice.click()
+      await expect(choice).toBeChecked()
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
   })
 })

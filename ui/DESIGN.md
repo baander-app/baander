@@ -1189,22 +1189,23 @@ The panel View has other choices for a book, in this order. They count for all b
 |---|---|
 | Pages | Two where they fit, One page, Two pages, Scroll |
 | Text size | 70, 80, 90, 100, 110, 125, 150, 175, 200, 250 and 300 %, also with the keys `+`, `-` and `0`. 100 % is 18px where the publisher keeps the browser's size |
+| Typeface | As printed, Sans-serif, Serif, Easy to read |
 | Margins | Narrow, Normal, Wide |
 | Lines | As printed, Wide, Wider |
 | Paper | as for magazines, without "photos too" |
-| Simple text | off or on |
-| Typeface, while Simple text is on | Sans-serif, Serif, Easy to read |
 
 - A choice keeps the first word in sight in sight.
 - In columns narrower than 30 times the size of the text the browser divides words, where the book names its language and
   the browser has a dictionary for it. Headings and code stay whole, and a publisher's own rule comes first.
 - A double click selects the word below it. On a link or a highlight it is two clicks.
-- "Simple text" leaves out the fonts and colors of the publisher: black on white, with links underlined. Sizes, bold and
-  italic words, pictures and tables stay.
-- "Typeface" sets simple text in Geist, in Literata, or in Atkinson Hyperlegible Next, which tells similar letters apart.
+- "As printed" has the fonts and colors of the publisher. Each other typeface makes simple text of the book: black on
+  white, with links underlined. Sizes, bold and italic words, pictures and tables stay.
+- Simple text is set in Geist, in Literata, or in Atkinson Hyperlegible Next, which tells similar letters apart.
   "Easy to read" also adds 0.05 times the size of the type between letters and 0.18 times between words, but not in code
-  and in scripts that space between letters tears apart. What a face lacks, such as Japanese, comes from the fonts of the
-  language. The files of a face load when it is chosen. The desktop app and the Android app have Geist alone so far.
+  and in scripts that space between letters tears apart. Lines that the publisher stretches over the whole width begin at
+  one edge there, since the wider spaces would tear them into gaps, and words stay whole but in columns narrower than 14
+  times the size of the text. What a face lacks, such as Japanese, comes from the fonts of the language. The files of a
+  face load when it is chosen. The desktop app and the Android app have a switch for simple text and Geist alone so far.
 - The inverted paper turns the page and leaves pictures alone, on a white ground where they are transparent. A picture
   that stands in a line of text, such as a letter or a sign, turns with the text. Warm and Dimmed take in the pictures.
 - There is no zoom.

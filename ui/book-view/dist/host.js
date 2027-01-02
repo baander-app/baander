@@ -590,6 +590,113 @@
     }
   };
 
+  // src/publisher-rules.ts
+  var LENGTH = /\d(?:px|r?em|ex|ch|cm|mm|in|pt|pc|q)\b/i;
+  var NO_SIZE = /^(?:0(?:\.0+)?[a-z]*|1px)$/i;
+  var KEEPS_HEIGHT = "img, svg, svg *, math, math *, hr, br, table, thead, tbody, tfoot, tr, td, th, col, video, canvas, object";
+  var BREAK = /^(?:always|page|left|right|recto|verso)$/;
+  var SOLID = /^inline-|grid|table/;
+  var JUSTIFIED = "--book-justified";
+  function hasStyle(rule) {
+    return "selectorText" in rule && "style" in rule;
+  }
+  function hasRules(rule) {
+    return "cssRules" in rule && "insertRule" in rule;
+  }
+  function change(style, property, value, like = property) {
+    style.setProperty(property, value, style.getPropertyPriority(like));
+  }
+  function changeStyle(style) {
+    if (style.textAlign === "justify") change(style, "text-align", `var(${JUSTIFIED}, justify)`);
+    if (NO_SIZE.test(style.height) || NO_SIZE.test(style.width) || style.clip) return;
+    if (/fixed|sticky/.test(style.position)) change(style, "position", "static");
+    if (/auto|scroll|hidden|clip/.test(style.overflow || style.overflowX + style.overflowY)) {
+      change(style, "overflow", "visible", style.overflow ? "overflow" : style.overflowX ? "overflow-x" : "overflow-y");
+    }
+    if (style.columnCount || style.columnWidth) change(style, "columns", "auto", "column-count");
+    if (/^(?:nowrap|pre)$/.test(style.whiteSpace)) {
+      change(style, "white-space", style.whiteSpace === "pre" ? "pre-wrap" : "normal");
+    }
+    if (LENGTH.test(style.width) && !style.maxWidth) change(style, "max-width", "100%", "width");
+    if (LENGTH.test(style.minWidth)) change(style, "min-width", `min(100%, ${style.minWidth})`);
+  }
+  function freedHeight(style) {
+    const { height, maxHeight } = style;
+    if (NO_SIZE.test(height) || NO_SIZE.test(maxHeight)) return null;
+    const important = (property) => style.getPropertyPriority(property) ? " !important" : "";
+    const parts = [
+      LENGTH.test(height) || height.includes("var(") ? `height: auto${important("height")}; min-height: ${height}${important("height")}` : "",
+      // A box as high as the page stands on one of its own.
+      height.includes("var(") ? "break-inside: avoid" : "",
+      LENGTH.test(maxHeight) || maxHeight.includes("var(") ? `max-height: none${important("max-height")}` : ""
+    ].filter((part) => part !== "");
+    return parts.length > 0 ? parts.join("; ") : null;
+  }
+  function changeMedia(rule) {
+    if (!("media" in rule)) return;
+    const media = rule.media;
+    const changed = media.mediaText.replace(/\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, "(max-width: 0px)").replace(/\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, "(min-width: 0px)");
+    if (changed !== media.mediaText) media.mediaText = changed;
+  }
+  function changeRules(holder, traits) {
+    for (let index = 0; index < holder.cssRules.length; index++) {
+      const rule = holder.cssRules[index];
+      changeMedia(rule);
+      if (hasRules(rule) && rule.cssRules.length > 0) changeRules(rule, traits);
+      if (!hasStyle(rule)) continue;
+      traits.hasSolid ||= SOLID.test(rule.style.display);
+      traits.hasBreaks ||= isBreak(rule.style.breakBefore) || isBreak(rule.style.breakAfter);
+      if (isPlaced(rule.style)) traits.placed.push(rule.selectorText);
+      changeStyle(rule.style);
+      const height = freedHeight(rule.style);
+      if (!height) continue;
+      try {
+        holder.insertRule(`:is(${rule.selectorText}):where(:not(${KEEPS_HEIGHT})) { ${height} }`, index + 1);
+        index++;
+      } catch {
+      }
+    }
+  }
+  var isBreak = (value) => BREAK.test(value);
+  function isPlaced({ position, top, bottom }) {
+    return position === "absolute" && /^(?:auto)?$/.test(top) && /^(?:auto)?$/.test(bottom);
+  }
+  var CHILD_OF_BODY = /(^|[\s,(])(body(?:[.#:[][^\s>+~,]*)?)\s*>\s*/gi;
+  function reachInto(document2, box) {
+    const change2 = (holder) => {
+      for (const rule of holder.cssRules) {
+        if (hasRules(rule)) change2(rule);
+        if (!hasStyle(rule)) continue;
+        const selector = rule.selectorText.replace(CHILD_OF_BODY, `$1$2 > :where(${box}) > `);
+        if (selector !== rule.selectorText) rule.selectorText = selector;
+      }
+    };
+    for (const sheet of document2.styleSheets) {
+      try {
+        change2(sheet);
+      } catch {
+      }
+    }
+  }
+  function freePages(document2) {
+    const traits = { hasSolid: false, hasBreaks: false, placed: [] };
+    for (const sheet of document2.styleSheets) {
+      try {
+        changeRules(sheet, traits);
+      } catch {
+      }
+    }
+    for (const element2 of document2.querySelectorAll("[style]")) {
+      if (!("style" in element2)) continue;
+      changeStyle(element2.style);
+      traits.hasSolid ||= SOLID.test(element2.style.display);
+      traits.hasBreaks ||= isBreak(element2.style.breakBefore) || isBreak(element2.style.breakAfter);
+      const height = element2.matches(KEEPS_HEIGHT) ? null : freedHeight(element2.style);
+      if (height) element2.style.cssText += `; ${height}`;
+    }
+    return traits;
+  }
+
   // src/section-text.ts
   var PICTURE = "￼";
   var XHTML = "http://www.w3.org/1999/xhtml";
@@ -965,10 +1072,13 @@
   };
   var BUTTON_ROOM = { from: 440, least: 46 };
   var NARROW_COLUMN = 30;
+  var NARROWEST_COLUMN = 14;
   var HYPHENS = `
   body { hyphens: auto; -webkit-hyphens: auto }
   h1, h2, h3, h4, h5, h6, pre, code, kbd, samp { hyphens: manual; -webkit-hyphens: manual }
 `;
+  var WHOLE_WORDS = "body, body * { hyphens: manual !important; -webkit-hyphens: manual !important }";
+  var LINES_FROM_START = `:root { ${JUSTIFIED}: start }`;
   var WITHOUT_SIGNS = `[${FAILED}] { opacity: 0 !important }`;
   var LINES = { printed: null, wide: 1.75, wider: 2.1 };
   var LINES_OF_A_SIGN = 3;
@@ -1047,10 +1157,12 @@
 `;
   function sectionStyle(look, column) {
     const height = LINES[look.lines];
+    const spacing = look.simple ? look.simpleSpacing : void 0;
+    const isNarrow = column < (spacing ? NARROWEST_COLUMN : NARROW_COLUMN) * look.size;
     return `
     *, *::before, *::after { transition: none !important; animation: none !important }
     body { overflow-wrap: break-word }
-    ${column < NARROW_COLUMN * look.size ? HYPHENS : ""}
+    ${isNarrow ? HYPHENS : spacing ? WHOLE_WORDS : ""}
     img, svg:not(svg svg), video { max-width: 100% !important; max-height: calc(100 * var(--book-height)) !important; break-inside: avoid }
     img { object-fit: contain }
     ${WITHOUT_SIGNS}
@@ -1058,7 +1170,7 @@
     h1, h2, h3, h4, h5, h6 { break-inside: avoid; break-after: avoid }
     ${height ? SPACED(height) : ""}
     ${look.simple ? SIMPLE(look.simpleFont ?? "system-ui, sans-serif") : ""}
-    ${look.simple && look.simpleSpacing ? SPACING(look.simpleSpacing) : ""}
+    ${spacing ? SPACING(spacing) + LINES_FROM_START : ""}
   `;
   }
 
@@ -2082,111 +2194,6 @@
       })?.button ?? null;
     }
   };
-
-  // src/publisher-rules.ts
-  var LENGTH = /\d(?:px|r?em|ex|ch|cm|mm|in|pt|pc|q)\b/i;
-  var NO_SIZE = /^(?:0(?:\.0+)?[a-z]*|1px)$/i;
-  var KEEPS_HEIGHT = "img, svg, svg *, math, math *, hr, br, table, thead, tbody, tfoot, tr, td, th, col, video, canvas, object";
-  var BREAK = /^(?:always|page|left|right|recto|verso)$/;
-  var SOLID = /^inline-|grid|table/;
-  function hasStyle(rule) {
-    return "selectorText" in rule && "style" in rule;
-  }
-  function hasRules(rule) {
-    return "cssRules" in rule && "insertRule" in rule;
-  }
-  function change(style, property, value, like = property) {
-    style.setProperty(property, value, style.getPropertyPriority(like));
-  }
-  function changeStyle(style) {
-    if (NO_SIZE.test(style.height) || NO_SIZE.test(style.width) || style.clip) return;
-    if (/fixed|sticky/.test(style.position)) change(style, "position", "static");
-    if (/auto|scroll|hidden|clip/.test(style.overflow || style.overflowX + style.overflowY)) {
-      change(style, "overflow", "visible", style.overflow ? "overflow" : style.overflowX ? "overflow-x" : "overflow-y");
-    }
-    if (style.columnCount || style.columnWidth) change(style, "columns", "auto", "column-count");
-    if (/^(?:nowrap|pre)$/.test(style.whiteSpace)) {
-      change(style, "white-space", style.whiteSpace === "pre" ? "pre-wrap" : "normal");
-    }
-    if (LENGTH.test(style.width) && !style.maxWidth) change(style, "max-width", "100%", "width");
-    if (LENGTH.test(style.minWidth)) change(style, "min-width", `min(100%, ${style.minWidth})`);
-  }
-  function freedHeight(style) {
-    const { height, maxHeight } = style;
-    if (NO_SIZE.test(height) || NO_SIZE.test(maxHeight)) return null;
-    const important = (property) => style.getPropertyPriority(property) ? " !important" : "";
-    const parts = [
-      LENGTH.test(height) || height.includes("var(") ? `height: auto${important("height")}; min-height: ${height}${important("height")}` : "",
-      // A box as high as the page stands on one of its own.
-      height.includes("var(") ? "break-inside: avoid" : "",
-      LENGTH.test(maxHeight) || maxHeight.includes("var(") ? `max-height: none${important("max-height")}` : ""
-    ].filter((part) => part !== "");
-    return parts.length > 0 ? parts.join("; ") : null;
-  }
-  function changeMedia(rule) {
-    if (!("media" in rule)) return;
-    const media = rule.media;
-    const changed = media.mediaText.replace(/\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, "(max-width: 0px)").replace(/\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, "(min-width: 0px)");
-    if (changed !== media.mediaText) media.mediaText = changed;
-  }
-  function changeRules(holder, traits) {
-    for (let index = 0; index < holder.cssRules.length; index++) {
-      const rule = holder.cssRules[index];
-      changeMedia(rule);
-      if (hasRules(rule) && rule.cssRules.length > 0) changeRules(rule, traits);
-      if (!hasStyle(rule)) continue;
-      traits.hasSolid ||= SOLID.test(rule.style.display);
-      traits.hasBreaks ||= isBreak(rule.style.breakBefore) || isBreak(rule.style.breakAfter);
-      if (isPlaced(rule.style)) traits.placed.push(rule.selectorText);
-      changeStyle(rule.style);
-      const height = freedHeight(rule.style);
-      if (!height) continue;
-      try {
-        holder.insertRule(`:is(${rule.selectorText}):where(:not(${KEEPS_HEIGHT})) { ${height} }`, index + 1);
-        index++;
-      } catch {
-      }
-    }
-  }
-  var isBreak = (value) => BREAK.test(value);
-  function isPlaced({ position, top, bottom }) {
-    return position === "absolute" && /^(?:auto)?$/.test(top) && /^(?:auto)?$/.test(bottom);
-  }
-  var CHILD_OF_BODY = /(^|[\s,(])(body(?:[.#:[][^\s>+~,]*)?)\s*>\s*/gi;
-  function reachInto(document2, box) {
-    const change2 = (holder) => {
-      for (const rule of holder.cssRules) {
-        if (hasRules(rule)) change2(rule);
-        if (!hasStyle(rule)) continue;
-        const selector = rule.selectorText.replace(CHILD_OF_BODY, `$1$2 > :where(${box}) > `);
-        if (selector !== rule.selectorText) rule.selectorText = selector;
-      }
-    };
-    for (const sheet of document2.styleSheets) {
-      try {
-        change2(sheet);
-      } catch {
-      }
-    }
-  }
-  function freePages(document2) {
-    const traits = { hasSolid: false, hasBreaks: false, placed: [] };
-    for (const sheet of document2.styleSheets) {
-      try {
-        changeRules(sheet, traits);
-      } catch {
-      }
-    }
-    for (const element2 of document2.querySelectorAll("[style]")) {
-      if (!("style" in element2)) continue;
-      changeStyle(element2.style);
-      traits.hasSolid ||= SOLID.test(element2.style.display);
-      traits.hasBreaks ||= isBreak(element2.style.breakBefore) || isBreak(element2.style.breakAfter);
-      const height = element2.matches(KEEPS_HEIGHT) ? null : freedHeight(element2.style);
-      if (height) element2.style.cssText += `; ${height}`;
-    }
-    return traits;
-  }
 
   // src/fitting.ts
   var ZOOM_ROUNDS = 4;

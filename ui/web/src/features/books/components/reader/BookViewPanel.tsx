@@ -1,5 +1,5 @@
 import { paperSample } from '@/features/reader/components/PaperSample'
-import { OnOff, Options, Steps, ViewPanel, type PanelEntry } from '@/features/reader/components/ViewPanel'
+import { Options, Steps, ViewPanel, type PanelEntry } from '@/features/reader/components/ViewPanel'
 import { PAGE_LAYOUTS } from '@/features/reader/lib/page-layouts'
 import { PAPERS } from '@/features/reader/lib/paper'
 import { DEFAULT_LOOK, nextSize, type BookLook } from '../../stores/book-look-store'
@@ -16,7 +16,9 @@ const LINES: { value: BookLook['lines']; name: string }[] = [
   { value: 'wider', name: 'Wider' },
 ]
 
-const TYPEFACES: { value: BookLook['typeface']; name: string }[] = [
+/** What the text is set in: the fonts and colors of the publisher, or simple text in one of these faces. */
+const TYPEFACES: { value: 'printed' | BookLook['typeface']; name: string }[] = [
+  { value: 'printed', name: 'As printed' },
   { value: 'sans', name: 'Sans-serif' },
   { value: 'serif', name: 'Serif' },
   { value: 'readable', name: 'Easy to read' },
@@ -52,6 +54,12 @@ export function BookViewPanel({ look, isFixed, entries, onChoose, onDone }: Book
               press: () => onChoose({ size }),
             }))}
           />
+          <Options
+            label="Typeface"
+            value={look.simple ? look.typeface : 'printed'}
+            choices={TYPEFACES}
+            onChoose={face => onChoose(face === 'printed' ? { simple: false } : { simple: true, typeface: face })}
+          />
           <Options label="Margins" value={look.margins} choices={MARGINS} onChoose={margins => onChoose({ margins })} />
           <Options label="Lines" value={look.lines} choices={LINES} onChoose={lines => onChoose({ lines })} />
         </>
@@ -63,15 +71,6 @@ export function BookViewPanel({ look, isFixed, entries, onChoose, onDone }: Book
         sampleOf={paperSample}
         onChoose={paper => onChoose({ paper })}
       />
-      {!isFixed && <OnOff label="Simple text" on={look.simple} onSwitch={simple => onChoose({ simple })} />}
-      {!isFixed && look.simple && (
-        <Options
-          label="Typeface"
-          value={look.typeface}
-          choices={TYPEFACES}
-          onChoose={typeface => onChoose({ typeface })}
-        />
-      )}
     </ViewPanel>
   )
 }

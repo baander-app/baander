@@ -16,6 +16,9 @@ const BREAK = /^(?:always|page|left|right|recto|verso)$/
 /** What a browser may not divide between two pages. */
 export const SOLID = /^inline-|grid|table/
 
+/** How the lines of justified text stand, which a look can change for the whole section. Centered lines stay as they are. */
+export const JUSTIFIED = '--book-justified'
+
 /** Rules of another window are no instances of this window's classes. */
 function hasStyle(rule: CSSRule): rule is CSSStyleRule {
   return 'selectorText' in rule && 'style' in rule
@@ -30,6 +33,7 @@ function change(style: CSSStyleDeclaration, property: string, value: string, lik
 }
 
 function changeStyle(style: CSSStyleDeclaration): void {
+  if (style.textAlign === 'justify') change(style, 'text-align', `var(${JUSTIFIED}, justify)`)
   if (NO_SIZE.test(style.height) || NO_SIZE.test(style.width) || style.clip) return
   if (/fixed|sticky/.test(style.position)) change(style, 'position', 'static')
   if (/auto|scroll|hidden|clip/.test(style.overflow || style.overflowX + style.overflowY)) {

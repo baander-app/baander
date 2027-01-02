@@ -345,6 +345,48 @@ test.describe('the look', () => {
     expect(await spacing(7, 'p')).toEqual([0, 0])
   })
 
+  test('text with room between its words begins its lines at one edge and keeps its words whole', async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([STORY]))
+    const styleOf = (element: string) => page.evaluate(name => {
+      const frame = document.querySelector<HTMLIFrameElement>('[data-section="2"] iframe')!
+      const { textAlign, hyphens } = frame.contentWindow!.getComputedStyle(frame.contentDocument!.querySelector(name)!)
+
+      return [textAlign, hyphens]
+    }, element)
+    /** How far the spaces of a whole line of the second paragraph differ from each other, in sizes of the type. */
+    const raggedness = () => page.evaluate(() => {
+      const inside = document.querySelector<HTMLIFrameElement>('[data-section="2"] iframe')!.contentDocument!
+      const text = inside.querySelectorAll('p')[1].firstChild as Text
+      const range = inside.createRange()
+      const widths = [...text.data.slice(0, 220).matchAll(/ /g)].map(({ index }) => {
+        range.setStart(text, index)
+        range.setEnd(text, index + 1)
+
+        return range.getBoundingClientRect().width
+      }).filter(width => width > 0)
+
+      return Math.max(...widths) - Math.min(...widths)
+    })
+    const look: Look = { ...LOOK, simple: true, simpleFont: '"Reader Sans", sans-serif' }
+    expect(await styleOf('p')).toEqual(['justify', 'manual'])
+
+    for (const [width, size, hyphens] of [[820, 18, 'manual'], [390, 18, 'manual'], [390, 27, 'auto']] as const) {
+      await page.setViewportSize({ width, height: 844 })
+      await reader.after('place', { type: 'look', look: { ...look, size, simpleSpacing: { letters: 0.05, words: 0.18 } } })
+      await reader.rest()
+      expect(await styleOf('p'), `${width} px`).toEqual(['start', hyphens])
+      expect(await styleOf('h1')).toEqual(['center', 'manual'])
+      expect(await raggedness()).toBeLessThan(1)
+      expect(await page.evaluate(() => (
+        document.querySelector<HTMLIFrameElement>('[data-section="2"] iframe')!.contentDocument!.documentElement.scrollLeft
+      ))).toBe(0)
+    }
+
+    await reader.after('place', { type: 'look', look })
+    expect((await styleOf('p'))[0]).toBe('justify')
+  })
+
   test('words are divided in a narrow column alone, and never in headings and code', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const reader = new Reader(page)

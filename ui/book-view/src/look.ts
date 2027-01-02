@@ -1,6 +1,7 @@
 import tokens from '../../design-tokens/tokens/reader.json' with { type: 'json' }
 import { clamp, type Size } from './geometry.ts'
 import type { Look, MarkColor } from './messages.ts'
+import { JUSTIFIED } from './publisher-rules.ts'
 import { FAILED } from './section-pictures.ts'
 
 /** Two pages stand side by side from this width on. */
@@ -19,14 +20,19 @@ const MARGINS = {
 /** Beside the text of a page that can spare it, for the button of an app that turns the page: 4 px of air and 36 of button. */
 const BUTTON_ROOM = { from: 440, least: 46 } as const
 
-/** Below this width, as a multiple of the size of the text, whole words leave holes in the lines. */
+/** Below these widths, as multiples of the size of the text, whole words leave holes in justified lines, and very short other ones. */
 const NARROW_COLUMN = 30
+const NARROWEST_COLUMN = 14
 
 /** The browser divides words where it knows the language, which each section names, and adds no character to the text. */
 const HYPHENS = `
   body { hyphens: auto; -webkit-hyphens: auto }
   h1, h2, h3, h4, h5, h6, pre, code, kbd, samp { hyphens: manual; -webkit-hyphens: manual }
 `
+
+/** Words with more room between their letters are read as a whole, and lines that are stretched as well would tear apart. */
+const WHOLE_WORDS = 'body, body * { hyphens: manual !important; -webkit-hyphens: manual !important }'
+const LINES_FROM_START = `:root { ${JUSTIFIED}: start }`
 
 /** The browser's sign for a broken picture gives way to a notice, and the name of the picture stays for a screen reader. */
 export const WITHOUT_SIGNS = `[${FAILED}] { opacity: 0 !important }`
@@ -165,11 +171,13 @@ const SPACED = (height: number) => `
  */
 export function sectionStyle(look: Look, column: number): string {
   const height = LINES[look.lines]
+  const spacing = look.simple ? look.simpleSpacing : undefined
+  const isNarrow = column < (spacing ? NARROWEST_COLUMN : NARROW_COLUMN) * look.size
 
   return `
     *, *::before, *::after { transition: none !important; animation: none !important }
     body { overflow-wrap: break-word }
-    ${column < NARROW_COLUMN * look.size ? HYPHENS : ''}
+    ${isNarrow ? HYPHENS : spacing ? WHOLE_WORDS : ''}
     img, svg:not(svg svg), video { max-width: 100% !important; max-height: calc(100 * var(--book-height)) !important; break-inside: avoid }
     img { object-fit: contain }
     ${WITHOUT_SIGNS}
@@ -177,6 +185,6 @@ export function sectionStyle(look: Look, column: number): string {
     h1, h2, h3, h4, h5, h6 { break-inside: avoid; break-after: avoid }
     ${height ? SPACED(height) : ''}
     ${look.simple ? SIMPLE(look.simpleFont ?? 'system-ui, sans-serif') : ''}
-    ${look.simple && look.simpleSpacing ? SPACING(look.simpleSpacing) : ''}
+    ${spacing ? SPACING(spacing) + LINES_FROM_START : ''}
   `
 }

@@ -745,22 +745,27 @@ it('has the contents as one stop of the Tab key, and moves in them with the arro
   expect(engine().sent('key')).toEqual([])
 })
 
-it('offers the faces of simple text while that is on, and only one of them with more room', async () => {
+it('offers the typefaces beside that of the publisher, and only one of them with more room', async () => {
+  // An earlier version stored the face that was chosen before the switch for simple text went off.
+  useBookLookStore.setState({ looks: { '': { simple: false, typeface: 'serif' } } })
   await open()
   const lastLook = () => engine().sent('look').at(-1)?.look
   fireEvent.click(button('View'))
-  expect(screen.queryByRole('radiogroup', { name: 'Typeface' })).toBeNull()
+  const faces = within(await screen.findByRole('radiogroup', { name: 'Typeface' }))
+  expect(faces.getAllByRole('radio').map(({ textContent }) => textContent)).toEqual(['As printed', 'Sans-serif', 'Serif', 'Easy to read'])
+  expect(faces.getByRole('radio', { name: 'As printed' })).toBeChecked()
+  expect(screen.queryByRole('switch')).toBeNull()
 
-  fireEvent.click(await screen.findByRole('switch', { name: 'Simple text' }))
-  const faces = within(screen.getByRole('radiogroup', { name: 'Typeface' }))
-  expect(faces.getByRole('radio', { name: 'Sans-serif' })).toBeChecked()
   fireEvent.click(faces.getByRole('radio', { name: 'Serif' }))
-  expect(lastLook()?.simpleFont).toMatch(/^"Literata Variable", /)
+  expect(lastLook()).toMatchObject({ simple: true, simpleFont: expect.stringMatching(/^"Literata Variable", /) })
   expect(lastLook()?.simpleSpacing).toBeUndefined()
 
   fireEvent.click(faces.getByRole('radio', { name: 'Easy to read' }))
   expect(lastLook()?.simpleFont).toMatch(/^"Atkinson Hyperlegible Next Variable", /)
   expect(lastLook()?.simpleSpacing).toEqual({ letters: 0.05, words: 0.18 })
+  fireEvent.click(faces.getByRole('radio', { name: 'As printed' }))
+  expect(lastLook()?.simple).toBe(false)
+  expect(useBookLookStore.getState().looks['']).toMatchObject({ simple: false, typeface: 'readable' })
 })
 
 it('offers nothing to choose about the text of a book with a fixed layout', async () => {
@@ -772,6 +777,6 @@ it('offers nothing to choose about the text of a book with a fixed layout', asyn
   fireEvent.click(button('View'))
 
   expect(await screen.findByRole('radio', { name: 'Inverted' })).toBeInTheDocument()
-  expect(screen.queryByRole('switch', { name: 'Simple text' })).toBeNull()
+  expect(screen.queryByRole('radiogroup', { name: 'Typeface' })).toBeNull()
   expect(screen.queryByText(/^Text size/)).toBeNull()
 })
