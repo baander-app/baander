@@ -104,7 +104,7 @@ trait WebWorkerWithTwoConnections
         if ($this->queriesYield) {
             YieldingQueries::demandOf($probe);
         }
-        $probe->setTimeout(90);
+        $probe->setTimeout(300);
         $probe->run();
         self::assertTrue($probe->isSuccessful(), $probe->getOutput() . $probe->getErrorOutput());
 

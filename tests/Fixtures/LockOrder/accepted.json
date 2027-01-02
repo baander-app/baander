@@ -481,7 +481,7 @@
     },
     {
         "openers": [
-            "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::__invoke",
+            "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::apply",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
@@ -489,7 +489,7 @@
     },
     {
         "openers": [
-            "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::__invoke",
+            "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::apply",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [["playlists", "playlist_collaborators"]],
