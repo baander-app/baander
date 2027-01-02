@@ -53,7 +53,8 @@ export class EpisodeCountdown {
       timer.deadline = now + timer.remaining
     }
 
-    const remaining = timer.deadline === null ? timer.remaining : timer.deadline - now
+    // The sum of a clock with decimals and the count, less that clock, can exceed the count by a rounding error.
+    const remaining = timer.deadline === null ? timer.remaining : Math.min(timer.remaining, timer.deadline - now)
     return Math.max(0, Math.ceil(remaining / 1000))
   }
 

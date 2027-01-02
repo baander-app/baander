@@ -32,6 +32,11 @@ describe('episode countdown', () => {
     expect(countdown.update(playing, 29_000)).toBeNull()
   })
 
+  it('begins with ten at any reading of the clock', () => {
+    // 25780.315 + 10000 - 25780.315 is a little more than 10000.
+    expect(new EpisodeCountdown().update(playing, 25_780.315)).toBe(10)
+  })
+
   it('offers the full count at physical end when no credit marker qualifies', () => {
     const countdown = new EpisodeCountdown()
     expect(countdown.update({ ...playing, eligible: false }, 0)).toBeNull()
