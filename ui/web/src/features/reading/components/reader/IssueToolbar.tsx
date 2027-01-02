@@ -24,8 +24,8 @@ interface IssueToolbarProps {
   asText: boolean | null
   full: boolean
   panel: PanelTab | null
-  short: boolean
-  hasWords: boolean
+  /** The width of the bar, in px. */
+  width: number
   noteOffer: ReactNode
   onBack: () => void
   onBookmark: () => void
@@ -51,8 +51,7 @@ export function IssueToolbar({
   asText,
   full,
   panel,
-  short,
-  hasWords,
+  width,
   onBack,
   noteOffer,
   onBookmark,
@@ -95,8 +94,7 @@ export function IssueToolbar({
       full={full}
       onSwitchFull={onSwitchFull}
       onBack={onBack}
-      short={short}
-      hasWords={hasWords}
+      width={width}
       renderView={entries => (
         <IssueViewPanel
           isComic={isComic}

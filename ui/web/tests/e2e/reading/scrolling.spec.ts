@@ -44,7 +44,7 @@ test('opens where the pages stood, keeps the page when they turn again, and reme
   await button(page, 'View').click()
   // One width, and no pairs.
   await expect(panel(page).getByRole('radiogroup', { name: /^Size/ })).toHaveCount(0)
-  await expect(panel(page).getByRole('switch', { name: 'Shift pairs' })).toHaveCount(0)
+  await expect(panel(page).getByRole('switch', { name: 'Move pairs by one page' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   await page.reload()

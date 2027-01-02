@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Settings2 } from 'lucide-react'
-import { Portal, RadioGroup } from 'radix-ui'
+import { Portal, RadioGroup, VisuallyHidden } from 'radix-ui'
 import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { ClearGround } from '@/shared/components/ui/clear-ground'
@@ -36,6 +36,21 @@ const Panel = styled(PopoverContent)`
   }
 `
 
+/** The choices, which stand in two columns where a phone held sideways has the width but not the height for them. */
+const Groups = styled.div`
+  display: grid;
+  gap: var(--group-gap);
+
+  @media (max-height: 479px) and (min-width: 560px) {
+    display: block;
+    columns: 2;
+    column-gap: var(--space-lg);
+
+    > * { break-inside: avoid; }
+    > :not(:first-child) { margin-top: var(--group-gap); }
+  }
+`
+
 /** Leaves the page in sight, which shows each choice. */
 const LowSheet = styled(SheetContent)`
   max-height: 70dvh;
@@ -43,6 +58,8 @@ const LowSheet = styled(SheetContent)`
   border-top: 1px solid var(--color-border);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   overscroll-behavior: contain;
+
+  @media (max-height: 479px) { --group-gap: var(--space-sm); }
 `
 
 const SheetHead = styled(SheetHeader)`
@@ -73,6 +90,7 @@ const OptionRow = styled(RadioGroup.Root)`
 `
 
 const Choice = styled(Button)`
+  position: relative;
   height: 2rem;
   gap: var(--space-sm);
   padding: 0 var(--space-sm);
@@ -81,6 +99,18 @@ const Choice = styled(Button)`
   &[data-state='checked']:hover {
     background-color: var(--color-selected);
     color: var(--color-foreground);
+  }
+
+  /* The fill alone differs too little from that of the others. */
+  &[data-state='checked']::after {
+    content: '';
+    position: absolute;
+    bottom: 0.1875rem;
+    left: calc(50% - 0.5rem);
+    width: 1rem;
+    height: 2px;
+    border-radius: 1px;
+    background-color: currentColor;
   }
 
   &:has(> span) { justify-content: flex-start; }
@@ -229,7 +259,7 @@ export function ViewPanel({ entries, reads = 'book', onDone, children }: ViewPan
   }
   const content = (
     <>
-      {children}
+      <Groups>{children}</Groups>
       <Entries style={columnsFor(entries.length + 1)}>
         {entries.map(({ label, disabled, run }) => (
           <Choice
@@ -276,7 +306,10 @@ export function ViewPanel({ entries, reads = 'book', onDone, children }: ViewPan
     <Popover modal open={isOpen} onOpenChange={setIsOpen}>
       {button}
       {isOpen && <Portal.Root><ClearGround /></Portal.Root>}
-      <Panel aria-label="View" align="end" onCloseAutoFocus={onCloseAutoFocus}>{content}</Panel>
+      <Panel aria-label="View" align="end" onCloseAutoFocus={onCloseAutoFocus}>
+        <VisuallyHidden.Root asChild><h2>View</h2></VisuallyHidden.Root>
+        {content}
+      </Panel>
       {helpDialog}
     </Popover>
   )

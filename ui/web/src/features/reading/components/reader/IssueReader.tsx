@@ -25,7 +25,7 @@ import { markRefusal, NOT_HIGHLIGHTED, NOTE_BUTTON, noteLabel } from '@/features
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { sizeStepOf } from '@/features/reader/lib/size-keys'
-import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { ONE_ROW_FROM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import type { Highlight, IssueDetail, PageMark } from '../../api/types'
 import { usePageMarks } from '../../hooks/use-page-marks'
 import { issueFullName } from '../../lib/issue-label'
@@ -477,8 +477,7 @@ export function IssueReader({
               asText={hasText && issue.kind !== 'comic' ? asText : null}
               full={full}
               panel={panel.tab}
-              short={state.stage.width < TOOLBAR_ROOM}
-              hasWords={!coversPages}
+              width={state.stage.width}
               noteOffer={offered && offeredAt && (
                 <NoteOffer
                   key={offered.page}

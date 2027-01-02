@@ -13,6 +13,13 @@ export const WIDE_READER = 880
 /** Below this width of the pages the upper bar leaves the download and full screen to the panel View, in px. */
 export const TOOLBAR_ROOM = 600
 
+/**
+ * From these widths of the pages on the upper bar has words in the place of icons: first for the search, the lists and
+ * View, and then for all. The name of the issue or book keeps about 200 px beside them.
+ */
+export const FIRST_WORDS_FROM = 560
+export const ALL_WORDS_FROM = 760
+
 /** Below this width of the pages an issue shows the way back above the lower bar, and the lower bar of a book has two rows, in px. */
 export const ONE_ROW_FROM = 720
 

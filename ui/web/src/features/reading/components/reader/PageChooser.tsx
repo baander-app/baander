@@ -14,15 +14,17 @@ const Field = styled.label`
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  ${textRole('mono-sm')}
+  ${textRole('body-sm')}
+  font-variant-numeric: tabular-nums;
 
   @media (pointer: coarse) { min-height: 2.75rem; }
 `
 
 const PageInput = styled(Input)`
-  ${textRole('mono-sm')}
+  ${textRole('body-sm')}
+  font-variant-numeric: inherit;
   /* It has room for the last pages, so that the slider beside it keeps its length. */
-  width: calc(var(--digits) * 1ch + 1.375rem);
+  width: calc(var(--digits) * 1ch + 1.5rem);
   min-width: 3.5rem;
   border-color: var(--color-input-boundary);
   text-align: right;

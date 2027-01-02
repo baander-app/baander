@@ -666,7 +666,7 @@ describe('the panel View', () => {
     expect(screen.getByRole('radio', { name: 'One page' })).toHaveFocus()
     expect(screen.getByRole('radio', { name: 'One page' })).toBeChecked()
     // The pairs have gone with the second page.
-    expect(screen.queryByRole('switch', { name: 'Shift pairs' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Move pairs by one page' })).toBeNull()
     await userEvent.tab()
     expect(screen.getByRole('switch', { name: 'Read as text' })).toHaveFocus()
     await userEvent.tab()
@@ -685,6 +685,25 @@ describe('the panel View', () => {
     expect(within(size).queryByRole('radio', { checked: true })).toBeNull()
     await userEvent.click(within(size).getByRole('radio', { name: 'Fit page' }))
     expect(within(screen.getByRole('radiogroup', { name: 'Size' })).getByRole('radio', { checked: true })).toHaveAccessibleName('Fit page')
+  })
+
+  it.each([
+    ['a phone', 390, ['', '', '']],
+    ['a small tablet', 596, ['Search', 'Pages', 'View']],
+    ['a window of middle width', 700, ['Search', 'Pages', 'View', '', '']],
+    ['a phone held sideways', 844, ['Search', 'Pages', 'View', 'Download', 'Full screen']],
+  ])('has as many words in the upper bar as there is room for on %s, those that lead somewhere first', async (_, width, words) => {
+    reader.stage = { width, height: 800 }
+    await openIssue()
+    const names = ['Search this issue', 'Pages and bookmarks', 'View', 'Download the file', 'Full screen']
+    expect(names.flatMap(name => screen.queryByRole('button', { name })?.textContent ?? [])).toEqual(words)
+  })
+
+  it('has a heading, whose parts stand below it', async () => {
+    await openIssue()
+    await userEvent.click(button('View'))
+    const headings = within(screen.getByRole('dialog', { name: 'View' })).getAllByRole('heading')
+    expect(headings.map(({ tagName, textContent }) => `${tagName} ${textContent}`).slice(0, 2)).toEqual(['H2 View', 'H3 Pages'])
   })
 
   it('has words in the upper bar where there is room, and the keys in the tooltips', async () => {

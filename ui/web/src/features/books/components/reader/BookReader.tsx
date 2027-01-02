@@ -34,7 +34,7 @@ import type { Area } from '@/features/reader/lib/geometry'
 import { markRefusal, NOT_HIGHLIGHTED, NOTE_BUTTON, noteLabel } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
-import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
+import { ONE_ROW_FROM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole, touchSize } from '@/shared/theme'
@@ -554,8 +554,7 @@ export function BookReader({
               isFixed={isFixed}
               full={full}
               panel={panel.tab}
-              short={stageSize.width < TOOLBAR_ROOM}
-              hasWords={!coversPages}
+              width={stageSize.width}
               noteOffer={offered && offeredOn && (
                 <NoteOffer
                   key={offered.publicId}

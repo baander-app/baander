@@ -5,6 +5,7 @@ import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { OPENS_PANEL } from '../hooks/use-panel'
 import { BarHasWords } from '../lib/bar-has-words'
+import { ALL_WORDS_FROM, FIRST_WORDS_FROM, TOOLBAR_ROOM } from '../lib/thresholds'
 import { IconControl } from './IconControl'
 import { PlaybackControl } from './PlaybackControl'
 import type { PanelEntry } from './ViewPanel'
@@ -53,10 +54,8 @@ interface ReaderToolbarProps {
   /** Null where full screen would change nothing. */
   onSwitchFull: (() => void) | null
   onBack: () => void
-  /** Whether the download and full screen have to stand in the panel View. */
-  short: boolean
-  /** Whether there is room for words in the place of the icons. */
-  hasWords: boolean
+  /** The width of the bar, in px. A short one leaves the download and full screen to the panel View. */
+  width: number
   /** The panel View, with the entries that the bar has no room for. */
   renderView: (entries: readonly PanelEntry[]) => ReactNode
 }
@@ -74,14 +73,15 @@ export function ReaderToolbar({
   full,
   onSwitchFull,
   onBack,
-  short,
-  hasWords,
+  width,
   renderView,
 }: ReaderToolbarProps) {
+  const isShort = width < TOOLBAR_ROOM
+  const hasAllWords = width >= ALL_WORDS_FROM
   const fullScreen = onSwitchFull && { label: full ? 'Leave full screen' : 'Full screen', run: onSwitchFull }
 
   return (
-    <BarHasWords value={hasWords}>
+    <BarHasWords value={width >= FIRST_WORDS_FROM}>
       <IconControl label="Back" shortcut="Esc" onClick={onBack}>
         <ArrowLeft />
       </IconControl>
@@ -118,14 +118,14 @@ export function ReaderToolbar({
       >
         <PanelRight />
       </IconControl>
-      {renderView(short ? [download, fullScreen].filter(entry => entry !== null) : [])}
-      {!short && download && (
-        <IconControl label={download.label} word="Download" disabled={download.disabled} onClick={download.run}>
+      {renderView(isShort ? [download, fullScreen].filter(entry => entry !== null) : [])}
+      {!isShort && download && (
+        <IconControl label={download.label} word={hasAllWords ? 'Download' : undefined} disabled={download.disabled} onClick={download.run}>
           <Download />
         </IconControl>
       )}
-      {!short && fullScreen && (
-        <IconControl label={fullScreen.label} word={fullScreen.label} shortcut="F" onClick={fullScreen.run}>
+      {!isShort && fullScreen && (
+        <IconControl label={fullScreen.label} word={hasAllWords ? fullScreen.label : undefined} shortcut="F" onClick={fullScreen.run}>
           {full ? <Minimize /> : <Maximize2 />}
         </IconControl>
       )}

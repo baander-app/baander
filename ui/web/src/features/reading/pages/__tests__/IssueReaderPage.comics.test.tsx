@@ -169,7 +169,7 @@ describe('the reading direction of a title', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Reading direction of this title' })).toBeNull()
   })
 
-  it('stands after Shift pairs, for comics and for what is read from right to left', async () => {
+  it('stands after Move pairs by one page, for comics and for what is read from right to left', async () => {
     await openIssue(RIGHT_TO_LEFT)
     await userEvent.click(button('View'))
     expect(choices().getByRole('radio', { name: 'Right to left' })).toBeChecked()
@@ -180,7 +180,7 @@ describe('the reading direction of a title', () => {
   it('is no choice in a magazine that is read from left to right', async () => {
     await openIssue()
     await userEvent.click(button('View'))
-    expect(screen.getByRole('switch', { name: 'Shift pairs' })).toBeVisible()
+    expect(screen.getByRole('switch', { name: 'Move pairs by one page' })).toBeVisible()
     expect(screen.queryByRole('radiogroup', { name: 'Reading direction of this title' })).toBeNull()
   })
 })

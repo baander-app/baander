@@ -895,7 +895,7 @@ bar, on Android with the system's media controls. Every client uses the values b
 - A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
   motion a turn has none either.
 - The controls lie on `card` over the upper and lower edge of the page, each bar 48px high, 52px for a finger and 44px in
-  a window lower than 480px. They go away after three seconds
+  a window lower than 480px, without the line at its edge. They go away after three seconds
   without input and return for a tap, the focus, and a mouse that moves 40px within a second or at all within 96px
   of the upper or lower edge. A hand that only rests on the mouse does not bring them. They stay while one of them
   has the focus or the mouse on it.
@@ -941,8 +941,9 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   until the member scrolls it. A press on a page lets it follow again. A picture that is on its way or has
   failed keeps its place with the proportions of its page, and can be pressed. Only pictures in sight or near
   it are loaded.
-- While the reader shows two pages, the two of a pair stand beside each other there, too. A cover that stands alone has an
-  empty place before it, and any other page that stands alone one after it. "Shift pairs" and the direction move them along.
+- While the reader shows two pages, the two of a pair stand beside each other there, too. A cover that stands alone has
+  an empty place before it, and any other page that stands alone one after it. "Move pairs by one page" and the
+  direction move them along.
 - **Bookmarks** lists the bookmarks and highlights of the issue in the order of its pages, each with a More
   button. A bookmark has the first two lines of its note, and without one the small picture of its page, 32px wide. A
   highlight has the first two lines of its passage beside a bar in its color, and its note below. The page Bookmarks in
@@ -1086,20 +1087,21 @@ A title has a direction. One that is read from right to left turns the reader ro
 - The ribbon of a bookmark stays at the outer corner of its page.
 - The offers of other issues, "Back to page 12", the panel and the bars keep their places, and the names of pages
   keep the order of reading: "Pages 2 and 3 of 64".
-- The panel View has the group "Reading direction of this title" with "Left to right" and "Right to left", after
-  Shift pairs. It is there for comics and for any title that is read from right to left. The choice counts for
-  that title, for the account on that device. A change moves nothing across the window; the pages stand turned at
-  once.
+- The panel View has the group "Reading direction of this title" with "Left to right" and "Right to left", after "Move
+  pairs by one page". It is there for comics and for any title that is read from right to left. The choice counts for
+  that title, for the account on that device. A change moves nothing across the window; the pages stand turned at once.
 - An administrator sets the direction for everybody in the dialog "Correct title", beside the title.
 
 #### View and paper
 
-- The panel View holds the pages, Shift pairs while two pages are shown, the direction where a title has the choice,
-  the size unless the pages scroll, and the paper. The choices of a group stand in even columns, three in one row and four
-  in two, and the chosen one has the `selected` fill. A paper has a disc of 16px before its name, in the color that white has on it. The panel is 22.5 rem wide and hangs at
-  the end of the upper bar; where the reader covers the navigation it is a sheet from below, at most 70 % of the window
-  high. Neither darkens the page, and both stay open after a choice, so that the page shows it. On an Android tablet it
-  stands at the lower right, where every sheet of the app does.
+- The panel View holds the pages, "Move pairs by one page" while two pages are shown, the direction where a title has
+  the choice, the size unless the pages scroll, and the paper. The choices of a group stand in even columns, three in
+  one row and four in two, and the chosen one has the `selected` fill and a line of 16px by 2px below its word. A paper
+  has a disc of 16px before its name, in the color that white has on it. The panel is 22.5 rem wide and hangs at the end
+  of the upper bar; where the reader covers the navigation it is a sheet from below, at most 70 % of the window high. In
+  a window lower than 480px its groups stand in two columns from 560px of width on. Neither darkens the page, and both
+  stay open after a choice, so that the page shows it. On an Android tablet it stands at the lower right, where every
+  sheet of the app does.
 - "Read as text" is there for an issue with words. The paragraphs of the shown pages take the place of the pages then, on
   the chosen paper, in the interface's font and the text size of the books. Page keys and Space move through them and turn
   at their ends, and two buttons at the end turn as well. A turn passes over pages without words. The choice ends with the
@@ -1122,10 +1124,11 @@ A title has a direction. One that is read from right to left turns the reader ro
 - On Android the search has no button in pages narrower than 720 dp: it is a tab of the panel, and the title has the
   room. In a window lower than 480 dp both bars are 44 dp high there and the lower one has one row, also for a book;
   their controls take presses on the 4 dp of the page beside them.
-- From 880px of the reader's width on the buttons of the upper bar are words: Search, Pages or Contents, View, Download
-  and Full screen. Back and the ribbon stay icons. A tooltip has the whole name and the key: "Pages and bookmarks (O)".
-- The choices count for all issues, for the account on that device; the direction counts for its title. Shift
-  pairs belongs to the open issue.
+- The buttons of the upper bar are words as far as there is room: Search, Pages or Contents and View from 560px of the
+  pages' width on, Download and Full screen from 760px on. The title keeps about 200px beside them. Back and the ribbon
+  stay icons. A tooltip has the whole name and the key: "Pages and bookmarks (O)".
+- The choices count for all issues, for the account on that device; the direction counts for its title.
+  "Move pairs by one page" belongs to the open issue.
 - The paper is one color operation on the picture of a page, in the small pictures too. The tokens are
   `reader.paper` in `ui/design-tokens/tokens/reader.json`:
 
@@ -1150,7 +1153,7 @@ as well, except where this section says something else.
   side from 880px on. A section begins on a new sheet, at the left one of two; the other stays empty where the last
   one ends. A section that is one picture, such as the cover, has the whole sheet for it, without the background of
   the publisher's box around it. A heading goes to the next page together with its text. Pages without words are
-  passed over. "The cover alone" and "Shift pairs" are not there.
+  passed over. "The cover alone" and "Move pairs by one page" are not there.
 - **Where one is:** the lower bar shows the chapter, the share of the book that is read, and the minutes that are left
   in the chapter: "The Road North", "38 %", "12 minutes left in this chapter". The share is that of the last word in
   sight, so the last page shows 100 %. After a jump the chapter is that of its target, also where that begins on the

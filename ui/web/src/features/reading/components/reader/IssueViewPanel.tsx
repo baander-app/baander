@@ -74,7 +74,7 @@ export function IssueViewPanel({
   return (
     <ViewPanel entries={entries} reads={isComic ? 'comic' : 'magazine'} onDone={onDone}>
       <Options label="Pages" value={view.layout} choices={PAGE_LAYOUTS} onChoose={layout => onChoose({ layout })} />
-      {twoPages && <OnOff label="Shift pairs" on={shifted} onSwitch={onShiftPairs} />}
+      {twoPages && <OnOff label="Move pairs by one page" on={shifted} onSwitch={onShiftPairs} />}
       {asText !== null && <OnOff label="Read as text" on={asText} onSwitch={onReadAsText} />}
       {rightToLeft !== null && (
         <Options

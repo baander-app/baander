@@ -16,9 +16,8 @@ interface BookToolbarProps {
   isFixed: boolean
   full: boolean
   panel: BookTab | null
-  short: boolean
-  /** Whether the buttons of the bar are words. */
-  hasWords: boolean
+  /** The width of the bar, in px. */
+  width: number
   noteOffer: ReactNode
   onBack: () => void
   onBookmark: () => void
@@ -36,8 +35,7 @@ export function BookToolbar({
   isFixed,
   full,
   panel,
-  short,
-  hasWords: barHasWords,
+  width,
   noteOffer,
   onBack,
   onBookmark,
@@ -76,8 +74,7 @@ export function BookToolbar({
       full={full}
       onSwitchFull={onSwitchFull}
       onBack={onBack}
-      short={short}
-      hasWords={barHasWords}
+      width={width}
       renderView={entries => (
         <BookViewPanel
           look={look}

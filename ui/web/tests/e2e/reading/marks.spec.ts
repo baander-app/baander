@@ -75,7 +75,7 @@ test('puts the pages of a pair beside each other in the overview, whichever pair
   expect((await box(entry(1))).x).toBe((await box(entry(3))).x)
 
   await button(page, 'View').click()
-  await page.getByRole('switch', { name: 'Shift pairs' }).click()
+  await page.getByRole('switch', { name: 'Move pairs by one page' }).click()
   await page.keyboard.press('Escape')
   await expect(announced(page)).toHaveText('Pages 1 and 2 of 12')
   await expect.poll(() => areInOneRow(1, 2)).toBe(true)

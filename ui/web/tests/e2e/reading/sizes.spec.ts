@@ -149,7 +149,9 @@ test.describe('by touch in a low window', () => {
       await box(back.locator('xpath=..')),
       await box(page.getByRole('textbox', { name: 'Page number' }).locator('xpath=ancestor::form/..')),
     ]
-    expect([upper.height, lower.height]).toEqual([44, 44])
+    // With the line at the edge of each.
+    expect([upper.height, lower.height]).toEqual([45, 45])
+    for (const name of ['Back', 'Search this issue', 'View']) expect(await pressHeight(button(page, name))).toBeGreaterThanOrEqual(44)
     expect(lower.y + lower.height).toBe(viewport.height)
     await expectRoomForAFinger({
       'the way out': back,

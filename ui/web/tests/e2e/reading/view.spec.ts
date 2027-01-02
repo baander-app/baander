@@ -21,7 +21,7 @@ test('stays open beside the page, which shows each choice, and a press outside o
   const inverted = await box(page.getByRole('radio', { name: 'Inverted, photos too' }))
   expect(inverted.x + inverted.width).toBeLessThan(edge.x + edge.width - 12)
   await page.getByRole('radio', { name: 'One page' }).click()
-  await expect(page.getByRole('switch', { name: 'Shift pairs' })).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: 'Move pairs by one page' })).toHaveCount(0)
 
   const { x, width } = await box(page.locator('section[data-paper]'))
   await page.mouse.click(x + width * 0.3, 450)
@@ -96,7 +96,13 @@ test('has words in the upper bar of a wide reader, and icons that name their key
   await wake(page)
   for (const word of ['Search', 'Pages', 'View', 'Download', 'Full screen']) await expect(page.getByText(word, { exact: true })).toBeVisible()
 
-  await page.setViewportSize({ width: 820, height: 800 })
+  // The search, the pages and View have words longer than what leads nowhere.
+  await page.setViewportSize({ width: 700, height: 800 })
+  await expect(page.getByText('Download', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Pages', { exact: true })).toBeVisible()
+  expect((await box(page.getByRole('heading', { name: 'Sample Weekly' }))).width).toBeGreaterThan(160)
+
+  await page.setViewportSize({ width: 540, height: 800 })
   await expect(page.getByText('Pages', { exact: true })).toHaveCount(0)
   await wake(page)
   await button(page, 'Pages and bookmarks').hover()
@@ -194,6 +200,18 @@ test('keeps the ring of a ribbon within the pages, which would cut it off', asyn
   expect(offset + width).toBeLessThanOrEqual(0)
 })
 
+test('marks the chosen option by a line and not by its fill alone', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  await wake(page)
+  await button(page, 'View').click()
+  const line = (name: string) => page.getByRole('radio', { name, exact: true }).evaluate(element => {
+    const { content, width, height } = getComputedStyle(element, '::after')
+
+    return content === 'none' ? null : [width, height]
+  })
+  expect([await line('Two where they fit'), await line('One page')]).toEqual([['16px', '2px'], null])
+})
+
 test('says that the place could not be saved after three turns, and no more once it was', async ({ page }) => {
   await openIssue(page, { pageCount: 40, readPage: 2 })
   const isRefused = { now: true }
@@ -254,6 +272,16 @@ test.describe('by touch', () => {
     const column = await box(text.locator('article'))
     expect((await box(button(page, 'Previous page'))).x).toBeCloseTo(column.x, 0)
     expect(next.x + next.width).toBeCloseTo(column.x + column.width, 0)
+  })
+
+  test('shows the size and the paper without scrolling in a phone held sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await openIssue(page, { readPage: 4 })
+    await button(page, 'View').tap()
+    for (const name of ['Scroll', 'Fit width', 'Inverted, photos too']) {
+      await expect(panel(page).getByRole('radio', { name })).toBeInViewport({ ratio: 1 })
+    }
+    expect((await box(page.getByRole('radio', { name: 'Fit page' }))).x).toBeGreaterThan(400)
   })
 
   test('reads a page as text, moves through it with the keys and turns at its end', async ({ page }) => {

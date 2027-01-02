@@ -36,12 +36,12 @@ describe('reading an issue', () => {
     expect(await screen.findByRole('img', { name: 'Page 3' })).toBeVisible()
   })
 
-  it('pairs pages 1 and 2 with Shift pairs', async () => {
+  it('pairs pages 1 and 2 with Move pairs by one page', async () => {
     await openIssue()
     await userEvent.click(screen.getByRole('button', { name: 'View' }))
-    await userEvent.click(screen.getByRole('switch', { name: 'Shift pairs' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Move pairs by one page' }))
     expect(announced()).toHaveTextContent('Pages 1 and 2 of 12')
-    expect(screen.getByRole('switch', { name: 'Shift pairs' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Move pairs by one page' })).toBeChecked()
   })
 
   it('says once why a pair of pages did not come, and tries both again', async () => {
@@ -68,7 +68,7 @@ describe('reading an issue', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'View' }))
     expect(screen.getByRole('radio', { name: 'One page' })).toBeVisible()
-    expect(screen.queryByRole('switch', { name: 'Shift pairs' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Move pairs by one page' })).toBeNull()
   })
 
   it('opens at the page another device reported, even when an older answer is cached', async () => {

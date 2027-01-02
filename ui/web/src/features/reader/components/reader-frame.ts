@@ -22,8 +22,8 @@ export const Reader = styled.section`
 
   /* In a phone held sideways the pages are low already. The bars keep room for a finger. */
   @media (max-height: 479px) {
-    --upper-bar: 2.75rem;
-    --lower-bar: 2.75rem;
+    --upper-bar: calc(2.75rem + 1px);
+    --lower-bar: calc(2.75rem + 1px);
   }
 `
 
