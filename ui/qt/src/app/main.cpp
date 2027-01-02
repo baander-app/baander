@@ -3,6 +3,7 @@
 #include "app/display_identifier.h"
 #include "app/page_picture_provider.h"
 #include "app/playback_overlay.h"
+#include "app/start_check.h"
 #include "app/system_integration.h"
 #include "app/system_quit.h"
 #include "app/termination_signals.h"
@@ -41,6 +42,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <optional>
 
 #ifdef Q_OS_WIN
@@ -88,11 +90,12 @@ bool handleInformationalOption(int argc, char *argv[])
         if (argument == "--help" || argument == "-h") {
             writeStandardOutput(QByteArrayLiteral(
                 "Bånder Qt client\n"
-                "Usage: baander [--mode tv|desktop] [--help] [--version]\n\n"
+                "Usage: baander [--mode tv|desktop] [--check-start FILE] [--help] [--version]\n\n"
                 "Options:\n"
-                "  --mode tv|desktop  Start in the TV or desktop shell for this launch\n"
-                "  -h, --help         Show this help and exit\n"
-                "  -V, --version      Show the application version and exit\n"));
+                "  --mode tv|desktop   Start in the TV or desktop shell for this launch\n"
+                "  --check-start FILE  Start without your settings, write to FILE which parts work, and exit\n"
+                "  -h, --help          Show this help and exit\n"
+                "  -V, --version       Show the application version and exit\n"));
             return true;
         }
         if (argument == "--version" || argument == "-V") {
@@ -144,13 +147,17 @@ int main(int argc, char *argv[])
 {
     ignoreLinkArguments(argc, argv);
     if (handleInformationalOption(argc, argv)) return 0;
+    const std::optional<QString> startReport = baander::app::StartCheck::takeArgument(argc, argv);
     baander::platform::keepLibrariesToThisProcess();
     // Qt removes the variable from the environment.
     const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
     QApplication application(argc, argv);
     identity::apply();
+    const auto startCheck = startReport ? std::make_unique<baander::app::StartCheck>(*startReport) : nullptr;
     baander::platform::SingleInstance instance;
-    if (const auto exitCode = handOver(instance, activationToken)) return *exitCode;
+    if (!startCheck) {
+        if (const auto exitCode = handOver(instance, activationToken)) return *exitCode;
+    }
     QCoreApplication::setApplicationVersion(QStringLiteral(BAANDER_QT_VERSION));
     QGuiApplication::setApplicationDisplayName(identity::displayName.toString());
     QGuiApplication::setDesktopFileName(identity::appId.toString());
@@ -199,7 +206,8 @@ int main(int argc, char *argv[])
     baander::desktop::DesktopLive desktopLive(&authController);
 
     QString modeError;
-    const QString cliMode = baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);
+    const QString cliMode = startCheck ? QLatin1String(baander::app::UiModeStore::kDesktop)
+                                       : baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);
     if (!modeError.isEmpty()) {
         qCritical().noquote() << modeError;
         return EXIT_FAILURE;
@@ -351,6 +359,10 @@ int main(int argc, char *argv[])
                              [syncDisplayId](QScreen *) { syncDisplayId(); });
         }
         syncDisplayId();
+    }
+    if (startCheck) {
+        startCheck->watch(engine.rootObjects().isEmpty()
+                              ? nullptr : engine.rootObjects().first()->property("desktopWindow").value<QQuickWindow *>());
     }
     // QApplication::quit() asks no QQuickWindow first, so that playback would not be stopped.
     baander::app::TerminationSignals termination;

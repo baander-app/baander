@@ -12,7 +12,8 @@ target_link_libraries(appsupport PUBLIC core desktop playback input platform Qt6
 
 qt_add_executable(app main.cpp playback_overlay.cpp playback_overlay.h
     desktop_image_provider.cpp desktop_image_provider.h
-    page_picture_provider.cpp page_picture_provider.h)
+    page_picture_provider.cpp page_picture_provider.h
+    start_check.cpp start_check.h)
 set_target_properties(app PROPERTIES OUTPUT_NAME baander)
 foreach(_baander_icon IN ITEMS app.baander.svg app.baander.ico app.baander.icns)
     set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/../../icons/${_baander_icon}"
