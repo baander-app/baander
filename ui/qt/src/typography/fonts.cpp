@@ -61,8 +61,8 @@ QString resourcePath(const QString &fileName)
 }
 
 /**
- * The part of FreeType that unpacks a font. Qt loads the library anyway on Linux, and its headers are not needed for
- * this. macOS and Windows have font systems of their own.
+ * The part of FreeType that unpacks a font. Qt loads the library anyway on Linux and, as MSYS2 builds it, on Windows, and
+ * its headers are not needed for this. macOS unpacks the fonts itself.
  */
 struct FreeType
 {
@@ -74,8 +74,12 @@ struct FreeType
 
     FreeType()
     {
-#ifdef Q_OS_LINUX
+#ifndef Q_OS_MACOS
+#ifdef Q_OS_WIN
+        QLibrary library(QStringLiteral("libfreetype-6"));
+#else
         QLibrary library(QStringLiteral("freetype"), 6);
+#endif
         const auto resolve = [&library](auto &function, const char *name) {
             function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(library.resolve(name));
         };

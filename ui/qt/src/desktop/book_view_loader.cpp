@@ -13,7 +13,7 @@ namespace baander::desktop {
 
 namespace {
 
-books::ViewModule *loaded = nullptr;
+std::optional<books::ViewModule *> loaded;
 
 /** Beside the app as in a build and on Windows, in its bundle on macOS, or where the package puts it. */
 QStringList places()
@@ -57,7 +57,8 @@ QString missingText()
 
 std::expected<books::ViewModule *, QString> bookViewModule()
 {
-    if (loaded != nullptr) return loaded;
+    if (loaded == nullptr) return std::unexpected(missingText());
+    if (loaded) return *loaded;
     for (const QString &path : places()) {
         if (!QFileInfo::exists(path)) continue;
         // The library stays when the loader goes.
@@ -67,15 +68,17 @@ std::expected<books::ViewModule *, QString> bookViewModule()
             qWarning().noquote() << "The view for books at" << path << "has the version" << version << "and is not loaded.";
             return std::unexpected(otherVersionText());
         }
-        loaded = qobject_cast<books::ViewModule *>(loader.instance());
-        if (loaded != nullptr) return loaded;
+        if (auto *module = qobject_cast<books::ViewModule *>(loader.instance())) {
+            loaded = module;
+            return module;
+        }
         qWarning().noquote() << "The view for books could not be loaded:" << loader.errorString();
         return std::unexpected(u"The view for books could not be started. The log of Bånder says why."_s);
     }
     return std::unexpected(missingText());
 }
 
-void setBookViewModule(books::ViewModule *module)
+void setBookViewModule(std::optional<books::ViewModule *> module)
 {
     loaded = module;
 }

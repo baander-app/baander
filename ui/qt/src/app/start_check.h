@@ -12,7 +12,8 @@ class QQuickWindow;
 namespace baander::app {
 
 /**
- * Proves that an installation starts with all of its parts: a drawn first screen, libmpv, the view for books and gamepads.
+ * Proves that an installation starts with all of its parts: a drawn first screen, the fonts of the app, libmpv, the view
+ * for books and gamepads.
  * A library that is missing from a package shows only when it is loaded, and the view for books is loaded with the first book.
  *
  * It keeps its settings, keys and data apart from those of the user.

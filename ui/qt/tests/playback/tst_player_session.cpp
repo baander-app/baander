@@ -349,6 +349,8 @@ struct Fixture {
         capabilities.compositorColorManagement = true;
         capabilities.vulkan = true;
         engine.setOutputCapabilities(capabilities);
+        engine.setNativeWindowPossible(true);
+        engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::NativeWindow);
         session.setApiClient(&api);
 
         server.setHandler([this](const LocalHttpServer::Request &request) {

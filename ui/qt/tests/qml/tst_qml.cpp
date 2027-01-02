@@ -9,6 +9,7 @@
 #include "scripted_client.h"
 #include "typography/fonts.h"
 
+#include <QLocale>
 #include <QQmlEngine>
 #include <QQmlEngineExtensionPlugin>
 #include <QQuickImageProvider>
@@ -52,6 +53,8 @@ public slots:
 
     void applicationAvailable()
     {
+        // The tests name dates as this locale writes them.
+        QLocale::setDefault(QLocale::c());
         QString error;
         if (!baander::typography::registerBundledFonts(&error)) {
             qWarning().noquote() << error;
