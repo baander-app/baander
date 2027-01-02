@@ -50,6 +50,7 @@ const NoteSheet = styled(SheetContent)`
   max-height: 50dvh;
   gap: var(--space-md);
   padding: var(--space-md);
+  border-top: 1px solid var(--color-border);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
 `
 
@@ -115,6 +116,7 @@ export function NotePanel({ note, language, stage, onGo, onClose, onDone }: Note
       <Sheet open onOpenChange={open => { if (!open) onClose() }}>
         <NoteSheet
           side="bottom"
+          dims={false}
           data-note=""
           aria-describedby={undefined}
           onCloseAutoFocus={event => {

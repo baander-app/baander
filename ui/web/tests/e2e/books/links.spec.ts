@@ -37,6 +37,9 @@ test('shows a note from below on a phone', async ({ page }) => {
   await pressWords(page, '1')
   const sheet = page.getByRole('dialog', { name: 'Note 1' })
   await expect(sheet).toContainText('Ove Sprogøe carried it.')
+  // The sentence that it explains stays as it was.
+  await expect(page.locator('[data-slot="sheet-overlay"]')).toHaveCount(0)
+  await wordsInSight(page, 'The letter came on a Tuesday.')
   await expect.poll(async () => {
     const { y, height } = await box(sheet)
 

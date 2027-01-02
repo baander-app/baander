@@ -1178,8 +1178,8 @@ Links keep the look that the publisher gives them.
 - A link inside of the book is a jump, with the way back.
 - A note opens in a panel on `card` beside its number, 12px away and at most 360px wide. It has the text in the role
   `body` and the button "Go to the note". It is as high as its text, up to half of the reader, and scrolls beyond
-  that. Below 768px it is a sheet from below. Escape, a press elsewhere and a turn close it, and the focus returns to
-  where it was.
+  that. Below 768px it is a sheet from below, which darkens nothing. Escape, a press elsewhere and a turn close it, and
+  the focus returns to where it was.
 - A link to the web asks first: "Open baander.app in the browser?", with the whole address below, and the buttons Open
   and Cancel.
 
