@@ -128,9 +128,30 @@ Copy-Item -LiteralPath $bookModule -Destination $stageBookModule -Force
 
 $qmlDir = Join-Path $repoRoot "ui\qt\qml"
 $bookQmlDir = Join-Path $repoRoot "ui\qt\src\books"
-$deployArgs = @("--release", "--compiler-runtime", "--no-translations", "--qmldir", $qmlDir, "--qmldir", $bookQmlDir, "--dir", $stageDir, $stageExe, $stageBookModule)
+# MSYS2 builds Qt WebEngine with its own ICU library, and windeployqt gives up without the data file of Qt's. What belongs
+# to the browser follows below.
+$deployArgs = @("--release", "--compiler-runtime", "--no-translations", "--no-webenginecore", "--qmldir", $qmlDir, "--qmldir", $bookQmlDir, "--dir", $stageDir, $stageExe, $stageBookModule)
 & $windeployqtPath @deployArgs
 if ($LASTEXITCODE -ne 0) { Fail "windeployqt failed with exit status $LASTEXITCODE" }
+
+$toolchainBin = Split-Path -Parent $windeployqtPath
+$qtData = Join-Path (Split-Path -Parent $toolchainBin) "share\qt6"
+$browserFiles = @(
+    @{ Source = "bin\QtWebEngineProcess.exe"; Folder = "" },
+    @{ Source = "resources\qtwebengine_*.pak"; Folder = "resources" },
+    @{ Source = "resources\v8_context_snapshot.bin"; Folder = "resources" },
+    @{ Source = "translations\qtwebengine_locales\en-US.pak"; Folder = "translations\qtwebengine_locales" }
+)
+foreach ($item in $browserFiles) {
+    $files = Get-Item -Path (Join-Path $qtData $item.Source) -ErrorAction SilentlyContinue
+    if (-not $files) { Fail "Qt WebEngine has no $($item.Source) in $qtData" }
+    $target = Join-Path $stageDir $item.Folder
+    New-Item -ItemType Directory -Path $target -Force | Out-Null
+    Copy-Item -LiteralPath $files.FullName -Destination $target -Force
+}
+# MSYS2's Qt looks for its parts below share\qt6, and windeployqt lays them beside the app.
+@("[Paths]", "Prefix = .", "Plugins = .", "QmlImports = qml", "Data = .", "Translations = translations", "LibraryExecutables = .") |
+    Set-Content -LiteralPath (Join-Path $stageDir "qt.conf") -Encoding ASCII
 
 foreach ($dll in (Get-ChildItem -LiteralPath $mediaBin -Filter "*.dll" -File)) {
     Copy-Item -LiteralPath $dll.FullName -Destination (Join-Path $stageDir $dll.Name) -Force
@@ -138,7 +159,6 @@ foreach ($dll in (Get-ChildItem -LiteralPath $mediaBin -Filter "*.dll" -File)) {
 $deployedMpv = Get-ChildItem -LiteralPath $stageDir -Filter "libmpv*.dll" -File -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $deployedMpv) { Fail "media DLLs were not copied beside baander.exe" }
 # Every program and library in the package is asked for what it loads at its start, until only Windows' own is left.
-$toolchainBin = Split-Path -Parent $windeployqtPath
 $objdump = Join-Path $toolchainBin "objdump.exe"
 if (-not (Test-Path -LiteralPath $objdump -PathType Leaf)) { Fail "no objdump.exe beside $windeployqtPath" }
 

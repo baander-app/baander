@@ -701,6 +701,8 @@ TestCase {
 
         press(Qt.Key_Right, Qt.Key_Return);
         compare(focused().text, "Off");
+        // The arrow keys go by the places of the buttons, which they have from the next frame on.
+        waitForPolish(screen.sleepTimes);
         press(Qt.Key_Right, Qt.Key_Return);
         compare(f.calls[2], ["sleepAfter", 15]);
         verify(screen.sleepButton.activeFocus);

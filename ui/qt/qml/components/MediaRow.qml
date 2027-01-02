@@ -68,6 +68,8 @@ FocusScope {
     }
 
     function focusRest() {
+        // The view takes back a place behind its end, and the end moves with the layout.
+        tiles.forceLayout();
         root.ensureVisible(root.count);
         root.restTile.forceActiveFocus();
     }
