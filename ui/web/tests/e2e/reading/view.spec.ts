@@ -231,6 +231,8 @@ test.describe('by touch', () => {
       await openIssue(page, { readPage: 4 })
       await button(page, 'View').tap()
       await expect(panel(page)).toBeVisible()
+      // No hand is as quick as this test: the panel hears of presses beside it a moment after it has come.
+      await panel(page).evaluate(element => Promise.all(element.getAnimations().map(({ finished }) => finished)))
       // At the edge a tap would turn the page.
       await page.touchscreen.tap(15, 150)
       await expect(panel(page)).toHaveCount(0)

@@ -1233,7 +1233,7 @@ The panel View has other choices for a book, in this order. They count for all b
   and in scripts that space between letters tears apart. Lines that the publisher stretches over the whole width begin at
   one edge there, since the wider spaces would tear them into gaps, and words stay whole but in columns narrower than 14
   times the size of the text. What a face lacks, such as Japanese, comes from the fonts of the language. The files of a
-  face load when it is chosen. The desktop app and the Android app have a switch for simple text and Geist alone so far.
+  face load when it is chosen. The desktop app has all of them, too. The Android app has a switch for simple text and Geist alone so far.
 - The inverted paper turns the page and leaves pictures alone, on a white ground where they are transparent. A picture
   that stands in a line of text, such as a letter or a sign, turns with the text. Warm and Dimmed take in the pictures.
 - There is no zoom.
