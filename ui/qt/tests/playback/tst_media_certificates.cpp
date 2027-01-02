@@ -4,6 +4,7 @@
 
 #include <QFile>
 #include <QHash>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSslCertificate>
 #include <QSslKey>
@@ -55,9 +56,11 @@ Identity identityOf(const char *host)
     X509_gmtime_adj(X509_getm_notBefore(certificate.get()), -3600);
     X509_gmtime_adj(X509_getm_notAfter(certificate.get()), 3600);
     X509_set_pubkey(certificate.get(), key.get());
-    X509_NAME *name = X509_get_subject_name(certificate.get());
-    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>(host), -1, -1, 0);
-    X509_set_issuer_name(certificate.get(), name);
+    // Since OpenSSL 4 the name inside a certificate cannot be changed in place.
+    const std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> name(X509_NAME_new(), &X509_NAME_free);
+    X509_NAME_add_entry_by_txt(name.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>(host), -1, -1, 0);
+    X509_set_subject_name(certificate.get(), name.get());
+    X509_set_issuer_name(certificate.get(), name.get());
     const QByteArray names = QByteArray("DNS:") + host;
     X509_EXTENSION *extension = X509V3_EXT_conf_nid(nullptr, nullptr, NID_subject_alt_name, names.constData());
     X509_add_ext(certificate.get(), extension, -1);
@@ -191,10 +194,12 @@ private slots:
             // The meter blocks its thread, and the server answers on this one.
             std::atomic_bool ended = false;
             LoudnessMeasurement measured;
-            std::jthread meter([&] {
+            // Apple's library has no std::jthread.
+            std::thread meter([&] {
                 measured = FfmpegLoudnessMeasurer().measure(server.address(u"sound.wav"_s));
                 ended = true;
             });
+            const auto join = qScopeGuard([&meter] { meter.join(); });
             QTRY_VERIFY_WITH_TIMEOUT(ended, 20'000);
             QCOMPARE(measured.toCore().has_value(), trusted);
             QCOMPARE(server.answered > 0, trusted);
