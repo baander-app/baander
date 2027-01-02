@@ -3,11 +3,12 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Finds words in the open issue or book. */
+/** Finds words in the open issue or book. With an empty field it lists what the account looked for last on this device. */
 FocusScope {
     id: root
     /** The state of the search in the client core, `reading.readerSearch` or `books.readerSearch`. */
     required property var search
+    property var client: null
     /** What it has found, each with the member `keyField` that names it. */
     property var finds: []
     property string keyField: "key"
@@ -19,7 +20,10 @@ FocusScope {
     readonly property alias message: message
     readonly property alias retryButton: retryButton
     readonly property alias list: list
+    readonly property alias lastSearches: lastSearches
+    readonly property alias forgetButton: forgetButton
 
+    /** The same words once more lead to the next find. */
     signal submitted(string words)
     signal chosen(var find)
 
@@ -29,6 +33,21 @@ FocusScope {
     }
 
     Component.onCompleted: field.text = root.search.words
+
+    readonly property string searched: root.search.words
+    // A search can begin and end elsewhere too.
+    onSearchedChanged: if (field.text.trim() !== root.searched) field.text = root.searched
+
+    ClientWatch {
+        id: lastWatch
+        client: root.client
+        name: root.search.searchable ? "reader.lastSearches" : ""
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
 
     // The finds on the pages go with the words that they are of.
     Connections {
@@ -95,6 +114,52 @@ FocusScope {
                 item: message
                 text: message.failed ? "" : message.text
                 urgent: false
+            }
+        }
+
+        Column {
+            id: last
+            readonly property var words: lastWatch.state ? lastWatch.state.words : []
+            width: parent.width
+            visible: root.search.searchable && root.searched.length === 0 && last.words.length > 0
+            spacing: 2
+
+            DesktopText {
+                text: lastWatch.state ? lastWatch.state.title : ""
+                heading: true
+                typeRole: DesktopTheme.text.caption
+                fontWeight: 500
+                color: DesktopTheme.color.mutedForeground
+                bottomPadding: 6
+            }
+
+            Repeater {
+                id: lastSearches
+                model: last.words
+                delegate: DesktopButton {
+                    required property string modelData
+                    x: -8
+                    width: parent ? parent.width + 16 : 0
+                    text: modelData
+                    variant: "ghost"
+                    alignment: Text.AlignLeft
+                    horizontalPaddingOverride: 8
+                    onClicked: root.submitted(modelData)
+                }
+            }
+
+            DesktopButton {
+                id: forgetButton
+                objectName: "readerForgetSearches"
+                x: -8
+                horizontalPaddingOverride: 8
+                text: lastWatch.state ? lastWatch.state.forgetText : ""
+                size: "sm"
+                variant: "ghost"
+                onClicked: {
+                    actions.call("reader.forgetSearches", {});
+                    field.focusInput();
+                }
             }
         }
 

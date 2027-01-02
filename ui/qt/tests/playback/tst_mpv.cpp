@@ -663,8 +663,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(session.informationState(), u"ready"_s, 15000);
         QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"eng"_s, 15000);
         QCOMPARE(labels(session.audioTracks()), (QStringList{u"ENG · AAC · 1 ch"_s, u"Kommentar · DAN · AAC · 1 ch"_s}));
-        // The film plays, not its cover.
-        QCOMPARE(player->propertyInt64(u"width"_s), 320LL);
+        // The film plays, not its cover. The width is known with the first decoded picture, which can come after the sound.
+        QTRY_COMPARE_WITH_TIMEOUT(player->propertyInt64(u"width"_s), 320LL, 15000);
         QCOMPARE(std::ranges::count(player->tracks(), QVariant(u"video"_s),
                                     [](const QVariant &track) { return track.toMap().value(u"type"_s); }), 1);
         QTRY_COMPARE_WITH_TIMEOUT(session.selectedAudioKey(), keyOf(session.audioTracks(), u"eng"_s), 15000);

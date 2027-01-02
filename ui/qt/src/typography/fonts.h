@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <future>
 #include <vector>
@@ -18,6 +19,12 @@ QByteArray bundledFontRules(const QByteArray &folder);
 
 /** The families of those rules as a style sheet lists them, in the order in which one stands in for another. */
 QString bundledTextFamilies();
+
+/** The same rules for the typefaces that a book can be read in beside those of running text. No text of the application uses them. */
+QByteArray readingFontRules(const QByteArray &folder);
+
+/** The family of each, by the name that the client core has for it. */
+QVariantMap readingTypefaces();
 
 /** Whether the bundled font resource holds the given file name. */
 bool bundledFontResourceExists(const QString &fileName);

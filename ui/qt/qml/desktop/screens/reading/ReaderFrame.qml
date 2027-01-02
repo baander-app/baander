@@ -31,6 +31,8 @@ FocusScope {
     property string subheading: ""
     /** What the search button says, such as "Search this issue". */
     property string searchText: ""
+    /** What is searched now. */
+    property string words: ""
     /** The tabs of the panel's button, in words. */
     property string panelText: ""
     /** The first of them, in the place of the icon. */
@@ -61,9 +63,15 @@ FocusScope {
     property alias placeBar: placeArea.data
     /** Where the way back stands in the lower bar, or null to have it above the bar. */
     property Item returnPlace: null
+    /** The same for what leads through the finds of a search. */
+    property Item stripPlace: null
+    /** The buttons for the bookmarks at the corners of two pages. */
+    property alias ribbonButtons: ribbonArea.data
     property real bottomHeight: topBar.height
     /** Between a button that turns the page and the edge. */
     property int turnMargin: 16
+    /** Whether buttons beside the pages turn them. */
+    property bool turnsAside: true
     /** What is shown before the pages are there. */
     property alias opening: openingArea.data
     /** The panel. It has `takeFocus()`. */
@@ -131,6 +139,11 @@ FocusScope {
     readonly property Item nextButton: root.reader.rightToLeft === true ? leftButton : rightButton
     readonly property alias highlightBar: highlightBar
     readonly property alias returnButton: returnButton
+    readonly property alias findStrip: findStrip
+    readonly property alias actions: actions
+    readonly property alias shrinkButton: shrinkButton
+    readonly property alias placeProblem: placeProblem
+    readonly property alias noteOffer: noteOffer
     readonly property alias notice: notice
     readonly property alias retryButton: retryButton
     /** The open panel, or null. */
@@ -139,6 +152,10 @@ FocusScope {
 
     /** Takes a key for what lies open on the pages: gets the event and returns whether it did. */
     property var overlayTakesKey: null
+    /** Does what a key means for the pages, by its name in the client core, where that is more than to pass it on. */
+    property var pressPages: null
+    /** A part of a page is enlarged. The controls would lie on what somebody wants to see closely. */
+    readonly property bool enlarged: !!root.reader.enlarged
 
     /** The mark that the buttons over the words are about. */
     property var mark: ({})
@@ -153,6 +170,10 @@ FocusScope {
     signal copyRequested()
     signal colorChosen(string color)
     signal noteRequested()
+    /** `words` are others, which the route takes too, so that Back and Forward come to them again. */
+    signal searched()
+    /** A new bookmark gets its note. */
+    signal offeredNoteRequested()
     signal removeRequested()
     /** A key has moved the word cursor. */
     signal wordsMoved()
@@ -215,6 +236,35 @@ FocusScope {
         else root.openPanel("search");
     }
 
+    /** Opens the search for a key of the shell, and tells whether there is one. */
+    function takesSearch() {
+        if (!root.reading || !root.offersSearch) return false;
+        if (root.panelTab === "search") panelLoader.item.takeFocus();
+        else root.openPanel("search");
+        return true;
+    }
+
+    /** Searches for the words, or with an empty text for nothing any more. */
+    function find(words) {
+        root.words = words.trim();
+        root.act("find", { q: words });
+        root.searched();
+    }
+
+    /** Sends the words of the search field. The same as before lead to the next find, on pages that the panel has to leave. */
+    function enterSearch(words) {
+        if (words.length > 0 && root.ask("enterSearch", { q: words }).stepped === true) return root.leavePanel();
+        root.find(words);
+    }
+
+    function searchSelected() {
+        const words = root.ask("findSelected").words;
+        if (!words) return;
+        root.words = words;
+        root.searched();
+        root.openPanel("search");
+    }
+
     /** After a place was chosen from the panel. */
     function leavePanel() {
         if (root.panelCovers) root.closePanel();
@@ -263,7 +313,8 @@ FocusScope {
         actions.call("reader.pointer", { x: at.x, y: at.y, width: controls.width, height: controls.height, time: Date.now() },
                      answer => { told = answer.value || told; });
         root.near = told.near;
-        root.pointAt(controls.childAt(at.x, at.y));
+        const control = controls.childAt(at.x, at.y);
+        root.pointAt(control === ribbonArea ? ribbonArea.childAt(at.x, at.y) : control);
         if (told.wakes) root.wake();
     }
 
@@ -309,6 +360,10 @@ FocusScope {
         const inPages = !inDetails && root.reading && !panelLoader.activeFocus;
         if (inPages && root.overlayTakesKey !== null && root.overlayTakesKey(event)) return true;
         if (inPages && root.takesKeyOfWords(event)) return true;
+        if (root.reading && event.key === Qt.Key_F3 && (event.modifiers & ~Qt.ShiftModifier) === 0) {
+            if (root.reader.findStrip) root.act("stepFind", { step: event.modifiers === Qt.ShiftModifier ? -1 : 1 });
+            return true;
+        }
         const typesPlus = event.key === Qt.Key_Plus && (event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === 0;
         if (DesktopKeys.modified(event) && !typesPlus) return false;
         const held = event.isAutoRepeat;
@@ -330,6 +385,8 @@ FocusScope {
         if (inDetails) return false;
         if (event.key === Qt.Key_Escape) {
             if (root.panelTab.length > 0) root.closePanel();
+            else if (root.reading && root.ask("press", { key: "escape" }).taken === true) return true;
+            else if (root.reader.findStrip) root.find("");
             else if (root.fillsWindow) root.fillsWindow = false;
             else root.leave();
             return true;
@@ -341,7 +398,8 @@ FocusScope {
         }
         const name = root.keyNames[event.key];
         if (!name) return false;
-        root.act("press", { key: name });
+        if (root.pressPages !== null) root.pressPages(name);
+        else root.act("press", { key: name });
         if (root.reader.wordCursor === true) root.uncoverWords();
         return true;
     }
@@ -352,7 +410,7 @@ FocusScope {
     /** While something is open on the pages or has the word cursor, these keys belong to it, also those that the shell has another use for. */
     function takesKeyOfWords(event) {
         const hasWords = root.selection !== null || root.reader.wordCursor === true;
-        if (!hasWords && !root.reader.note) return false;
+        if (!hasWords && !root.reader.note && !root.enlarged) return false;
         if (root.selection !== null && event.matches(StandardKey.Copy)) {
             root.copyRequested();
             return true;
@@ -419,6 +477,7 @@ FocusScope {
         property alias button: turnIcon
 
         anchors.verticalCenter: parent.verticalCenter
+        visible: root.turnsAside
         enabled: turnButton.turn !== null && turnButton.turn.possible
         width: turnIcon.width
         height: turnIcon.height
@@ -472,7 +531,11 @@ FocusScope {
             id: controls
             objectName: "readerControls"
             anchors.fill: parent
-            visible: root.reading
+            visible: root.reading && !root.enlarged
+            onVisibleChanged: if (!controls.visible && controls.activeFocus) root.focusInitial()
+            /** The lower edge of what stands above the lower bar. */
+            readonly property real aboveBar: bottomBar.y - 16 - (findStrip.visible && findStrip.raised ? findStrip.height : 0)
+                - (placeProblem.visible ? placeProblem.height : 0)
             // They keep their places among the Tab stops and come back with the focus.
             opacity: root.resting ? 0 : 1
             onActiveFocusChanged: root.wake()
@@ -496,6 +559,11 @@ FocusScope {
                 onHoveredChanged: if (!hovered) root.loseMouse()
             }
 
+            Item {
+                id: ribbonArea
+                anchors.fill: parent
+            }
+
             Bar {
                 id: topBar
                 objectName: "readerTopBar"
@@ -511,6 +579,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "chevron-left"
                     tooltip: "Back"
+                    shortcut: "Esc"
                     variant: "ghost"
                     onClicked: root.leave()
                 }
@@ -594,6 +663,7 @@ FocusScope {
                         icon: "search"
                         action: root.searchText
                         word: "Search"
+                        shortcut: "Ctrl+F"
                         showsWord: root.hasWords
                         twoState: true
                         checked: root.panelTab === "search"
@@ -684,7 +754,7 @@ FocusScope {
                 readonly property bool inBar: root.returnPlace !== null
                 parent: root.returnPlace ?? controls
                 x: returnButton.inBar ? 0 : 16
-                y: returnButton.inBar ? Math.round((parent.height - height) / 2) : bottomBar.y - height - 16
+                y: returnButton.inBar ? Math.round((parent.height - height) / 2) : controls.aboveBar - height
                 visible: !!root.reader.returnLabel
                 room: returnButton.inBar ? parent.width : parent.width - 32
                 text: root.reader.returnStart || root.reader.returnLabel || ""
@@ -701,9 +771,59 @@ FocusScope {
                 readonly property bool fitsBeside: returnButton.inBar || !returnButton.visible || width + returnButton.width + 48 <= parent.width
                 anchors.right: parent.right
                 anchors.rightMargin: 16
-                y: (offerColumn.fitsBeside ? bottomBar.y - 16 : returnButton.y - 8) - height
+                y: (offerColumn.fitsBeside ? controls.aboveBar : returnButton.y - 8) - height
                 visible: root.hasOffers
                 spacing: 8
+            }
+
+            FindStrip {
+                id: findStrip
+                objectName: "findStrip"
+                parent: root.stripPlace ?? controls
+                raised: root.stripPlace === null
+                // In the lower row of narrow pages it begins where the chapter would.
+                x: findStrip.raised ? parent.width - width - 16 : root.oneRow ? parent.width - width : 0
+                y: findStrip.raised ? controls.aboveBar + 8 : Math.round((parent.height - height) / 2)
+                visible: !!root.reader.findStrip
+                strip: root.reader.findStrip || null
+                onStepped: step => {
+                    root.act("stepFind", { step: step });
+                    root.giveKeysBack();
+                }
+                onEnded: {
+                    root.find("");
+                    root.focusInitial();
+                }
+                onVanished: root.focusInitial()
+            }
+
+            // On the edge of the bar, which has no room of its own for it in a narrow window.
+            Rectangle {
+                id: placeProblem
+                objectName: "readerPlaceProblem"
+                readonly property alias text: placeProblemText.text
+                y: bottomBar.y - height + 1
+                width: placeProblemText.implicitWidth + 32
+                height: placeProblemText.height + 8
+                visible: text.length > 0
+                topRightRadius: DesktopTheme.radius.md
+                color: DesktopTheme.color.card
+                border.width: 1
+                border.color: DesktopTheme.color.border
+
+                DesktopText {
+                    id: placeProblemText
+                    x: 16
+                    y: 4
+                    text: root.reader.placeProblem || ""
+                    typeRole: DesktopTheme.text.caption
+
+                    DesktopAnnouncement {
+                        item: controls
+                        text: placeProblemText.text
+                        urgent: false
+                    }
+                }
             }
 
             Bar {
@@ -728,11 +848,46 @@ FocusScope {
             anchors.fill: parent
         }
 
+        NoteOffer {
+            id: noteOffer
+            offer: root.reader.noteOffer || null
+            onPressed: {
+                root.offeredNoteRequested();
+                root.act("endNoteOffer");
+            }
+            onEnded: root.act("endNoteOffer")
+            onVanished: root.focusInitial()
+        }
+
+        // The offer follows the button that has set the bookmark.
+        Binding {
+            target: bookmarkButton.KeyNavigation
+            property: "tab"
+            value: noteOffer.visible ? noteOffer.button : null
+        }
+
+        ReaderOffer {
+            id: shrinkButton
+            objectName: "readerShrink"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 16
+            visible: root.reading && root.enlarged
+            room: parent.width - 32
+            text: root.reader.enlarged ? root.reader.enlarged.label : ""
+            onClicked: {
+                root.act("shrink");
+                root.focusInitial();
+            }
+            onVanished: root.focusInitial()
+        }
+
         HighlightBar {
             id: highlightBar
             objectName: "highlightBar"
             selection: root.selection
             colors: root.reader.highlightColors || []
+            searchText: root.searchText
             paper: root.reader.paper || root.reader.view?.paper || ""
             place: root.selectionPlace
             from: topBar.height + 8
@@ -746,6 +901,7 @@ FocusScope {
                 root.giveKeysBack();
             }
             onNoteRequested: root.noteRequested()
+            onSearchRequested: root.searchSelected()
             onRemoveRequested: root.removeRequested()
             onVanished: root.focusInitial()
         }

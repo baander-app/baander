@@ -189,17 +189,39 @@ SheetPlace ReaderPages::placeOf(int page, const PageBox &box) const
     return {.left = left, .top = top, .width = along(whole.left, whole.width, box.right) - left, .height = along(whole.top, whole.height, box.bottom) - top};
 }
 
-std::optional<ReaderKey> ReaderPages::edgeKeyAt(const StagePoint &at) const
+int ReaderPages::zoomPercent() const
+{
+    return static_cast<int>(std::lround(view_.zoom * 100));
+}
+
+std::optional<ReaderKey> ReaderPages::edgeAt(const StagePoint &at) const
 {
     if (isScrolled()) return std::nullopt;
     const double edge = std::max(kLeastEdge, stage_.width / (showsTwoPages() ? 2 : 1) * kEdgeShare);
-    const bool atRight = at.x > stage_.width - edge;
-    if (!atRight && at.x >= edge) return std::nullopt;
+    if (at.x > stage_.width - edge) return ReaderKey::Right;
+    return at.x < edge ? std::optional(ReaderKey::Left) : std::nullopt;
+}
+
+bool ReaderPages::turnAtEdge(const StagePoint &at)
+{
+    const auto edge = edgeAt(at);
+    if (!edge) return false;
+    const int step = (*edge == ReaderKey::Right) != rightToLeft_ ? 1 : -1;
+    const Around spreads = around();
+    if ((step > 0 ? spreads.after : spreads.before).empty()) return false;
+    turn(step);
+    return true;
+}
+
+std::optional<ReaderKey> ReaderPages::edgeKeyAt(const StagePoint &at) const
+{
+    const auto edge = edgeAt(at);
+    if (!edge) return std::nullopt;
+    const bool atRight = *edge == ReaderKey::Right;
     const SheetRoom free = room();
     const Around spreads = around();
     const bool follows = !(atRight != rightToLeft_ ? spreads.after : spreads.before).empty();
-    if (!follows && !(atRight ? free.right : free.left)) return std::nullopt;
-    return atRight ? ReaderKey::Right : ReaderKey::Left;
+    return follows || (atRight ? free.right : free.left) ? edge : std::nullopt;
 }
 
 int ReaderPages::pageAt(const StagePoint &at) const

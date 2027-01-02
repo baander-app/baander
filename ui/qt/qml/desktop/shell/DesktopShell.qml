@@ -297,6 +297,9 @@ FocusScope {
     }
 
     function focusSearch() {
+        // An open issue or book has a search of its own.
+        const page = routeView.currentScreen;
+        if (page && typeof page.takesSearch === "function" && page.takesSearch()) return;
         sidebar.focusSearch();
         root.searchRequested();
     }

@@ -18,6 +18,7 @@ ViewPanel {
     readonly property alias lineOptions: lineOptions
     readonly property alias paperOptions: paperOptions
     readonly property alias simpleSwitch: simpleSwitch
+    readonly property alias typefaceOptions: typefaceOptions
 
     signal viewChosen(var view)
 
@@ -76,5 +77,15 @@ ViewPanel {
         text: root.headings.simple || ""
         on: root.view.simple === true
         onSwitched: on => root.viewChosen({ simple: on })
+    }
+
+    ViewOptions {
+        id: typefaceOptions
+        width: parent.width
+        visible: !root.fixed && !!root.viewChoices.typeface
+        heading: root.headings.typeface || ""
+        choices: root.viewChoices.typeface || []
+        value: root.view.typeface
+        onChosen: value => root.viewChosen({ typeface: value })
     }
 }

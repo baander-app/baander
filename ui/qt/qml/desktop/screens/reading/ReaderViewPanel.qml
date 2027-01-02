@@ -13,6 +13,8 @@ ViewPanel {
 
     readonly property alias layoutOptions: layoutOptions
     readonly property alias shiftSwitch: shiftSwitch
+    readonly property alias textSwitch: textSwitch
+    readonly property alias textSizeSteps: textSizeSteps
     readonly property alias directionOptions: directionOptions
     readonly property alias fitOptions: fitOptions
     readonly property alias paperOptions: paperOptions
@@ -20,6 +22,9 @@ ViewPanel {
     signal viewChosen(var view)
     signal directionChosen(string direction)
     signal shiftRequested()
+    /** The words of the pages take the place of the pages, or give it back. */
+    signal textRequested(bool on)
+    signal textSizeChosen(int size)
 
     ViewOptions {
         id: layoutOptions
@@ -37,6 +42,25 @@ ViewPanel {
         text: "Shift pairs"
         on: root.reader.shifted === true
         onSwitched: root.shiftRequested()
+    }
+
+    ViewSwitch {
+        id: textSwitch
+        width: parent.width
+        visible: root.reader.offersText === true
+        text: "Read as text"
+        on: !!root.reader.text
+        onSwitched: on => root.textRequested(on)
+    }
+
+    ViewSteps {
+        id: textSizeSteps
+        readonly property var text: root.reader.text || null
+        width: parent.width
+        visible: textSizeSteps.text !== null
+        heading: textSizeSteps.text !== null ? textSizeSteps.text.sizeHeading : ""
+        steps: textSizeSteps.text !== null ? textSizeSteps.text.sizeSteps : []
+        onPressed: index => root.textSizeChosen(textSizeSteps.steps[index].size)
     }
 
     ViewOptions {

@@ -96,7 +96,7 @@ TEST_CASE_FIXTURE(Fixture, "the selected words are searched in one line, and the
     hand("move", point(1400, 2300), true);
     hand("up", point(1400, 2300), true);
     CHECK(selectedText() == "library opens again\nGhita");
-    call("reading.findSelected");
+    CHECK(call("reading.findSelected")->value["words"] == Json("library opens again Ghita"));
     CHECK(reader->value()["selection"].isNull());
     CHECK(asked("GET /api/reading/issues/winter/search?q=library%20opens%20again%20Ghita").isOpen());
 }
@@ -274,6 +274,90 @@ TEST_CASE_FIXTURE(Fixture, "a key moves the text, and turns at its ends")
     CHECK(reader->value()["page"] == Json(64));
     // Words are selected on a picture alone.
     CHECK(call("reading.press", R"({"key": "enter"})")->value["taken"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "text has the size of the books, which its choices and the keys change while the page behind it stays as it is")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    call("reading.zoom", R"({"factor": 2, "x": 300, "y": 400})");
+    call("reading.readAsText");
+    const auto text = [&reader]() -> const Json & { return reader->value()["text"]; };
+    CHECK(text()["sizeHeading"] == Json("Text size, 100\u00a0%"));
+    CHECK(text()["sizeSteps"] == *Json::parse(R"([{"size": 110, "label": "Larger", "possible": true}, {"size": 90, "label": "Smaller", "possible": true},
+        {"size": 100, "label": "Back to 100\u00a0%", "possible": false}])"));
+    CHECK(reader->value()["viewChoices"]["fit"].isNull());
+    // As `books.setView` does.
+    habits->bookViews.choose(Json::object({{"size", 110}}));
+    CHECK(text()["size"].number() == doctest::Approx(19.8));
+    CHECK(call("reading.press", R"({"key": "zoomIn"})")->value["taken"] == Json(true));
+    CHECK(text()["sizeHeading"] == Json("Text size, 125\u00a0%"));
+    call("reading.press", R"({"key": "zoomOut"})");
+    CHECK(text()["sizeHeading"] == Json("Text size, 110\u00a0%"));
+    call("reading.press", R"({"key": "zoomReset"})");
+    CHECK(text()["size"] == Json(18));
+    call("reading.zoom", R"({"factor": 2, "x": 300, "y": 400})");
+    call("reading.switchFit");
+    CHECK(reader->value()["fit"] == Json("page"));
+    call("reading.readAsText", R"({"on": false})");
+    CHECK(reader->value()["zoomText"] == Json("200\u00a0%"));
+    CHECK(reader->value()["viewChoices"]["fit"].size() == 2);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a finger on the text turns or counts as a tap, and selects no words of the page behind it")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    givePicture(12);
+    giveWords(12, test::kWords);
+    call("reading.readAsText");
+    const auto touch = [this](const char *phase, int x, int at) {
+        call("reading.touch", (R"({"phase": ")" + std::string(phase) + R"(", "id": 1, "x": )" + std::to_string(x) + R"(, "y": 100, "time": )" + std::to_string(at) + "}").c_str());
+    };
+    touch("down", 150, 0);
+    pass(1s);
+    touch("up", 150, 1000);
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(reader->value()["taps"] == Json(1));
+    touch("down", 500, 2000);
+    touch("move", 300, 2010);
+    touch("up", 100, 2020);
+    CHECK(reader->value()["page"] == Json(13));
+    giveWords(13, test::kNoWords);
+    CHECK(reader->value()["page"] == Json(14));
+    touch("down", 10, 3000);
+    touch("up", 10, 3010);
+    CHECK(reader->value()["page"] == Json(13));
+    // A finger that was down when the pages came back means nothing on them.
+    touch("down", 300, 4000);
+    call("reading.readAsText", R"({"on": false})");
+    touch("up", 300, 4010);
+    pass(1s);
+    CHECK(reader->value()["taps"] == Json(1));
+}
+
+TEST_CASE_FIXTURE(Fixture, "Escape leads from the text to the pages, from an enlarged page to the fitted one, and then out of the issue")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    const auto escape = [this] { return call("reading.press", R"({"key": "escape"})")->value["taken"].boolean(); };
+    CHECK_FALSE(escape());
+    call("reading.zoom", R"({"factor": 2, "x": 300, "y": 400})");
+    call("reading.readAsText");
+    CHECK(escape());
+    CHECK(reader->value()["text"].isNull());
+    CHECK(reader->value()["zoom"] == Json(2));
+    CHECK(escape());
+    CHECK(reader->value()["zoom"] == Json(1));
+    CHECK_FALSE(escape());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the page field has both numbers of a pair")
+{
+    const auto reader = open(64, "20", test::kWide);
+    CHECK(reader->value()["pageText"] == Json("20–21"));
+    call("reading.goTo", R"({"page": 1})");
+    CHECK(reader->value()["pageText"] == Json("1"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "the text passes over a page without words that a turn has come to, and stays at one that it was opened at or led to")

@@ -204,6 +204,7 @@ qt_add_qml_module(desktop_screens
         reading/BookmarkSign.qml
         reading/ColorSign.qml
         reading/FileDownloads.qml
+        reading/FindStrip.qml
         reading/FoundInFiles.qml
         reading/FoundPage.qml
         reading/HighlightBar.qml
@@ -219,7 +220,9 @@ qt_add_qml_module(desktop_screens
         reading/MarkRow.qml
         reading/MarkedArea.qml
         reading/MatchLine.qml
+        reading/PageAsText.qml
         reading/PageMarks.qml
+        reading/NoteOffer.qml
         reading/PageNote.qml
         reading/PageOverview.qml
         reading/PagePaper.qml
@@ -232,11 +235,13 @@ qt_add_qml_module(desktop_screens
         reading/ReadAllDialog.qml
         reading/ReaderChooser.qml
         reading/ReaderFrame.qml
+        reading/ReaderHands.qml
         reading/ReaderImage.qml
         reading/ReaderOffer.qml
         reading/ReaderPanel.qml
         reading/ReaderPicture.qml
         reading/ReaderSearch.qml
+        reading/ReaderSheet.qml
         reading/ReaderStage.qml
         reading/ReaderTool.qml
         reading/ReaderTouch.qml
@@ -251,6 +256,8 @@ qt_add_qml_module(desktop_screens
         reading/ReadingTitlePage.qml
         reading/ReadingTitles.qml
         reading/ReadingTitlesPage.qml
+        reading/RibbonButton.qml
+        reading/ScrollStage.qml
         reading/SelectionHandle.qml
         reading/UnfinishedCard.qml
         reading/ViewOptions.qml

@@ -65,9 +65,12 @@ QtObject {
             { keys: ["B"], label: "Set or remove a bookmark" },
             { keys: ["O"], label: "Open or close pages or contents, and bookmarks" },
             { keys: ["+", "-", "0"], label: "Larger or smaller pages or text, or back to 100\u00a0%" },
+            { keys: ["Ctrl+F"], label: "Search the issue or book" },
+            { keys: ["F3", "Shift+F3"], label: "Next or previous find" },
             { keys: ["Backspace"], label: "Go back to the page before a jump" },
             { keys: ["Enter"], label: "Go to the words of the page, then to their actions" },
             { keys: ["Shift+Arrow keys"], label: "Select words" },
+            { keys: ["Ctrl+Enter"], label: "Save the note" },
             { keys: ["Ctrl+C"], label: "Copy the selected words" },
             { keys: ["F"], label: "Full screen" }
         ] }] : []),

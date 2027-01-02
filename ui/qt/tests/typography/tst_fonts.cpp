@@ -6,6 +6,7 @@
 #include <QFontInfo>
 #include <QFontMetrics>
 #include <QRegularExpression>
+#include <QSet>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -46,6 +47,25 @@ private slots:
             ++count;
         }
         QCOMPARE(count, families.count(u','));
+    }
+
+    void aBookHasTypefacesOfItsOwn()
+    {
+        const QString rules = QString::fromUtf8(baander::typography::readingFontRules("fonts/"));
+        static const QRegularExpression file(u"font-family: '([^']+)';[^}]*src: url\\(fonts/([^)]+)\\)"_s);
+        QSet<QString> families;
+        int count = 0;
+        for (const QRegularExpressionMatch &rule : file.globalMatch(rules)) {
+            families.insert(u'"' + rule.captured(1) + u'"');
+            QVERIFY2(baander::typography::bundledFontResourceExists(rule.captured(2)), qPrintable(rule.captured(2)));
+            ++count;
+        }
+        QCOMPARE(count, 18);
+        const QVariantMap typefaces = baander::typography::readingTypefaces();
+        QCOMPARE(typefaces.keys(), (QStringList{u"readable"_s, u"serif"_s}));
+        for (const QVariant &family : typefaces) QVERIFY2(families.contains(family.toString()), qPrintable(family.toString()));
+        // The application itself has no use for them.
+        QVERIFY(!QFontDatabase::families().contains(u"Literata Variable"_s));
     }
 
     void registersEveryBundledFamily()

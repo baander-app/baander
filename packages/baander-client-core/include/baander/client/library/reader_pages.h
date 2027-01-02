@@ -119,11 +119,15 @@ public:
     /** As the server gave it, 0 for one that nobody knows. */
     double widthOf(int page) const;
     SheetRoom room() const;
+    /** By how much the pages are larger than the chosen size makes them, in percent. */
+    int zoomPercent() const;
     /**
      * The key of the side whose edge a tap was at. Nothing for one further in, and where neither the shown page goes on at that
      * side nor another page follows.
      */
     std::optional<ReaderKey> edgeKeyAt(const StagePoint &at) const;
+    /** Turns to the pages beyond the edge that a tap was at, whatever is left of an enlarged one. False further in, and where none follow. */
+    bool turnAtEdge(const StagePoint &at);
     /** The shown page at a point of the stage, or 0. */
     int pageAt(const StagePoint &at) const;
     /** A point of the stage in ten-thousandths of a shown page, which can lie beside the page. */
@@ -188,6 +192,9 @@ public:
 private:
     /** Where the reading of a page begins and where it ends. */
     enum class Edge { Start, End };
+
+    /** The key of the side whose edge a tap was at. Nothing for one further in, and on pages that scroll. */
+    std::optional<ReaderKey> edgeAt(const StagePoint &at) const;
 
     std::vector<Spread> spreads() const;
     double aspectOf(const Spread &spread) const;

@@ -16,9 +16,13 @@ FocusScope {
     readonly property alias message: message
     readonly property alias stateView: stateView
     readonly property alias menu: markMenu.menu
+    readonly property alias copyButton: copyButton
 
     /** `mark` as the client core describes it, which names the place to open. */
     signal chosen(var mark)
+
+    /** All marks are asked for as one text. */
+    signal copyRequested()
 
     /** Whether the first mark gets the keys as soon as it is there. */
     property bool awaited: false
@@ -65,9 +69,23 @@ FocusScope {
         }
     }
 
+    DesktopButton {
+        id: copyButton
+        objectName: "readerCopyMarks"
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        y: 4
+        visible: !stateView.active && list.count > 0
+        text: "Copy all"
+        size: "sm"
+        variant: "ghost"
+        onClicked: root.copyRequested()
+    }
+
     ListView {
         id: list
         anchors.fill: parent
+        anchors.topMargin: copyButton.visible ? copyButton.y + copyButton.height : 0
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         visible: !stateView.active

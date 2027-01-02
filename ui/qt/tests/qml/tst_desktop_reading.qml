@@ -923,21 +923,21 @@ TestCase {
         page.chooser.slider.control.forceActiveFocus();
         keyClick(Qt.Key_Right);
         compare(page.reader.page, 2);
-        compare(page.chooser.field.text, "2");
+        compare(page.chooser.field.text, "2–3");
 
         page.chooser.field.focusInput();
         keyClick("6");
         compare(page.reader.page, 2);
         keyClick(Qt.Key_Return);
         compare(page.reader.shownText, "Pages 6 and 7 of 7");
-        compare(page.chooser.field.text, "6");
+        compare(page.chooser.field.text, "6–7");
         verify(page.activeFocus && !page.chooser.field.activeFocus);
 
         page.chooser.field.focusInput();
         keyClick("3");
         keyClick(Qt.Key_Escape);
         compare(page.reader.page, 6);
-        compare(page.chooser.field.text, "6");
+        compare(page.chooser.field.text, "6–7");
     }
 
     function test_the_controls_rest_and_come_back_with_the_pointer_or_the_focus() {
@@ -1297,9 +1297,101 @@ TestCase {
         page.focusInitial();
         keyClick(Qt.Key_Escape);
         compare(page.panel, null);
-        compare(f.router.path, "/reading/issues/winter");
+        verify(page.findStrip.visible);
+        keyClick(Qt.Key_Escape);
+        verify(!page.findStrip.visible, "the finds are gone");
+        compare(page.reader.findStrip, null);
+        compare(f.router.route, "/reading/issues/winter");
         keyClick(Qt.Key_Escape);
         compare(f.router.path, "/reading/publications/harbour");
+    }
+
+    function test_the_finds_of_an_issue_follow_each_other_without_the_list() {
+        const f = openReader({
+            "GET /api/reading/issues/winter": detail("winter", { hasText: true }), "GET /api/reading/issues/winter/search": testCase.foundInWinter
+        });
+        const page = f.page, strip = page.findStrip;
+        verify(!strip.visible);
+        verify(page.takesSearch());
+        verify(page.panel.content.field.activeFocus);
+        type("harbour");
+        keyClick(Qt.Key_Return);
+        tryVerify(() => strip.visible);
+        compare(strip.count.text, "3 pages");
+        // At the end of the lower bar, behind the page field.
+        tryVerify(() => page.mapFromItem(strip, 0, 0).x > page.mapFromItem(page.chooser.field, 0, 0).x);
+        verify(page.mapFromItem(strip, 0, 0).y > page.bottomBar.y);
+
+        const pages = page.search.pages.map(found => found.page).sort((one, other) => one - other);
+        // The same words lead on from the field, and the list marks the find.
+        keyClick(Qt.Key_Return);
+        compare(page.reader.page, pages[0]);
+        compare(strip.count.text, "1 of 3 pages");
+        keyClick(Qt.Key_F3);
+        compare(strip.count.text, "2 of 3 pages");
+        compare(page.reader.page, pages[1]);
+        keyClick(Qt.Key_F3, Qt.ShiftModifier);
+        compare(strip.count.text, "1 of 3 pages");
+        verify(!strip.previousButton.enabled);
+        click(strip.nextButton);
+        click(strip.nextButton);
+        compare(strip.count.text, "3 of 3 pages");
+        verify(!strip.nextButton.enabled);
+        // All steps are one jump.
+        keyClick(Qt.Key_Backspace);
+        compare(page.reader.page, 1);
+        verify(!page.returnButton.visible);
+
+        // In narrow pages the strip lies above the lower bar.
+        page.closePanel();
+        page.parent.width = 600;
+        waitForPolish(testCase.Window.window);
+        verify(strip.raised);
+        verify(page.mapFromItem(strip, 0, strip.height).y <= page.bottomBar.y);
+        verify(page.mapFromItem(strip, strip.width, 0).x <= 600);
+        click(strip.endButton);
+        verify(!strip.visible && page.activeFocus);
+        compare(f.router.route, "/reading/issues/winter");
+    }
+
+    function test_the_last_searches_are_offered_with_an_empty_field() {
+        const f = openReader({
+            "GET /api/reading/issues/winter": detail("winter", { hasText: true }), "GET /api/reading/issues/winter/search": testCase.foundInWinter
+        });
+        const page = f.page;
+        PageMarks.actions.call("reader.forgetSearches", {});
+        page.takesSearch();
+        const search = page.panel.content;
+        compare(search.lastSearches.count, 0);
+        for (const words of ["harbour", "library"]) {
+            search.field.text = "";
+            type(words);
+            keyClick(Qt.Key_Return);
+        }
+        tryCompare(search.list, "count", 3);
+        compare(search.lastSearches.itemAt(0)?.visible ?? false, false);
+        click(page.findStrip.endButton);
+        tryVerify(() => search.lastSearches.count === 2 && search.lastSearches.itemAt(0).visible);
+        compare(search.field.text, "");
+        compare([search.lastSearches.itemAt(0).text, search.lastSearches.itemAt(1).text], ["library", "harbour"]);
+        click(search.lastSearches.itemAt(1));
+        tryCompare(search.field, "text", "harbour");
+        tryVerify(() => page.findStrip.visible);
+        page.find("");
+        click(search.forgetButton);
+        tryCompare(search.lastSearches, "count", 0);
+    }
+
+    function test_the_search_key_of_the_shell_opens_that_of_the_issue_and_not_in_a_comic() {
+        const f = openWordsShell();
+        keyClick(Qt.Key_F, Qt.ControlModifier);
+        compare(f.page.panelTab, "search");
+        verify(f.page.panel.content.field.activeFocus);
+        f.page.closePanel();
+        f.page.offersSearch = false;
+        keyClick(Qt.Key_F, Qt.ControlModifier);
+        compare(f.page.panelTab, "");
+        verify(!f.page.activeFocus, "the search of the sidebar has the keys");
     }
 
     function test_in_a_narrow_window_the_search_covers_the_pages_until_one_is_chosen() {
@@ -1450,10 +1542,10 @@ TestCase {
         tryVerify(() => sign(page, 2) === null);
     }
 
-    function test_with_two_pages_the_bookmark_is_about_the_one_in_the_page_field() {
+    function test_with_two_pages_the_bookmark_is_about_the_first_after_a_turn() {
         const f = openMarked({ 3: "" }), page = f.page;
         keyClick(Qt.Key_Right);
-        compare(page.chooser.field.text, "2");
+        compare(page.chooser.field.text, "2–3");
         tryVerify(() => sign(page, 3) !== null);
         keyClick(Qt.Key_B);
         tryVerify(() => f.kept.marks[2] !== undefined);
@@ -1775,6 +1867,30 @@ TestCase {
         compare(page.reader.page, 2);
     }
 
+    function test_the_last_page_of_the_newest_issue_says_so_and_leads_to_all_issues() {
+        const f = openMarked({}), page = f.page;
+        verify(!page.allIssuesButton.visible);
+        keyClick(Qt.Key_End);
+        verify(page.allIssuesButton.visible);
+        compare(page.titleEndText.text, "This is the newest issue.");
+        click(page.allIssuesButton);
+        compare(f.router.path, "/reading/publications/harbour");
+    }
+
+    function test_a_title_goes_on_with_the_issue_that_was_read_last() {
+        const kept = twoTitles();
+        const routes = titleRoutes(kept);
+        const begun = kept.issues.harbour.find(entry => entry.reading.page !== null && entry.reading.readAt === null);
+        routes["GET /api/user/continue-reading"] = paged([begun]);
+        const f = connect(routes), page = openTitle(f, "harbour");
+        tryCompare(page.continueButton, "visible", true);
+        verify(page.continueButton.text.startsWith("Continue ") && page.continueButton.text.endsWith(", page " + begun.reading.page), page.continueButton.text);
+        click(page.continueButton);
+        compare(page.router.path, "/reading/issues/" + begun.publicId);
+        const other = openTitle(f, "garden");
+        verify(!other.continueButton.visible);
+    }
+
     readonly property var newer: ({ publicId: "spring", designation: { date: "2027-01-07", week: null, number: 1, year: 2027 } })
 
     function test_the_last_page_offers_the_next_issue_in_its_place() {
@@ -1931,6 +2047,8 @@ TestCase {
         compare(page.reader.layout, "one");
         verify(one("One page").activeFocus);
         keyClick(Qt.Key_Left);
+        keyClick(Qt.Key_Left);
+        compare(page.reader.layout, "scroll");
         keyClick(Qt.Key_Left);
         compare(page.reader.layout, "two");
         keyClick(Qt.Key_Tab);
@@ -2093,17 +2211,28 @@ TestCase {
 
     function lastNotice(shell) { return shell.toasts.count > 0 ? shell.toasts.toastModel.get(shell.toasts.count - 1) : { toastText: "", toastAction: "" }; }
 
-    function test_a_note_is_written_from_the_notice() {
-        const f = openMarkedShell({}), note = f.note;
+    function test_a_new_bookmark_offers_its_note_beside_its_ribbon() {
+        const f = openMarkedShell({}), note = f.note, offer = f.page.noteOffer;
         keyClick(Qt.Key_B);
-        tryVerify(() => lastNotice(f.shell).toastText === "Page 1 is bookmarked");
-        compare(lastNotice(f.shell).toastAction, "Add a note");
-        // The notice leaves the lower bar free.
-        const toast = findChild(f.shell, "desktopToast");
+        tryCompare(offer, "visible", true);
+        compare(offer.button.text, "Add a note");
+        compare(f.shell.toasts.count, 0);
+        // It hangs below the upper bar, beside the ribbon, and stays there when the bars go.
         waitForPolish(testCase.Window.window);
-        verify(toast.mapToItem(f.page, 0, toast.height).y <= f.page.bottomBar.y);
-        f.shell.toasts.act(f.shell.toasts.count - 1);
+        const ribbon = f.page.mapFromItem(sign(f.page, 1), 0, 0), at = f.page.mapFromItem(offer, 0, 0);
+        verify(at.y >= f.page.topBar.height);
+        verify(at.x + offer.width <= ribbon.x && at.x + offer.width >= ribbon.x - 16);
+        f.page.resting = true;
+        verify(offer.visible);
+        compare(f.page.mapFromItem(offer, 0, 0).y, at.y);
+        // The Tab key finds it behind the button that has set the bookmark.
+        f.page.bookmarkButton.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        verify(offer.button.activeFocus);
+        click(offer.button);
+        verify(!offer.visible);
         tryCompare(note, "opened", true);
+        verify(!note.formItem.passageText.visible);
         compare(note.title, "Page 1");
         tryCompare(note.formItem.area, "activeFocus", true);
         type("Bodil Udsen, page one");
@@ -2112,13 +2241,21 @@ TestCase {
         tryCompare(note, "visible", false);
         compare(f.kept.marks[1], "", "Escape keeps the note as it was");
 
+        // What was typed is there the next time, for this page alone.
+        PageMarks.noteRequested({ issueId: "winter", page: 2, note: "" });
+        tryCompare(note, "opened", true);
+        compare(note.formItem.text, "");
+        note.cancelButton.activate();
+        tryCompare(note, "visible", false);
         PageMarks.noteRequested({ issueId: "winter", page: 1, note: "" });
         tryCompare(note, "opened", true);
         tryCompare(note.formItem.area, "activeFocus", true);
+        compare(note.formItem.text, "Bodil Udsen, page one");
+        keyClick(Qt.Key_A, Qt.ControlModifier);
         type("Bodil Udsen");
         keyClick(Qt.Key_Return);
         type("second line");
-        note.saveButton.activate();
+        keyClick(Qt.Key_Return, Qt.ControlModifier);
         tryCompare(note, "visible", false);
         compare(f.kept.marks[1], "Bodil Udsen\nsecond line");
         tryVerify(() => f.page.reader.bookmark.note === "Bodil Udsen\nsecond line");
@@ -2129,6 +2266,121 @@ TestCase {
         keyClick(Qt.Key_B);
         tryVerify(() => lastNotice(f.shell).toastText === "The bookmark of page 1 was removed");
         compare(f.shell.toasts.count, 1);
+        // The notice leaves the lower bar free.
+        const toast = findChild(f.shell, "desktopToast");
+        waitForPolish(testCase.Window.window);
+        verify(toast.mapToItem(f.page, 0, toast.height).y <= f.page.bottomBar.y);
+    }
+
+    function test_the_offer_of_a_note_goes_after_its_time_or_with_its_page() {
+        const page = openMarked({}).page, offer = page.noteOffer;
+        keyClick(Qt.Key_B);
+        tryCompare(offer, "visible", true);
+        keyClick(Qt.Key_Right);
+        verify(!offer.visible);
+        keyClick(Qt.Key_Left);
+        verify(!offer.visible);
+        keyClick(Qt.Key_Right);
+        keyClick(Qt.Key_B);
+        tryCompare(offer, "visible", true);
+        wait(7000);
+        verify(offer.visible);
+        tryCompare(offer, "visible", false, 3000);
+    }
+
+    Component {
+        id: offerComponent
+        NoteOffer {
+            property int endings: 0
+            onEnded: ++endings
+        }
+    }
+
+    function test_the_offer_for_another_page_has_all_of_its_time() {
+        const offer = createTemporaryObject(offerComponent, testCase, { offer: { page: 2, label: "Add a note", rest: 1000 } });
+        wait(700);
+        offer.offer = { page: 3, label: "Add a note", rest: 1000 };
+        wait(700);
+        compare(offer.endings, 0);
+        // The same offer in a later state does not begin again.
+        offer.offer = { page: 3, label: "Add a note", rest: 1000 };
+        tryCompare(offer, "endings", 1, 600);
+    }
+
+    function test_each_of_two_pages_has_a_button_for_its_bookmark_at_its_corner() {
+        const f = openMarked({}, { width: 1200, height: 800 }), page = f.page;
+        compare(page.ribbonRow.count, 0);
+        keyClick(Qt.Key_Right);
+        tryCompare(page.ribbonRow, "count", 2);
+        waitForPolish(testCase.Window.window);
+        const [left, right] = [page.ribbonRow.itemAt(0), page.ribbonRow.itemAt(1)];
+        compare(screenReader.read(right).name, "Bookmark page 3");
+        verify(left.x < 60 && right.x > 1100 && left.y >= page.topBar.height);
+        click(right);
+        tryVerify(() => f.kept.marks[3] !== undefined);
+        compare(f.kept.marks[2], undefined);
+        compare(right.label, "Remove the bookmark of page 3");
+        tryVerify(() => sign(page, 3) !== null);
+        click(right);
+        tryVerify(() => f.kept.marks[3] === undefined);
+        // At rest the corner belongs to the tap that turns.
+        const corner = page.mapFromItem(right, right.width / 2, right.height / 2);
+        page.resting = true;
+        const touch = touchEvent(page.stage);
+        touch.press(0, page.stage, corner.x, corner.y).commit();
+        touch.release(0, page.stage, corner.x, corner.y).commit();
+        compare(page.reader.shownText, "Pages 4 and 5 of 7");
+        verify(page.placedPages.every(placed => !placed.page.bookmarked));
+        // A mouse that has not moved since does nothing there either.
+        mouseMove(page, corner.x, corner.y);
+        page.resting = true;
+        mouseClick(page, corner.x, corner.y);
+        verify(page.placedPages.every(placed => !placed.page.bookmarked));
+        page.wake();
+        mouseClick(page, corner.x, corner.y);
+        tryVerify(() => page.placedPages[1].page.bookmarked === true);
+    }
+
+    function test_all_marks_are_copied_as_one_text() {
+        const f = openMarkedShell({ 2: "", 4: "A recipe" }), page = f.page;
+        page.openPanel("bookmarks");
+        tryCompare(page.panel.content.list, "count", 2);
+        compare(page.panel.content.copyButton.text, "Copy all");
+        click(page.panel.content.copyButton);
+        compare(clipboard(), "Harbour Weekly, 31 December 2026\n\nPage 2, bookmark\n\nPage 4, bookmark\nNote: A recipe");
+        compare(lastNotice(f.shell).toastText, "Copied");
+    }
+
+    function test_a_place_that_was_not_saved_is_told_at_the_edge_of_the_bar() {
+        const page = openMarked({}).page, problem = page.placeProblem;
+        verify(!problem.visible);
+        page.reader = Object.assign({}, page.reader, { placeProblem: "Your place could not be saved yet." });
+        verify(problem.visible);
+        compare(problem.text, "Your place could not be saved yet.");
+        compare(problem.x, 0);
+        verify(Math.abs(problem.y + problem.height - page.bottomBar.y) <= 1);
+    }
+
+    function test_a_note_that_was_not_saved_goes_with_its_issue_and_never_hides_a_newer_one() {
+        const note = openMarkedShell({ 1: "short" }).note;
+        const open = (issueId, text) => {
+            PageMarks.noteRequested({ kind: "bookmark", issueId: issueId, page: 1, note: text });
+            tryCompare(note, "opened", true);
+            return note.formItem.text;
+        };
+        const leave = typed => {
+            note.formItem.text = typed;
+            note.cancelButton.activate();
+            tryCompare(note, "visible", false);
+        };
+        open("winter", "short");
+        leave("longer");
+        compare(open("winter", "from the telephone"), "from the telephone");
+        leave("longer");
+        // The same page with the same note of another issue.
+        compare(open("spring", "from the telephone"), "from the telephone");
+        note.cancelButton.activate();
+        tryCompare(note, "visible", false);
     }
 
     function test_a_note_that_is_refused_stays_in_its_dialog() {
@@ -2214,7 +2466,7 @@ TestCase {
         f.shell.toggleShortcutsHelp();
         tryVerify(() => f.shell.shortcutsOverlay !== null);
         const group = f.shell.shortcutsOverlay.groups.find(entry => entry.title === "An open issue or book");
-        compare(group.entries.map(entry => entry.keys[0]), ["B", "O", "+", "Backspace", "Enter", "Shift+Arrow keys", "Ctrl+C", "F"]);
+        compare(group.entries.map(entry => entry.keys[0]), ["B", "O", "+", "Ctrl+F", "F3", "Backspace", "Enter", "Shift+Arrow keys", "Ctrl+Enter", "Ctrl+C", "F"]);
         f.shell.toggleShortcutsHelp();
     }
 
@@ -2341,6 +2593,281 @@ TestCase {
     function colourButton(page, color) { return findChild(page.highlightBar, "highlight-" + color); }
 
     function near(one, other) { return Math.abs(one - other) < 1; }
+
+    function test_a_double_click_fits_the_column_and_the_next_one_leads_back() {
+        const page = openWords().page;
+        const at = wordPoint(page, 1);
+        mouseDoubleClickSequence(page.stage, at.x, at.y);
+        // The words reach from a tenth to eight tenths of the page.
+        const width = page.reader.sheets.find(sheet => sheet.side === 0).width;
+        verify(Math.abs(width * 0.7 - 700 * 0.92) < 1, width);
+        wait(400);
+        mouseDoubleClickSequence(page.stage, 350, 400);
+        compare(page.reader.zoom, 1);
+    }
+
+    function test_the_words_of_a_page_are_read_as_text_in_its_place() {
+        const f = openWords([], { width: 700, height: 400 }), page = f.page, text = page.pageText;
+        verify(!text.visible);
+        openView(page);
+        mouseClick(page.viewPanel.textSwitch, 20, 10);
+        closeView(page);
+        tryCompare(text, "visible", true);
+        tryVerify(() => text.pages.count === 1 && text.pages.itemAt(0).modelData.paragraphs.length === 2);
+        compare(text.pages.itemAt(0).modelData.paragraphs, ["Marguerite Viby sang", "in the harbour"]);
+        verify(!page.rightButton.visible);
+        compare(Qt.colorEqual(text.color, "white"), true);
+        // Each page begins at its top, and the keys move the text before they turn.
+        keyClick(Qt.Key_Right);
+        compare(page.reader.page, 2);
+        tryCompare(text.flickable, "contentY", 0);
+        for (let press = 0; press < 20 && page.reader.page === 2; ++press) {
+            keyClick(Qt.Key_Space);
+            wait(150);
+        }
+        compare(page.reader.page, 3);
+        tryVerify(() => text.nextButton.visible);
+        click(text.nextButton);
+        compare(page.reader.page, 4);
+        verify(!page.resting, "a press on a button is none on the text");
+        text.previousButton.activate();
+        compare(page.reader.page, 3);
+        // A press on the text brings the controls or sends them away.
+        page.resting = false;
+        mouseClick(text, 350, 200);
+        verify(page.resting);
+        openView(page);
+        mouseClick(page.viewPanel.textSwitch, 20, 10);
+        closeView(page);
+        verify(!text.visible);
+        compare(page.reader.page, 3);
+    }
+
+    function test_a_finger_turns_the_text_at_its_edges_and_scrolls_it_elsewhere() {
+        const f = openWords([], { width: 700, height: 360 }), page = f.page, text = page.pageText;
+        page.act("readAsText", { on: true });
+        tryCompare(text, "visible", true);
+        const touch = touchEvent(text);
+        const tap = (x, y) => {
+            touch.press(0, text, x, y).commit();
+            touch.release(0, text, x, y).commit();
+        };
+        page.wake();
+        const start = page.reader.page;
+        tap(690, 180);
+        compare(page.reader.page, start + 1);
+        tap(10, 180);
+        compare(page.reader.page, start);
+        verify(!page.resting, "a tap that turns leaves the controls");
+        tap(350, 180);
+        verify(page.resting);
+        // Also where a bar would be.
+        tap(690, 20);
+        compare(page.reader.page, start + 1);
+        verify(page.resting);
+        tap(350, 350);
+        verify(!page.resting);
+
+        touch.press(0, text, 500, 180).commit();
+        for (const x of [470, 420, 350, 250]) { wait(16); touch.move(0, text, x, 180).commit(); }
+        compare(page.reader.page, start + 1);
+        wait(16);
+        touch.release(0, text, 250, 180).commit();
+        compare(page.reader.page, start + 2);
+
+        // Large letters, so that there is something to scroll.
+        page.chooseTextSize(300);
+        tryVerify(() => text.flickable.contentHeight > text.height + 60);
+        touch.press(0, text, 600, 300).commit();
+        for (const way of [20, 50, 90, 130]) { wait(16); touch.move(0, text, 600 - way, 300 - 2 * way).commit(); }
+        tryVerify(() => text.flickable.contentY > 20);
+        touch.release(0, text, 470, 40).commit();
+        wait(50);
+        compare(page.reader.page, start + 2);
+        page.chooseTextSize(100);
+    }
+
+    function test_the_text_of_a_page_has_the_size_of_the_books_in_the_panel() {
+        const page = openWords([], { width: 700, height: 800 }).page, panel = page.viewPanel;
+        page.act("readAsText", { on: true });
+        openView(page);
+        verify(!panel.fitOptions.visible);
+        compare(panel.textSizeSteps.heading, "Text size, 100\u00a0%");
+        const [larger, smaller, ordinary] = [0, 1, 2].map(index => panel.textSizeSteps.buttons.itemAt(index));
+        verify(!ordinary.enabled);
+        click(larger);
+        compare(panel.textSizeSteps.heading, "Text size, 110\u00a0%");
+        compare(page.reader.text.size, 19.8);
+        verify(ordinary.enabled && smaller.enabled);
+        closeView(page);
+        keyClick(Qt.Key_Minus);
+        compare(page.reader.text.size, 18);
+        // Escape leads back to the page before it leaves the issue.
+        keyClick(Qt.Key_Escape);
+        compare(page.reader.text, null);
+        openView(page);
+        verify(panel.fitOptions.visible && !panel.textSizeSteps.visible);
+    }
+
+    function test_escape_ends_the_zoom_before_it_leaves_the_issue() {
+        const f = openWords([], { width: 700, height: 800 }), page = f.page, route = f.router.route;
+        keyClick(Qt.Key_Equal);
+        verify(page.reader.zoom > 1);
+        keyClick(Qt.Key_Escape);
+        compare(page.reader.zoom, 1);
+        compare(f.router.route, route);
+        keyClick(Qt.Key_Escape);
+        verify(f.router.route !== route);
+    }
+
+    function test_the_page_field_has_both_numbers_of_a_pair_and_takes_one() {
+        const f = openReader({ "GET /api/reading/issues/winter": detail("winter") }, { width: 1200, height: 800 }), page = f.page, field = page.chooser.field;
+        const alone = field.width;
+        keyClick(Qt.Key_Right);
+        compare(field.text, "2–3");
+        compare(field.width, alone);
+        verify(field.input.contentWidth <= field.input.width - field.input.leftPadding - field.input.rightPadding, "both are in sight");
+        field.focusInput();
+        type("6");
+        keyClick(Qt.Key_Return);
+        compare(page.reader.shownText, "Pages 6 and 7 of 7");
+        compare(field.text, "6–7");
+    }
+
+    /** The reader with its pages one below the other. */
+    function openStrip(marks, size) {
+        const f = openWords(marks || [], size || { width: 700, height: 800 });
+        f.page.act("setView", { layout: "scroll" });
+        tryCompare(f.page.strip, "visible", true);
+        waitForPolish(testCase.Window.window);
+        return f;
+    }
+
+    function test_the_pages_scroll_under_the_wheel_and_the_core_follows() {
+        const page = openStrip().page, strip = page.strip, flick = strip.flickable;
+        compare(flick.contentWidth, 700);
+        const height = Math.round(700 * 297 / 210);
+        tryVerify(() => strip.sheets.count === 5);
+        compare(strip.sheets.itemAt(1).y, height + 8);
+        compare(page.stage.sheets.count, 0);
+        mouseMove(strip, 350, 400);
+        for (let notch = 0; notch < 8; ++notch) {
+            mouseWheel(strip, 350, 400, 0, -120);
+            wait(120);
+        }
+        tryVerify(() => flick.contentY > 400);
+        tryVerify(() => page.reader.scroll.top > 400 && Math.abs(page.reader.scroll.top - flick.contentY) < 1);
+        // The page in the middle is the one in the field.
+        tryVerify(() => page.reader.page === Math.floor((flick.contentY + 400) / (height + 8)) + 1);
+        compare(page.chooser.field.text, String(page.reader.page));
+        verify(page.reader.turned);
+    }
+
+    function test_a_key_and_a_jump_lead_the_strip() {
+        const page = openStrip().page, flick = page.strip.flickable;
+        const height = Math.round(700 * 297 / 210);
+        keyClick(Qt.Key_Space);
+        tryCompare(flick, "contentY", 680);
+        keyClick(Qt.Key_Down);
+        tryCompare(flick, "contentY", 880);
+        page.act("goTo", { page: 5 });
+        tryCompare(flick, "contentY", 4 * (height + 8));
+        verify(page.returnButton.visible || !!page.reader.returnLabel);
+        keyClick(Qt.Key_Equal);
+        tryCompare(flick, "contentWidth", 875);
+        keyClick(Qt.Key_0);
+        tryCompare(flick, "contentWidth", 700);
+    }
+
+    function test_a_finger_scrolls_the_strip_and_its_tap_is_one_for_the_controls() {
+        const page = openStrip().page, strip = page.strip, flick = strip.flickable;
+        const touch = touchEvent(strip);
+        touch.press(0, strip, 350, 600).commit();
+        for (const y of [590, 560, 500, 400, 300]) { wait(16); touch.move(0, strip, 350, y).commit(); }
+        tryVerify(() => flick.contentY > 150);
+        touch.release(0, strip, 350, 300).commit();
+        tryVerify(() => !flick.moving, 5000);
+        tryVerify(() => Math.abs(page.reader.scroll.top - flick.contentY) < 1);
+        // It selects nothing and is no swipe either.
+        compare(page.reader.selection, null);
+        page.wake();
+        wait(400);
+        touch.press(1, strip, 690, 400).commit();
+        touch.release(1, strip, 690, 400).commit();
+        tryCompare(page, "resting", true);
+        // A finger on a bar out of sight brings the bars, and presses none of their buttons.
+        const pressed = page.viewPanel.button;
+        touch.press(2, pressed, 10, 10).commit();
+        touch.release(2, pressed, 10, 10).commit();
+        tryCompare(page, "resting", false);
+        verify(!page.viewPanel.panel.visible);
+    }
+
+    function test_two_fingers_enlarge_the_strip() {
+        const page = openStrip().page, strip = page.strip;
+        const touch = touchEvent(strip);
+        // Up and down, which is the way that one finger scrolls.
+        touch.press(0, strip, 350, 350).commit();
+        wait(30);
+        touch.stationary(0).press(1, strip, 350, 450).commit();
+        for (const way of [25, 50, 75, 100]) {
+            wait(16);
+            touch.move(0, strip, 350, 350 - way).move(1, strip, 350, 450 + way).commit();
+        }
+        wait(16);
+        touch.release(0, strip, 350, 250).release(1, strip, 350, 550).commit();
+        tryVerify(() => page.reader.zoom > 2);
+        tryVerify(() => strip.flickable.contentWidth > 1400);
+    }
+
+    function test_words_are_selected_where_the_strip_stands() {
+        const page = openStrip([highlight("h1", 2, "green", "in the harbour", null, [[1000, 3600, 8000, 3900]])]).page, flick = page.strip.flickable;
+        flick.contentY = 200;
+        tryVerify(() => page.reader.scroll.top === 200);
+        const height = Math.round(700 * 297 / 210);
+        // The first word of the first page.
+        const y = 0.315 * height - 200;
+        tryVerify(() => page.ask("pointAt", { x: 140, y: y }).over === "word");
+        mouseMove(page.strip, 140, y);
+        mousePress(page.strip, 140, y);
+        mouseMove(page.strip, 250, y);
+        mouseMove(page.strip, 320, y);
+        mouseRelease(page.strip, 320, y);
+        tryCompare(page.highlightBar, "visible", true);
+        compare(page.ask("selectedText").text, "Marguerite Viby");
+        // The bar stands at the words.
+        verify(Math.abs(page.selectionPlace.y - (0.3 * height - 200)) < 2);
+    }
+
+    function test_the_passage_stands_above_the_field_of_its_note() {
+        const f = openWordsShell(), page = f.page;
+        selectWords(page, 0, 1);
+        mouseClick(page.highlightBar.noteButton);
+        tryCompare(f.note, "opened", true);
+        compare(f.note.formItem.passageText.text, "Marguerite Viby");
+        verify(f.note.formItem.passageText.visible);
+        verify(!f.note.dim, "the pages behind stay as they are");
+        f.note.cancelButton.activate();
+        tryCompare(f.note, "visible", false);
+    }
+
+    function test_the_selected_words_are_searched_from_their_bar() {
+        const f = openWords([], { width: 1200, height: 800 }, "", { "GET /api/reading/issues/winter/search": testCase.foundInWinter }), page = f.page;
+        selectWords(page, 0, 1);
+        compare(screenReader.read(page.highlightBar.searchButton).name, "Search this issue");
+        mouseClick(page.highlightBar.searchButton);
+        verify(!page.highlightBar.visible);
+        compare(page.panelTab, "search");
+        tryCompare(page.panel.content.field, "text", "Marguerite Viby");
+        compare(f.router.query.q, "Marguerite Viby");
+        compare(f.server.last("GET", "/api/reading/issues/winter/search").query.q, "Marguerite Viby");
+        // The chosen finds are filled and have a thicker line.
+        keyClick(Qt.Key_F3);
+        tryVerify(() => { const shown = shownPicture(page); return shown !== null && shown.words.finds.count === 1; });
+        const find = shownPicture(page).words.finds.itemAt(0);
+        tryVerify(() => find.fill.areas.length === 1);
+        compare(find.lines.itemAt(0).border.width, 3);
+    }
 
     function test_a_mouse_selects_words_and_copies_them() {
         const f = openWords(), page = f.page, words = shownPicture(page).words;

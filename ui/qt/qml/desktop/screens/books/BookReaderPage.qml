@@ -18,8 +18,6 @@ ReaderFrame {
     property var askedPlace: null
     /** What was searched when a result opened the book, or empty. */
     property string askedWords: ""
-    /** What is searched in it now. */
-    property string words: ""
     /** Whether the list of the finds is still to open. */
     property bool listsFinds: false
     /** What the core has reported. Without a browser view `reader` says why instead. */
@@ -28,6 +26,10 @@ ReaderFrame {
     readonly property string title: root.book ? root.book.title : "Reading"
     readonly property bool opens: root.reader.status === "opening" || root.reader.status === "preparing"
 
+    /** The page with the bookmark whose note is offered, or null. */
+    readonly property var offeredPage: root.reader.noteOffer ? (root.reader.pages || [])[root.reader.noteOffer.page] || null : null
+
+    readonly property alias ribbonRow: ribbonRow
     readonly property alias view: view
     readonly property alias placeSlider: placeRow
     readonly property alias note: note
@@ -48,7 +50,13 @@ ReaderFrame {
     canDownload: root.book !== null && root.book.canDownload === true
     downloading: BookDownloads.isRunning(root.book)
     viewPanel: viewPanel
+    // The strip has the lower row of narrow pages for itself.
     returnPlace: placeRow.backPlace
+    stripPlace: placeRow.endPlace
+    returnButton.visible: !!root.reader.returnLabel && (root.oneRow || !root.reader.findStrip)
+    noteOffer.signX: root.offeredPage ? root.ribbonAt(root.offeredPage) : 0
+    noteOffer.signY: root.offeredPage ? Math.max(root.offeredPage.top, root.topBar.height) : 0
+    noteOffer.atLeft: root.offeredPage ? root.offeredPage.ribbonAtLeft === true : false
     bottomHeight: !root.oneRow ? Math.max(topBar.height, 2 * placeRow.rowHeight + 20) : topBar.height
     noticeName: root.book ? root.book.title : ""
     busyText: "Opening the book…"
@@ -74,6 +82,8 @@ ReaderFrame {
     onColorChosen: color => PageMarks.colour(root.mark, color)
     onNoteRequested: PageMarks.noteRequested(root.mark)
     onRemoveRequested: PageMarks.remove(root.mark)
+    onSearched: if (root.router) root.writeRoute(root.router.query.section !== undefined ? root.askedPlace : null)
+    onOfferedNoteRequested: PageMarks.noteRequested(root.reader.noteOffer.mark)
 
     function readRoute() {
         const query = root.router ? root.router.query : {};
@@ -94,13 +104,6 @@ ReaderFrame {
         }
     }
 
-    /** Searches the book. The words are in its route too, so that Back and Forward come to them again. */
-    function find(words) {
-        root.words = words.trim();
-        root.act("find", { q: words });
-        if (root.router) root.writeRoute(root.router.query.section !== undefined ? root.askedPlace : null);
-    }
-
     /** Takes the place out of the route once the member has read on, so that Forward opens the book where they stopped. */
     function forgetAskedPlace() {
         if (root.reader.turned !== true || !root.router || root.router.query.section === undefined) return;
@@ -116,6 +119,26 @@ ReaderFrame {
     function openPlace(place) {
         root.act("goTo", { place: place });
         root.leavePanel();
+    }
+
+    function openFind(index) {
+        root.act("goToFind", { index: index });
+        root.leavePanel();
+    }
+
+    /** Where the ribbon of a page hangs, or would. */
+    function ribbonAt(page) { return page.left + (page.ribbonAtLeft ? 12 : page.width - 12 - 20); }
+
+    function copyMarks() {
+        const copied = root.ask("marksText");
+        DesktopClipboard.put(copied.text);
+        PageMarks.tell(copied.message);
+    }
+
+    /** Opens the next book in the place of this one, or the list of all books. */
+    function goOn(bookId) {
+        if (bookId.length > 0) root.router.replace(BookRoutes.reader(bookId));
+        else root.router.navigate(BookRoutes.home);
     }
 
     function show(state) {
@@ -156,7 +179,7 @@ ReaderFrame {
             name: root.bookId.length > 0 ? "books.reader" : ""
             parameters: Object.assign({
                 bookId: root.bookId, address: view.address, q: root.askedWords, simpleFont: view.simpleFont,
-                systemTextSize: Math.round(DesktopTheme.textScale * 100)
+                typefaces: view.typefaces, enlarges: true, systemTextSize: Math.round(DesktopTheme.textScale * 100)
             }, root.askedPlace ? { place: root.askedPlace } : {})
             // Another book or place gets a reader of its own, and the engine is there already.
             onWatchBegan: {
@@ -224,8 +247,7 @@ ReaderFrame {
             model: (root.reader.pages || []).filter(page => page.bookmarked)
             delegate: BookmarkSign {
                 required property var modelData
-                readonly property int inset: 12
-                x: modelData.left + (modelData.ribbonAtLeft ? inset : modelData.width - inset - width)
+                x: root.ribbonAt(modelData)
                 y: Math.max(modelData.top, root.resting ? 0 : root.topBar.height)
             }
         }
@@ -287,12 +309,35 @@ ReaderFrame {
         }
     }
 
+    ribbonButtons: Repeater {
+        id: ribbonRow
+        readonly property var ribbons: (root.reader.pages || []).length === 2 ? root.reader.pages : []
+        model: ribbonRow.ribbons.length
+        delegate: RibbonButton {
+            required property int index
+            readonly property var page: ribbonRow.ribbons[index] || ({ left: 0, top: 0, width: 0 })
+            objectName: "bookRibbon-" + index
+            x: root.ribbonAt(page) - (width - 20) / 2
+            y: Math.max(page.top, root.topBar.height)
+            label: page.bookmarkLabel || ""
+            on: page.bookmarked === true
+            // The button in the upper bar is about the page that the pages hold on to.
+            repeated: index === (root.reader.bookmark?.page ?? 0)
+            pressable: !root.resting
+            onClicked: {
+                PageMarks.switchBookmark({ page: index });
+                root.giveKeysBack();
+            }
+        }
+    }
+
     placeBar: BookPlaceBar {
         id: placeRow
         anchors.fill: parent
         reader: root.reader
         narrow: !root.oneRow
         hasBack: !!root.reader.returnLabel
+        hasStrip: !!root.reader.findStrip
         backWidth: root.returnButton.width
         onNameAsked: share => placeRow.draggedText = root.ask("nameShare", { share: share }).text || ""
         onShareChosen: share => {
@@ -300,6 +345,8 @@ ReaderFrame {
             root.giveKeysBack();
         }
         onMoveRequested: by => root.act("goTo", { by: by })
+        onBookChosen: bookId => root.goOn(bookId)
+        onOfferVanished: root.focusInitial()
     }
 
     overlays: [
@@ -436,6 +483,7 @@ ReaderFrame {
             client: root.client
             bookId: root.bookId
             onChosen: mark => root.openPlace(mark.place)
+            onCopyRequested: root.copyMarks()
         }
     }
 
@@ -444,12 +492,13 @@ ReaderFrame {
         ReaderSearch {
             readonly property var found: Object.assign({ words: "", loading: false, failed: false, message: "", finds: [] }, searchWatch.state)
             // The core tells its words a moment later than the page knows them.
+            client: root.client
             search: Object.assign({}, found, { searchable: true, words: root.words })
             finds: found.finds
             placeholder: "Words in the book"
             loadingText: "Searching the book…"
-            onSubmitted: words => root.find(words)
-            onChosen: find => root.openPlace(find.place)
+            onSubmitted: words => root.enterSearch(words)
+            onChosen: find => root.openFind(find.index)
         }
     }
 }

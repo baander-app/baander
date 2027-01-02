@@ -16,8 +16,10 @@ set(BAANDER_QT_FONT_FILES
     NotoSansJP.woff2
     NotoSansKR.woff2
 )
+# The typefaces of simple text in books. The book view alone loads them.
+file(GLOB BAANDER_QT_READING_FONTS CONFIGURE_DEPENDS RELATIVE "${BAANDER_QT_FONTS_DIR}" "${BAANDER_QT_FONTS_DIR}/reading/*.woff2")
 set(BAANDER_QT_FONT_PATHS "")
-foreach(font IN LISTS BAANDER_QT_FONT_FILES)
+foreach(font IN LISTS BAANDER_QT_FONT_FILES BAANDER_QT_READING_FONTS ITEMS reading/typefaces.css)
     set(font_path "${BAANDER_QT_FONTS_DIR}/${font}")
     set_source_files_properties("${font_path}" PROPERTIES QT_RESOURCE_ALIAS "${font}")
     list(APPEND BAANDER_QT_FONT_PATHS "${font_path}")

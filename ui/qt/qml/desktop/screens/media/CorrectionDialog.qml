@@ -20,6 +20,8 @@ DesktopPopup {
     property bool saving: false
     property string refusal: ""
     property Component form: null
+    /** Nothing darkens what is behind it. */
+    property bool leavesPages: false
     /** The form has two columns. */
     property bool wide: false
     /** How high a list in the form may be, so that the buttons stay in sight in a low window. */
@@ -41,6 +43,7 @@ DesktopPopup {
     y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
     padding: 20
     modal: true
+    dim: !root.leavesPages
     focus: true
     closePolicy: root.saving ? Popup.NoAutoClose : Popup.CloseOnEscape
     background: Rectangle {

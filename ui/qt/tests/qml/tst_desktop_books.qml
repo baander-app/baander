@@ -510,10 +510,11 @@ TestCase {
         compare(page.bookmarkButton.tooltip, "Remove the bookmark");
         keyClick(Qt.Key_B);
         tryCompare(page.ribbons, "count", 0);
-        tryVerify(() => testCase.notices.length === 2);
-        compare(testCase.notices.map(notice => notice.actionText), ["Add a note", "Undo"]);
+        // A new bookmark has no notice, because its note is offered beside it.
+        tryVerify(() => testCase.notices.length === 1);
+        compare(testCase.notices[0].actionText, "Undo");
         compare(f.server.calls("PUT", "/api/books/fyr/bookmarks/2/200").length, 1);
-        testCase.notices[1].action();
+        testCase.notices[0].action();
         tryCompare(page.ribbons, "count", 1);
     }
 
@@ -668,6 +669,127 @@ TestCase {
         page.parent.width = 900;
         tryVerify(() => commands("look").length > 0);
         compare(commands("look")[commands("look").length - 1].look.roomBelow, undefined);
+    }
+
+    function test_the_finds_of_a_book_follow_each_other_in_the_place_of_the_minutes() {
+        const second = Object.assign({}, testCase.found, { words: [[1610, 1618]] });
+        const f = openReader({ "GET /api/books/fyr/search": paged([testCase.found, second]) }), page = f.page, strip = page.findStrip;
+        page.takesSearch();
+        type("blinkede");
+        keyClick(Qt.Key_Return);
+        tryCompare(strip, "visible", true);
+        compare(strip.count.text, "2 finds");
+        verify(!page.placeSlider.timeText.visible);
+        keyClick(Qt.Key_F3);
+        tryVerify(() => commands("go").length === 1);
+        compare(commands("go")[0].to, { section: 2, character: 1110 });
+        const marked = commands("finds")[commands("finds").length - 1].finds;
+        compare(marked.map(find => find.chosen === true), [true, false]);
+        see("jump", 2, 1100, 1500);
+        compare(strip.count.text, "1 of 2");
+        page.closePanel();
+        // In narrow pages the strip has the lower row but for the share.
+        page.parent.width = 390;
+        waitForPolish(testCase.Window.window);
+        verify(!page.returnButton.visible && !page.placeSlider.chapterText.visible && page.placeSlider.shareText.visible);
+        verify(page.mapFromItem(strip, strip.width, 0).x <= page.mapFromItem(page.placeSlider.shareText, 0, 0).x);
+        click(strip.endButton);
+        tryCompare(strip, "visible", false);
+        verify(page.returnButton.visible);
+    }
+
+    function test_the_selected_words_of_a_book_are_searched_from_their_bar() {
+        const f = openReader({ "GET /api/books/fyr/search": paged([testCase.found]) }), page = f.page;
+        testCase.engine.pages.tell({ type: "selection", selected: { section: 2, start: 1110, end: 1118, text: "blinkede", box: { left: 400, top: 300, width: 90, height: 24 },
+            hand: "mouse", settled: true, asked: false, around: { before: "", after: "" } } });
+        tryCompare(page.highlightBar, "visible", true);
+        waitForPolish(testCase.Window.window);
+        compare(screenReader.read(page.highlightBar.searchButton).name, "Search this book");
+        mouseClick(page.highlightBar.searchButton);
+        compare(page.panelTab, "search");
+        tryCompare(page.panel.content.field, "text", "blinkede");
+        tryCompare(page.findStrip, "visible", true);
+        compare(f.router.query.q, "blinkede");
+    }
+
+    function test_the_end_of_a_book_leads_to_the_next_one_in_its_place() {
+        const f = openReader({ "GET /api/books": paged([book(), book({ publicId: "ferry", title: "Færgen" })]), "GET /api/books/ferry": { ok: false, status: 404, data: null, error: "" } });
+        const page = f.page, offer = page.placeSlider.wayOnButton;
+        verify(!offer.visible);
+        see("turn", 3, 500, 1000);
+        tryCompare(offer, "visible", true);
+        compare(offer.text, "Next book: Færgen");
+        verify(!page.placeSlider.timeText.visible);
+        const length = f.router.historyLength;
+        click(offer);
+        compare(f.router.path, "/reading/books/ferry/read");
+        compare(f.router.historyLength, length);
+    }
+
+    function test_the_end_of_a_book_without_a_next_one_leads_to_all_books() {
+        const f = openReader({ "GET /api/books": paged([book()]) }), page = f.page;
+        see("turn", 3, 500, 1000);
+        tryCompare(page.placeSlider.wayOnButton, "visible", true);
+        compare(page.placeSlider.wayOnButton.text, "All books");
+        click(page.placeSlider.wayOnButton);
+        compare(f.router.path, "/reading/books");
+    }
+
+    function test_what_is_enlarged_has_a_way_back_and_no_bars() {
+        const page = openReader().page;
+        compare(commands("open")[0].enlarges, true);
+        testCase.engine.pages.tell({ type: "enlarged", part: "picture" });
+        tryCompare(page.shrinkButton, "visible", true);
+        compare(page.shrinkButton.text, "Back to the page");
+        verify(!page.controls.visible);
+        click(page.shrinkButton);
+        tryVerify(() => commands("key").some(command => command.key === "Escape"));
+        testCase.engine.pages.tell({ type: "enlarged", part: null });
+        tryCompare(page.shrinkButton, "visible", false);
+        verify(page.controls.visible);
+        // Escape does the same, and leaves the book open.
+        testCase.engine.pages.tell({ type: "enlarged", part: "table" });
+        tryCompare(page.shrinkButton, "visible", true);
+        const before = commands("key").length;
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => commands("key").length === before + 1);
+        verify(page.reading);
+    }
+
+    function test_each_of_two_pages_of_a_book_has_a_button_for_its_bookmark() {
+        const made = { publicId: "b9", kind: "bookmark", section: 2, start: 450, end: null, text: null, color: null, note: null, chapter: "Nordvejen", progress: 0.36 };
+        const f = openReader({ "PUT /api/books/fyr/bookmarks/2/450": made }, null, "", 2), page = f.page;
+        compare(page.ribbonRow.count, 2);
+        const [left, right] = [page.ribbonRow.itemAt(0), page.ribbonRow.itemAt(1)];
+        compare(screenReader.read(right).name, "Bookmark the right page");
+        verify(left.x < right.x);
+        click(right);
+        tryCompare(right, "label", "Remove the bookmark of the right page");
+        tryCompare(page.noteOffer, "visible", true);
+        // Towards the middle of its page.
+        verify(page.noteOffer.x + page.noteOffer.width <= right.x + 12);
+        see("turn", 2, 800, 1200);
+        verify(!page.noteOffer.visible);
+        compare(page.ribbonRow.count, 0);
+    }
+
+    function test_simple_text_has_three_typefaces_whose_files_the_book_view_gets() {
+        const page = openReader().page, view = page.viewPanel;
+        const rules = testCase.engine.pages.fontRules();
+        verify(rules.includes("Literata Variable") && rules.includes("url(fonts/reading/literata-latin-wght-normal.woff2)"));
+        openView(page);
+        verify(!view.typefaceOptions.visible);
+        mouseClick(view.simpleSwitch.control);
+        tryCompare(view.typefaceOptions, "visible", true);
+        compare(view.typefaceOptions.model.map(choice => choice.label), ["Sans-serif", "Serif", "Easy to read"]);
+        waitForPolish(testCase.Window.window);
+        mouseClick(view.typefaceOptions.buttons.itemAt(2));
+        const look = () => commands("look")[commands("look").length - 1].look;
+        tryVerify(() => look().simpleFont.startsWith("\"Atkinson Hyperlegible Next Variable\", \"Geist\""));
+        compare(look().simpleSpacing, { letters: 0.05, words: 0.18 });
+        view.typefaceOptions.chosen("sans");
+        view.simpleSwitch.switched(false);
+        view.panel.close();
     }
 
     function test_a_link_out_of_the_book_is_asked_about() {

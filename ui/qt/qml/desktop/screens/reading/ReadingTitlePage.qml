@@ -27,6 +27,7 @@ FocusScope {
     readonly property alias issues: issuesRead
     readonly property alias years: years
     readonly property alias header: header
+    readonly property alias continueButton: continueButton
     readonly property alias favoriteButton: favoriteButton
     readonly property alias moreButton: moreButton
     readonly property alias titleMenu: titleMenu
@@ -95,6 +96,14 @@ FocusScope {
         parameters: ({ publicationId: root.publicationId, order: root.view?.order, unread: root.view?.unread, dates: SystemDates.words })
     }
 
+    // The issue that the member read last, for a title of which one was begun.
+    ClientWatch {
+        id: begunWatch
+        client: root.client
+        name: root.publication ? "reading.begunIssue" : ""
+        parameters: ({ publicationId: root.publicationId, startedCount: root.publication ? root.publication.startedCount : 0, dates: SystemDates.words })
+    }
+
     Connections {
         target: root.router
         ignoreUnknownSignals: true
@@ -137,6 +146,16 @@ FocusScope {
                         if (!root.publication) return;
                         const at = header.mapToItem(moreButton, x, y);
                         titleMenu.openAt(moreButton, at.x, at.y);
+                    }
+
+                    DesktopButton {
+                        id: continueButton
+                        objectName: "titleContinue"
+                        readonly property var offer: begunWatch.state && begunWatch.state.value ? begunWatch.state.value.offer || null : null
+                        visible: continueButton.offer !== null
+                        text: continueButton.offer !== null ? continueButton.offer.text : ""
+                        variant: "primary"
+                        onClicked: root.router.navigate(ReadingRoutes.issue(continueButton.offer.issueId))
                     }
 
                     DesktopButton {

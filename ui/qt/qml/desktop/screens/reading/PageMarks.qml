@@ -25,7 +25,7 @@ QtObject {
     /** The shell opens the note of this mark. */
     signal noteRequested(var mark)
 
-    /** A colour alone has no words to say. */
+    /** A colour alone has no words to say, and a new bookmark offers its note beside its ribbon. */
     function tell(text, actionText, action) {
         if (!text) return;
         DesktopToasts.dismiss(root.notice);
@@ -36,18 +36,16 @@ QtObject {
 
     function setBookmark(issueId, page) {
         root.actions.call("reading.setBookmark", { issueId: issueId, page: page }, answer => {
-            if (!answer.ok) return DesktopToasts.refused(answer);
-            root.tell(answer.value.message, "Add a note", () => root.noteRequested({ kind: "bookmark", issueId: issueId, page: page, note: "" }));
+            if (!answer.ok) DesktopToasts.refused(answer);
         });
     }
 
-    /** Sets a bookmark in the open book, or takes those in sight away. */
-    function switchBookmark() {
-        root.actions.call("books.switchBookmark", {}, answer => {
+    /** Sets a bookmark in the open book, or takes those of the page away. `which` has the number of a page in sight, or nothing for that of the upper bar. */
+    function switchBookmark(which) {
+        root.actions.call("books.switchBookmark", which || {}, answer => {
             if (!answer.ok) return DesktopToasts.refused(answer);
-            const { message, mark, restore } = answer.value;
-            if (mark) root.tell(message, mark.noteText, () => root.noteRequested(mark));
-            else root.tell(message, "Undo", () => root.bringBack(restore));
+            const { message, restore } = answer.value;
+            if (restore) root.tell(message, "Undo", () => root.bringBack(restore));
         });
     }
 

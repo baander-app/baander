@@ -7,14 +7,17 @@ Rectangle {
     /** The word, as shares of the parent. */
     property var box: ({ left: 0, top: 0, width: 0, height: 0 })
     property color edge
+    /** Somebody has stepped to it. */
+    property bool chosen: false
+    readonly property int line: root.chosen ? 3 : 2
 
-    x: root.box.left * parent.width - 2
-    y: root.box.top * parent.height - 2
-    width: root.box.width * parent.width + 4
-    height: root.box.height * parent.height + 4
+    x: root.box.left * parent.width - root.line
+    y: root.box.top * parent.height - root.line
+    width: root.box.width * parent.width + 2 * root.line
+    height: root.box.height * parent.height + 2 * root.line
     radius: 3
     color: "transparent"
-    border.width: 2
+    border.width: root.line
 
     Rectangle {
         anchors.fill: parent

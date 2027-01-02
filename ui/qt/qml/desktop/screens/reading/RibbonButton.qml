@@ -1,0 +1,52 @@
+import QtQuick
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+/** Sets or removes the bookmark of one of two pages at its own corner. A page that has one shows its ribbon itself. */
+FocusScope {
+    id: root
+    property string label: ""
+    property bool on: false
+    /** The upper bar has a button for the same page, which is enough for the keys and for a screen reader. */
+    property bool repeated: false
+    /** Whether a press counts. While the bars rest, the corner belongs to the tap that turns. */
+    property bool pressable: true
+
+    readonly property alias sign: sign
+
+    signal clicked()
+
+    width: 44
+    height: 44
+    activeFocusOnTab: !root.repeated
+
+    Accessible.role: Accessible.Button
+    Accessible.name: root.label
+    Accessible.ignored: root.repeated
+    Accessible.onPressAction: root.clicked()
+
+    BookmarkSign {
+        id: sign
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: !root.on
+        faint: true
+        lit: mouse.containsMouse
+    }
+
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        enabled: root.pressable
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.clicked()
+    }
+
+    DesktopFocusRing {}
+
+    Keys.onPressed: event => {
+        if (!DesktopKeys.presses(event)) return;
+        root.clicked();
+        event.accepted = true;
+    }
+}

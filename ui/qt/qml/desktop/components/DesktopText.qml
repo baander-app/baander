@@ -8,6 +8,8 @@ Text {
     property QtObject typeRole: DesktopTheme.text.body
     /** Role's weight; set `fontWeight` to override without changing the role. */
     property int fontWeight: root.typeRole.weight
+    /** The size in which the member reads running text, whose lines stand as far apart as in a book, or 0 for the size of the role. */
+    property real readingSize: 0
     /** Render this text in the mono family while keeping the role's size and weight. */
     property bool mono: false
     /**
@@ -20,7 +22,11 @@ Text {
     /** The title of a page or of a part of it, by which a screen reader moves through the page. */
     property bool heading: false
     readonly property bool monoFont: root.typeRole.mono || root.mono
-    readonly property var scriptRules: Typography.textRules(root.text, root.typeRole, DesktopTheme.font, root.mono)
+    readonly property var shownRole: root.readingSize <= 0 ? root.typeRole : ({
+        size: root.readingSize, lineHeight: 1.6, weight: root.typeRole.weight, letterSpacing: root.typeRole.letterSpacing,
+        capitalization: root.typeRole.capitalization, mono: root.typeRole.mono
+    })
+    readonly property var scriptRules: Typography.textRules(root.text, root.shownRole, DesktopTheme.font, root.mono)
     readonly property string family: root.scriptRules.family
 
     color: DesktopTheme.color.foreground

@@ -1027,7 +1027,7 @@ TEST_CASE_FIXTURE(Searched, "the same words once more lead to the next find, and
     CHECK(act("books.enterSearch", R"({"q": "storm "})").value["stepped"] == Json(true));
     CHECK(chosen() == std::vector<std::int64_t>{250});
     select(220, 260, "Det  blæste\\nfra nord");
-    act("books.findSelected");
+    CHECK(act("books.findSelected").value["words"] == Json("Det blæste fra nord"));
     CHECK(asked("GET /api/books/fyr/search?limit=100&page=1&q=Det%20bl%C3%A6ste%20fra%20nord").isOpen());
     CHECK(reader->value()["selection"].isNull());
     CHECK(command("select")["passage"].isNull());

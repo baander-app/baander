@@ -33,8 +33,13 @@ StagePoint middle(const StagePoint &a, const StagePoint &b)
 
 } // namespace
 
-ReaderHands::ReaderHands(Loop &loop, std::function<ReaderPages &()> pages, std::function<HandsOnWords *()> words)
-    : loop_(loop), pages_(std::move(pages)), words_(std::move(words)), tapWait_(loop, [this] { tapped(); }), holdWait_(loop, [this] { hold(); })
+ReaderHands::ReaderHands(Loop &loop, std::function<ReaderPages &()> pages, std::function<HandsOnWords *()> words, std::function<bool()> isText)
+    : loop_(loop)
+    , pages_(std::move(pages))
+    , words_(std::move(words))
+    , isText_(std::move(isText))
+    , tapWait_(loop, [this] { tapped(); })
+    , holdWait_(loop, [this] { hold(); })
 {
 }
 
@@ -62,6 +67,10 @@ void ReaderHands::down(std::int64_t id, const StagePoint &at, bool isMouse)
         if (!isMouse) holdWait_.start(kHold);
     } else if (fingers_.size() == 2) {
         if (gesture_.kind == Kind::Select) words()->endSelecting();
+        if (isText()) {
+            gesture_ = {};
+            return;
+        }
         const StagePoint &first = fingers_[0].at;
         gesture_ = {
             .kind = Kind::Pinch,
@@ -91,6 +100,7 @@ ReaderHands::Gesture ReaderHands::dragged(const Gesture &press, const StagePoint
     if (!press.isMouse && pages_().isScrolled()) return {};
     const SheetRoom room = pages_().room();
     const bool sideways = std::abs(at.x - press.start.x) > std::abs(at.y - press.start.y);
+    if (isText()) return {.kind = sideways && !press.isMouse ? Kind::Swipe : Kind::None, .start = press.start};
     const bool roomAhead = at.x < press.start.x ? room.right : room.left;
     if (!press.isMouse && sideways && !roomAhead) return {.kind = Kind::Swipe, .start = press.start};
     return {.kind = room.any() ? Kind::Move : Kind::None, .start = press.start};
@@ -122,7 +132,9 @@ void ReaderHands::follow(const StagePoint &at, milliseconds time)
     case Kind::Swipe:
         std::erase_if(gesture_.trail, [time](const Moment &moment) { return time - moment.time >= kFlickWindow; });
         gesture_.trail.push_back({.at = at, .time = time});
-        return pages.swipeBy(at.x - gesture_.start.x);
+        // Text stays where it is until the finger has left it.
+        if (!isText()) pages.swipeBy(at.x - gesture_.start.x);
+        return;
     case Kind::Select: return words()->selectTo(at);
     case Kind::None:
     case Kind::Press: return;
@@ -148,6 +160,7 @@ void ReaderHands::up(std::int64_t id, const StagePoint &at, milliseconds time)
     if (ended.kind != Kind::Swipe) return;
     const Moment &first = ended.trail.front();
     const auto took = static_cast<double>((time - first.time).count());
+    pages_().swipeBy(at.x - ended.start.x);
     pages_().releaseSwipe(took > 0 ? (at.x - first.at.x) / took : 0);
 }
 
@@ -163,6 +176,10 @@ void ReaderHands::cancelled(std::int64_t id)
 void ReaderHands::tap(const StagePoint &at, milliseconds time, const Gesture &press)
 {
     tapWait_.stop();
+    if (isText()) {
+        if (press.isMouse || press.hasRested || !pages_().turnAtEdge(at)) tapped();
+        return;
+    }
     if (words() != nullptr && words()->tapAt(at)) {
         lastTap_.reset();
         return;
@@ -185,6 +202,7 @@ void ReaderHands::tap(const StagePoint &at, milliseconds time, const Gesture &pr
 
 void ReaderHands::wheel(const StagePoint &at, double right, double down, bool zooms, std::optional<milliseconds> time)
 {
+    if (isText()) return;
     ReaderPages &pages = pages_();
     if (zooms) return pages.zoomBy(std::exp(-std::clamp(down, -kWheelNotch, kWheelNotch) * kWheelZoom), at);
     if (pages.isScrolled()) return pages.scrollBy({.x = right, .y = down});

@@ -342,6 +342,7 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `issue`, `busy` | the row of an issue, or null; whether it is being read |
 | `message`, `mayRetry` | why there are no pages, and whether asking again makes sense |
 | `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64`, which also says what is bookmarked |
+| `pageText` | what the page field shows while nobody types in it: `20`, or `20–21` for a pair |
 | `before`, `after` | whether there is something to turn to |
 | `direction`, `rightToLeft` | `leftToRight` or `rightToLeft`, as the member reads the title, and whether it is the second |
 | `leftTurn`, `rightTurn` | what the button at the left and at the right does: the `step` for `reading.turn`, its `label`, `Next page` or `Previous page`, and whether it is `possible` |
@@ -357,7 +358,7 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `layout`, `fit`, `paper`, `panel` | the view that the member chose with `reading.setView`. They are there in every status |
 | `zoomText` | `156 %` while a page is enlarged, otherwise empty. `viewHeadings.fit` is `Size, 156 %` then, and an app shows no entry of `fit` as chosen. Each of them leads back, the chosen one too |
 | `offersText`, `text` | whether the words can be read in the place of the pages with `reading.readAsText`; and null, or those words, see below |
-| `viewChoices`, `viewHeadings` | the entries for `layout`, `fit` and `paper`, each with `value` and `label`, and the word above each. Where the member can choose the `direction` of the title, its entries are there too, for `reading.setDirection`. `fit` has none in the layout `scroll` |
+| `viewChoices`, `viewHeadings` | the entries for `layout`, `fit` and `paper`, each with `value` and `label`, and the word above each. Where the member can choose the `direction` of the title, its entries are there too, for `reading.setDirection`. `fit` has none in the layout `scroll` and while text is read |
 | `noteLimit` | how many characters a note may have |
 | `selection`, `wordCursor`, `barAsked` | what is selected on the pages, whether the word cursor of the keyboard is there, and how many presses of Enter have asked for the bar over the selection, see below |
 | `highlightColors` | the colors of a highlight in the order of the bar, each with `value` and `label` |
@@ -403,6 +404,14 @@ points, which the member chose for books, `pages` with the `title`, `Page 12`, t
 are none for each, and a `message` for pages without words. A turn passes over a page without words, and a jump stays at it.
 The app scrolls the text and begins each page at its top. It tells `reading.press` whether the text stands at its start or
 its end: the answer says by which share of the window the text moves, or the page has turned.
+
+`text` also has what the group of its size shows, as `books.reader` has it: `sizeHeading`, `Text size, 110 %`, and `sizeSteps`.
+`books.setView` with their `size` changes it, for the books too, and so do the keys `zoomIn`, `zoomOut` and `zoomReset`.
+
+`reading.touch` means the text as long as it is there. A tap of a finger at an edge turns, as on the pages, and a sideways swipe
+turns when the finger leaves, without a movement before. Every other tap counts in `taps` at once, one of a mouse included. The
+page behind the text stays as it is. The app passes on the finger from the beginning, and a `cancel` as soon as the text
+scrolls with it.
 
 The core holds the pictures of the shown pages, two before them and four after them, and the small ones that are there. It
 forgets all others. The server draws one page after the other and counts every request as a reader who waits, so the core asks
@@ -931,7 +940,7 @@ again after a failure.
 | `books.retrySections` | | |
 | `books.find` | `q` | |
 | `books.enterSearch` | `q`, as somebody sends it from the field. The same words as before lead to the next find | within the call whether it `stepped` to one |
-| `books.findSelected` | | nothing. It searches for the selected words and ends the selection |
+| `books.findSelected` | | within the call the `words`. It searches for what is selected, in one line, and ends the selection |
 | `books.stepFind` | `step`, 1 or -1 | within the call whether it `stepped` to a find |
 | `books.goToFind` | the `index` of a find | |
 | `books.marksText` | | within the call all marks as one `text` to copy and a `message` |
@@ -967,7 +976,7 @@ again after a failure.
 | `reading.goToFind` | the `page` of a find | |
 | `reading.endNoteOffer` | | |
 | `reading.goBack` | | |
-| `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`, which move within a page that is larger than the area and turn at its edge; `enter` and `escape` for the words of the pages, and `extends`, as with Shift, to select; and `atStart` and `atEnd` of the text that is read in the place of the pages | whether the key was `taken`, and `textBy`, the share of its window that this text moves by |
+| `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`, which move within a page that is larger than the area and turn at its edge; `enter` for the words of the pages, and `extends`, as with Shift, to select; `escape`, also for the Back of the system, which ends what is selected, then the text in the place of the pages, and then the zoom of a page. Once it is not `taken`, it leaves the issue; and `atStart` and `atEnd` of the text that is read in the place of the pages | whether the key was `taken`, and `textBy`, the share of its window that this text moves by |
 | `reading.shiftPairs` | | |
 | `reading.setDirection` | `direction` by the values in `reading.reader`, for the title of the open issue | It fails with `invalid_view` for a value that is no choice |
 | `reading.zoom` | `factor`, and the point `x`, `y` that stays where it is | |
@@ -975,7 +984,7 @@ again after a failure.
 | `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down` in points, of which a notch has 100, whether it `zooms`, as with Ctrl, and the `time` of the event in milliseconds, or none for now | |
 | `reading.retryPage` | `page` | |
 | `reading.retryShown` | | |
-| `reading.setView`, `reading.switchFit` | any of `layout`, `fit`, `paper` and `panel` by the values in `reading.reader`; nothing for the other fit | nothing. It works without an open issue, and fails with `invalid_view` for a value that is no choice |
+| `reading.setView`, `reading.switchFit` | any of `layout`, `fit`, `paper` and `panel` by the values in `reading.reader`; nothing for the other fit, which text in the place of the pages does not have | nothing. It works without an open issue, and fails with `invalid_view` for a value that is no choice |
 | `reading.setBookmark` | `issueId`, `page`, and `note` when it is to change. An empty note goes, and without the parameter it stays | `page` and `message`, a sentence for a notice |
 | `reading.removeMark` | `issueId`, and `page` for a bookmark or `markId` or `key` for either. `note` is the one that the row has, for an issue that is not open | `page`, `message`, and `restore`, the parameters with which `reading.restoreMark` brings the mark back |
 | `reading.changeMark` | `issueId`, `markId` or `key`, and `color`, `note` or both. What is missing stays | `page` and `message`, which is empty for a color |
@@ -989,7 +998,7 @@ again after a failure.
 | `reading.overviewSight` | `first` and `last`, the pages in sight, both inclusive, or 0 for none | nothing: `reading.overview` shows what follows |
 | `reading.find` | `q`, what the person looks for in the open issue. An empty text ends the search | nothing: `reading.readerSearch` shows what follows |
 | `reading.enterSearch` | `q`, as somebody sends it from the field. The same words as before lead to the next page with finds | within the call whether it `stepped` to one |
-| `reading.findSelected` | | nothing. It searches for the selected words and ends the selection |
+| `reading.findSelected` | | within the call the `words`. It searches for what is selected, in one line, and ends the selection |
 | `reading.stepFind` | `step`, 1 or -1 | within the call whether it `stepped` to a page |
 | `reading.marksText` | | within the call all marks of the issue as one `text` to copy and a `message` |
 | `reading.picture` | `issueId`, `page`, and `width` as the state has it | the bytes of the picture with their media type, within the call. It fails with `not_possible` once the page is out of reach |

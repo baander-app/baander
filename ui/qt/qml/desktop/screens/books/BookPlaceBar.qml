@@ -6,7 +6,8 @@ import Baander.Desktop.Components
  * Where the member is in a book: the chapter, the slider over the whole book, the share, and the minutes that are left in the
  * chapter. While the slider is dragged a label at its thumb names the place, and the pages follow when it is let go. Above
  * narrow pages the slider has a row of its own over the words. The way back stands before the chapter, and takes its place and
- * that of the minutes there.
+ * that of the minutes there. What leads through the finds of a search, and after it what the end of the book leads to, have the
+ * place of the minutes.
  */
 Item {
     id: root
@@ -14,6 +15,10 @@ Item {
     property var reader: ({})
     property bool narrow: false
     property bool hasBack: false
+    /** Whether a search has finds, whose strip stands at the end. Narrow pages have the lower row for it. */
+    property bool hasStrip: false
+    /** `wayOn` of the reader, or null while something else has its place. */
+    readonly property var wayOn: root.hasStrip || root.narrow && root.hasBack ? null : root.reader.wayOn || null
     property real backWidth: 0
     /** The share under the slider while it is dragged, or -1. */
     property real dragged: -1
@@ -35,10 +40,16 @@ Item {
     readonly property alias chapterText: chapter
     readonly property alias shareText: share
     readonly property alias timeText: time
+    readonly property alias endPlace: endPlace
+    readonly property alias wayOnButton: wayOnButton
 
     /** Asks the client core for the name of a share of the book, which it answers with `draggedText`. */
     signal nameAsked(real share)
     signal shareChosen(real share)
+    /** Leads to the next book, or for an empty id to all of them. */
+    signal bookChosen(string bookId)
+    /** The button for that has gone while it had the keys. */
+    signal offerVanished()
     /** A key moves by this share, and past the pages in sight in any case. */
     signal moveRequested(real by)
 
@@ -71,7 +82,7 @@ Item {
         x: chapter.start
         y: root.narrow ? root.lowerTop + (root.height - root.lowerTop - height) / 2 : (root.height - height) / 2
         width: Math.max(0, root.wordsWidth - chapter.start)
-        visible: !root.narrow || !root.hasBack
+        visible: !root.narrow || !root.hasBack && !root.hasStrip && root.wayOn === null
         text: root.reader.chapterText || ""
         typeRole: DesktopTheme.text.bodySm
     }
@@ -118,10 +129,30 @@ Item {
         objectName: "bookTimeLeft"
         anchors.right: parent.right
         y: chapter.y + chapter.height / 2 - height / 2
-        visible: text.length > 0 && (!root.narrow || !root.hasBack)
+        visible: text.length > 0 && !root.hasStrip && root.wayOn === null && (!root.narrow || !root.hasBack)
         text: root.reader.timeLeftText || ""
         typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.mutedForeground
+    }
+
+    Item {
+        id: endPlace
+        x: root.narrow ? 0 : root.width - width
+        y: root.narrow ? root.lowerTop : 0
+        width: root.narrow ? Math.max(0, share.x - 16) : root.endWidth
+        height: root.height - y
+
+        ReaderOffer {
+            id: wayOnButton
+            objectName: "bookWayOn"
+            anchors.verticalCenter: parent.verticalCenter
+            x: root.narrow ? 0 : parent.width - width
+            visible: root.wayOn !== null
+            room: parent.width
+            text: root.wayOn === null ? "" : root.wayOn.name ? root.wayOn.label + ": " + root.wayOn.name : root.wayOn.label
+            onClicked: root.bookChosen(root.wayOn.bookId)
+            onVanished: root.offerVanished()
+        }
     }
 
     /** Stands above the thumb, and inside of the slider at its ends. */

@@ -169,6 +169,21 @@ QString bundledTextFamilies()
     return families.join(QStringLiteral(", "));
 }
 
+QByteArray readingFontRules(const QByteArray &folder)
+{
+    QFile rules(resourcePath(QStringLiteral("reading/typefaces.css")));
+    if (!rules.open(QIODevice::ReadOnly)) return {};
+    return rules.readAll().replace("url(", "url(" + folder + "reading/");
+}
+
+QVariantMap readingTypefaces()
+{
+    return {
+        { QStringLiteral("serif"), QStringLiteral("\"Literata Variable\"") },
+        { QStringLiteral("readable"), QStringLiteral("\"Atkinson Hyperlegible Next Variable\"") },
+    };
+}
+
 bool bundledFontResourceExists(const QString &fileName)
 {
     return QFile::exists(resourcePath(fileName));

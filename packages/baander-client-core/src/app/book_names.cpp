@@ -382,7 +382,7 @@ void addReader(Registry &names, const Shared &books, Loop &loop)
         const std::string words = searchedPassage(reader.selectedText());
         reader.clearSelection();
         if (!words.empty()) find(reader, words);
-        return Json();
+        return Json::object({{"words", words}});
     });
     ask("books.stepFind", [](BookReader &reader, const Json &given) {
         return Json::object({{"stepped", reader.stepFind(given["step"].integer(1) < 0 ? -1 : 1)}});

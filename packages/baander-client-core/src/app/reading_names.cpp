@@ -600,6 +600,8 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         return NamedReply{};
     });
     names.addAction("reading.switchFit", [reading](const NamedCall &) {
+        // The text in the place of the pages has a size of its own, which the member would not see change.
+        if (const auto reader = reading->reader.lock(); reader && reader->isAsText()) return NamedReply{};
         reading->views.choose(Json::object({{"fit", reading->views.chosen().fit == PageFit::Page ? "width" : "page"}}));
         return NamedReply{};
     });
@@ -613,7 +615,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
     });
     act("reading.shiftPairs", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.shiftPairs(); }); });
     act("reading.zoom", [](IssueReader &reader, const Json &given) {
-        reader.change([factor = given["factor"].number(1), at = pointOf(given)](ReaderPages &pages) { pages.zoomBy(factor, at); });
+        reader.zoomBy(given["factor"].number(1), pointOf(given));
     });
     act("reading.touch", [](IssueReader &reader, const Json &given) {
         reader.touch([&given](ReaderHands &hands) { touch(hands, given); });
@@ -652,7 +654,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         const std::string words = searchedPassage(reader.selection()->text());
         reader.select([](ReaderSelection &selection) { selection.clear(); });
         if (!words.empty()) find(reader, words);
-        return Json();
+        return Json::object({{"words", words}});
     });
     ask("reading.stepFind", [](IssueReader &reader, const Json &given) {
         return Json::object({{"stepped", reader.stepFind(given["step"].integer(1) < 0 ? -1 : 1)}});

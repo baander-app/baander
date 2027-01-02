@@ -19,6 +19,9 @@ FocusScope {
     readonly property var inputRules: Typography.inputRules(DesktopTheme.text.body)
     readonly property real inputLineHeight: Typography.inputLineHeight
 
+    /** Ctrl+Enter, where Enter alone begins a new line. */
+    signal submitted()
+
     implicitWidth: 260
     implicitHeight: column.implicitHeight
     activeFocusOnTab: true
@@ -87,7 +90,12 @@ FocusScope {
                 Keys.onTabPressed: root.leave(true)
                 Keys.onBacktabPressed: root.leave(false)
 
-                Keys.onPressed: event => textMenu.openByKey(event)
+                Keys.onPressed: event => {
+                    const submits = (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier;
+                    if (!submits) return textMenu.openByKey(event);
+                    event.accepted = true;
+                    if (!event.isAutoRepeat) root.submitted();
+                }
                 ContextMenu.menu: null
                 ContextMenu.onRequested: position => textMenu.openAt(position)
                 DesktopTextMenu {

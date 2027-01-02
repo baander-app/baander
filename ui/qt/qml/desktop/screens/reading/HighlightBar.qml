@@ -12,6 +12,8 @@ FocusScope {
     property var selection: null
     /** The colours with their names, in their order. */
     property var colors: []
+    /** What the button for the search says, or empty without one. */
+    property string searchText: ""
     /** The paper of the page, whose colours the buttons show. */
     property string paper: ""
     /** The selected words in the coordinates of the parent. */
@@ -27,11 +29,13 @@ FocusScope {
     readonly property alias colorButtons: colorButtons
     readonly property alias noteButton: noteButton
     readonly property alias removeButton: removeButton
+    readonly property alias searchButton: searchButton
     readonly property alias problem: problem
 
     signal copyRequested()
     signal colorChosen(string color)
     signal noteRequested()
+    signal searchRequested()
     signal removeRequested()
     /** It has gone while it had the keys. */
     signal vanished()
@@ -126,6 +130,16 @@ FocusScope {
                 variant: "ghost"
                 enabled: root.problemText.length === 0
                 onClicked: root.noteRequested()
+            }
+
+            DesktopIconButton {
+                id: searchButton
+                objectName: "highlightSearch"
+                visible: root.searchText.length > 0
+                iconName: "search"
+                tooltip: root.searchText
+                variant: "ghost"
+                onClicked: root.searchRequested()
             }
 
             DesktopIconButton {

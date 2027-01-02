@@ -50,13 +50,18 @@ public:
  * key of that side does. Two fingers zoom, a mouse moves the page, and a double tap fits the column of text under it to the
  * stage, zooms into a picture, and leads back. The wheel moves a page that is larger than the stage, turns one that is not, and
  * zooms with Ctrl. A mouse that is pressed on a word selects, and so does a finger that rests on one. Pages that scroll are
- * moved by the app under a finger, and by this under a mouse or the wheel. Points are those of the stage, and `time` is the time of the event on any clock.
+ * moved by the app under a finger, and by this under a mouse or the wheel.
+ *
+ * On text that is read in the place of the pages a finger only turns, by a tap at an edge or a swipe, and every other tap
+ * counts at once. The app scrolls the text, and takes the finger away for it.
+ *
+ * Points are those of the stage, and `time` is the time of the event on any clock.
  */
 class ReaderHands
 {
 public:
-    /** `pages` answers with the pages that are open and `words` with what is on them, or with null. Both outlive this. */
-    ReaderHands(Loop &loop, std::function<ReaderPages &()> pages, std::function<HandsOnWords *()> words = {});
+    /** `pages` answers with the pages that are open, `words` with what is on them, or with null, and `isText` whether text has their place. */
+    ReaderHands(Loop &loop, std::function<ReaderPages &()> pages, std::function<HandsOnWords *()> words = {}, std::function<bool()> isText = {});
 
     /** A finger or the left button of a mouse goes down. Each finger has its own id. */
     void down(std::int64_t id, const StagePoint &at, bool isMouse);
@@ -112,10 +117,12 @@ private:
     void tap(const StagePoint &at, milliseconds time, const Gesture &press);
     void hold();
     HandsOnWords *words() const { return words_ ? words_() : nullptr; }
+    bool isText() const { return isText_ && isText_(); }
 
     Loop &loop_;
     std::function<ReaderPages &()> pages_;
     std::function<HandsOnWords *()> words_;
+    std::function<bool()> isText_;
     std::vector<Finger> fingers_;
     Gesture gesture_;
     WheelTurns wheelTurns_;

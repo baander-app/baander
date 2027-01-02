@@ -40,6 +40,13 @@ void tellProblem(Json &place, const std::string &failure, const Spread &pages)
     place.set("retryLabel", mayRetry ? retry : std::string());
 }
 
+/** What the page field shows: one number, or those of a pair. */
+std::string pageNumbers(const Spread &pages)
+{
+    const std::string first = std::to_string(pages.front());
+    return pages.size() > 1 ? first + "–" + std::to_string(pages.back()) : first;
+}
+
 /** What a screen reader calls a page. */
 std::string pageLabel(int page, bool bookmarked)
 {
@@ -66,7 +73,8 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingP
     , opening_(std::move(opening))
     , pictures_(loop, api, issueId_)
     , words_(loop, api, issueId_)
-    , hands_(loop, [this]() -> ReaderPages & { return *pages_; }, [this]() -> HandsOnWords * { return selection_ && isForWords() ? &*selection_ : nullptr; })
+    , hands_(loop, [this]() -> ReaderPages & { return *pages_; },
+             [this]() -> HandsOnWords * { return selection_ && isForWords() && !isAsText_ ? &*selection_ : nullptr; }, [this] { return isAsText_; })
     , look_(loop, [this] { change([](ReaderPages &pages) { pages.stay(); }); })
     , search_(loop, api, issueId_)
     , schedule_(loop, live, [this] { lookForText(); })
@@ -319,6 +327,7 @@ void IssueReader::readAsText(bool on)
 {
     if (!pages_ || (on && !offersText()) || isAsText_ == on) return;
     isAsText_ = on;
+    hands_.reset();
     pages_->forgetTurn();
     selection_->clear();
     followView();
@@ -342,6 +351,10 @@ IssueReader::Pressed IssueReader::pressInText(std::string_view key, const TextEd
         pages_->turn(step);
         return Pressed{.isTaken = true};
     };
+    const auto enlarge = [this](int step) {
+        bookViews_.choose(Json::object({{"size", nextBookSize(bookViews_.chosen(), step)}}));
+        return Pressed{.isTaken = true};
+    };
     const int toRight = pages_->isRightToLeft() ? -1 : 1;
     switch (*known) {
     case ReaderKey::Right: return turn(toRight);
@@ -352,11 +365,19 @@ IssueReader::Pressed IssueReader::pressInText(std::string_view key, const TextEd
     case ReaderKey::PageUp: return edges.atStart ? turn(-1) : Pressed{.isTaken = true, .textBy = -kPageStep};
     case ReaderKey::Home:
     case ReaderKey::End: pages_->press(*known); return {.isTaken = true};
-    case ReaderKey::ZoomIn:
-    case ReaderKey::ZoomOut:
-    case ReaderKey::ZoomReset: return {};
+    case ReaderKey::ZoomIn: return enlarge(1);
+    case ReaderKey::ZoomOut: return enlarge(-1);
+    case ReaderKey::ZoomReset: return enlarge(0);
     }
     return {};
+}
+
+bool IssueReader::stepOut()
+{
+    if (isAsText_) readAsText(false);
+    else if (pages_->zoomPercent() != 100) pages_->endZoom();
+    else return false;
+    return true;
 }
 
 void IssueReader::offerNote(int page)
@@ -393,6 +414,11 @@ void IssueReader::touch(const std::function<void(ReaderHands &hands)> &touch)
     show();
 }
 
+void IssueReader::zoomBy(double factor, const StagePoint &at)
+{
+    if (!isAsText_) change([factor, &at](ReaderPages &pages) { pages.zoomBy(factor, at); });
+}
+
 void IssueReader::select(const std::function<void(ReaderSelection &selection)> &change)
 {
     if (selection_) change(*selection_);
@@ -402,18 +428,19 @@ void IssueReader::select(const std::function<void(ReaderSelection &selection)> &
 IssueReader::Pressed IssueReader::press(std::string_view key, bool selects, const TextEdges &edges)
 {
     if (!selection_) return {};
-    if (isAsText_) {
-        const Pressed pressed = selects ? Pressed() : pressInText(key, edges);
-        show();
-        return pressed;
-    }
-    const auto forWords = isForWords() ? wordKeyOf(key) : std::nullopt;
-    const auto forPages = readerKeyOf(key);
-    const bool isTaken = forWords && selection_->press(*forWords, selects);
-    // A key that selects never turns a page.
-    if (!isTaken && forPages && !selects) pages_->press(*forPages);
+    const auto pressed = [&]() -> Pressed {
+        const auto forWords = isForWords() && !isAsText_ ? wordKeyOf(key) : std::nullopt;
+        if (forWords && selection_->press(*forWords, selects)) return {.isTaken = true};
+        // A key that selects never turns a page.
+        if (selects) return {};
+        if (key == "escape") return {.isTaken = stepOut()};
+        if (isAsText_) return pressInText(key, edges);
+        const auto forPages = readerKeyOf(key);
+        if (forPages) pages_->press(*forPages);
+        return {.isTaken = forPages.has_value()};
+    }();
     show();
-    return {.isTaken = isTaken || (forPages && !selects)};
+    return pressed;
 }
 
 void IssueReader::retryPage(int page)
@@ -600,6 +627,8 @@ Json IssueReader::textPages(const Spread &shown) const
     const bool isEmpty = std::ranges::all_of(shown, [this](int page) { return words_.state(page) == PageWords::State::Ready && words_.text(page).words.empty(); });
     return Json::object({
         {"size", textPixels(bookViews_.chosen())},
+        {"sizeHeading", bookViewHeadings(bookViews_.chosen())["size"]},
+        {"sizeSteps", bookSizeSteps(bookViews_.chosen())},
         {"pages", std::move(pages)},
         {"message", !isEmpty ? "" : shown.size() > 1 ? "These pages have no words." : "This page has no words."},
     });
@@ -731,7 +760,9 @@ Json IssueReader::state() const
     state.set("pageCount", pages_->pageCount());
     state.set("page", pages_->page());
     // Of pages that scroll the one in the middle is named.
-    state.set("shownText", shownText(pages_->isScrolled() ? Spread{pages_->page()} : around.shown));
+    const Spread named = pages_->isScrolled() ? Spread{pages_->page()} : around.shown;
+    state.set("pageText", pageNumbers(named));
+    state.set("shownText", shownText(named));
     state.set("bookmark", bookmarkState());
     const auto message = [](const ReaderSelection::Message &said) { return Json::object({{"count", said.count}, {"text", said.text}}); };
     state.set("selection", selection_->state());
@@ -755,12 +786,11 @@ Json IssueReader::state() const
     state.set("shifted", pages_->isShifted());
     state.set("twoPages", pages_->showsTwoPages());
     state.set("zoom", pages_->view().zoom);
-    const long percent = std::lround(pages_->view().zoom * 100);
-    const std::string zoomed = percent == 100 ? std::string() : std::to_string(percent) + "\u00a0%";
+    const std::string zoomed = pages_->zoomPercent() == 100 ? std::string() : std::to_string(pages_->zoomPercent()) + "\u00a0%";
     state.set("zoomText", zoomed);
     if (!zoomed.empty()) state.member("viewHeadings").set("fit", "Size, " + zoomed);
-    // Pages that scroll have one size.
-    if (layout() == PageLayout::Scroll) state.member("viewChoices").remove("fit");
+    // Pages that scroll have one size, and text has its own.
+    if (layout() == PageLayout::Scroll || isAsText_) state.member("viewChoices").remove("fit");
     state.set("offersText", offersText());
     state.set("text", isAsText_ ? textPages(around.shown) : Json());
     state.set("findStrip", findStripState());

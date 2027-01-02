@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QPointer>
 #include <QQuickItem>
+#include <QVariantMap>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <memory>
@@ -27,9 +28,10 @@ class BookView : public QQuickItem, private books::ViewHost
     Q_PROPERTY(QColor pageColor READ pageColor WRITE setPageColor NOTIFY pageColorChanged)
     /** Why there is no view, for the member. Empty while there is one. */
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
-    /** The `address` and the `simpleFont` that the reader of the client core is opened with. */
+    /** The `address`, the `simpleFont` and the `typefaces` that the reader of the client core is opened with. */
     Q_PROPERTY(QString address READ address CONSTANT)
     Q_PROPERTY(QString simpleFont READ simpleFont CONSTANT)
+    Q_PROPERTY(QVariantMap typefaces READ typefaces CONSTANT)
 
 public:
     explicit BookView(QQuickItem *parent = nullptr);
@@ -42,6 +44,7 @@ public:
     QString problem() const { return problem_; }
     static QString address();
     static QString simpleFont();
+    static QVariantMap typefaces();
 
     /** Makes the view, also after the module was missing. */
     Q_INVOKABLE void start();

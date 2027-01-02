@@ -52,7 +52,8 @@ struct ReadingFixture : LiveDataFixture
     {
         const auto favorites = std::make_shared<Favorites>(clock.loop, api);
         addFavoriteNames(names, clock.loop, api, live, favorites);
-        addReadingNames(names, clock.loop, member, live, storage, log, favorites, addReaderNames(names, clock.loop, member, storage, log));
+        habits = addReaderNames(names, clock.loop, member, storage, log);
+        addReadingNames(names, clock.loop, member, live, storage, log, favorites, habits);
     }
 
     struct Watch
@@ -213,6 +214,7 @@ struct ReadingFixture : LiveDataFixture
     SignedInMember member{api};
     FakeStorage storage;
     FakeLog log;
+    std::shared_ptr<ReaderHabits> habits;
     Registry names;
     std::vector<Connection> calls;
     std::vector<NamedOutcome> answers;

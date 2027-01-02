@@ -90,8 +90,16 @@ Item {
             id: find
             readonly property var boxes: JSON.parse(model.json).boxes
             readonly property alias lines: outlines
+            readonly property alias fill: fill
 
             anchors.fill: parent
+
+            MarkedArea {
+                id: fill
+                anchors.fill: parent
+                boxes: root.page.findsChosen === true ? find.boxes : []
+                color: Qt.alpha(root.ink.find, 0.2)
+            }
 
             Repeater {
                 id: outlines
@@ -100,6 +108,7 @@ Item {
                 delegate: MarkOutline {
                     required property var modelData
                     box: modelData
+                    chosen: root.page.findsChosen === true
                     border.color: root.ink.find
                     edge: root.ink.edge
                 }

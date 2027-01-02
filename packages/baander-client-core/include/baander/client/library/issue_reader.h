@@ -78,6 +78,8 @@ public:
     void change(const std::function<void(ReaderPages &pages)> &change);
     /** Passes on what a hand does. */
     void touch(const std::function<void(ReaderHands &hands)> &touch);
+    /** Zooms at a point of the stage, unless text has the place of the pages. */
+    void zoomBy(double factor, const StagePoint &at);
     /** Changes what is selected, and shows what comes of it. Nothing happens before the pages are there. */
     void select(const std::function<void(ReaderSelection &selection)> &change);
     /** The selection on the pages, or null before they are there. */
@@ -95,7 +97,11 @@ public:
         bool atStart = false;
         bool atEnd = false;
     };
-    /** A key by its name, for the words where they take it and for the pages or their text otherwise. */
+    /**
+     * A key by its name, for the words where they take it and for the pages or their text otherwise. `escape`, which an app also
+     * calls for the Back of its system, ends what is selected, then leads from the text to the pages and from an enlarged page to
+     * the fitted one. It means nothing further, so the app leaves the reader then.
+     */
     Pressed press(std::string_view key, bool selects, const TextEdges &edges);
     /** Jumps to a page, and brings a highlight on it into sight. */
     void goTo(int page, std::string mark);
@@ -112,6 +118,7 @@ public:
     void goToFind(int page);
     /** Shows the words of the pages in the place of the pages. */
     void readAsText(bool on);
+    bool isAsText() const { return isAsText_; }
     /** Offers the note of a bookmark that was just set, until its page goes out of sight. */
     void offerNote(int page);
     /** The overview shows the pages from `first` to `last`, or none of them for 0. */
@@ -180,6 +187,8 @@ private:
     /** Turns on from pages without words, such as advertisements, when a turn of the text has come to them. */
     void passOver();
     Pressed pressInText(std::string_view key, const TextEdges &edges);
+    /** Leads back from the text or an enlarged page, and tells whether it was there. */
+    bool stepOut();
     FoundPlaces foundPages(const std::vector<int> &pages) const;
     /** The page with finds that somebody has stepped to, or 0. */
     int chosenPage() const;

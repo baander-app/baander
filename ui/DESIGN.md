@@ -866,7 +866,7 @@ bar, on Android with the system's media controls. Every client uses the values b
   side and the line under the finger in the middle; the next one leads back. On a picture, in a comic, and while the
   words are on their way it leads to 250 %. The zoom stays when the
   page turns. Escape leads back to the page that fits before it leaves the issue, and for a finger "Back to the page"
-  stands above the lower bar, also while the bars are away.
+  stands above the lower bar, also while the bars are away. Android's Back does the same, and ends a selection before.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
   global shortcuts while the reader is open.
@@ -956,7 +956,7 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   why.
 - Of two pages side by side each has its own ribbon while the bars are shown, and only its outline where no bookmark is:
   1.5px in `foreground` with an edge in `background`, so that it shows on white and on black. A press
-  there, over 44px, sets or removes the bookmark of that page. At rest the corner belongs to the tap that turns.
+  there, over 44px and on Android over 48 dp, sets or removes the bookmark of that page. At rest the corner belongs to the tap that turns.
 - A press on a ribbon with writing removes nothing. It opens the note, also on a page that stands alone, and the dialog has
   "Remove the bookmark" at the other end of its buttons.
 - A new bookmark offers "Add a note" beside its ribbon, towards the middle of the page, for eight seconds or until the
@@ -969,7 +969,7 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 - Words that were typed and not saved stay as long as the reader is open. The note opens with them, says "These words are
   not saved yet." and offers "Discard them". The page Bookmarks keeps them as well.
 - "Copy all" above the list puts all marks into the clipboard as one text: the title, and each mark with its place, its
-  passage and its note.
+  passage and its note. On Android "Share" beside it gives the same text to another app.
 
 #### Words and highlights
 
@@ -1233,7 +1233,7 @@ The panel View has other choices for a book, in this order. They count for all b
   and in scripts that space between letters tears apart. Lines that the publisher stretches over the whole width begin at
   one edge there, since the wider spaces would tear them into gaps, and words stay whole but in columns narrower than 14
   times the size of the text. What a face lacks, such as Japanese, comes from the fonts of the language. The files of a
-  face load when it is chosen. The desktop app has all of them, too. The Android app has a switch for simple text and Geist alone so far.
+  face load when it is chosen.
 - The inverted paper turns the page and leaves pictures alone, on a white ground where they are transparent. A picture
   that stands in a line of text, such as a letter or a sign, turns with the text. Warm and Dimmed take in the pictures.
 - There is no zoom.

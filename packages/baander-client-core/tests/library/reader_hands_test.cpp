@@ -70,7 +70,10 @@ struct Fixture
     SampleWords words;
     /** Whether the hands know of the words. */
     bool hasWords = false;
-    ReaderHands hands{clock.loop, [this]() -> ReaderPages & { return pages; }, [this]() -> HandsOnWords * { return hasWords ? &words : nullptr; }};
+    /** Whether text has the place of the pages. */
+    bool isText = false;
+    ReaderHands hands{clock.loop, [this]() -> ReaderPages & { return pages; }, [this]() -> HandsOnWords * { return hasWords ? &words : nullptr; },
+                      [this] { return isText; }};
     milliseconds time{0};
     int taps = 0;
     int holds = 0;
@@ -452,6 +455,77 @@ TEST_CASE_FIXTURE(Fixture, "the app scrolls the strip under a finger, and the ha
     hands.wheel({.x = 300, .y = 400}, 0, 100, false);
     CHECK(pages.scroll().top == before.top + 100);
     CHECK(pages.scroll().orders == before.orders + 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "on text a tap at an edge turns, and every other one counts at once")
+{
+    isText = true;
+    tap({.x = 590, .y = 400});
+    CHECK(pages.page() == 4);
+    tap({.x = 70, .y = 400});
+    CHECK(pages.page() == 3);
+    CHECK(taps == 0);
+    tap({.x = 300, .y = 400});
+    CHECK(taps == 1);
+    time += 100ms;
+    tap({.x = 300, .y = 400});
+    CHECK(taps == 2);
+    CHECK(pages.view().zoom == 1);
+    tap({.x = 590, .y = 400}, true);
+    CHECK(taps == 3);
+    pages.jumpTo(7);
+    tap({.x = 590, .y = 400});
+    CHECK(taps == 4);
+    hands.down(1, {.x = 70, .y = 400}, false);
+    clock.advance(500ms);
+    hands.up(1, {.x = 70, .y = 400}, time);
+    CHECK(taps == 5);
+    CHECK(pages.page() == 7);
+    clock.advance(1s);
+    CHECK(taps == 5);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a tap at the edge of text turns where an enlarged page behind it would move")
+{
+    pages.zoomBy(2, {.x = 300, .y = 400});
+    isText = true;
+    tap({.x = 590, .y = 400});
+    CHECK(pages.page() == 4);
+    pages.setRightToLeft(true);
+    tap({.x = 590, .y = 400});
+    CHECK(pages.page() == 3);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a swipe turns text when the finger leaves it, and nothing else moves the page behind it")
+{
+    pages.zoomBy(2, {.x = 300, .y = 400});
+    isText = true;
+    const auto before = pages.standing();
+    hands.down(1, {.x = 500, .y = 400}, false);
+    hands.moved(1, {.x = 300, .y = 410}, 10ms);
+    CHECK(pages.swipe() == 0);
+    SUBCASE("the app scrolls with the finger") { hands.cancelled(1); }
+    SUBCASE("with a second finger")
+    {
+        hands.down(2, {.x = 100, .y = 400}, false);
+        hands.moved(2, {.x = 20, .y = 400}, 20ms);
+        hands.up(2, {.x = 20, .y = 400}, 30ms);
+        hands.moved(1, {.x = 100, .y = 400}, 40ms);
+        hands.up(1, {.x = 100, .y = 400}, 50ms);
+    }
+    SUBCASE("to the left")
+    {
+        hands.up(1, {.x = 200, .y = 410}, 20ms);
+        CHECK(pages.page() == 4);
+        return;
+    }
+    drag({.x = 300, .y = 600}, {.x = 310, .y = 200}, 5);
+    drag({.x = 500, .y = 400}, {.x = 100, .y = 400}, 5, true);
+    hands.wheel({.x = 300, .y = 400}, 0, 100, false, 1s);
+    hands.wheel({.x = 300, .y = 400}, 0, -100, true, 2s);
+    CHECK(pages.page() == 3);
+    CHECK(pages.standing().view == before.view);
+    CHECK(taps == 0);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a tap at the edge of pages that scroll is one for the controls")

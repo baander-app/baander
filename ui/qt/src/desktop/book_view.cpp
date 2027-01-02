@@ -73,6 +73,8 @@ QString BookView::address() { return QLatin1String(books::kFilesAddress); }
 
 QString BookView::simpleFont() { return typography::bundledTextFamilies(); }
 
+QVariantMap BookView::typefaces() { return typography::readingTypefaces(); }
+
 void BookView::setClient(QObject *client)
 {
     if (client_ == client) return;
@@ -176,7 +178,7 @@ std::function<void()> BookView::fetch(const QString &path, std::shared_ptr<books
 
 QByteArray BookView::fontRules() const
 {
-    return typography::bundledFontRules("fonts/");
+    return typography::bundledFontRules("fonts/") + typography::readingFontRules("fonts/");
 }
 
 void BookView::giveUp()

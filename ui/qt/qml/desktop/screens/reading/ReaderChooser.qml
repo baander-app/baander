@@ -7,6 +7,10 @@ Row {
     id: root
     property int page: 1
     property int pageCount: 1
+    /** What the field shows while nobody types in it, which are both numbers of a pair. */
+    property string pageText: ""
+    /** Whether two pages can stand side by side, for which the field keeps its width. */
+    property bool hasPairs: false
     /** What is shown, in words. */
     property string shownText: ""
     property bool rightToLeft: false
@@ -17,6 +21,8 @@ Row {
 
     /** What stands before the slider. Its place is kept free, so that the slider keeps its length under a pointer. */
     property real before: 0
+    /** What stands behind the page field. */
+    property real after: 0
 
     readonly property alias slider: slider
     readonly property alias field: field
@@ -44,7 +50,7 @@ Row {
         id: slider
         objectName: "readerSlider"
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(0, root.width - numbers.width - root.spacing - (root.before > 0 ? root.before + root.spacing : 0))
+        width: Math.max(0, root.width - numbers.width - root.spacing - (root.before > 0 ? root.before + root.spacing : 0) - (root.after > 0 ? root.after + root.spacing : 0))
         visible: root.pageCount > 1
         mirrored: root.rightToLeft
         accessibleName: "Page"
@@ -68,7 +74,7 @@ Row {
             id: field
             objectName: "readerPageField"
             anchors.verticalCenter: parent.verticalCenter
-            width: DesktopTheme.scaled(56)
+            width: Math.max(DesktopTheme.scaled(56), Math.ceil(widest.advanceWidth) + field.input.leftPadding + field.input.rightPadding + 4)
             accessibleName: "Page number"
             inputMethodHints: Qt.ImhDigitsOnly
             onAccepted: {
@@ -84,10 +90,17 @@ Row {
                 root.done();
             }
 
+            TextMetrics {
+                id: widest
+                readonly property string number: "0".repeat(String(root.pageCount).length)
+                font: field.input.font
+                text: root.hasPairs ? widest.number + "–" + widest.number : widest.number
+            }
+
             Binding {
                 target: field
                 property: "text"
-                value: String(root.current)
+                value: root.dragged > 0 || root.pageText.length === 0 ? String(root.current) : root.pageText
                 when: root.typed.length === 0
                 restoreMode: Binding.RestoreNone
             }
