@@ -197,7 +197,8 @@ test.describe('a page that is one picture', () => {
     }))
     await expect(page.getByText('Billedet kunne ikke hentes.')).toHaveCount(2)
     await expect(page.getByRole('button', { name: 'Prøv igen, Sneen om natten' })).toHaveCount(2)
-    expect(await reader.next('pictures')).toMatchObject({ failed: 2 })
+    // Each of them stands in a frame of its own, and can be told a moment after the other.
+    await expect.poll(async () => (await reader.events('pictures')).at(-1)).toMatchObject({ failed: 2 })
     find()
     await reader.send({ type: 'retry' })
     await expect(retry(page)).toHaveCount(0)
