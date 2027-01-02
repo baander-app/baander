@@ -14,7 +14,6 @@ const Skip = styled.a`
   border-radius: var(--radius-md);
   background-color: var(--color-card);
   color: var(--color-card-foreground);
-  font-weight: 500;
   text-decoration: none;
   outline: 2px solid var(--color-ring);
   outline-offset: 2px;

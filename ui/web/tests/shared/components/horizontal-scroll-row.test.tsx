@@ -47,7 +47,12 @@ function renderRow(contentWidth: number) {
     resized.forEach(tell => tell())
   })
 
-  return { frame: row.parentElement!, scrollTo, resize }
+  const addEntries = (scrollWidth: number) => act(async () => {
+    size.scrollWidth = scrollWidth
+    row.append(document.createElement('button'))
+  })
+
+  return { frame: row.parentElement!, scrollTo, resize, addEntries }
 }
 
 const point = (element: Element, pointerType: string) => fireEvent.pointerEnter(element, { pointerType })
@@ -85,6 +90,14 @@ it('has no arrow for a row that fits, and one on each side that hides something'
   expect(arrows()).toEqual(['right'])
   fireEvent.pointerLeave(frame)
   expect(arrows()).toEqual([])
+})
+
+it('gets its arrow when more entries come under a mouse that rests', async () => {
+  const { frame, addEntries } = renderRow(WIDTH)
+  point(frame, 'mouse')
+  expect(arrows()).toEqual([])
+  await addEntries(2500)
+  expect(arrows()).toEqual(['right'])
 })
 
 it('has none for a finger', () => {

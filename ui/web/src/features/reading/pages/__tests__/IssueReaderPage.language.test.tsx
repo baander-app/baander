@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import { ISSUE, ISSUE_PATH, readerHarness } from '../../__tests__/reader-harness'
+import userEvent from './moving-hand'
 
 const reader = readerHarness()
 

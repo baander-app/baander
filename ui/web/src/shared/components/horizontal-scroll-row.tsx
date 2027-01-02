@@ -89,10 +89,14 @@ export function HorizontalScrollRow({ ref, ...props }: ComponentProps<'div'>) {
     // It tells the first size at once, and another one when the panel beside the page opens under the mouse.
     const sizes = new ResizeObserver(look)
     sizes.observe(element)
+    // Entries that come or go change what the row hides, but neither its own size nor where it stands.
+    const entries = new MutationObserver(look)
+    entries.observe(element, { childList: true, subtree: true, attributeFilter: ['style'] })
     element.addEventListener('scroll', look, { passive: true })
 
     return () => {
       sizes.disconnect()
+      entries.disconnect()
       element.removeEventListener('scroll', look)
     }
   }, [isUnderMouse])
