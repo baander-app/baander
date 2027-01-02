@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.25)
 
+# The oldest macOS the client runs on, which Info.plist names too. docker/ffmpeg/build-qt-media-native.py has it for the
+# media libraries. CMake reads it before the first language.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "The oldest macOS the client runs on")
+
 project(baander-qt VERSION 0.1.0 LANGUAGES CXX)
 set(BAANDER_QT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version that the client says it has, which a release sets to its own")
 

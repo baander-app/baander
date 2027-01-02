@@ -156,19 +156,26 @@ qt_add_executable(tst_file_stream books/tst_file_stream.cpp ../src/books/file_st
 target_link_libraries(tst_file_stream PRIVATE books Qt6::Test)
 add_test(NAME tst_file_stream COMMAND tst_file_stream)
 
-if(UNIX AND NOT APPLE)
-    # A view of another version, in a folder with the program that looks for one.
-    add_library(other_book_view MODULE books/other_version.cpp books/other_version.json)
-    target_link_libraries(other_book_view PRIVATE books)
-    set_target_properties(other_book_view PROPERTIES AUTOMOC ON PREFIX "" OUTPUT_NAME "baander-book-view"
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/other_version")
-    qt_add_executable(tst_book_view_loader books/tst_book_view_loader.cpp)
-    target_link_libraries(tst_book_view_loader PRIVATE desktop Qt6::Test)
-    string(REPLACE "-" "~" _packaged_version "${BAANDER_QT_VERSION}")
-    target_compile_definitions(tst_book_view_loader PRIVATE PACKAGED_VERSION="${_packaged_version}")
-    set_target_properties(tst_book_view_loader PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/other_version")
-    add_dependencies(tst_book_view_loader other_book_view)
-    add_test(NAME tst_book_view_loader COMMAND tst_book_view_loader)
+# A view of another version, where the program that looks for one finds it: in its own folder, or beside a bundle on macOS.
+add_library(other_book_view MODULE books/other_version.cpp books/other_version.json)
+target_link_libraries(other_book_view PRIVATE books)
+set_target_properties(other_book_view PROPERTIES AUTOMOC ON PREFIX "" OUTPUT_NAME "baander-book-view"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/other_version")
+qt_add_executable(tst_book_view_loader books/tst_book_view_loader.cpp)
+target_link_libraries(tst_book_view_loader PRIVATE desktop Qt6::Test)
+string(REPLACE "-" "~" _packaged_version "${BAANDER_QT_VERSION}")
+target_compile_definitions(tst_book_view_loader PRIVATE PACKAGED_VERSION="${_packaged_version}")
+set_target_properties(tst_book_view_loader PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/other_version")
+if(APPLE)
+    set_target_properties(other_book_view PROPERTIES SUFFIX ".dylib")
+    set_target_properties(tst_book_view_loader PROPERTIES MACOSX_BUNDLE TRUE)
+endif()
+add_dependencies(tst_book_view_loader other_book_view)
+add_test(NAME tst_book_view_loader COMMAND tst_book_view_loader)
+if(WIN32)
+    # The media libraries lie beside the other programs.
+    set_tests_properties(tst_book_view_loader PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_append:${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 endif()
 
 if(TARGET book_view_module)
@@ -183,14 +190,11 @@ if(TARGET book_view_module)
     set_tests_properties(tst_book_view_module PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_DISABLE_SANDBOX=1")
 endif()
 
-if(UNIX AND NOT APPLE)
-    # It starts the client with a runtime directory of its own, which only Linux takes from the environment.
-    qt_add_executable(tst_single_instance platform/tst_single_instance.cpp)
-    target_link_libraries(tst_single_instance PRIVATE platform Qt6::Test)
-    target_compile_definitions(tst_single_instance PRIVATE BAANDER_APP_BINARY="$<TARGET_FILE:app>")
-    add_dependencies(tst_single_instance app)
-    add_test(NAME tst_single_instance COMMAND tst_single_instance)
-endif()
+qt_add_executable(tst_single_instance platform/tst_single_instance.cpp)
+target_link_libraries(tst_single_instance PRIVATE platform Qt6::Test)
+target_compile_definitions(tst_single_instance PRIVATE BAANDER_APP_BINARY="$<TARGET_FILE:app>")
+add_dependencies(tst_single_instance app)
+add_test(NAME tst_single_instance COMMAND tst_single_instance)
 
 
 # It starts the client itself, which finds its view for books beside it or reports that it is missing.
@@ -335,6 +339,7 @@ target_link_libraries(tst_desktop_downloads PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_downloads COMMAND tst_desktop_downloads)
 
 find_program(BAANDER_DBUS_RUN_SESSION NAMES dbus-run-session)
+# These three speak with the desktop over D-Bus. Windows and macOS have calls of their own for it and no D-Bus.
 if(TARGET Qt6::DBus AND BAANDER_DBUS_RUN_SESSION)
     # dbus-daemon refuses a user without a passwd entry, as in a container started with a bare uid.
     execute_process(COMMAND "${BAANDER_DBUS_RUN_SESSION}" -- "${CMAKE_COMMAND}" -E true
@@ -526,8 +531,16 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_live tst_desktop_auth_qml tst_fonts tst_window_placement tst_client_script
     tst_device_identity tst_secure_file tst_qt_files tst_download_transfers tst_desktop_downloads
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
-if(TARGET tst_single_instance)
-    set_tests_properties(tst_single_instance PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+set_tests_properties(tst_single_instance PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# Qt's offscreen platform has OpenGL on Linux only.
+if(WIN32)
+    set_tests_properties(tst_mpv_video_surface PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=windows)
+elseif(APPLE)
+    set_tests_properties(tst_mpv_video_surface PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=cocoa)
+endif()
+if(WIN32 OR APPLE)
+    # It skips itself without OpenGL, which would pass for a picture that was drawn.
+    set_tests_properties(tst_mpv_video_surface PROPERTIES FAIL_REGULAR_EXPRESSION "This platform has no OpenGL")
 endif()
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
