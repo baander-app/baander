@@ -60,6 +60,9 @@ export const CardLink = styled(Link)`
   ${textRole('body-sm')}
   display: block;
   min-width: 0;
+  /* Room for the ring beside the first and the last letter. */
+  margin-inline: calc(-1 * var(--space-xs));
+  padding-inline: var(--space-xs);
   overflow: hidden;
   color: var(--color-foreground);
   font-weight: 500;
@@ -72,9 +75,11 @@ export const CardLink = styled(Link)`
     text-decoration: underline;
   }
 
+  /* Around the line alone: an outline would include the border that only takes presses, and lie on the next line. */
   &:focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid transparent;
     outline-offset: -2px;
+    box-shadow: inset 0 0 0 2px var(--color-ring);
   }
 `
 

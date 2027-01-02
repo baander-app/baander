@@ -689,9 +689,9 @@ styled-components and their accessible interactions retain Radix primitives:
   differ enough to tell them apart. A finger finds the line over 44px.
 - `DropdownMenu` for select-like menus (column config, view mode).
 
-Where the pointer is coarse, the buttons of a dialog or sheet with the one that closes it, a search field with its button,
-the buttons of the page of a title, and links and names of one line take presses over 44px. The mixins `touchSize` and
-`touchLine` from `@/shared/theme` do it; the second one moves nothing around the line.
+Where the pointer is coarse, the buttons of a dialog or sheet with the one that closes it, the rows of a menu, a search
+field with its button, the buttons of the page of a title, and links and names of one line take presses over 44px. The
+mixins `touchSize` and `touchLine` from `@/shared/theme` do it; the second one moves nothing around the line.
 
 ### Lists and grids
 - Virtualize any collection > 50 items with `@tanstack/react-virtual`.

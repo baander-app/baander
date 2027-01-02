@@ -1,7 +1,7 @@
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
 import styled, { css, type DataAttributes } from "styled-components"
-import { textRole } from "@/shared/theme"
+import { textRole, touchSize } from "@/shared/theme"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
 /* ── Shared menu animation mixin ─────────────────────────────────────── */
@@ -111,6 +111,7 @@ const ItemStyled = styled(ContextMenuPrimitive.Item).attrs<DataAttributes & {
   border-radius: var(--radius-md);
   padding: 0.25rem 0.375rem;
   ${textRole('body')}
+  ${touchSize}
   outline: none;
   user-select: none;
 
@@ -155,6 +156,7 @@ const SubTriggerStyled = styled(ContextMenuPrimitive.SubTrigger).attrs<DataAttri
   border-radius: var(--radius-md);
   padding: 0.25rem 0.375rem;
   ${textRole('body')}
+  ${touchSize}
   outline: none;
   user-select: none;
 
@@ -207,6 +209,7 @@ const CheckboxItemStyled = styled(ContextMenuPrimitive.CheckboxItem).attrs<DataA
   border-radius: var(--radius-md);
   padding: 0.25rem 2rem 0.25rem 0.375rem;
   ${textRole('body')}
+  ${touchSize}
   outline: none;
   user-select: none;
 
@@ -237,6 +240,7 @@ const RadioItemStyled = styled(ContextMenuPrimitive.RadioItem).attrs<DataAttribu
   border-radius: var(--radius-md);
   padding: 0.25rem 2rem 0.25rem 0.375rem;
   ${textRole('body')}
+  ${touchSize}
   outline: none;
   user-select: none;
 

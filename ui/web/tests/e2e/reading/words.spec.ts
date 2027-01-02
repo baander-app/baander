@@ -419,6 +419,13 @@ test('has a bar that fits beside the words, with words on its buttons as soon as
     await expect(bar(page, 'Yellow highlight')).toBeVisible()
     expect(await bar(page, 'Yellow highlight').textContent()).toBe(text)
     const place = await box(bar(page, 'Yellow highlight'))
+    // The colors are round, and everything stands on one line.
+    const color = bar(page, 'Yellow highlight').getByRole('button', { name: 'Green highlight' })
+    expect(await box(color.locator('span'))).toMatchObject({ width: 20, height: 20 })
+    const middles = await bar(page, 'Yellow highlight').getByRole('button').evaluateAll(buttons => (
+      buttons.map(element => element.getBoundingClientRect()).map(({ top, height }) => top + height / 2)
+    ))
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(1)
     expect(place.x).toBeGreaterThanOrEqual(8)
     expect(place.x + place.width).toBeLessThanOrEqual(width - 8)
     await page.keyboard.press('Escape')

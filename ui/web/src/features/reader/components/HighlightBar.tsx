@@ -31,6 +31,7 @@ const Bar = styled(Toolbar.Root)`
 
 const Buttons = styled.div`
   display: flex;
+  align-items: center;
 `
 
 /** The color as it is on the page: the fill on its paper, with the line below. */
@@ -38,6 +39,7 @@ const Swatch = styled.span`
   display: grid;
   width: 1.25rem;
   height: 1.25rem;
+  flex: none;
   place-items: center;
   border-radius: 9999px;
   border: 2px solid var(--line);

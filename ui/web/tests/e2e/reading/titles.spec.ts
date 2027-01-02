@@ -153,3 +153,33 @@ test('shows the whole name on a phone, and the three choices in one row whatever
     await expect(button(page, 'Favorite')).toBeInViewport({ ratio: 1 })
   }
 })
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: PHONE })
+
+  test('has rows of 44 px in its menus', async ({ page }) => {
+    await serveSampleTitles(page)
+    await page.goto(TITLE_PATH)
+    await page.getByRole('button', { name: 'Newest first' }).tap()
+    const row = page.getByRole('menuitemradio', { name: 'Oldest first' })
+    // The menu grows to its size as it opens.
+    await expect.poll(async () => (await box(row)).height).toBeGreaterThanOrEqual(44)
+  })
+})
+
+test('keeps what follows in its place when the row of begun issues arrives', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await serveSampleTitles(page)
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/api/user/continue-reading*', async route => {
+    await gate.promise
+    await route.fallback()
+  })
+  await page.goto('/reading')
+  await expect(page.getByRole('status', { name: 'Loading what you are reading' })).toBeVisible()
+  const titles = page.getByRole('heading', { name: 'Titles' })
+  const { y } = await box(titles)
+  gate.resolve()
+  await expect(page.getByRole('link', { name: /^Continue Sample Weekly/ }).first()).toBeVisible()
+  expect(Math.abs((await box(titles)).y - y)).toBeLessThan(24)
+})
