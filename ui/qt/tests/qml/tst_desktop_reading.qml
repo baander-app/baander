@@ -3298,6 +3298,12 @@ TestCase {
         compare(page.reader.zoom, zoom);
     }
 
+    /** In a frame of its own, as a finger moves. The window takes the movements of one frame for a single one. */
+    function moveFinger(touch, item, x, y) {
+        touch.move(0, item, x, y).commit();
+        waitForRendering(item, 50);
+    }
+
     function test_a_finger_turns_the_text_at_its_edges_and_scrolls_it_elsewhere() {
         const f = openWords([], { width: 700, height: 360 }), page = f.page, text = page.pageText;
         page.act("readAsText", { on: true });
@@ -3324,7 +3330,7 @@ TestCase {
         verify(!page.resting);
 
         touch.press(0, text, 500, 180).commit();
-        for (const x of [470, 420, 350, 250]) { wait(16); touch.move(0, text, x, 180).commit(); }
+        for (const x of [470, 420, 350, 250]) moveFinger(touch, text, x, 180);
         compare(page.reader.page, start + 1);
         wait(16);
         touch.release(0, text, 250, 180).commit();
@@ -3336,7 +3342,7 @@ TestCase {
         // The text goes back to its place once the letters have their new size.
         waitForRendering(text, 500);
         touch.press(0, text, 600, 300).commit();
-        for (const way of [20, 50, 90, 130]) { wait(16); touch.move(0, text, 600 - way, 300 - 2 * way).commit(); }
+        for (const way of [20, 50, 90, 130]) moveFinger(touch, text, 600 - way, 300 - 2 * way);
         tryVerify(() => text.flickable.contentY > 20);
         touch.release(0, text, 470, 40).commit();
         wait(50);
@@ -3440,7 +3446,7 @@ TestCase {
         const page = openStrip().page, strip = page.strip, flick = strip.flickable;
         const touch = touchEvent(strip);
         touch.press(0, strip, 350, 600).commit();
-        for (const y of [590, 560, 500, 400, 300]) { wait(16); touch.move(0, strip, 350, y).commit(); }
+        for (const y of [590, 560, 500, 400, 300]) moveFinger(touch, strip, 350, y);
         tryVerify(() => flick.contentY > 150);
         touch.release(0, strip, 350, 300).commit();
         tryVerify(() => !flick.moving, 5000);

@@ -122,6 +122,8 @@ TestCase {
         const f = connect(routes);
         f.page = createTemporaryObject(component, testCase.Window.window.contentItem, Object.assign({ client: f.client, width: 1412, height: 972 }, properties || {}));
         f.page.focusInitial();
+        // The arrow keys go by the places of the buttons, which they have from the next frame on. Hidden ones wait for ever.
+        waitForPolish(testCase.Window.window, 50);
         return f;
     }
 

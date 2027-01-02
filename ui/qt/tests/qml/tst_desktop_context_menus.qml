@@ -244,6 +244,8 @@ TestCase {
         tryCompare(menu, "submenuOpen", true);
         compare(menu.listView.currentIndex, 1);
         tryVerify(() => menu.submenuListView.itemAtIndex(0) !== null);
+        // The submenu has its place from the next frame on. Hidden items wait for ever.
+        waitForPolish(testCase.Window.window, 50);
         // Across another entry into the submenu, which stays.
         mouseMove(entryAt(0), 200, 8);
         mouseMove(menu.submenuListView.itemAtIndex(0), 20, 8);
