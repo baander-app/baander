@@ -10,9 +10,11 @@ use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\WorkflowError;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\FileLock;
+use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessSpec;
 use Baander\Process\Execution\RunningProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,8 +23,9 @@ use Swoole\Process;
 
 final class ControllerPayloadTest extends TestCase
 {
-    // The parent copies the Composer payload; child budgets measure the actual drain.
+    // The parent copies the controller's packages; child budgets measure the actual drain.
     private const float ORCHESTRATION_SECONDS = 30;
+    private const array PACKAGES = ['configuration', 'containers', 'core', 'deployment', 'dev-environment', 'filesystem', 'images', 'process'];
 
     private string $root;
     private ControllerPayload $payload;
@@ -31,22 +34,23 @@ final class ControllerPayloadTest extends TestCase
     {
         $this->root = sys_get_temp_dir() . '/baander-controller-generation-' . bin2hex(random_bytes(8));
         mkdir($this->root, 0700);
-        foreach (glob(dirname(__DIR__, 3) . '/scripts/vendor/baander/*') ?: [] as $package) {
-            $name = basename($package);
+        foreach (self::PACKAGES as $name) {
             $this->copy(dirname(__DIR__, 3) . '/packages/baander-' . $name, $this->root . '/source/packages/baander-' . $name);
         }
-        $this->copy(dirname(__DIR__, 3) . '/scripts/vendor', $this->root . '/source/scripts/vendor');
         $this->copy(dirname(__DIR__, 3) . '/docker/dev/systemd', $this->root . '/source/docker/dev/systemd');
-        copy(dirname(__DIR__, 3) . '/scripts/bootstrap.php', $this->root . '/source/scripts/bootstrap.php');
-        copy(dirname(__DIR__, 3) . '/scripts/composer.json', $this->root . '/source/scripts/composer.json');
+        mkdir($this->root . '/source/scripts');
         file_put_contents($this->root . '/source/packages/baander-dev-environment/src/RetainedGenerationProbe.php', '<?php namespace Baander\\DevEnvironment; final class RetainedGenerationProbe { public const VALUE = "old-generation"; }');
         file_put_contents($this->root . '/source/packages/baander-dev-environment/src/RetainedGenerationDestructorProbe.php', '<?php namespace Baander\DevEnvironment; final class RetainedGenerationDestructorProbe { public const VALUE = "old-destructor"; }');
         file_put_contents($this->root . '/source/scripts/dev-environment.php', <<<'CODE'
 <?php
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/packages/baander-dev-environment/resources/controller-autoload.php';
 use Baander\Configuration\ApplicationLayout;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\DevEnvironment\RetainedGenerationProbe;
+if (($argv[1] ?? '') === 'crash') {
+    missing_function();
+}
+Baander\DevEnvironment\Controller\ControllerPayload::report(accepted: ($argv[1] ?? '') === 'hand-over');
 if (in_array($argv[1] ?? '', ['convert', 'convert-managed', 'drain'], true)) {
     $directory = $argv[4];
     // The test reads each file as soon as it exists, so each one appears whole.
@@ -110,19 +114,11 @@ CODE);
         $this->remove($this->root);
     }
 
-    public function testPublishedComposerClosureKeepsEveryLocalPackageInsideItsGeneration(): void
+    public function testAGenerationHoldsTheControllersPackagesAndNothingElse(): void
     {
         $generation = $this->generation($this->payload->publish($this->root . '/source'));
-        foreach (glob($generation . '/scripts/vendor/baander/*') ?: [] as $package) {
-            self::assertSame(
-                realpath($generation . '/packages/baander-' . basename($package)),
-                realpath($package),
-            );
-            self::assertStringStartsWith($generation . '/packages/', realpath($package));
-        }
-        foreach (['core', 'filesystem', 'process', 'configuration', 'containers', 'dev-environment', 'dev-qualification'] as $name) {
-            self::assertFileExists($generation . '/packages/baander-' . $name . '/composer.json');
-        }
+        self::assertSame(['.', '..', ...array_map(static fn(string $name): string => 'baander-' . $name, self::PACKAGES)], scandir($generation . '/packages'));
+        self::assertSame(['.', '..', 'dev-environment.php'], scandir($generation . '/scripts'));
     }
 
     public function testPublicationRejectsARequiredPackageWithTheWrongDeclaredName(): void
@@ -135,25 +131,15 @@ CODE);
         $this->payload->publish($this->root . '/source');
     }
 
-    public function testPublicationRejectsAnUnknownLocalPackageRequirement(): void
-    {
-        $manifest = $this->root . '/source/scripts/composer.json';
-        $project = json_decode(file_get_contents($manifest), true, flags: JSON_THROW_ON_ERROR);
-        $project['require-dev']['baander/unexpected'] = 'dev-main';
-        file_put_contents($manifest, json_encode($project, JSON_THROW_ON_ERROR));
-        $this->expectExceptionMessage('Unsupported controller Composer package');
-        $this->payload->publish($this->root . '/source');
-    }
-
-    public function testMissingRequiredPackageLinkLeavesTheSelectedGenerationRunnable(): void
+    public function testAMissingPackageLeavesTheSelectedGenerationRunnable(): void
     {
         $selected = $this->payload->publish($this->root . '/source');
-        unlink($this->root . '/source/scripts/vendor/baander/configuration');
+        $this->remove($this->root . '/source/packages/baander-configuration');
         try {
             $this->payload->publish($this->root . '/source');
-            self::fail('A partial Composer closure was published.');
+            self::fail('A partial package closure was published.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('symlink controller payload', $error->getMessage());
+            self::assertStringContainsString('packages/baander-configuration/composer.json', $error->getMessage());
             self::assertSame($selected, $this->payload->selectedGeneration());
             $result = new EngineExecutor(ExecutionContext::bounded(30, ProcessEnvironment::clean()))->run(new ProcessSpec([PHP_BINARY, $this->payload->launcher()]));
             self::assertSame(0, $result->exitCode);
@@ -164,8 +150,10 @@ CODE);
     {
         $old = $this->payload->publish($this->root . '/source');
         AtomicFile::write($this->generation($old) . '/packages/baander-tooling/src/Retired.php', '<?php');
+        mkdir($this->generation($old) . '/scripts/vendor/baander', 0700, true);
         symlink('../../../packages/baander-tooling', $this->generation($old) . '/scripts/vendor/baander/tooling');
 
+        $this->payload->publish($this->root . '/source');
         $current = $this->payload->publish($this->root . '/source');
 
         self::assertSame($current, $this->payload->selectedGeneration());
@@ -227,6 +215,8 @@ CODE);
             self::assertSame(0, proc_close($child));
         }
         $this->payload->retireUnused();
+        self::assertDirectoryExists($this->generation($old), 'The former generation takes over when the new one does not work.');
+        $this->payload->publish($this->root . '/source-offline');
         self::assertDirectoryDoesNotExist($this->generation($old));
         self::assertDirectoryExists($this->generation($new));
     }
@@ -288,7 +278,7 @@ CODE);
     public function testStagingFailurePreservesSelectedRunnablePayload(): void
     {
         $old = $this->payload->publish($this->root . '/source');
-        unlink($this->root . '/source/scripts/vendor/autoload.php');
+        unlink($this->root . '/source/packages/baander-dev-environment/resources/controller-contract.json');
         try {
             $this->payload->publish($this->root . '/source');
             self::fail('Incomplete generation accepted.');
@@ -572,6 +562,88 @@ CODE);
         self::assertFileExists($path, 'The controller did not complete its bounded protocol step.');
     }
 
+    public function testThreeFaultsWithoutAnAcceptedHandoverBringTheFormerControllerBack(): void
+    {
+        $former = $this->payload->publish($this->root . '/source');
+        $selected = $this->payload->publish($this->root . '/source');
+        // Only a release that took a handover shows that this controller works. A run without news does not.
+        foreach (['crash', 'crash', 'hand-over', 'crash', 'work', 'crash', 'work', 'crash'] as $run) {
+            self::assertSame($run === 'crash' ? 255 : 0, $this->launch($run)->exitCode);
+            self::assertSame($selected, $this->payload->selectedGeneration());
+        }
+        $result = $this->launch('work');
+        self::assertSame(0, $result->exitCode);
+        self::assertStringContainsString('controller ' . $selected . ' does not work. The one before it, ' . $former . ', takes its place', $result->stderr);
+        self::assertSame($former, $this->payload->selectedGeneration());
+
+        // Should that one fail as well, the other gets its turn again.
+        array_map($this->launch(...), ['crash', 'crash', 'crash', 'work']);
+        self::assertSame($selected, $this->payload->selectedGeneration());
+    }
+
+    /** A host that goes down three times, or a person, says nothing about the controller. */
+    public function testARunThatWasStoppedDoesNotCountAgainstTheController(): void
+    {
+        $this->payload->publish($this->root . '/source');
+        $selected = $this->payload->publish($this->root . '/source');
+        $executor = new EngineExecutor(ExecutionContext::bounded(self::ORCHESTRATION_SECONDS, ProcessEnvironment::clean()));
+        array_map($this->launch(...), ['crash', 'crash']);
+        foreach ([SIGTERM, SIGINT, SIGKILL] as $signal) {
+            // `drain` waits for a file that never comes, and has no handler of its own by then.
+            $directory = $this->root . '/stopped-' . $signal;
+            mkdir($directory);
+            $child = $executor->start(new ProcessSpec([PHP_BINARY, $this->payload->launcher(), 'drain', $this->root . '/state', '5', $directory, '5']));
+            $this->awaitFile($executor, $directory . '/ready');
+            self::assertTrue(Process::kill((int) file_get_contents($directory . '/ready'), $signal));
+            try {
+                $executor->wait($child);
+                self::fail('The signal did not end the run.');
+            } catch (CommandFailure $error) {
+                self::assertSame(128 + $signal, $error->getCode());
+            }
+        }
+        $executor->close();
+        array_map($this->launch(...), ['work', 'work']);
+        self::assertSame($selected, $this->payload->selectedGeneration());
+        // None of them ended its work either, so the two crashes before them still count.
+        array_map($this->launch(...), ['crash', 'work']);
+        self::assertNotSame($selected, $this->payload->selectedGeneration());
+    }
+
+    public function testAReadyReleaseReplacesTheControllerAndKeepsTheLauncher(): void
+    {
+        $this->payload->replace($this->root . '/source', 'first');
+        self::assertNull($this->payload->selectedGeneration(), 'A release installed a controller where none was.');
+
+        $installed = $this->payload->publish($this->root . '/source');
+        file_put_contents($this->payload->launcher(), "\n// installed with a person watching\n", FILE_APPEND);
+        $launcher = (string) file_get_contents($this->payload->launcher());
+        $this->payload->replace($this->root . '/source', 'first');
+        self::assertSame('first', $this->payload->selectedRevision());
+        self::assertStringEqualsFile($this->payload->launcher(), $launcher);
+        self::assertSame(0, $this->launch('work')->exitCode);
+        self::assertDirectoryExists($this->generation($installed));
+        $this->payload->replace($this->root . '/source', 'second');
+        self::assertSame('second', $this->payload->selectedRevision());
+        self::assertDirectoryDoesNotExist($this->generation($installed));
+    }
+
+    /** One that cannot hand a release over would start the next one with its own code. */
+    public function testAControllerWithAnotherContractIsNotKeptToGoBackTo(): void
+    {
+        $old = $this->payload->publish($this->root . '/source');
+        file_put_contents($this->generation($old) . '/packages/baander-dev-environment/resources/controller-contract.json', '{"version": 0}');
+        $this->payload->publish($this->root . '/source');
+        self::assertDirectoryDoesNotExist($this->generation($old));
+        self::assertNull(AtomicFile::readJson($this->root . '/state/controller/selected.json')['former']);
+    }
+
+    private function launch(string $run): ProcessResult
+    {
+        $executor = new EngineExecutor(ExecutionContext::bounded(30, ProcessEnvironment::clean()));
+        return $executor->run(new ProcessSpec([PHP_BINARY, $this->payload->launcher(), $run]), new CompletionPolicy(null));
+    }
+
     public function testUnleasedLegacyPayloadBlocksConversionAndRemainsIntact(): void
     {
         $this->payload->publish($this->root . '/source');
@@ -613,9 +685,7 @@ CODE);
         foreach (array_diff(scandir($source), ['.', '..']) as $name) {
             $from = $source . '/' . $name;
             $to = $destination . '/' . $name;
-            if (is_link($from)) {
-                symlink('../../../packages/baander-' . $name, $to);
-            } elseif (is_dir($from)) {
+            if (is_dir($from)) {
                 $this->copy($from, $to);
             } else {
                 copy($from, $to);

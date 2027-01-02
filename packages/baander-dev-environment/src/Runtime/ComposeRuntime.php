@@ -6,6 +6,7 @@ namespace Baander\DevEnvironment\Runtime;
 
 use Baander\Configuration\ApplicationLayout;
 use Baander\Containers\Docker\Client;
+use Baander\Containers\Docker\EndedContainer;
 use Baander\Containers\Docker\Target;
 use Baander\Containers\Resources\DisposableContainer;
 use Baander\Core\EnvironmentVariable;
@@ -29,6 +30,9 @@ class ComposeRuntime
     private const string POOLER_CREDENTIALS = 'pooler-credentials';
 
     private readonly CapturedConnections $connections;
+
+    /** The site is down without any of these. */
+    public const array SITE_SERVICES = ['app', 'nginx', 'postgres', 'redis', Pooler::SERVICE];
 
     public function __construct(private readonly InstanceStateStore $store, private readonly CommandExecutor $runner, ?CapturedConnections $connections = null)
     {
@@ -494,7 +498,13 @@ class ComposeRuntime
         return is_array($network) ? $network['name'] : $network;
     }
 
-    /** @param array<string,mixed> $instance
+    /**
+     * A container for one command of the application, with the code of the release's image. In a
+     * preview's web server the worktree lies over that code, and it can have changed since the build:
+     * a migration that came in meanwhile would be applied without the release knowing it. What a
+     * kernel compiled for the worktree stays out of it as well.
+     *
+     * @param array<string,mixed> $instance
      * @param array<string,mixed> $release
      * @param list<string> $command
      * @return array{arguments:list<string>,environment:array<string,string>}
@@ -503,8 +513,17 @@ class ComposeRuntime
     {
         $model = $this->config($instance, $release);
         $application = $model['services']['app'];
-        $arguments = ['--init', '--network', self::networkName($instance), '--workdir', ApplicationLayout::fromArray($release['layout'])->root];
+        $home = ApplicationLayout::fromArray($release['layout'])->root;
+        $arguments = ['--init', '--network', self::networkName($instance), '--workdir', $home];
+        $worktree = [];
+        if ($instance['kind'] === 'preview') {
+            $worktree = [$home, $home . '/vendor'];
+            array_push($arguments, '--tmpfs', $home . '/var/cache');
+        }
         foreach ($application['volumes'] as $mount) {
+            if (in_array($mount['target'], $worktree, true)) {
+                continue;
+            }
             $source = $mount['type'] === 'volume' ? $model['volumes'][$mount['source']]['name'] : str_replace('$$', '$', $mount['source']);
             $arguments[] = '--mount';
             $arguments[] = 'type=' . $mount['type'] . ',src=' . $source . ',dst=' . $mount['target'] . (($mount['read_only'] ?? false) ? ',readonly' : '');
@@ -637,11 +656,21 @@ class ComposeRuntime
     /** @param array<string,mixed> $instance */
     public function running(array $instance): bool
     {
+        return $this->missing($instance) === [];
+    }
+
+    /**
+     * The services that should run and do not, each with how its container ended.
+     *
+     * @param array<string,mixed> $instance
+     * @return array<string,string>|null null for a Compose file from before the services of today, which needs an activation
+     */
+    public function missing(array $instance): ?array
+    {
         $docker = $this->connections->client($instance['docker']);
         $docker->validateIdentity();
-        // A generated topology change needs reactivation before selecting its new services.
         if (!self::hasService($instance, 'log-agent') || !self::hasService($instance, LogCollection::PROXY_SERVICE)) {
-            return false;
+            return null;
         }
         $services = ['app', 'nginx', 'postgres', 'redis', 'log-agent', LogCollection::PROXY_SERVICE];
         if (self::hasPooler($instance)) {
@@ -658,12 +687,11 @@ class ComposeRuntime
             flags: PREG_SPLIT_NO_EMPTY,
         ) ?: [];
         if ($identifiers === []) {
-            return false;
+            return array_fill_keys($services, EndedContainer::describe(null));
         }
         $containers = ($docker->run(['inspect', ...$identifiers])->stdout
             |> (static fn(string $output): mixed => json_decode($output, true, flags: JSON_THROW_ON_ERROR)));
-        $observed = [];
-        $running = true;
+        $observed = $missing = [];
         foreach ($containers as $container) {
             $labels = $container['Config']['Labels'];
             $service = $labels['com.docker.compose.service'] ?? null;
@@ -679,10 +707,51 @@ class ComposeRuntime
             if (!is_bool($state)) {
                 throw new WorkflowError('Runtime container state was not confirmed.');
             }
-            $running = $running && $state;
+            if (!$state) {
+                $missing[$service] = EndedContainer::describe($container);
+            }
         }
-        sort($observed);
-        return $observed === $services && $running;
+        $missing += array_fill_keys(array_diff($services, $observed), EndedContainer::describe(null));
+        ksort($missing);
+        return $missing;
+    }
+
+    /**
+     * Starts services that ended, on the files that the release's code wrote, and leaves every
+     * other one as it is. nginx has to come back at the address that the web server trusts.
+     *
+     * @param array<string,mixed> $instance
+     * @param list<string> $services
+     */
+    public function startMissing(array $instance, array $services): void
+    {
+        if (array_intersect($services, ['postgres', 'redis', Pooler::SERVICE]) !== []) {
+            $this->dependencies($instance);
+        }
+        $docker = $this->connections->client($instance['docker']);
+        $docker->validateIdentity();
+        // In the order of a start; the log agent needs its proxy.
+        foreach ([LogCollection::PROXY_SERVICE, 'log-agent', 'nginx', 'app'] as $service) {
+            if (!in_array($service, $services, true)) {
+                continue;
+            }
+            $docker->compose($instance['project'], $instance['compose_file'], ['up', '-d', '--no-deps', '--no-recreate', $service]);
+            if ($service === 'nginx' && $this->proxyAddress($docker, $instance) !== ($instance['proxy_ip'] ?? null)) {
+                throw new WorkflowError('The frontend came back at another address, which the running web server does not trust.');
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $instance */
+    private function proxyAddress(Client $docker, array $instance): string
+    {
+        $identifier = trim($docker->compose($instance['project'], $instance['compose_file'], ['ps', '-q', 'nginx'])->stdout);
+        if ($identifier === '') {
+            throw new WorkflowError('Frontend did not start; inspect this instance logs.');
+        }
+        $networks = ($docker->run(['inspect', '--format', '{{json .NetworkSettings.Networks}}', $identifier])->stdout
+            |> (static fn(string $output): mixed => json_decode($output, true, flags: JSON_THROW_ON_ERROR)));
+        return $networks[self::networkName($instance)]['IPAddress'];
     }
 
     /** @param array<string,mixed> $instance */
@@ -822,15 +891,7 @@ class ComposeRuntime
         $docker->validateIdentity();
         $this->prepare($instance, $release);
         $docker->compose($instance['project'], $instance['compose_file'], ['up', '-d', '--no-deps', 'nginx']);
-        $identifier = ($docker->compose($instance['project'], $instance['compose_file'], ['ps', '-q', 'nginx'])->stdout
-            |> trim(...));
-        if ($identifier === '') {
-            throw new WorkflowError('Frontend did not start; inspect this instance logs.');
-        }
-        $networks = ($docker->run(['inspect', '--format', '{{json .NetworkSettings.Networks}}', $identifier])->stdout
-            |> (static fn(string $output): mixed => json_decode($output, true, flags: JSON_THROW_ON_ERROR)));
-        $proxyIp = $networks[self::networkName($instance)]['IPAddress'];
-        $instance = $this->write(array_replace($instance, ['proxy_ip' => $proxyIp]), $release);
+        $instance = $this->write(array_replace($instance, ['proxy_ip' => $this->proxyAddress($docker, $instance)]), $release);
         $docker->compose(
             $instance['project'],
             $instance['compose_file'],

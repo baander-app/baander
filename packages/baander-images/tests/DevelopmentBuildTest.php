@@ -319,7 +319,7 @@ final class DevelopmentBuildTest extends TestCase
         self::assertSame($this->git(['rev-parse', 'HEAD']), $revision);
     }
 
-    public function testRemoteArchiveRefusesAbsoluteLinksBeforeExtractingFiles(): void
+    public function testARefusedRemoteArchiveLeavesNoSourceBehind(): void
     {
         symlink('/outside-worktree', $this->repo . '/absolute-link');
         $this->git(['add', '.']);
@@ -329,7 +329,7 @@ final class DevelopmentBuildTest extends TestCase
             self::fail('Expected unsafe archive refusal');
         } catch (InventoryError $error) {
             self::assertStringContainsString('absolute', $error->getMessage());
-            self::assertSame(['.', '..'], scandir($this->root . '/release'));
+            self::assertDirectoryDoesNotExist($this->root . '/release');
         }
     }
 }

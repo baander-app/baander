@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Baander\DevEnvironment\Tests;
 
+use Baander\DevEnvironment\Controller\ControllerPayload;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
 use Baander\DevEnvironment\Release\ReleaseBuilder;
+use Baander\DevEnvironment\Release\ReleaseHandover;
+use Baander\DevEnvironment\Release\ReleaseNotTried;
 use Baander\DevEnvironment\Release\Updater;
 use Baander\DevEnvironment\Runtime\ComposeRuntime;
 use Baander\DevEnvironment\Runtime\Database;
 use Baander\DevEnvironment\Runtime\Libraries;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\Worker\WorkerDeployment;
+use Baander\DevEnvironment\Tests\Support\GatewayDockerState;
 use Baander\DevEnvironment\WorkflowError;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
@@ -24,6 +28,8 @@ use Baander\Process\Execution\ProcessSpec;
 use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Swoole\Process;
+use Swoole\Timer;
 
 final class DevelopmentActivationTest extends TestCase
 {
@@ -229,14 +235,54 @@ final class DevelopmentActivationTest extends TestCase
 
         $saved = $this->store->load('persistent');
         self::assertSame(['ready', 'new'], [$saved['phase'], $saved['running_revision']]);
-        self::assertSame(['old', 'new'], array_column($written, 'revision'));
+        self::assertSame(['new', 'new'], array_column($written, 'revision'));
         foreach (['postgres_image' => 'candidate-postgres', 'redis_image' => 'candidate-redis'] as $key => $image) {
             self::assertSame($image, $saved[$key]);
             self::assertSame($image, $saved['release']['images'][$key]['resolvedId']);
-            // The preflight starts the previous release's data services, which can only
-            // run on the replacing images.
+            // The preflight starts the data services on the replacing images as well.
             self::assertSame($image, $written[0]['images'][$key]['resolvedId']);
         }
+    }
+
+    /** @return iterable<string,array{array<string,mixed>,list<string>,2?:string}> */
+    public static function preflightFiles(): iterable
+    {
+        yield 'the previous release serves on files of its own code' => [[], ['new']];
+        yield 'the previous release does not serve' => [['readiness' => null], ['new', 'new']];
+        yield 'another release wrote the files' => [['generated_inputs' => ['release' => str_repeat('a', 32), 'files' => []]], ['new', 'new']];
+        yield 'somebody changed the files' => [[], ['new', 'new'], '{"services": {}}'];
+    }
+
+    /**
+     * Files that this release's code writes for the previous one can replace its data services while
+     * it serves, or ask its images for what they do not know.
+     *
+     * @param array<string,mixed> $state
+     * @param list<string> $expected
+     */
+    #[DataProvider('preflightFiles')]
+    public function testThePreflightLeavesARunningReleaseOnTheFilesOfItsOwnCode(array $state, array $expected, string $content = '{}'): void
+    {
+        file_put_contents($this->new['source'] . '/Dockerfile', 'FROM scratch');
+        $this->new = DevelopmentCommandExecutor::release($this->new, $this->instance);
+        $compose = $this->root . '/compose.json';
+        file_put_contents($compose, '{}');
+        $this->store->save('persistent', array_replace($this->instance, [
+            'generated_inputs' => ['release' => $this->old['sourceDigest'], 'files' => [$compose => hash_file('sha256', $compose)]],
+        ], $state));
+        file_put_contents($compose, $content);
+        $written = [];
+        $runtime = $this->createStub(ComposeRuntime::class);
+        $runtime->method('write')->willReturnCallback(static function (array $instance, array $release) use (&$written): array {
+            $written[] = $release['revision'];
+            return $instance;
+        });
+        $runtime->method('ready')->willReturn(['web_ready' => true]);
+        $runtime->method('running')->willReturn(true);
+        $this->updater->runtime = $runtime;
+        $this->updater->update('persistent');
+        self::assertSame($expected, $written);
+        self::assertSame('new', $this->store->load('persistent')['running_revision']);
     }
 
     public function testPreflightRunsFromThePreparedReleaseWhenThePreviousImagesLeftTheDaemon(): void
@@ -254,6 +300,9 @@ final class DevelopmentActivationTest extends TestCase
         $runtime->method('running')->willReturn(true);
         $this->updater->runtime = $runtime;
         $this->updater->update('persistent');
+        self::assertSame([], $written, 'Nothing could start again in place of the new release.');
+        self::assertStringStartsWith('Release new waits, because the Docker daemon lost app_image of release old', end($this->notices));
+        $this->updater->update('persistent', retry: true);
 
         // A release that cannot run serves no preflight; the prepared one takes its place.
         self::assertSame(['new', 'new'], $written);
@@ -261,9 +310,34 @@ final class DevelopmentActivationTest extends TestCase
         self::assertSame(['ready', 'new'], [$saved['phase'], $saved['running_revision']]);
     }
 
-    public function testCheckpointFailureDoesNotRestartAPreviousReleaseWhoseImagesLeftTheDaemon(): void
+    /** @return iterable<string,array{\Closure(array<string,mixed>):array<string,mixed>,list<string>,string}> */
+    public static function rebuildsOfAPreviousRelease(): iterable
     {
-        file_put_contents($this->root . '/missing-images.json', json_encode(['fixture-app_image'], JSON_THROW_ON_ERROR));
+        yield 'its source builds them' => [static function (array $release): array {
+            $release['images']['app_image']['resolvedId'] = 'built-again';
+            return $release;
+        }, ['new', 'old'], 'built-again'];
+        yield 'its source does not build any more' => [static fn(): never => throw new WorkflowError('The base image is gone.'), ['new'], 'fixture-app_image'];
+    }
+
+    /**
+     * @param \Closure(array<string,mixed>):array<string,mixed> $rebuild
+     * @param list<string> $files
+     */
+    #[DataProvider('rebuildsOfAPreviousRelease')]
+    public function testAPreviousReleaseWhoseImagesLeftTheDaemonIsBuiltAgainBeforeItRestarts(\Closure $rebuild, array $files, string $image): void
+    {
+        $builder = $this->createMock(ReleaseBuilder::class);
+        $builder->method('prepare')->willReturnCallback(function (): array {
+            // As when somebody prunes the daemon during the build.
+            file_put_contents($this->root . '/missing-images.json', json_encode(['fixture-app_image'], JSON_THROW_ON_ERROR));
+            return $this->new;
+        });
+        $builder->expects(self::once())->method('rebuild')->willReturnCallback(static function (array $instance, array $release, array $missing) use ($rebuild): array {
+            self::assertSame(['old', ['app_image']], [$release['revision'], $missing]);
+            return $rebuild($release);
+        });
+        $this->updater->builder = $builder;
         $database = $this->createMock(Database::class);
         $database->method('inspect')->willReturn(['fresh' => false, 'pending' => ['next']]);
         $database->method('checkpoint')->willThrowException(new WorkflowError('checkpoint unavailable'));
@@ -275,21 +349,98 @@ final class DevelopmentActivationTest extends TestCase
             $written[] = $release['revision'];
             return $instance;
         });
-        $runtime->expects(self::never())->method('up');
+        $runtime->method('running')->willReturn(true);
+        $runtime->method('ready')->willReturn(['web_ready' => true]);
+        $runtime->expects(self::exactly(count($files) - 1))->method('up');
         $this->updater->runtime = $runtime;
         try {
-            $this->updater->update('persistent');
+            $this->updater->update('persistent', retry: true);
             self::fail('Expected checkpoint failure');
         } catch (WorkflowError $error) {
             self::assertSame('checkpoint unavailable', $error->getMessage());
         }
         $saved = $this->store->load('persistent');
-        self::assertSame('blocked', $saved['phase']);
-        self::assertStringContainsString('before any database change', $saved['failure']);
-        self::assertStringContainsString('its images are no longer in the Docker daemon', $saved['failure']);
-        self::assertEquals($this->old, $saved['release']);
+        $serves = count($files) === 2;
+        self::assertSame($serves ? ['ready', 'old'] : ['blocked', null], [$saved['phase'], $saved['running_revision']]);
+        self::assertSame([$image, 'new'], [$saved['release']['images']['app_image']['resolvedId'], $saved['failed_revision'] ?? 'new']);
         self::assertSame('new', $saved['prepared_release']['revision']);
-        self::assertSame(['new'], $written);
+        self::assertSame($files, $written);
+        self::assertContains($serves ? 'The previous release old serves again.' : 'The previous release old did not start: The base image is gone.', $this->notices);
+    }
+
+    /** @return iterable<string,array{string,string}> */
+    public static function imagesLostDuringABuild(): iterable
+    {
+        yield 'of the next release' => ['app', 'app_image (app) of release new'];
+        yield 'of the one that serves' => ['fixture-app_image', 'app_image (fixture-app_image) of release old'];
+    }
+
+    /** A build takes long enough for somebody to prune the daemon, and what is stopped then stays down. */
+    #[DataProvider('imagesLostDuringABuild')]
+    public function testNothingIsStoppedForAReleaseWhenAnImageIsMissing(string $image, string $reason): void
+    {
+        $this->withoutPendingMigrations();
+        $this->updater->builder = $this->createStub(ReleaseBuilder::class);
+        $this->updater->builder->method('prepare')->willReturnCallback(function () use ($image): array {
+            file_put_contents($this->root . '/missing-images.json', json_encode([$image], JSON_THROW_ON_ERROR));
+            return $this->new;
+        });
+        $this->updater->runtime = $this->runtime(static fn(): never => self::fail('A release without its images was started.'));
+        $workers = $this->createMock(WorkerDeployment::class);
+        $workers->method('running')->willReturn(true);
+        $workers->expects(self::never())->method('retire');
+        $this->updater->workers = $workers;
+        try {
+            $this->updater->update('persistent', automatic: true);
+            self::fail('The missing image was not reported.');
+        } catch (ReleaseNotTried $error) {
+            self::assertStringContainsString($reason, $error->getMessage());
+        }
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'old', ['web_ready' => true]], [$saved['phase'], $saved['running_revision'], $saved['readiness']]);
+        self::assertArrayNotHasKey('failed_revision', $saved, 'The next check takes the release again.');
+    }
+
+    /** What the daemon lacks is no fault of the release, and the controller that waits has to hear that. */
+    public function testTheCodeOfAReleaseSaysThatItWasNotTried(): void
+    {
+        $this->withoutPendingMigrations();
+        file_put_contents($this->root . '/missing-images.json', json_encode(['fixture-app_image'], JSON_THROW_ON_ERROR));
+        foreach ([false, true] as $withoutFallback) {
+            try {
+                $this->updater->carryOut($this->handover(ReleaseHandover::START, details: ['without_fallback' => $withoutFallback]));
+                self::assertTrue($withoutFallback);
+                self::assertSame(['ready', 'new'], [$this->store->load('persistent')['phase'], $this->store->load('persistent')['running_revision']]);
+            } catch (ReleaseNotTried) {
+                self::assertFalse($withoutFallback);
+                self::assertTrue($this->store->load('persistent')['handover']['untried']);
+            }
+        }
+    }
+
+    public function testTheCodeOfAReleaseBuildsItsLostImagesAgainWhileItServes(): void
+    {
+        $rebuilt = $this->old;
+        $rebuilt['images']['worker_image']['resolvedId'] = 'built-again';
+        $rebuilt['effective']['redis_image'] = 'pulled-again';
+        $builder = $this->createMock(ReleaseBuilder::class);
+        $builder->expects(self::once())->method('rebuild')->with(self::anything(), $this->old, ['worker_image', 'redis_image'])->willReturn($rebuilt);
+        $this->updater->builder = $builder;
+        $runtime = $this->createMock(ComposeRuntime::class);
+        $runtime->expects(self::once())->method('write')->with(self::anything(), $rebuilt)->willReturnCallback(static fn(array $instance): array => [...$instance, 'log_boot_id' => 'written']);
+        foreach (['up', 'down', 'dependencies', 'startMissing'] as $step) {
+            $runtime->expects(self::never())->method($step);
+        }
+        $this->updater->runtime = $runtime;
+        $workers = $this->createMock(WorkerDeployment::class);
+        foreach (['retire', 'prepare', 'start'] as $step) {
+            $workers->expects(self::never())->method($step);
+        }
+        $this->updater->workers = $workers;
+        $this->updater->carryOut($this->handover(ReleaseHandover::REBUILD, ['phase' => 'ready'], ['revision' => 'old', 'missing' => ['worker_image', 'redis_image']]));
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'old', 'written', 'pulled-again'], [$saved['phase'], $saved['running_revision'], $saved['log_boot_id'], $saved['redis_image']]);
+        self::assertEquals($rebuilt, $saved['release']);
     }
 
     /** @return array<string,mixed> A ready worker boot whose operator image left the daemon. */
@@ -627,6 +778,43 @@ final class DevelopmentActivationTest extends TestCase
         self::assertSame('ready', $this->store->load('persistent')['phase']);
         self::assertFileDoesNotExist($receipt);
         self::assertFileDoesNotExist($container);
+    }
+
+    /** The worktree can have got a migration during the build, which was applied before the release refused it. */
+    public function testARecoveredPreviewIsBuiltAnewWhenItsDatabaseIsAheadOfItsRelease(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['kind' => 'preview', 'worktree' => $this->root, 'phase' => 'blocked',
+            'prepared_release' => $this->new, 'database_mutation_started' => true, 'running_revision' => null, 'readiness' => null]));
+        $database = $this->createMock(Database::class);
+        $database->expects(self::never())->method('migrate');
+        $database->method('inspect')->willReturnCallback(static fn(array $instance, array $release): array => $release['revision'] === 'newer'
+            ? ['fresh' => false, 'pending' => [], 'migration_hashes' => []]
+            : throw new WorkflowError('Unknown, former, ahead-of-target or incomplete migration history.'));
+        $this->updater->database = $database;
+        $builder = $this->createMock(ReleaseBuilder::class);
+        $builder->expects(self::once())->method('prepare')->willReturn([...$this->new, 'revision' => 'newer']);
+        $this->updater->builder = $builder;
+        $this->updater->recover('persistent');
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'newer', false], [$saved['phase'], $saved['running_revision'], $saved['database_mutation_started']]);
+    }
+
+    /** Its data is worth more than a quick way out. */
+    public function testThePersistentInstanceWithAnUnknownMigrationWaitsForAPerson(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['phase' => 'blocked', 'prepared_release' => $this->new, 'database_mutation_started' => true]));
+        $database = $this->createStub(Database::class);
+        $database->method('inspect')->willThrowException(new WorkflowError('Unknown, former, ahead-of-target or incomplete migration history.'));
+        $this->updater->database = $database;
+        $this->updater->builder = $this->createMock(ReleaseBuilder::class);
+        $this->updater->builder->expects(self::never())->method('prepare');
+        try {
+            $this->updater->recover('persistent');
+            self::fail('The unknown migration was not reported.');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('migration history', $error->getMessage());
+        }
+        self::assertSame('blocked', $this->store->load('persistent')['phase']);
     }
 
     public function testRecoveryRefusesUncertainPendingMigrationReplay(): void
@@ -988,19 +1176,21 @@ final class DevelopmentActivationTest extends TestCase
         self::assertSame($phase, $this->store->load('persistent')['phase']);
     }
 
-    /** @return iterable<string,array{array<string,mixed>,list<string>,string}> */
+    /** @return iterable<string,array{array<string,mixed>,list<string>,string,list<string>}> */
     public static function failedRevisionsWithoutAFormerRelease(): iterable
     {
-        yield 'its images are gone' => [[], ['fixture-app_image'], 'the images of the release that served before it are no longer in the Docker daemon'];
-        yield 'there was none' => [['phase' => 'preparing', 'release' => null, 'running_revision' => null, 'readiness' => null], [], 'no release served before it'];
+        yield 'its images are gone' => [[], ['fixture-app_image'], 'the images of the release that served before it are no longer in the Docker daemon',
+            ['Release old runs without services (the Compose file is older than the services of today). It has to start as a whole.']];
+        yield 'there was none' => [['phase' => 'preparing', 'release' => null, 'running_revision' => null, 'readiness' => null], [], 'no release served before it', []];
     }
 
     /**
      * @param array<string,mixed> $state
      * @param list<string> $missing
+     * @param list<string> $found
      */
     #[DataProvider('failedRevisionsWithoutAFormerRelease')]
-    public function testAFailedRevisionIsNotBuiltAgainWithoutAFormerReleaseButReported(array $state, array $missing, string $reason): void
+    public function testAFailedRevisionIsNotBuiltAgainWithoutAFormerReleaseButReported(array $state, array $missing, string $reason, array $found): void
     {
         file_put_contents($this->root . '/missing-images.json', json_encode($missing, JSON_THROW_ON_ERROR));
         $this->store->save('persistent', array_replace($this->instance, ['failed_revision' => 'new'], $state));
@@ -1012,7 +1202,29 @@ final class DevelopmentActivationTest extends TestCase
             $saved = $this->store->load('persistent');
             self::assertSame(['preparation_failed', 'new'], [$saved['phase'], $saved['failed_revision']]);
             self::assertSame('Release new failed before, and ' . $reason . '. Run make dev-update OPTIONS=--retry.', $saved['failure']);
-            self::assertSame(array_fill(0, $tick, $saved['failure']), $this->notices, 'The journal says why the instance is down.');
+            self::assertSame([...$found, ...array_fill(0, $tick, $saved['failure'])], $this->notices, 'The journal says once what was found, and at each check why the instance is down.');
+        }
+    }
+
+    /** A stop goes on once it has begun, so the signal counts only for the wait, from its first line on. */
+    public function testCtrlCAtTheFirstLineOfAWaitEndsIt(): void
+    {
+        $lock = $this->store->lock('persistent');
+        $runner = new EngineExecutor(ExecutionContext::bounded(30, ProcessEnvironment::clean(), ignoreCancellation: true));
+        $updater = new Updater($this->store, $runner, notice: static function (): void {
+            Process::kill((int) getmypid(), SIGINT);
+        });
+        // A wait that misses the signal ends when the lock is free.
+        $timer = Timer::after(3000, $lock->release(...));
+        try {
+            $updater->down('persistent');
+            self::fail('The stop went on.');
+        } catch (CommandFailure $error) {
+            self::assertSame([130, 'Stopped while waiting for another operation on this instance.'], [$error->getCode(), $error->getMessage()]);
+        } finally {
+            Timer::clear($timer);
+            $lock->release();
+            $runner->close();
         }
     }
 
@@ -1029,7 +1241,8 @@ final class DevelopmentActivationTest extends TestCase
         $deadline = $this->runner->context->deadline;
         $this->updater->down('persistent');
         $this->runner->wait($holder);
-        self::assertSame(['Waiting for another operation on this instance to end: it builds a release.'], $this->notices);
+        self::assertCount(1, $this->notices);
+        self::assertMatchesRegularExpression('/^Waiting for another operation on this instance to end: it builds a release\. Process \d+ does it\.$/', $this->notices[0]);
         self::assertGreaterThan($deadline + 1, $this->runner->context->deadline);
         self::assertSame('stopped', $this->store->load('persistent')['phase']);
     }
@@ -1116,6 +1329,139 @@ final class DevelopmentActivationTest extends TestCase
         self::assertSame(['blocked', null, true], [$saved['phase'], $saved['running_revision'], $saved['database_mutation_started']]);
         $this->assertAutomaticUpdateNeedsAPerson();
         self::assertSame([], $this->notices);
+    }
+
+    public function testTheCodeOfAReleaseBuildsTheSourceItWasGivenAndStartsIt(): void
+    {
+        $this->withoutPendingMigrations();
+        $builder = $this->createMock(ReleaseBuilder::class);
+        $builder->expects(self::never())->method('checkout');
+        $builder->expects(self::once())->method('prepare')->with(self::anything(), ['revision' => 'new', 'source' => $this->new['source']])->willReturn($this->new);
+        $this->updater->builder = $builder;
+        $this->updater->carryOut($this->handover(ReleaseHandover::START));
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'new', 'new'], [$saved['phase'], $saved['running_revision'], $saved['prepared_release']['revision']]);
+        self::assertArrayNotHasKey('error', $saved['handover']);
+    }
+
+    public function testTheCodeOfAReleaseReportsAFailureAndLeavesTheFormerReleaseToOthers(): void
+    {
+        $this->withoutPendingMigrations();
+        $started = [];
+        $this->updater->runtime = $this->runtime(static function (array $instance, array $release) use (&$started): never {
+            $started[] = $release['revision'];
+            throw new WorkflowError("The pooler ended with status 64.\nIts log is in the daemon.");
+        });
+        try {
+            $this->updater->carryOut($this->handover(ReleaseHandover::START));
+            self::fail('The failed start was not reported.');
+        } catch (WorkflowError) {
+            $saved = $this->store->load('persistent');
+            self::assertSame(['activating', null, ['new']], [$saved['phase'], $saved['running_revision'], $started]);
+            self::assertSame('The pooler ended with status 64.', $saved['handover']['error']);
+            self::assertArrayNotHasKey('failed_revision', $saved);
+        }
+    }
+
+    public function testTheCodeOfAReleaseStartsNothingOnceTheInstanceWasStoppedDuringItsBuild(): void
+    {
+        $this->store->setEnabled('persistent', false);
+        $this->updater->runtime = $this->runtime(static fn(): never => self::fail('A stopped instance was started.'));
+        $this->updater->carryOut($this->handover(ReleaseHandover::START));
+        $saved = $this->store->load('persistent');
+        self::assertSame(['preparing', true], [$saved['phase'], $saved['handover']['declined']]);
+    }
+
+    public function testTheCodeOfTheFormerReleaseStartsItInPlaceOfTheFailedOne(): void
+    {
+        $started = [];
+        $this->updater->runtime = $this->runtime(static function (array $instance, array $release) use (&$started): void {
+            $started[] = $release['revision'];
+        });
+        $this->updater->carryOut($this->handover(ReleaseHandover::RESTORE, ['phase' => 'activating', 'database_mutation_started' => false], ['failed_revision' => 'new']));
+        $saved = $this->store->load('persistent');
+        self::assertSame([['old'], 'ready', 'old', 'new'], [$started, $saved['phase'], $saved['running_revision'], $saved['failed_revision']]);
+    }
+
+    public function testAReleaseBringsItsControllerToTheAutomaticUpdatesOnceItIsReady(): void
+    {
+        $this->withoutPendingMigrations();
+        $payload = new ControllerPayload($this->store->root);
+        $payload->publish(ReleaseHandover::ownSource());
+        $installed = $payload->selectedGeneration();
+        self::assertNull($payload->selectedRevision());
+
+        // The source of this release has no controller that could be installed, which is no fault of the start.
+        $this->updater->carryOut($this->handover(ReleaseHandover::START));
+        self::assertSame([$installed, 'ready'], [$payload->selectedGeneration(), $this->store->load('persistent')['phase']]);
+        self::assertStringStartsWith('The automatic updates keep their former controller: ', $this->notices[0]);
+
+        $this->updater->carryOut($this->handover(ReleaseHandover::START, details: ['source' => ReleaseHandover::ownSource(), 'retained' => true]));
+        self::assertSame([$installed, 'old'], [$payload->selectedGeneration(), $this->store->load('persistent')['running_revision']], 'A saved release can be older than the controller.');
+
+        $this->updater->carryOut($this->handover(ReleaseHandover::START, details: ['source' => ReleaseHandover::ownSource()]));
+        self::assertSame('new', $payload->selectedRevision());
+        $this->updater->carryOut($this->handover(ReleaseHandover::RESTORE, ['phase' => 'activating'], ['revision' => 'old', 'source' => ReleaseHandover::ownSource(), 'failed_revision' => 'new']));
+        self::assertSame('new', $payload->selectedRevision(), 'A former release does not bring its former controller back.');
+    }
+
+    /** @return iterable<string,array{list<string>,list<string>}> */
+    public static function missingParts(): iterable
+    {
+        yield 'the pair' => [['workers'], ['services ', 'retire', 'prepare', 'start', 'ready']];
+        yield 'the log agent' => [['log-agent'], ['services log-agent']];
+        yield 'the database and the pair that lost it' => [['postgres', 'workers'], ['services postgres', 'web answers', 'retire', 'prepare', 'start', 'ready']];
+    }
+
+    /**
+     * @param list<string> $missing
+     * @param list<string> $expected
+     */
+    #[DataProvider('missingParts')]
+    public function testTheCodeOfAReleaseStartsOnlyWhatIsMissingOfIt(array $missing, array $expected): void
+    {
+        $steps = [];
+        $runtime = $this->createMock(ComposeRuntime::class);
+        $runtime->expects(self::once())->method('startMissing')->willReturnCallback(static function (array $instance, array $services) use (&$steps): void {
+            $steps[] = 'services ' . implode(',', $services);
+        });
+        foreach (['write', 'up', 'prepare', 'down'] as $step) {
+            $runtime->expects(self::never())->method($step);
+        }
+        $runtime->method('ready')->willReturnCallback(static function () use (&$steps): array {
+            $steps[] = 'web answers';
+            return ['web_ready' => true];
+        });
+        $this->updater->runtime = $runtime;
+        $workers = $this->createStub(WorkerDeployment::class);
+        foreach (['retire', 'prepare', 'start', 'ready'] as $step) {
+            $workers->method($step)->willReturnCallback(static function () use (&$steps, $step): void {
+                $steps[] = $step;
+            });
+        }
+        $this->updater->workers = $workers;
+        $this->updater->carryOut($this->handover(ReleaseHandover::REPAIR, ['phase' => 'ready'], ['missing' => $missing]));
+        self::assertSame($expected, $steps);
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'old', true], [$saved['phase'], $saved['running_revision'], $saved['readiness']['workers_ready']]);
+        self::assertFileDoesNotExist($this->updater->gateway->directory . '/routes.json', 'The gateway was not told to do anything else.');
+        // After a restart of the host the shared gateway is gone as well.
+        $starts = array_filter(GatewayDockerState::calls($this->root), static fn(array $call): bool => array_slice($call, -3) === ['up', '-d', '--wait']);
+        self::assertCount(in_array('postgres', $missing, true) ? 1 : 0, $starts);
+    }
+
+    /**
+     * @param array<string,mixed> $state
+     * @param array<string,mixed> $details
+     * @return array<string,mixed> the record with a handover of the new release
+     */
+    private function handover(string $step, array $state = ['phase' => 'preparing'], array $details = []): array
+    {
+        $this->store->save('persistent', array_replace($this->instance, $state, ['handover' => [
+            'id' => 'given', 'step' => $step, 'revision' => 'new', 'source' => $this->new['source'],
+            'retained' => false, 'workers_removed' => false, 'while_enabled' => true, 'without_fallback' => false, ...$details,
+        ]]));
+        return $this->store->load('persistent') ?? [];
     }
 
     /** @return iterable<string,array{string}> */

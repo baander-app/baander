@@ -6,7 +6,7 @@ declare(strict_types=1);
 use Baander\DevEnvironment\Cli;
 use Baander\Process\Runtime\Requirements;
 
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/packages/baander-dev-environment/resources/controller-autoload.php';
 
 try {
     Requirements::check();

@@ -9,6 +9,7 @@ use Baander\Core\MediaFolders;
 use Baander\Core\WorkerReadinessFile;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Containers\Docker\Client;
+use Baander\Containers\Docker\EndedContainer;
 use Baander\Containers\Docker\Target;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
@@ -438,6 +439,41 @@ CODE;
             $running = $running && $state;
         }
         return count($containers) === 2 && $running;
+    }
+
+    /**
+     * How each unit that does not run ended, with the reason that its supervisor printed last.
+     * Docker forgets both with the container, which the boot's retirement removes.
+     *
+     * @param array<string,mixed>|null $record
+     * @return array<string,string>
+     */
+    public function endings(?array $record): array
+    {
+        if (!$record) {
+            return ['control' => EndedContainer::describe(null), 'execution' => EndedContainer::describe(null)];
+        }
+        $docker = $this->docker($record['target']);
+        $containers = $this->unitContainers($docker, $this->savedManifest($record));
+        $endings = [];
+        foreach (['control', 'execution'] as $unit) {
+            $container = $containers[$unit] ?? null;
+            if (($container['State']['Running'] ?? null) !== true) {
+                $endings[$unit] = EndedContainer::describe($container) . ($container === null ? '' : self::statedReason($docker, $container['Id']));
+            }
+        }
+        return $endings;
+    }
+
+    /** A unit says it when it starts to drain and again at its end, which a drain that was cut short does not reach. */
+    private static function statedReason(Client $docker, string $container): string
+    {
+        $output = $docker->run(['logs', '--tail', '100', $container], timeout: 30, check: false)->stdout;
+        $line = explode("\n", $output)
+            |> (static fn(array $lines): array => array_filter($lines, static fn(string $line): bool => preg_match('/"worker_supervisor_(?:draining|stopped)"/', $line) === 1))
+            |> array_last(...);
+        $cause = $line === null ? null : json_decode($line, true)['cause'] ?? null;
+        return $cause === null ? '' : ', ' . json_encode($cause, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
     /**

@@ -85,6 +85,39 @@ final class DevelopmentImagePinsTest extends TestCase
         ));
     }
 
+    /** The release keeps its source and its other images, so what was written for it still holds. */
+    public function testLostImagesAreBuiltAgainFromTheSavedSource(): void
+    {
+        $this->instance['kind'] = 'persistent';
+        $this->instance['release'] = DevelopmentCommandExecutor::release(['redis_image' => 'previous-redis'], $this->instance);
+        $release = $this->builder->prepare($this->instance, ['revision' => 'built', 'source' => $this->root . '/source']);
+        $lost = ['app_image', 'postgres_image', 'pooler_image', 'nginx_image', 'redis_image'];
+        $release = [...$release, 'images' => array_map(static fn(array $image): array => [...$image, 'resolvedId' => 'gone-' . $image['resolvedId']], $release['images'])];
+        $before = count($this->runner->calls);
+        $rebuilt = $this->builder->rebuild($this->instance, $release, $lost);
+
+        $calls = array_map(static fn(array $call): array => array_slice($call, 3), array_slice($this->runner->calls, $before));
+        $builds = array_values(array_filter($calls, static fn(array $call): bool => $call[0] === 'build'));
+        self::assertCount(2, $builds, 'The data and the pooler share one image.');
+        self::assertContains('production', $builds[0]);
+        self::assertContains($this->root . '/source/docker/postgres/Dockerfile', $builds[1]);
+        self::assertSame([], array_filter($calls, static fn(array $call): bool => $call[0] === 'cp'), 'The saved source has the built assets.');
+        foreach ($release['images'] as $key => $image) {
+            in_array($key, $lost, true)
+                ? self::assertStringStartsWith('sha256:', $rebuilt['images'][$key]['resolvedId'])
+                : self::assertSame($image, $rebuilt['images'][$key]);
+        }
+        foreach ($lost as $key) {
+            self::assertContains(['image', 'tag', $rebuilt['images'][$key]['resolvedId'], $rebuilt['image_pins'][$key]], $calls);
+        }
+        self::assertSame($rebuilt['images']['postgres_image']['resolvedId'], $rebuilt['images']['pooler_image']['resolvedId']);
+        self::assertSame(
+            [$rebuilt['images']['postgres_image']['resolvedId'], $rebuilt['images']['redis_image']['resolvedId']],
+            [$rebuilt['effective']['postgres_image'], $rebuilt['effective']['redis_image']],
+        );
+        self::assertSame([$release['revision'], $release['source'], $release['sourceDigest']], [$rebuilt['revision'], $rebuilt['source'], $rebuilt['sourceDigest']]);
+    }
+
     public function testDefaultPostgresIsBuiltFromSelectedSourceInsteadOfPulled(): void
     {
         $release = $this->builder->prepare($this->instance);

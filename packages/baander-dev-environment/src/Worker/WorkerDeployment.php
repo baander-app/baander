@@ -169,6 +169,17 @@ class WorkerDeployment
         return $this->guard(fn(): bool => $this->lifecycle($instance)->running(InstanceWorkerStateStore::hydrate($instance)));
     }
 
+    /**
+     * How each unit of the recorded boot that does not run ended.
+     *
+     * @param array<string,mixed> $instance
+     * @return array<string,string>
+     */
+    public function endings(array $instance): array
+    {
+        return $this->guard(fn(): array => $this->lifecycle($instance)->endings(InstanceWorkerStateStore::hydrate($instance)));
+    }
+
     /** @param array<string,mixed> $manifest
      * @return list<string>
      */

@@ -1,0 +1,26 @@
+{
+    "version": 1,
+    "about": "What the controller code of two revisions needs to agree on, because one decides and the other starts its own release. Raise the version when a name listed here goes or changes its meaning, and when another revision's code could not go on with the command, the exit status, the digest of a source or the nested records of the workers, the images and an adoption. A name that the other side can do without may be added under the same version; a step is handed only to a release that lists it. A release with another version is refused until a person runs make dev-up from a checkout of it.",
+    "command": "scripts/dev-environment.php --state-root PATH start-release --instance persistent --handover ID",
+    "handover": ["id", "step", "revision", "source", "retained", "workers_removed", "while_enabled", "without_fallback", "failed_revision", "missing", "accepted", "declined", "untried", "error"],
+    "steps": ["start", "resume", "restore", "repair", "rebuild"],
+    "phases": ["configured", "preparing", "preflight", "quiescing", "checkpointing", "database_mutating", "activating", "ready", "preparation_failed", "blocked", "stopping", "stopped"],
+    "instance": [
+        "adoption", "adoption_inventory", "adoption_transfer", "automatic_recovery", "compose_file", "database_mutation_started",
+        "docker", "failed_revision", "failure", "failure_cause", "failure_stage", "gateway", "generated_inputs", "handover", "handover_tries", "hostname", "id",
+        "initialization", "kind", "last_ready_revision", "last_repair", "libraries", "log_boot_id", "loopback_port", "media", "migration_hashes", "missing_images", "network",
+        "next_check_at", "ownership_transferred", "pgdata", "phase", "postgres_image", "postgres_mount_target", "prepared_release", "project",
+        "proxy_ip", "readiness", "release", "repository", "retry_delay", "running_revision", "state_mounts", "target_revision", "tooling",
+        "version", "volumes", "worker_snapshot", "workers", "worktree", "writers_stopped"
+    ],
+    "release": ["effective", "images", "layout", "revision", "source", "sourceDigest"],
+    "launcher": {
+        "about": "A ready release replaces only the selected copy of the controller. The launcher stays the one that a person installed, so a new copy is started by an older launcher, and both use the files and the globals listed here below the directory `controller` of the state root. What a run says about its end is `accepted`, which takes the faults back to none, or `ended`; a run that says nothing counts as one fault, and after three the launcher selects the former copy.",
+        "files": ["selected.json", "unfinished", "publication.lock", "leases/", "generations/"],
+        "entry": "generations/ID/scripts/dev-environment.php",
+        "selection": ["generation", "former"],
+        "globals": ["baanderControllerGeneration", "baanderControllerGenerationLease", "baanderControllerEnd"],
+        "invocation": ["root", "id"],
+        "ends": ["accepted", "ended"]
+    }
+}

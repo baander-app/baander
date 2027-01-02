@@ -66,6 +66,39 @@ final class DevelopmentRuntimeTest extends TestCase
         new DevelopmentCommandExecutor()->execute(['rm', '-rf', '--', $this->root]);
     }
 
+    /** @return iterable<string,array{list<string>,list<list<string>>}> */
+    public static function missingServices(): iterable
+    {
+        yield 'the log agent' => [['log-agent'], [['up', '-d', '--no-deps', '--no-recreate', 'log-agent']]];
+        yield 'the database' => [['postgres'], [['up', '-d', '--wait', 'postgres', 'redis']]];
+        yield 'the web server with its frontend' => [['app', 'nginx'], [
+            ['up', '-d', '--no-deps', '--no-recreate', 'nginx'], ['ps', '-q', 'nginx'], ['up', '-d', '--no-deps', '--no-recreate', 'app'],
+        ]];
+    }
+
+    /**
+     * @param list<string> $services
+     * @param list<list<string>> $expected
+     */
+    #[DataProvider('missingServices')]
+    public function testOnlyTheServicesThatEndedStartAndNoneIsReplaced(array $services, array $expected): void
+    {
+        $this->instance['compose_file'] = $this->root . '/compose.json';
+        file_put_contents($this->instance['compose_file'], '{"services": {}}');
+        $this->runtime->startMissing([...$this->instance, 'proxy_ip' => '172.20.0.3'], $services);
+        $compose = array_filter($this->runner->calls, static fn(array $call): bool => in_array('compose', $call, true));
+        self::assertSame($expected, array_map(fn(array $call): array => array_slice($call, array_search($this->root . '/compose.json', $call, true) + 1), $compose) |> array_values(...));
+    }
+
+    public function testAFrontendAtAnotherAddressIsNotServedByTheRunningWebServer(): void
+    {
+        $this->instance['compose_file'] = $this->root . '/compose.json';
+        file_put_contents($this->instance['compose_file'], '{"services": {}}');
+        $this->expectException(WorkflowError::class);
+        $this->expectExceptionMessage('another address');
+        $this->runtime->startMissing([...$this->instance, 'proxy_ip' => '172.20.0.9'], ['nginx', 'app']);
+    }
+
     public function testPreviewCollectorKeepsPreparedSourceAndDependenciesDuringPriorReleasePreflight(): void
     {
         $instance = array_replace($this->instance, [
@@ -258,6 +291,32 @@ final class DevelopmentRuntimeTest extends TestCase
         self::assertContains('REDIS_PASSWORD', $container['arguments']);
         self::assertSame(['/opt/baander'], array_slice($container['arguments'], array_search('--workdir', $container['arguments'], true) + 1, 1));
         self::assertSame([$release['images']['app_image']['resolvedId'], 'php', 'bin/console', 'cache:warmup'], array_slice($container['arguments'], -4));
+    }
+
+    /** A migration that comes into the worktree during the build is not one of the release that migrates. */
+    public function testACommandOfAPreviewRunsTheCodeOfItsReleaseAndNotOfTheWorktree(): void
+    {
+        $preview = array_replace($this->instance, ['kind' => 'preview', 'worktree' => $this->release['source']]);
+        $command = ['php', 'bin/console', 'doctrine:migrations:migrate', '--no-interaction'];
+        $targets = static function (array $container): array {
+            $line = implode(' ', $container['arguments']);
+            preg_match_all('/,dst=([^, ]+)/', $line, $found);
+
+            return $found[1];
+        };
+        $home = $this->release['layout']['root'];
+        $container = $this->runtime->applicationContainer($preview, $this->release, $command);
+        $persistent = $this->runtime->applicationContainer($this->instance, $this->release, $command);
+
+        $served = array_column($this->runtime->config($preview, $this->release)['services']['app']['volumes'], 'target');
+        self::assertContains($home, $served, 'The web server of a preview does run the worktree.');
+        self::assertEqualsCanonicalizing($targets($persistent), $targets($container), 'It keeps every mount that holds state.');
+        self::assertContains($home . '/config/secrets', $targets($container));
+        $temporary = array_search('--tmpfs', $container['arguments'], true);
+        self::assertIsInt($temporary);
+        self::assertSame($home . '/var/cache', $container['arguments'][$temporary + 1]);
+        self::assertNotContains('--tmpfs', $persistent['arguments']);
+        self::assertSame([$this->release['images']['app_image']['resolvedId'], ...$command], array_slice($container['arguments'], -5));
     }
 
     public function testPersistentAndPreviewApplicationsCarryTheDevelopmentInstanceMarker(): void

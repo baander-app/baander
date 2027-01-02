@@ -168,6 +168,29 @@ final readonly class Client
         return !($result->exitCode === 1 && str_contains($result->stderr, 'No such image'));
     }
 
+    /**
+     * Those of the images that the daemon does not hold, by one command. What counts as absent is
+     * what `holdsImage()` counts.
+     *
+     * @param list<string> $images
+     * @return list<string>
+     */
+    public function missingImages(array $images): array
+    {
+        if ($images === []) {
+            return [];
+        }
+        $result = $this->run(['image', 'inspect', '--format', '{{.Id}}', ...$images], check: false);
+        if ($result->exitCode !== 1) {
+            return [];
+        }
+        // The daemon names each one, and a name without a tag with the tag that it looked for.
+        return array_filter(
+            $images,
+            static fn(string $image): bool => preg_match('~No such image: ' . preg_quote($image, '~') . '(?::latest)?\s*$~m', $result->stderr) === 1,
+        ) |> array_values(...);
+    }
+
     /** @return array<string,mixed> */
     public function validateIdentity(): array
     {

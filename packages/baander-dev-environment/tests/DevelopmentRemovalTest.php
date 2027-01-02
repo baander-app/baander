@@ -7,6 +7,7 @@ namespace Baander\DevEnvironment\Tests;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
 use Baander\DevEnvironment\Release\Updater;
 use Baander\DevEnvironment\Runtime\ComposeRuntime;
+use Baander\DevEnvironment\Runtime\Database;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\Tests\Support\RemovalDocker;
 use Baander\DevEnvironment\WorkflowError;
@@ -174,6 +175,35 @@ final class DevelopmentRemovalTest extends TestCase
             $this->callsStartingWith(['volume']),
             'Compose removed its declared volumes; the remaining IPC store went by its project prefix',
         );
+    }
+
+    /** A terminal that closes ends the preview's controller, and Docker keeps the migration running. */
+    #[TestWith(['down'])]
+    #[TestWith(['remove'])]
+    #[TestWith(['reset'])]
+    public function testARunningMigrationKeepsItsDatabase(string $command): void
+    {
+        $this->instance['phase'] = 'database_mutating';
+        $this->store->save(self::ID, $this->instance);
+        ['receipt' => $receipt] = $this->trackedContainer();
+        rename($receipt, dirname($receipt) . '/' . Database::MIGRATION_RECEIPT);
+        $container = AtomicFile::readJson($this->root . '/containers.json')[0];
+        AtomicFile::writeJson($this->root . '/containers.json', [[...$container, 'State' => ['Running' => true]]]);
+        $this->volumes([$this->project . '-database']);
+        $this->networks([]);
+        try {
+            $this->updater()->{$command}(self::ID);
+            self::fail('The database was stopped under a migration.');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('still changes the database in container', $error->getMessage());
+        }
+        self::assertSame([], $this->callsStartingWith(['compose']));
+        self::assertSame([$this->project . '-database'], $this->volumeNames());
+        self::assertSame('database_mutating', $this->store->load(self::ID)['phase']);
+
+        AtomicFile::writeJson($this->root . '/containers.json', [[...$container, 'State' => ['Running' => false]]]);
+        $this->updater()->{$command}(self::ID);
+        self::assertNotSame([], $this->callsStartingWith(['compose']));
     }
 
     public function testRemoveDiscardsTheWorkerBootWithItsDatabase(): void

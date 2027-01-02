@@ -19,6 +19,15 @@ final class DevelopmentRunningTest extends TestCase
     /** @param list<array<string,mixed>> $containers */
     private function observe(array $containers, string $kind = 'persistent'): bool
     {
+        return $this->missing($containers, $kind) === [];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $containers
+     * @return array<string,string>|null
+     */
+    private function missing(array $containers, string $kind = 'persistent'): ?array
+    {
         $runner = new class ($containers) extends DevelopmentCommandExecutor {
             /** @param list<array<string,mixed>> $containers */
             public function __construct(private readonly array $containers) {}
@@ -40,7 +49,7 @@ final class DevelopmentRunningTest extends TestCase
         $compose = tempnam(sys_get_temp_dir(), 'baander-running-');
         file_put_contents($compose, json_encode(['services' => ['log-agent' => ['image' => 'owned'], LogCollection::PROXY_SERVICE => ['image' => 'owned']]], JSON_THROW_ON_ERROR));
         try {
-            return new ComposeRuntime(new InstanceStateStore('/tmp/baander-unused'), $runner)->running([
+            return new ComposeRuntime(new InstanceStateStore('/tmp/baander-unused'), $runner)->missing([
                 'project' => 'owned',
                 'kind' => $kind,
                 'docker' => DevelopmentCommandExecutor::target('fake', 'owned', 'daemon'),
@@ -117,6 +126,20 @@ final class DevelopmentRunningTest extends TestCase
             $stopped[$index]['State']['Running'] = false;
             self::assertFalse($this->observe($stopped, 'preview'));
         }
+    }
+
+    /** What an outage left is all that explains it, and the containers are gone once it is mended. */
+    public function testEachMissingServiceIsNamedWithItsEnding(): void
+    {
+        $containers = array_slice($this->containers(), 0, 6);
+        $containers[0]['State'] = ['Running' => false, 'Status' => 'exited', 'ExitCode' => 137, 'OOMKilled' => true, 'FinishedAt' => '2027-01-02T13:07:22.320123456Z'];
+        $containers[2]['State'] = ['Running' => false, 'Status' => 'created', 'ExitCode' => 0, 'FinishedAt' => '0001-01-01T00:00:00Z'];
+        unset($containers[3]);
+        self::assertSame([
+            'app' => 'it ended at ' . date(DATE_ATOM, 1798895242) . ' with status 137, out of memory',
+            'postgres' => 'it was never started',
+            'redis' => 'its container is gone',
+        ], array_values($containers) |> $this->missing(...));
     }
 
     public function testWrongOwnerDuplicateAndNonBooleanStateAreRefused(): void

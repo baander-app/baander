@@ -150,7 +150,9 @@ SQL;
         ) {
             throw new WorkflowError('Malformed PostgreSQL migration history.');
         }
-        if ($versions !== array_slice($expected, 0, count($versions))) {
+        // The migrations of a worktree can come in any order, as after a rebase, and its data is disposable.
+        $known = $instance['kind'] === 'preview' ? array_diff($versions, $expected) === [] : $versions === array_slice($expected, 0, count($versions));
+        if (!$known) {
             throw new WorkflowError('Unknown, former, ahead-of-target or incomplete migration history; preserve this database and reconcile it explicitly.');
         }
         if ($versions === [] && !empty($catalog['objects'])) {
@@ -167,8 +169,8 @@ SQL;
         }
         return array_replace($catalog, [
             'fresh' => $versions === [],
-            'pending' => array_slice($expected, count($versions)),
-            'migration_hashes' => array_slice($hashes, 0, count($versions), true),
+            'pending' => array_diff($expected, $versions) |> array_values(...),
+            'migration_hashes' => array_filter($hashes, static fn(string $name): bool => in_array('DoctrineMigrations\\' . basename($name, '.php'), $versions, true), ARRAY_FILTER_USE_KEY),
         ]);
     }
 

@@ -32,6 +32,7 @@ use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use Baander\Tests\Tooling\Support\WorkerCommandExecutor;
 use Baander\Tests\Tooling\Support\WorkerReadinessArchive;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class WorkerLifecycleTest extends TestCase
@@ -766,6 +767,34 @@ final class WorkerLifecycleTest extends TestCase
         yield 'missing inputs' => [
             new \RuntimeException('Worker operator inputs are missing or unreadable; preserve the saved ownership record.'),
         ];
+    }
+
+    /** The retirement removes the containers, and with them the only word on why the pair ended. */
+    #[TestWith(['worker_supervisor_stopped'])]
+    #[TestWith(['worker_supervisor_draining'])]
+    public function testTheReasonOfAPairThatEndedIsReadFromItsContainers(string $event): void
+    {
+        $labels = static fn(string $unit): array => ['app.baander.worker.namespace' => 'preset-proof', 'app.baander.worker.boot-id' => str_repeat('a', 32), 'app.baander.worker.role' => $unit];
+        $inspected = json_encode([
+            ['Id' => 'execution-id', 'Image' => 'sha256:worker', 'Config' => ['Labels' => $labels('execution')],
+                'State' => ['Running' => false, 'Status' => 'exited', 'ExitCode' => 1, 'FinishedAt' => '2027-01-02T13:07:22.320123456Z']],
+            ['Id' => 'control-id', 'Image' => 'sha256:worker', 'Config' => ['Labels' => $labels('control')], 'State' => ['Running' => true, 'Status' => 'running']],
+        ], JSON_THROW_ON_ERROR);
+        $output = "ready\n" . '{"event":"' . $event . '","launchAttempts":2,"exitCode":1,"cause":{"reason":"role_failed","failure":"authority_lost"}}' . "\n";
+        $runner = new DevDataRunner(static fn(array $arguments): string => match (true) {
+            in_array('info', $arguments, true) => '{"ID":"daemon"}',
+            in_array('ps', $arguments, true) => "execution-id\ncontrol-id",
+            in_array('inspect', $arguments, true) => $inspected,
+            in_array('logs', $arguments, true) => end($arguments) === 'execution-id' ? $output : 'not asked for',
+            default => '',
+        });
+        $record = $this->runningRecord();
+        AtomicFile::writeJson($record['directory'] . '/manifest.json', ['namespace' => $record['namespace'], 'bootId' => $record['boot_id'], 'imageId' => 'sha256:worker']);
+        self::assertSame(
+            ['execution' => 'it ended at ' . date(DATE_ATOM, 1798895242) . ' with status 1, {"reason":"role_failed","failure":"authority_lost"}'],
+            new Lifecycle($this->store, $runner, getenv())->endings($record),
+        );
+        self::assertSame(['control' => 'its container is gone', 'execution' => 'its container is gone'], new Lifecycle($this->store, $runner, getenv())->endings(null));
     }
 
     /**

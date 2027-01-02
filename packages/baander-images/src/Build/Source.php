@@ -193,6 +193,9 @@ final class Source
         try {
             $runner->run(new ProcessSpec(['git', 'archive', '--format=tar', '--output=' . $archive, $revision], cwd: $managed, processGroup: true));
             SafeTar::extract($archive, $destination, allowAbsoluteLinks: false);
+        } catch (\Throwable $error) {
+            self::remove($destination);
+            throw $error;
         } finally {
             if (is_file($archive)) {
                 unlink($archive);

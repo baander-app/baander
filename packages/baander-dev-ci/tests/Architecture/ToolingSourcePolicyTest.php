@@ -72,10 +72,15 @@ final class ToolingSourcePolicyTest extends TestCase
         self::assertSame([], SourcePolicy::violations('packages/baander-dev-qualification/src/Fixtures/NewWorkflow.php', $source));
     }
 
-    public function testComposerLoadingRemainsSupported(): void
+    public function testTheProjectsLoadersRemainSupported(): void
     {
         self::assertSame([], SourcePolicy::violations('scripts/new-entrypoint.php', '<?php require __DIR__ . "/vendor/autoload.php";'));
         self::assertSame([], SourcePolicy::violations('scripts/bootstrap.php', '<?php $autoload = __DIR__ . "/vendor/autoload.php"; require $autoload;'));
+        $controller = '<?php require $source . "/packages/baander-dev-environment/resources/controller-autoload.php";';
+        foreach (['scripts/dev-environment.php', 'packages/baander-dev-environment/tests/Fixtures/new-caller.php'] as $path) {
+            self::assertSame([], SourcePolicy::violations($path, $controller));
+        }
+        self::assertSame(['manual-loader'], array_column(SourcePolicy::violations('scripts/new-entrypoint.php', $controller), 'rule'));
     }
 
     public function testGeneratedComposerAndLauncherExceptionsRemainCallsiteBound(): void

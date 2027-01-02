@@ -160,10 +160,33 @@ final class InstanceStateStore
         return $this->guard(fn() => FileLock::acquire($this->prepare($instanceId) . '/operation.lock', !$blocking));
     }
 
-    /** Null while another operation holds the instance. */
+    /**
+     * Null while another operation holds the instance.
+     *
+     * @phpstan-impure
+     */
     public function tryLock(string $instanceId): ?FileLock
     {
         return $this->guard(fn(): ?FileLock => FileLock::tryAcquire($this->prepare($instanceId) . '/operation.lock'));
+    }
+
+    /**
+     * Who works on the instance: the process that took the operation lock, or the release's code that
+     * does a step under it, with the step. Null while nobody does.
+     *
+     * @return array<string,int|string|null>|null
+     */
+    public function operation(string $instanceId): ?array
+    {
+        $lock = $this->tryLock($instanceId);
+        if ($lock !== null) {
+            $lock->release();
+            return null;
+        }
+        $handover = $this->load($instanceId)['handover'] ?? null;
+        return isset($handover['accepted'])
+            ? ['process' => $handover['accepted']['process'], 'since' => $handover['accepted']['at'], 'step' => $handover['step'], 'revision' => $handover['revision']]
+            : ['process' => FileLock::holder($this->directory($instanceId) . '/operation.lock')];
     }
 
     /**
@@ -196,6 +219,20 @@ final class InstanceStateStore
             return;
         }
         $this->guard(fn() => self::delete($directory));
+    }
+
+    /** Deletes the source tree of a release with its record and its build logs. */
+    public function removeBuild(string $instanceId, string $id): void
+    {
+        $builds = $this->directory($instanceId) . '/builds';
+        $retired = $builds . '/.retired-' . $id;
+        // Out of the way at once: a deletion that is cut short leaves no half tree under the old name.
+        if (is_dir($builds . '/' . $id) && !rename($builds . '/' . $id, $retired)) {
+            throw new WorkflowError('Cannot retire the source of a former release: ' . $builds . '/' . $id);
+        }
+        foreach ([...(glob($builds . '/.retired-*', GLOB_ONLYDIR) ?: []), ...(glob($builds . '/' . $id . '-*.log') ?: []), $builds . '/' . $id . '.json'] as $path) {
+            $this->guard(fn() => self::delete($path));
+        }
     }
 
     /** @return list<string> */

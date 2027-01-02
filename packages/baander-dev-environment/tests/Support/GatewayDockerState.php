@@ -91,14 +91,15 @@ final class GatewayDockerState
                 echo json_encode([$resource], JSON_THROW_ON_ERROR);
             }
         } elseif (($arguments[0] ?? '') === 'image' && ($arguments[1] ?? '') === 'inspect') {
-            $identity = end($arguments);
             $missing = $root . '/missing-images.json';
             $list = is_file($missing) ? (json_decode((string) file_get_contents($missing), true) ?: []) : [];
-            if (in_array($identity, $list, true)) {
-                fwrite(STDERR, 'Error: No such image: ' . $identity);
-                exit(1);
+            $images = array_slice($arguments, in_array('--format', $arguments, true) ? 4 : 2);
+            $lost = array_intersect($images, $list);
+            echo implode("\n", array_diff($images, $lost));
+            foreach ($lost as $image) {
+                fwrite(STDERR, 'Error: No such image: ' . $image . "\n");
             }
-            echo $identity;
+            exit($lost === [] ? 0 : 1);
         } elseif (($arguments[0] ?? '') !== 'start') {
             fwrite(STDERR, 'Unexpected activation gateway fixture command');
             exit(79);

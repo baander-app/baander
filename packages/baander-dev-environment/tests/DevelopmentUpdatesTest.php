@@ -197,11 +197,23 @@ final class DevelopmentUpdatesTest extends TestCase
             self::assertNull($saved['failed_revision']);
             self::assertNotSame('ready', $saved['phase']);
         }
-        // Every image of the saved release was looked up in the daemon before it was reused.
-        self::assertEqualsCanonicalizing(
-            array_column($this->instance['release']['images'], 'resolvedId') |> array_unique(...) |> array_values(...),
-            $this->daemon->inspected,
-        );
+        // Every image that the saved release starts from was looked up in the daemon before it was reused.
+        $started = array_column(array_diff_key($this->instance['release']['images'], ['tool_image' => true]), 'resolvedId');
+        self::assertEqualsCanonicalizing(array_unique($started), array_unique($this->daemon->inspected));
+    }
+
+    /** No container runs from it, so the daemon loses it first, while everything serves. */
+    public function testTheImageOfTheToolsIsNotMissedOnceTheReleaseIsBuilt(): void
+    {
+        $this->updater->runtime = $this->runtime = $this->createMock(ComposeRuntime::class);
+        $this->runtime->method('running')->willReturn(true, false);
+        $this->updater->method('head')->willReturn('old');
+        $this->daemon->missing = [$this->instance['release']['images']['tool_image']['resolvedId']];
+        $this->builder->expects(self::never())->method('prepare');
+        $this->updater->expects(self::once())->method('activate');
+        $this->updater->update('persistent', automatic: true);
+        self::assertArrayNotHasKey('missing_images', $this->store->load('persistent'));
+        $this->updater->update('persistent', automatic: true);
     }
 
     /** @return iterable<string,array{string}> */

@@ -36,7 +36,8 @@ final class DevelopmentSupervisorTest extends TestCase
             $this->root . '/source/scripts/dev-environment.php',
             <<<'PHP'
 <?php
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/packages/baander-dev-environment/resources/controller-autoload.php';
+Baander\DevEnvironment\Controller\ControllerPayload::report(accepted: false);
 Baander\Process\Runtime\Requirements::check(false);
 if (($argv[1] ?? '') === '--probe-package') {
     $runner = new Baander\Process\Execution\ProcessRunner();
@@ -47,14 +48,10 @@ if (($argv[1] ?? '') === '--probe-package') {
 }
 PHP,
         );
-        copy(dirname(__DIR__, 3) . '/scripts/bootstrap.php', $this->root . '/source/scripts/bootstrap.php');
-        copy(dirname(__DIR__, 3) . '/scripts/composer.json', $this->root . '/source/scripts/composer.json');
         $repository = dirname(__DIR__, 3);
-        foreach (glob($repository . '/scripts/vendor/baander/*') ?: [] as $package) {
-            $name = basename($package);
+        foreach (['configuration', 'containers', 'core', 'deployment', 'dev-environment', 'filesystem', 'images', 'process'] as $name) {
             $this->copyFixtureTree($repository . '/packages/baander-' . $name, $this->root . '/source/packages/baander-' . $name);
         }
-        $this->copyFixtureTree($repository . '/scripts/vendor', $this->root . '/source/scripts/vendor');
         file_put_contents($this->root . '/source/docker/dev/private.key', 'do-not-copy');
         foreach (['baander-development.service.template', 'baander-development.timer'] as $name) {
             copy(
@@ -73,9 +70,7 @@ PHP,
             }
             $from = $source . '/' . $name;
             $to = $destination . '/' . $name;
-            if (is_link($from)) {
-                symlink('../../../packages/baander-' . $name, $to);
-            } elseif (is_dir($from)) {
+            if (is_dir($from)) {
                 $this->copyFixtureTree($from, $to);
             } else {
                 copy($from, $to);
@@ -122,11 +117,8 @@ PHP,
         $controller = $payload->launcher();
         $unit = (string) file_get_contents($this->root . '/config/systemd/user/' . $supervisor->unit . '.service');
         self::assertFileExists($controller);
-        self::assertFileExists($generation . '/scripts/bootstrap.php');
         self::assertFileExists($generation . '/packages/baander-process/src/Execution/ProcessRunner.php');
-        self::assertSame('../../../packages/baander-process', readlink($generation . '/scripts/vendor/baander/process'));
         rename($this->root . '/source', $this->root . '/source-offline');
-        self::assertFileExists($generation . '/scripts/vendor/autoload.php');
         self::assertSame('controller', new ProcessRunner()->run(new ProcessSpec([PHP_BINARY, '-n', $controller]))->stdout);
         $probe = json_decode(
             new ProcessRunner()->run(new ProcessSpec([PHP_BINARY, $controller, '--probe-package']))->stdout,
@@ -182,38 +174,9 @@ PHP,
         self::assertFileExists($this->store->root . '/controller/scripts/dev-environment.php');
     }
 
-    public function testOnlyTheDeclaredComposerPackageLinkCanEnterThePayload(): void
+    public function testNoSymlinkEntersThePayload(): void
     {
-        $link = $this->root . '/source/scripts/vendor/baander/process';
-        unlink($link);
-        mkdir($this->root . '/unexpected-package', 0700);
-        symlink($this->root . '/unexpected-package', $link);
-        $this->expectException(WorkflowError::class);
-        $this->expectExceptionMessage('symlink controller payload');
-        $this->supervisor($this->runner())->install();
-    }
-
-    public function testRepeatedInstallRetainsTheValidatedPackageLink(): void
-    {
-        $supervisor = $this->supervisor($this->runner());
-        $supervisor->install();
-        $supervisor->install();
-        $payload = new ControllerPayload($this->store->root);
-        $generation = $this->store->root . '/controller/generations/' . $payload->selectedGeneration();
-        foreach (['filesystem', 'process', 'configuration', 'containers', 'dev-environment'] as $name) {
-            self::assertSame(
-                realpath($generation . '/packages/baander-' . $name),
-                realpath($generation . '/scripts/vendor/baander/' . $name),
-            );
-        }
-    }
-
-    public function testOtherVendorSymlinksAreRejectedEvenWhenTheyPointToThePackage(): void
-    {
-        symlink(
-            $this->root . '/source/packages/baander-process',
-            $this->root . '/source/scripts/vendor/unexpected-package',
-        );
+        symlink($this->root . '/source/packages/baander-process/src', $this->root . '/source/packages/baander-process/linked');
         $this->expectException(WorkflowError::class);
         $this->expectExceptionMessage('symlink controller payload');
         $this->supervisor($this->runner())->install();

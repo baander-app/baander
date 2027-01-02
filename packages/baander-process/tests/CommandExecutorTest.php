@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Baander\Process\Tests;
 
+use Baander\Filesystem\FileLock;
+use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\EngineExecutor;
@@ -63,6 +65,46 @@ final class CommandExecutorTest extends TestCase
         self::assertSame(["seen\n"], array_column($looks, 1) |> array_unique(...));
         self::assertGreaterThanOrEqual(0.2, $looks[0][0]);
         self::assertGreaterThan($looks[0][0], $looks[1][0]);
+    }
+
+    public function testAnOpenFileReachesTheCommandAtTheGivenDescriptor(): void
+    {
+        $file = tmpfile();
+        self::assertIsResource($file);
+        fwrite($file, 'through the descriptor');
+        rewind($file);
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, getenv()));
+        foreach ([false, true] as $group) {
+            $result = $executor->run(new ProcessSpec(['cat', '/dev/fd/9'], processGroup: $group, descriptors: [9 => $file]));
+            self::assertSame('through the descriptor', $result->stdout);
+        }
+        $executor->close();
+        $this->expectException(\InvalidArgumentException::class);
+        new ProcessSpec(['true'], descriptors: [3 => $file]);
+    }
+
+    /** Otherwise a program that outlives its caller would keep the lock for as long as it runs. */
+    public function testACommandHoldsTheLockOfItsCallerOnlyWhenItIsGivenTheFile(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-command-lock-' . bin2hex(random_bytes(8));
+        $path = $directory . '/operation.lock';
+        PrivateDirectory::prepare($directory);
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, getenv()));
+        try {
+            foreach ([false, true] as $given) {
+                $lock = FileLock::acquire($path);
+                $command = $executor->start(new ProcessSpec(['sleep', '30'], descriptors: $given ? [9 => $lock->stream()] : []));
+                $lock->release();
+                $next = FileLock::tryAcquire($path);
+                $executor->stop($command);
+                self::assertSame($given, $next === null);
+                $next?->release();
+            }
+        } finally {
+            $executor->close();
+            array_map(unlink(...), glob($directory . '/*') ?: []);
+            rmdir($directory);
+        }
     }
 
     public function testACommandThatEndsBeforeTheFirstIntervalIsNotWatched(): void
@@ -178,6 +220,32 @@ final class CommandExecutorTest extends TestCase
             self::assertSame($before, getenv());
         } finally {
             $executor->close();
+        }
+    }
+
+    /** As on a host under load. An executable that is missing says so at once all the same. */
+    public function testAProcessGroupThatComesUpSlowlyIsNotGivenUp(): void
+    {
+        $root = sys_get_temp_dir() . '/baander-slow-group-' . bin2hex(random_bytes(6));
+        mkdir($root, 0700);
+        file_put_contents($root . '/setsid', "#!/bin/sh\n[ -e " . $root . "/broken ] && exit 1\nsleep 1.5\nPATH=\${PATH#*:} exec setsid \"$@\"\n");
+        chmod($root . '/setsid', 0700);
+        $executor = new EngineExecutor(ExecutionContext::bounded(30, [...getenv(), 'PATH' => $root . ':' . getenv('PATH')]));
+        try {
+            self::assertSame('ran', $executor->run(new ProcessSpec(['printf', 'ran'], processGroup: true))->stdout);
+            touch($root . '/broken');
+            $began = microtime(true);
+            try {
+                $executor->run(new ProcessSpec(['printf', 'ran'], processGroup: true));
+                self::fail('A group without a launcher was taken.');
+            } catch (\RuntimeException $error) {
+                self::assertSame('Process-group launcher did not establish an owned session.', $error->getMessage());
+                self::assertLessThan(1.4, microtime(true) - $began);
+            }
+        } finally {
+            $executor->close();
+            array_map(unlink(...), glob($root . '/*') ?: []);
+            rmdir($root);
         }
     }
 

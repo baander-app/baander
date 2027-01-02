@@ -13,6 +13,8 @@ final class RunningProcess
     private const float PIPE_DRAIN_GRACE = 0.25;
     private const float DESCENDANT_GRACE = 0.25;
     private const int MAX_BYTES_PER_DRAIN = 262_144;
+    /** A host under load can stand still for seconds. A launcher that ends closes the pipe and is not waited for. */
+    private const float GROUP_LAUNCH_SECONDS = 15;
 
     /** @var resource */
     private $process;
@@ -78,6 +80,7 @@ final class RunningProcess
             $descriptors[3] = ['pipe', 'w'];
             $descriptors[4] = ['pipe', 'r'];
         }
+        $descriptors += $spec->descriptors;
         // Swoole's signalfd blocks these signals in the parent. exec preserves
         // that mask, so reset and unblock them before invoking the child.
         $argv = ['env', '--default-signal=INT,TERM', '--', ...$argv];
@@ -225,7 +228,7 @@ final class RunningProcess
     private function verifyGroup(): void
     {
         $identity = '';
-        $deadline = self::now() + 1;
+        $deadline = self::now() + self::GROUP_LAUNCH_SECONDS;
         while (!str_contains($identity, "\n") && self::now() < $deadline) {
             $chunk = fread($this->pipes[3], 64);
             if ($chunk !== false) {

@@ -48,6 +48,7 @@ if (array_slice($args, 2, 2) === ['buildx', 'inspect']) {
     echo file_get_contents($builder); exit;
 }
 if (in_array('compose', $args, true)) { exit(71); }
+if (in_array('several', $args, true)) { fwrite(STDERR, "Error response from daemon: No such image: lost-image:latest\nError response from daemon: No such image: sha256:lost\n"); echo "several\nlost\n"; exit(1); }
 if (in_array('inspect', $args, true) && end($args) === 'lost-image') { fwrite(STDERR, "Error response from daemon: No such image: lost-image\n"); exit(1); }
 if (in_array('inspect', $args, true) && end($args) === 'unreadable-image') { fwrite(STDERR, "Cannot connect to the Docker daemon\n"); exit(1); }
 if (in_array('inspect', $args, true)) { echo 'sha256:' . str_repeat('a', 64); exit; }
@@ -383,6 +384,11 @@ CLI);
         $client = new Client($this->executor, $this->resolve(), $this->environment);
         self::assertTrue($client->holdsImage('held-image'));
         self::assertFalse($client->holdsImage('lost-image'));
+        unlink($this->root . '/calls');
+        self::assertSame(['lost-image', 'sha256:lost'], $client->missingImages(['several', 'lost-image', 'lost', 'sha256:lost']));
+        self::assertCount(1, (array) file($this->root . '/calls'), 'One command answers for all of them.');
+        self::assertSame([], $client->missingImages(['held-image', 'unreadable-image']));
+        self::assertSame([], $client->missingImages([]));
         // A lookup that failed for another reason says nothing about the image.
         self::assertTrue($client->holdsImage('unreadable-image'));
     }

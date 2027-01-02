@@ -39,9 +39,10 @@ final class DaemonImagesExecutor extends DevelopmentCommandExecutor
         if (array_slice($arguments, 3, 2) !== ['image', 'inspect']) {
             return parent::execute($arguments, $cwd, $env, $input, $timeout, $check, $logPath, $interactive);
         }
-        $this->inspected[] = $image = end($arguments);
-        return in_array($image, $this->missing, true)
-            ? new ProcessResult(1, null, false, false, '', 'Error response from daemon: No such image: ' . $image, 0)
-            : new ProcessResult(0, null, false, false, $image, '', 0);
+        $images = array_slice($arguments, in_array('--format', $arguments, true) ? 7 : 5);
+        $this->inspected = [...$this->inspected, ...$images];
+        $lost = array_intersect($images, $this->missing);
+        $errors = array_map(static fn(string $image): string => 'Error response from daemon: No such image: ' . $image, $lost);
+        return new ProcessResult($lost === [] ? 0 : 1, null, false, false, implode("\n", array_diff($images, $lost)), implode("\n", $errors), 0);
     }
 }

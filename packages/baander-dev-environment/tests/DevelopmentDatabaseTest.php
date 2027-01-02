@@ -83,6 +83,19 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
         new Database($this->store, $this->catalogRunner($catalog))->inspect($this->instance, $this->release);
     }
 
+    /** As after a rebase of the worktree. Only a migration that the release does not have stops a preview. */
+    public function testAPreviewTakesAMigrationThatCameInBeforeAnAppliedOne(): void
+    {
+        $this->instance['kind'] = 'preview';
+        $catalog = ['versions' => ['DoctrineMigrations\\Version20261017130000'], 'objects' => ['public.users']];
+        $result = new Database($this->store, $this->catalogRunner($catalog))->inspect($this->instance, $this->release);
+        self::assertSame(['DoctrineMigrations\\Version20261017000000'], $result['pending']);
+        self::assertSame(['Version20261017130000.php'], array_keys($result['migration_hashes']));
+        $catalog['versions'][] = 'DoctrineMigrations\\Version20270101000000';
+        $this->expectExceptionMessage('migration history');
+        new Database($this->store, $this->catalogRunner($catalog))->inspect($this->instance, $this->release);
+    }
+
     public function testValidPrefixReportsPendingAndAppliedHashes(): void
     {
         $catalog = ['versions' => ['DoctrineMigrations\\Version20261017000000'], 'objects' => ['public.users']];

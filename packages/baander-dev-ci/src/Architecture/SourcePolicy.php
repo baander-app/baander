@@ -227,7 +227,9 @@ final class SourcePolicy
                 for ($cursor = $index + 1; isset($tokens[$cursor]) && $tokens[$cursor]['text'] !== ';'; $cursor++) {
                     $expression .= $tokens[$cursor]['text'];
                 }
-                if (!preg_match('~(?:vendor/autoload\.php|/bootstrap\.php)~', $expression)
+                // The development controller runs from a release's source, which has no vendor directory.
+                $controller = $path === 'scripts/dev-environment.php' || str_starts_with($path, 'packages/baander-dev-environment/tests/');
+                if (!preg_match('~(?:vendor/autoload\.php|/bootstrap\.php' . ($controller ? '|/controller-autoload\.php' : '') . ')~', $expression)
                     && !isset($composerVariables[trim($expression, '()')])) {
                     $result[] = self::diagnostic($path, $token['line'], 'manual-loader', 'Load implementations through Composer.', $token['offset']);
                 }

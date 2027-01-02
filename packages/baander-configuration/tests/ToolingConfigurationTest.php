@@ -154,6 +154,25 @@ final class ToolingConfigurationTest extends TestCase
         $saved->images->role('mailpit');
     }
 
+    /** An update prepares the next release with the settings that another revision's code saved. */
+    public function testRenewedSettingsKeepWhatWasChosenAndTakeTheDefaultsOfThisCode(): void
+    {
+        $saved = ToolingConfiguration::resolve(
+            ['budgets' => ['backend' => 37]],
+            ['DOCKER_CONTEXT' => 'rancher-desktop', 'BAANDER_BROWSER_IMAGE' => 'registry.baander.app/browser:1', 'BAANDER_BROWSER_PLAYWRIGHT_VERSION' => '1.99.0'],
+            ['images' => ['ffmpeg' => ['reference' => 'registry.baander.app/transcoder:own']]],
+        )->toArray();
+        $expected = $saved;
+        // Another revision had other pins, did not know a role yet, and knew settings that are gone.
+        $saved['images']['nginx']['reference'] = 'registry.baander.app/frontend:former-pin';
+        unset($saved['images']['mailpit'], $saved['provenance']['images.mailpit.reference']);
+        $saved['images']['retired'] = ['reference' => 'registry.baander.app/retired:1'];
+        $saved['retired'] = ['setting' => 1];
+        $saved['provenance'] += ['images.retired.reference' => 'local', 'retired.setting' => 'flags'];
+
+        self::assertEquals($expected, ToolingConfiguration::renew($saved)->toArray());
+    }
+
     public function testSavedBrowserSelectionRequiresItsCompatibilityVersion(): void
     {
         $snapshot = ToolingConfiguration::resolve()->toArray();

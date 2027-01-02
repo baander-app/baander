@@ -179,6 +179,19 @@ final readonly class ReleaseContract
         return $result;
     }
 
+    /**
+     * The identifiers of the images that an instance starts containers from, by their keys. Only a
+     * preview runs the tools; for another instance they are done with once its release is built.
+     *
+     * @param array<string,mixed> $release
+     * @return array<string,string>
+     */
+    public static function startedImages(array $release, string $kind): array
+    {
+        $images = array_map(static fn(array $image): string => $image['resolvedId'], $release['images'] ?? []);
+        return $kind === 'preview' ? $images : array_diff_key($images, ['tool_image' => true]);
+    }
+
     /** Validate saved inputs before any resumed activation mutates resources.
      * @param array<string,mixed> $instance
      */

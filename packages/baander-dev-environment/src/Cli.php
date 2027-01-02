@@ -10,10 +10,12 @@ use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\TargetResolver;
 use Baander\DevEnvironment\Configuration\LocalConfiguration;
 use Baander\DevEnvironment\Configuration\MediaMounts;
+use Baander\DevEnvironment\Controller\ControllerPayload;
 use Baander\DevEnvironment\Controller\Supervisor;
 use Baander\DevEnvironment\Host\CapturedConnections;
 use Baander\DevEnvironment\Host\HostSetup;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
+use Baander\DevEnvironment\Release\ReleaseHandover;
 use Baander\DevEnvironment\Release\Updater;
 use Baander\DevEnvironment\Runtime\ComposeRuntime;
 use Baander\DevEnvironment\Runtime\InstanceBootstrap;
@@ -48,6 +50,7 @@ final class Cli
             'docker-executable' => null,
             'environment-file' => null,
             'adopt' => null,
+            'handover' => null,
             'loopback-port' => null,
             'install-trust' => false,
             'inspect' => false,
@@ -79,7 +82,7 @@ final class Cli
             }
         }
         $command = $arguments[$position++] ?? '';
-        if (!in_array($command, self::COMMANDS, true)) {
+        if (!in_array($command, [...self::COMMANDS, ReleaseHandover::COMMAND], true)) {
             throw new \InvalidArgumentException('Choose a development command: ' . implode(', ', self::COMMANDS));
         }
         $options['command'] = $command;
@@ -92,7 +95,7 @@ final class Cli
             'host-setup' => ['share-path'],
             'up' => ['instance', 'media', 'docker-context', 'docker-host', 'docker-executable', 'environment-file', 'adopt', 'loopback-port'],
             'exec' => ['instance', 'service', 'user', 'command-env', 'shell-command-env'],
-            'logs', 'restart' => ['instance', 'service'], default => ['instance'],
+            'logs', 'restart' => ['instance', 'service'], ReleaseHandover::COMMAND => ['instance', 'handover'], default => ['instance'],
         };
         while (isset($arguments[$position])) {
             $argument = $arguments[$position++];
@@ -402,6 +405,21 @@ final class Cli
     /** @param list<string> $arguments */
     public static function main(array $arguments): int
     {
+        $faulty = $accepted = false;
+        $status = self::run($arguments, $faulty, $accepted);
+        if (!$faulty) {
+            ControllerPayload::report($accepted);
+        }
+        return $status;
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param bool $faulty whether the command ended on a fault of this controller, which the one before it may not have
+     * @param bool $accepted whether the code of a release accepted a handover of the automatic update
+     */
+    private static function run(array $arguments, bool &$faulty, bool &$accepted): int
+    {
         $environment = getenv();
         try {
             $options = self::parse($arguments);
@@ -426,7 +444,7 @@ final class Cli
             $defaults = ToolingConfiguration::defaults();
             $bootstrapBudget = $defaults['budgets']['process'] ?? null;
             if (!is_int($bootstrapBudget) && !is_float($bootstrapBudget)) {
-                throw new WorkflowError('The installed controller has no numeric bootstrap process budget.');
+                throw new \RuntimeException('The installed controller has no numeric bootstrap process budget.');
             }
             $requestedBudget = $environment['BAANDER_TEST_TIMEOUT'] ?? null;
             if (is_string($requestedBudget) && is_numeric($requestedBudget) && is_finite((float) $requestedBudget) && (float) $requestedBudget > 0) {
@@ -470,9 +488,21 @@ final class Cli
                 if (!isset($instance['tooling'])) {
                     throw new WorkflowError('Run up to capture the persistent instance preparation settings before enabling automatic updates.');
                 }
-                $configuration = ToolingConfiguration::fromArray($instance['tooling']);
+                $configuration = ToolingConfiguration::renew($instance['tooling']);
                 $runner = self::executor($configuration->budgets->seconds('backend'), $environment);
-                new Updater($store, $runner, $configuration, $environment, notice: self::notice(...))->update('persistent', automatic: true);
+                $handover = new ReleaseHandover($store, $runner);
+                try {
+                    self::updater($store, $runner, $environment, $configuration, handover: $handover)->update('persistent', automatic: true);
+                } finally {
+                    $accepted = $handover->accepted;
+                }
+                return 0;
+            }
+            if ($command === ReleaseHandover::COMMAND) {
+                $instance = ReleaseHandover::accept($store, $options['instance'] ?? '', $options['handover'] ?? '');
+                $configuration = ToolingConfiguration::renew($instance['tooling'] ?? throw new WorkflowError('Capture new preparation settings with up before building a release.'));
+                $runner = self::executor($configuration->budgets->seconds('backend'), $environment);
+                new Updater($store, $runner, $configuration, $environment, notice: self::notice(...))->carryOut($instance);
                 return 0;
             }
             [$root, $repository] = self::repositoryContext($runner, getcwd());
@@ -489,7 +519,7 @@ final class Cli
                 }
                 $instance = self::configure($store, $runner, $root, $repository, $options, $environment, $configuration, $local);
                 self::enableSupervisor($store, $runner, $instance);
-                new Updater($store, $runner, $configuration, $environment, notice: self::notice(...))->update($instance['id'], retry: true, workersRemoved: $options['workers-removed']);
+                self::updater($store, $runner, $environment, $configuration)->update($instance['id'], retry: true, workersRemoved: $options['workers-removed']);
                 $url = self::readyUrl($store->load($instance['id']));
                 echo 'Ready: ', $url, "\n";
                 return 0;
@@ -539,15 +569,15 @@ final class Cli
                 return 0;
             }
             if ($command === 'update') {
-                new Updater($store, $runner, $configuration, $environment, notice: self::notice(...))->update($instance['id'], retry: $options['retry'] || $options['workers-removed'], workersRemoved: $options['workers-removed']);
+                self::updater($store, $runner, $environment, $configuration)->update($instance['id'], retry: $options['retry'] || $options['workers-removed'], workersRemoved: $options['workers-removed']);
                 return 0;
             }
             if ($command === 'recover') {
-                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget, notice: self::notice(...))->recover($instance['id'], $options['workers-removed']);
+                self::updater($store, $runner, $environment, drainSeconds: $bootstrapBudget)->recover($instance['id'], $options['workers-removed']);
                 return 0;
             }
             if ($command === 'restart') {
-                $updater = new Updater($store, $runner, $configuration, $environment, notice: self::notice(...));
+                $updater = self::updater($store, $runner, $environment, $configuration);
                 $updater->down($instance['id']);
                 self::enableSupervisor($store, $runner, $instance);
                 $updater->update($instance['id'], retry: true);
@@ -586,8 +616,21 @@ final class Cli
             }
         } catch (\RuntimeException|\InvalidArgumentException|\JsonException $error) {
             fwrite(STDERR, $error->getMessage() . "\n");
+            // A refusal and the failure of a command are results; an error that no step foresaw is a fault.
+            $faulty = Updater::faulty($error);
             return $error instanceof CommandFailure ? $error->getCode() : ($error->getCode() >= 1 && $error->getCode() <= 255 ? $error->getCode() : 1);
         }
+    }
+
+    /**
+     * The updater of a command that decides which release starts. The persistent instance's releases
+     * start with the controller code of their own source, a preview with that of its worktree.
+     *
+     * @param array<string,string> $environment
+     */
+    private static function updater(InstanceStateStore $store, CommandExecutor $runner, array $environment, ?ToolingConfiguration $configuration = null, ?float $drainSeconds = null, ?ReleaseHandover $handover = null): Updater
+    {
+        return new Updater($store, $runner, $configuration, $environment, $drainSeconds, self::notice(...), $handover ?? new ReleaseHandover($store, $runner));
     }
 
     /** For the person at the terminal, or for the journal of the automatic update's service. */
@@ -659,10 +702,16 @@ final class Cli
             'failure',
             'failure_cause',
             'automatic_recovery',
+            'last_repair',
+            'missing_images',
         ] as $key) {
             $data[$key] = $instance[$key] ?? null;
         }
+        $data['operation'] = $store->operation($instance['id']);
         $data['updater_enabled'] = $store->enabled($instance['id']);
+        if ($instance['kind'] === 'persistent') {
+            $data['updater_revision'] = new ControllerPayload($store->root)->selectedRevision();
+        }
         if ($instance['kind'] === 'preview') {
             try {
                 $data['worker_snapshot_current'] = Source::snapshotWorktree($runner, $instance['worktree'], null) === ($instance['worker_snapshot'] ?? null);

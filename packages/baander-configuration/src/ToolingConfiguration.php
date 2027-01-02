@@ -119,6 +119,35 @@ final readonly class ToolingConfiguration
      */
     public static function resolve(array $flags = [], array $environment = [], array $local = []): self
     {
+        return self::compose(['local' => $local, 'environment' => self::environment($environment), 'flags' => $flags]);
+    }
+
+    /**
+     * Settings that code of another revision resolved and saved. What was chosen then is kept, and
+     * every default is the one of this code; a choice that this code does not know is dropped.
+     *
+     * @param array<string,mixed> $saved
+     */
+    public static function renew(array $saved): self
+    {
+        $defaults = self::defaults();
+        $choices = ['local' => [], 'environment' => [], 'flags' => []];
+        foreach (self::map($saved, 'provenance') as $setting => $source) {
+            [$section, $key] = [...explode('.', $setting, 3), ''];
+            $value = $saved[$section][$key] ?? null;
+            if (!is_string($source) || $source === 'defaults' || $value === null || !array_key_exists($key, $defaults[$section] ?? [])) {
+                continue;
+            }
+            $choices[$source][$section][$key] = $section === 'images'
+                ? array_intersect_key($value, array_flip($key === 'browser' ? ['reference', 'playwrightVersion'] : ['reference']))
+                : $value;
+        }
+        return self::compose($choices);
+    }
+
+    /** @param array<string,array<string,mixed>> $layers settings by their source, each over the ones before it */
+    private static function compose(array $layers): self
+    {
         $defaults = self::defaults();
         JsonDocument::keys($defaults, ['version', 'images', 'docker', 'budgets'], 'tooling defaults');
         if (($defaults['version'] ?? null) !== 1) {
@@ -144,7 +173,7 @@ final readonly class ToolingConfiguration
                 }
             }
         }
-        foreach (['local' => $local, 'environment' => self::environment($environment), 'flags' => $flags] as $source => $overrides) {
+        foreach ($layers as $source => $overrides) {
             self::apply($effective, $provenance, $overrides, $source);
         }
         $images = [];

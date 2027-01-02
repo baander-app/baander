@@ -23,6 +23,14 @@ final class SourceExceptions
             'reason' => 'The generated console stand-in mirrors the application console bootstrap through the root Composer runtime loader.',
         ],
         [
+            'path' => 'packages/baander-dev-environment/resources/controller-autoload.php',
+            'rule' => 'manual-loader',
+            'anchor' => '                if (is_file($file)) {
+                    require $file;',
+            'count' => 1,
+            'reason' => 'The loader of the development controller, which reads packages and prefixes from their Composer manifests, because the source of a release has no vendor directory.',
+        ],
+        [
             'path' => 'packages/baander-dev-website/src/WebsiteBuilder.php',
             'rule' => 'manual-loader',
             'anchor' => '            include $template;',
@@ -624,7 +632,7 @@ require $launcher;',
         [
             'path' => 'packages/baander-dev-environment/tests/DevelopmentSupervisorTest.php',
             'rule' => 'process-runner',
-            'anchor' => '        self::assertFileExists($generation . \'/scripts/vendor/autoload.php\');
+            'anchor' => '        rename($this->root . \'/source\', $this->root . \'/source-offline\');
         self::assertSame(\'controller\', new ProcessRunner()->run(new ProcessSpec([PHP_BINARY, \'-n\', $controller]))->stdout);',
             'count' => 1,
             'reason' => 'Engine contract test or independent test observer exercises raw process semantics.',
@@ -1276,6 +1284,13 @@ $child = proc_open([\'docker\', \'info\', \'--format\', \'{{json .}}\'], [0 => [
             'anchor' => '    require $entrypoint;',
             'count' => 1,
             'reason' => 'The installed generation launcher selects and leases one verified controller entrypoint before loading it.',
+        ],
+        [
+            'path' => 'packages/baander-dev-environment/tests/Fixtures/controller-launcher-1.php',
+            'rule' => 'manual-loader',
+            'anchor' => '    require $entrypoint;',
+            'count' => 1,
+            'reason' => 'The launcher of contract 1 as installations keep it; the tests start new controllers with it.',
         ],
         [
             'path' => 'packages/baander-images/bin/inventory-worker.php',

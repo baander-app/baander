@@ -892,10 +892,6 @@ plays music, radio, films and series online. Open:
   pass in a standalone clone and with `CI=1`. `RepositoryConfiguration::local` reads
   the primary checkout's `dev.local.json`, which slows configuration loading, and a
   Docker setting there would reach the web workflow tests' children.
-- **Controller tooling.** Tooling installed by the last `make dev-up` can lag deployed
-  images: on 2026-11-13 an old `DeploymentProfile` argument order wedged the instance
-  before migrations. A controller generation that updates with `master`, or versioned
-  profile requests refused with a reason, is needed.
 - **Gateway.** The restore after an interrupted network recreate is covered against
   the fake daemon only. The shared gateway reaches Docker through the calling
   instance's target, not verified end to end. The persistent instance's gateway record

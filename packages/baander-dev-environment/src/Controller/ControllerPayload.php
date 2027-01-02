@@ -10,15 +10,28 @@ use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
+use Baander\DevEnvironment\Release\ReleaseHandover;
 use Baander\DevEnvironment\WorkflowError;
 
+/**
+ * The copies of the controller that the automatic updates run: the selected one, and the one
+ * before it, to which the launcher goes back when the selected one does not work.
+ */
 final class ControllerPayload
 {
-    private const array LOCAL_PACKAGES = [
-        'core', 'filesystem', 'process', 'configuration',
-        'containers', 'images', 'deployment', 'dev-environment',
-        'dev-qualification', 'dev-ci', 'dev-dependencies', 'dev-registry',
-        'dev-website',
+    private const string PACKAGE = 'baander/dev-environment';
+    private const string LAUNCHER = 'packages/baander-dev-environment/resources/controller-launcher.php';
+    private const array REQUIRED = [
+        'scripts/dev-environment.php',
+        'docker/dev/systemd/baander-development.service.template',
+        'docker/dev/systemd/baander-development.timer',
+        'packages/baander-configuration/resources/application-layout.json',
+        'packages/baander-configuration/resources/tooling-defaults.json',
+        'packages/baander-process/resources/process-group.sh',
+        'packages/baander-dev-environment/resources/controller-autoload.php',
+        'packages/baander-dev-environment/resources/controller-contract.json',
+        'packages/baander-dev-environment/resources/hold-lock.sh',
+        self::LAUNCHER,
     ];
 
     private readonly string $root;
@@ -26,6 +39,16 @@ final class ControllerPayload
     public function __construct(string $stateRoot)
     {
         $this->root = $stateRoot . '/controller';
+    }
+
+    /**
+     * Tells the launcher that this run ended without a fault of the controller. Three that end
+     * without a word, as on an uncaught error, select the former controller, unless the code of a
+     * release accepted a handover in between.
+     */
+    public static function report(bool $accepted): void
+    {
+        $GLOBALS['baanderControllerEnd'] = $accepted ? 'accepted' : 'ended';
     }
 
     /** @return list<string> Unleased dispatchers require a separately proven first-upgrade fence. */
@@ -61,7 +84,32 @@ final class ControllerPayload
         return $id;
     }
 
+    /** The revision whose ready release brought the selected controller; null for one that a checkout installed. */
+    public function selectedRevision(): ?string
+    {
+        $path = $this->root . '/generations/' . $this->selectedGeneration() . '/revision';
+        return is_file($path) ? trim($this->read($path)) : null;
+    }
+
+    /** Installs the controller of a checkout together with its launcher. */
     public function publish(string $sourceRoot): string
+    {
+        return $this->install($sourceRoot);
+    }
+
+    /**
+     * Selects the controller of a release that became ready. The launcher stays the one that was
+     * installed with a person watching, because nothing takes over from a launcher that does not work.
+     */
+    public function replace(string $sourceRoot, string $revision): void
+    {
+        if (is_file($this->launcher()) && $this->selectedGeneration() !== null) {
+            $this->install($sourceRoot, $revision);
+        }
+    }
+
+    /** @param string|null $revision the release that brings the controller; null installs the launcher as well */
+    private function install(string $sourceRoot, ?string $revision = null): string
     {
         PrivateDirectory::prepare($this->root);
         PrivateDirectory::prepare($this->root . '/generations');
@@ -71,16 +119,16 @@ final class ControllerPayload
         PrivateDirectory::prepare($destination);
         $staged = true;
         try {
-            $packages = $this->packageClosure($sourceRoot);
-            foreach ([...array_values($packages), 'scripts/vendor', 'docker/dev'] as $relative) {
+            foreach ([...$this->packageClosure($sourceRoot), 'docker/dev'] as $relative) {
                 PrivateDirectory::assertNoSymlinks($sourceRoot . '/' . $relative);
-                $this->copyTree($sourceRoot . '/' . $relative, $destination . '/' . $relative, $sourceRoot, $packages);
+                $this->copyTree($sourceRoot . '/' . $relative, $destination . '/' . $relative);
             }
-            foreach (['scripts/bootstrap.php', 'scripts/dev-environment.php', 'scripts/composer.json'] as $relative) {
-                PrivateDirectory::assertNoSymlinks($sourceRoot . '/' . $relative);
-                AtomicFile::write($destination . '/' . $relative, $this->read($sourceRoot . '/' . $relative));
+            PrivateDirectory::assertNoSymlinks($sourceRoot . '/scripts/dev-environment.php');
+            AtomicFile::write($destination . '/scripts/dev-environment.php', $this->read($sourceRoot . '/scripts/dev-environment.php'));
+            if ($revision !== null) {
+                AtomicFile::write($destination . '/revision', $revision);
             }
-            foreach (['docker/dev/systemd/baander-development.service.template', 'docker/dev/systemd/baander-development.timer', 'scripts/vendor/autoload.php', 'packages/baander-configuration/resources/application-layout.json', 'packages/baander-configuration/resources/tooling-defaults.json', 'packages/baander-process/resources/process-group.sh', 'packages/baander-dev-environment/resources/controller-launcher.php'] as $required) {
+            foreach (self::REQUIRED as $required) {
                 if (!is_file($destination . '/' . $required)) {
                     throw new WorkflowError('Incomplete controller payload: ' . $required);
                 }
@@ -98,8 +146,11 @@ final class ControllerPayload
                     }
                     $staged = false;
                     $destination = $complete;
-                    AtomicFile::write($this->launcher(), $this->read($destination . '/packages/baander-dev-environment/resources/controller-launcher.php'));
-                    AtomicFile::writeJson($this->root . '/selected.json', ['generation' => $id]);
+                    if ($revision === null) {
+                        AtomicFile::write($this->launcher(), $this->read($destination . '/' . self::LAUNCHER));
+                    }
+                    AtomicFile::writeJson($this->root . '/selected.json', ['generation' => $id, 'former' => $this->formerGeneration()]);
+                    @unlink($this->root . '/unfinished');
                 } finally {
                     $publication->release();
                 }
@@ -117,13 +168,24 @@ final class ControllerPayload
         return $id;
     }
 
+    /** The selected generation as the one to go back to, where it is complete and can hand releases over. */
+    private function formerGeneration(): ?string
+    {
+        try {
+            $selected = $this->selectedGeneration();
+        } catch (\RuntimeException) {
+            return null;
+        }
+        return $selected !== null && ReleaseHandover::shares($this->root . '/generations/' . $selected) ? $selected : null;
+    }
+
     public function retireUnused(): void
     {
         $publication = FileLock::acquire($this->root . '/publication.lock', false);
         try {
-            $selected = $this->selectedGeneration();
+            $kept = [$this->selectedGeneration(), AtomicFile::readJson($this->root . '/selected.json')['former'] ?? null];
             foreach ($this->generations() as $id) {
-                if ($id === $selected) {
+                if (in_array($id, $kept, true)) {
                     continue;
                 }
                 $lease = FileLock::tryAcquire($this->root . '/leases/' . $id . '.lock');
@@ -223,39 +285,25 @@ final class ControllerPayload
         return $contents;
     }
 
-    /** @return array<string,string> */
+    /** @return list<string> the directories of the controller's package and of every local package it needs */
     private function packageClosure(string $root): array
     {
-        $manifest = $this->manifest($root . '/scripts/composer.json');
-        $pending = array_replace($manifest['require'] ?? [], $manifest['require-dev'] ?? [])
-            |> array_keys(...);
+        $pending = [self::PACKAGE];
         $packages = [];
         while ($pending !== []) {
             $name = array_pop($pending);
             if (!str_starts_with($name, 'baander/') || isset($packages[$name])) {
                 continue;
             }
-            $suffix = substr($name, strlen('baander/'));
-            if (!in_array($suffix, self::LOCAL_PACKAGES, true)) {
-                throw new WorkflowError('Unsupported controller Composer package: ' . $name);
-            }
-            $relative = 'packages/baander-' . $suffix;
-            $package = $this->manifest($root . '/' . $relative . '/composer.json');
-            if (($package['name'] ?? null) !== $name) {
+            $packages[$name] = 'packages/' . str_replace('/', '-', $name);
+            $manifest = $this->manifest($root . '/' . $packages[$name] . '/composer.json');
+            if (($manifest['name'] ?? null) !== $name) {
                 throw new WorkflowError('Controller Composer package name does not match its source: ' . $name);
             }
-            $installed = $root . '/scripts/vendor/' . $name;
-            if (!is_link($installed) || realpath($installed) !== realpath($root . '/' . $relative)) {
-                throw new WorkflowError('Refusing missing or invalid symlink controller payload: ' . $name);
-            }
-            $packages[$name] = $relative;
-            array_push($pending, ...array_keys($package['require'] ?? []));
-        }
-        if (!isset($packages['baander/dev-environment'])) {
-            throw new WorkflowError('Controller Composer project does not require its development environment package.');
+            array_push($pending, ...array_keys($manifest['require'] ?? []));
         }
         ksort($packages, SORT_STRING);
-        return $packages;
+        return array_values($packages);
     }
 
     /** @return array<string,mixed> */
@@ -270,22 +318,14 @@ final class ControllerPayload
         if (!is_array($manifest) || array_is_list($manifest)) {
             throw new WorkflowError('Invalid controller Composer manifest: ' . $path);
         }
-        foreach (['require', 'require-dev'] as $section) {
-            $requirements = $manifest[$section] ?? [];
-            if (!is_array($requirements)) {
-                throw new WorkflowError('Invalid controller Composer requirements: ' . $path);
-            }
-            foreach ($requirements as $name => $constraint) {
-                if (!is_string($name) || !is_string($constraint)) {
-                    throw new WorkflowError('Invalid controller Composer requirement: ' . $path);
-                }
-            }
+        $requirements = $manifest['require'] ?? [];
+        if (!is_array($requirements) || !array_all($requirements, static fn(mixed $constraint, int|string $name): bool => is_string($name) && is_string($constraint))) {
+            throw new WorkflowError('Invalid controller Composer requirements: ' . $path);
         }
         return $manifest;
     }
 
-    /** @param array<string,string> $packages */
-    private function copyTree(string $source, string $destination, string $root, array $packages): void
+    private function copyTree(string $source, string $destination): void
     {
         PrivateDirectory::prepare($destination);
         $entries = @scandir($source);
@@ -299,17 +339,9 @@ final class ControllerPayload
             $from = $source . '/' . $name;
             $to = $destination . '/' . $name;
             if (is_link($from)) {
-                $packageName = 'baander/' . basename($from);
-                $package = $packages[$packageName] ?? null;
-                if ($package === null || $from !== $root . '/scripts/vendor/' . $packageName
-                    || realpath($from) !== realpath($root . '/' . $package)) {
-                    throw new WorkflowError('Refusing symlink controller payload.');
-                }
-                if (!symlink('../../../' . $package, $to)) {
-                    throw new WorkflowError('Cannot install controller Composer package link.');
-                }
+                throw new WorkflowError('Refusing symlink controller payload.');
             } elseif (is_dir($from)) {
-                $this->copyTree($from, $to, $root, $packages);
+                $this->copyTree($from, $to);
             } else {
                 PrivateDirectory::assertNoSymlinks($from);
                 AtomicFile::write($to, $this->read($from));
@@ -327,6 +359,7 @@ final class ControllerPayload
             }
             $child = $path . '/' . $name;
             if (is_link($child)) {
+                // Generations from before the controller's own loader have a vendor directory with these links.
                 $packageName = basename($child);
                 if (preg_match('/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/D', $packageName) !== 1
                     || $path !== $generationRoot . '/scripts/vendor/baander'

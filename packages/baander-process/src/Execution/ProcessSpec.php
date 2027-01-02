@@ -9,6 +9,7 @@ final readonly class ProcessSpec
     /**
      * @param non-empty-list<string> $argv
      * @param array<string, string> $environment
+     * @param array<int, resource> $descriptors open files for the process besides the standard streams, by descriptor number
      */
     public function __construct(
         public array $argv,
@@ -25,7 +26,11 @@ final readonly class ProcessSpec
         public float $terminationGrace = 0.25,
         public bool $replaceEnvironment = false,
         public ?ProcessWatch $watch = null,
+        public array $descriptors = [],
     ) {
+        if (array_any($descriptors, static fn(mixed $file, int $descriptor): bool => $descriptor <= 4)) {
+            throw new \InvalidArgumentException('Descriptors up to 4 belong to the standard streams and the process-group launcher.');
+        }
         if (!is_finite($terminationGrace) || $terminationGrace < 0) {
             throw new \InvalidArgumentException('Process termination grace must be finite nonnegative seconds.');
         }

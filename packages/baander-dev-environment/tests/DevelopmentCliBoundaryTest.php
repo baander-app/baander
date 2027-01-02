@@ -220,13 +220,43 @@ final class DevelopmentCliBoundaryTest extends TestCase
         self::assertStringContainsString('Automatic recovery 1 of 4 for release interrupted-release starts', $update->stderr);
         self::assertStringContainsString('Automatic recovery 1 of 4 for release interrupted-release failed; the next one follows after', $update->stderr);
 
+        $repair = ['found_at' => date(DATE_ATOM), 'missing' => ['workers' => 'control: it ended'], 'scope' => 'only what was missing', 'repeated' => 1, 'ended_at' => date(DATE_ATOM), 'result' => 'started'];
+        $this->store->save('persistent', [...$this->store->load('persistent') ?? [], 'last_repair' => $repair]);
+        $controller = str_repeat('a', 32);
+        AtomicFile::writeJson($this->store->root . '/controller/selected.json', ['generation' => $controller, 'former' => null]);
+        AtomicFile::write($this->store->root . '/controller/generations/' . $controller . '/revision', 'served-release');
         $status = $this->runCli('status', '60', 'persistent', timeout: 60);
         self::assertSame(0, $status->exitCode, $status->stderr);
         $shown = json_decode($status->stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('served-release', $shown['updater_revision']);
+        self::assertEquals($repair, $shown['last_repair']);
         self::assertSame('Cannot verify owned Docker network inventory.', $shown['failure_cause']);
         $recovery = $shown['automatic_recovery'];
         self::assertSame(['interrupted-release', 1, 4], [$recovery['revision'], $recovery['attempts'], $recovery['limit']]);
         self::assertGreaterThan(time(), strtotime($recovery['next_at']));
+    }
+
+    /** A release's code has no time limit, so a person has to find the one that hangs. */
+    public function testTheStatusNamesTheProcessThatHoldsTheInstance(): void
+    {
+        $this->savedInstance();
+        $shown = function (): ?array {
+            $result = $this->runCli('status');
+            self::assertSame(0, $result->exitCode, $result->stderr);
+
+            return json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR)['operation'];
+        };
+        self::assertNull($shown());
+        $lock = $this->store->lock(self::ID);
+        try {
+            self::assertSame(['process' => getmypid()], $shown());
+            $accepted = ['process' => 4711, 'at' => date(DATE_ATOM)];
+            $this->store->save(self::ID, [...$this->store->load(self::ID) ?? [], 'handover' => ['id' => 'given', 'step' => 'start', 'revision' => 'new', 'source' => '/source', 'accepted' => $accepted]]);
+            self::assertEquals(['process' => 4711, 'since' => $accepted['at'], 'step' => 'start', 'revision' => 'new'], $shown());
+        } finally {
+            $lock->release();
+        }
+        self::assertNull($shown());
     }
 
     public function testFutureSchemaRemainsAvailableToRawCliStatus(): void

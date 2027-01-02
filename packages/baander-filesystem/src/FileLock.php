@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\Filesystem;
 
+/** An advisory lock of the process that took it; the programs that process starts do not inherit it. */
 final class FileLock
 {
     /** @param resource|null $stream */
@@ -16,13 +17,13 @@ final class FileLock
         PrivateDirectory::ensure(dirname($path));
         $previousMask = umask(0077);
         try {
-            $stream = @fopen($path, 'x+b');
+            $stream = @fopen($path, 'x+be');
         } finally {
             umask($previousMask);
         }
         if ($stream === false) {
             PrivateDirectory::assertNoSymlinks($path);
-            $stream = @fopen($path, 'r+b');
+            $stream = @fopen($path, 'r+be');
         }
         if ($stream === false) {
             throw new \RuntimeException("Cannot open operation lock: {$path}");
@@ -57,6 +58,34 @@ final class FileLock
             }
             return null;
         }
+    }
+
+    /**
+     * The process that took the lock of a file, as the kernel lists it; null when that cannot be
+     * told, as without procfs. It can have ended and left the lock to a process that got the stream.
+     */
+    public static function holder(string $path): ?int
+    {
+        clearstatcache(true, $path);
+        $inode = @fileinode($path);
+        $locks = $inode === false || !is_readable('/proc/locks') ? false : file('/proc/locks', FILE_IGNORE_NEW_LINES);
+        foreach ($locks === false ? [] : $locks as $line) {
+            // `1: FLOCK  ADVISORY  WRITE 1234 00:2f:5678 0 EOF`, without the lines of processes that wait.
+            if (preg_match('/^\d+:\s+FLOCK\s+\S+\s+\S+\s+(\d+)\s+\S+:(\d+)\s/', $line, $field) === 1 && (int) $field[2] === $inode) {
+                return (int) $field[1];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The open file that holds the lock. A process that gets it as a descriptor holds the lock as well.
+     *
+     * @return resource
+     */
+    public function stream()
+    {
+        return is_resource($this->stream) ? $this->stream : throw new \LogicException('This lock was released.');
     }
 
     public function release(): void

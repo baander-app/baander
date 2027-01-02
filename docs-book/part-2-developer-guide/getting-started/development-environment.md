@@ -108,9 +108,9 @@ The persistent updater is a systemd user timer named
 controller state directories from sharing a timer. Inspect installed timers with
 `systemctl --user list-timers 'baander-development-*'`.
 It checks remote `master` every 60 seconds while enabled. Its controller and clone
-live outside worktrees. Publication installs a complete controller generation,
-atomically selects it and records its absolute PHP executable, preserving updater
-intent. Invocations lease the selected generation until they finish, so an update
+live outside worktrees. `make dev-up` installs a complete copy of its checkout's
+controller, atomically selects it and records its absolute PHP executable, preserving
+updater intent. Invocations lease the selected copy until they finish, so an update
 retains code still in use. The service retains the absolute executable search paths
 from `dev-up`, including Docker credential helpers; remote access must work without
 an interactive prompt. The user manager must remain available for checks to run;
@@ -118,12 +118,10 @@ the workflow does not enable login lingering. A stopped instance stays stopped
 until `make dev-up` enables it again. If the daemon stops a ready instance, the
 enabled timer can restore its retained release and admit a fresh worker boot.
 
-Automatic updates build with the image selection that the last `make dev-up`
-captured, the FFmpeg image reference included. When `master` moves an image pin, for
-example to an FFmpeg image with new codec names, an automatic update can fail the
-application image's FFmpeg check and leave the instance on its current release. Run
-`make dev-up` again from a checkout that holds the new pin; it replaces the captured
-selection and keeps the instance's own checkout.
+Automatic updates build with the settings that the last `make dev-up` captured from
+`dev.local.json`, its environment and its options. What was not chosen there, such as a
+pinned image, comes from the release that is being built, as does the code that builds and
+starts it: see [Which controller starts a release](#which-controller-starts-a-release).
 
 Updates prepare immutable images before stopping writers. Migration checks run
 before advancing the instance, and readiness includes the worker pair. When the
@@ -133,13 +131,13 @@ operator log named in the failure gives the class and source line where the last
 attempt stopped.
 
 When an activation of the persistent instance fails after the old release has stopped but
-before a migration has begun, the old release starts again, with its own media mounts and
-libraries. `make dev-status` then shows the new revision as `failed_revision` and the
-reason as `failure_cause`. The timer does not try that revision again; it waits for the
-next one, or for `make dev-update OPTIONS=--retry`. Until then it starts the old release
-again whenever that does not run, for example after a restart of the host or after a retry
-whose terminal was closed. A preview is not put back, because its web server runs the
-current worktree with either release.
+before a migration has begun, the old release starts again, with its own controller code,
+media mounts and libraries. `make dev-status` then shows the new revision as
+`failed_revision` and the reason as `failure_cause`. The timer does not try that revision
+again; it waits for the next one, or for `make dev-update OPTIONS=--retry`. Until then it
+starts the old release again whenever that does not run, for example after a restart of the
+host. A preview is not put back, because its web server runs the current worktree with
+either release.
 
 "Before a migration" does not mean that nothing was written. The new web server starts
 before the worker pair, and once the pair is ready it serves the instance's address for up
@@ -158,7 +156,9 @@ one may start, and after a recovery that succeeded, when and what it had recover
 journalctl --user --unit 'baander-development-*'
 ```
 
-After the fourth failure, the instance stays `blocked` until you run `make dev-recover`.
+After the fourth failure, the instance stays `blocked` until you run `make dev-recover`. A
+revision that comes to `master` in the meantime is tried in its place at the next tick,
+because it can be the one that mends it. It gets four tries of its own.
 An attempt that has begun a migration waits for you from the start, and so does an
 unfinished first setup or adoption. Repeated timer ticks do not authorize a
 reset or a database rollback.
@@ -171,6 +171,126 @@ a line every minute that says how long it has run; see
 for what the lines about migrations tell. `make dev-down`, `make dev-update` and
 `make dev-recover` say what they wait for meanwhile, and begin when it has ended. Ctrl-C
 ends the wait.
+
+### When a part of the running release ends
+
+A part of a release can end although nobody changed it. The worker pair ends when it loses
+its lease, for example on a host that stands still for half a minute, and a container can
+run out of memory. The timer finds it at its next tick and starts only what is missing. The
+other services keep running, so the site stays up while the pair, the log agent or the
+Docker proxy starts again. A new pair needs the old boot retired first. In the meantime the
+web server queues what the workers would do.
+
+If the web server, the frontend, PostgreSQL, Redis or the pooler is missing, the site is down
+anyway. The timer starts these as well, and if that does not bring the site back, it starts
+the whole release as after a stop. It also does that for a release from before this repair
+and when somebody changed the generated Compose file. A revision that came to `master` in
+the meantime waits until the site is back.
+
+The same happens after a build that a shutdown of the host has stopped: the saved release
+starts first, and the new revision is built afterwards. The saved release needs nothing from
+the remote, so it also starts while `master` cannot be reached.
+
+A pair that ends again soon after a repair is not started every minute. Within an hour of the
+last repair, the next ones wait 2, 10 and then 30 minutes, as long as the site is up. A new
+revision on `master` is built and started during such a wait.
+
+The journal says what was missing, how each container ended, and what was started.
+`make dev-status` keeps the last case as `last_repair`, with the time of the next start as
+`next_at` while one waits:
+
+```bash
+journalctl --user --unit 'baander-development-*' --grep 'runs without|Started again|Missing again'
+```
+
+### When Docker lost images of the release
+
+`docker system prune --all` removes every image that no container runs from, also those that
+the running release needs for its next start. The timer looks at each tick. It writes to the
+journal which images are missing, shows them in `make dev-status` as `missing_images`, and has
+the release's own code build them again from the saved source. The site stays up meanwhile.
+After a failed try, the next ones follow after 5, 15 and then every 45 minutes. The image of
+the frontend tools does not count, because only a preview runs it.
+
+A new revision waits as long as an image is missing, because the release that serves could not
+start again in its place. `make dev-status` says so under `failure`, and
+`make dev-update OPTIONS=--retry` starts the new revision all the same. Directly before the
+running release is stopped, the images of both releases are looked at again. If one is missing
+then, nothing is stopped, and the next tick takes the revision again. When the old release has
+to start again after a failed one and misses images, its source builds them first.
+
+One image cannot be replaced: the operator image of the running worker pair, because no other
+one can retire that pair. `missing_images` names it, and new revisions wait. To go on, remove
+the two containers of the pair, and let the operator of the new release settle the rest:
+
+```bash
+docker rm --force <control container> <execution container>
+make dev-up OPTIONS=--workers-removed
+```
+
+### Which controller starts a release
+
+Only the code of a release knows how its images are started. When a new pooler image
+asks for an environment variable, for example, an older controller does not pass it, and
+the pooler ends at once. The persistent instance's controller therefore decides, and
+leaves the rest to the release. It finds the new revision on `master`, writes its source
+below the instance's state and runs `scripts/dev-environment.php` from that source. That
+code builds the images, writes the Compose file, migrates the database and starts the
+release, while the controller that called it waits and keeps the instance's operation
+lock. The lock lasts until the release's code has ended, also when the waiting controller
+is killed, as it is when its terminal is closed. A stop with Ctrl-C or `systemctl --user stop` is passed on, and the release's
+code ends its step in its own time. A revision whose build was stopped does not count as
+failed: while automatic updates are enabled, the timer builds it again. The same holds for
+code that was killed during the build, as when the host runs out of memory.
+
+This has a consequence that you have to want. Whoever can push to `master` of the configured
+repository can run code on this machine as your user, with your SSH agent, within about a
+minute. The owner of the persistent development instance has agreed to this for that instance
+only, and for no other repository, remote or branch. A preview runs the code of its own
+worktree. `make dev-down` keeps the timer off, and an instance that was never set up has none.
+
+It does not matter for this which controller decides. `make dev-up`, `make dev-update`
+and `make dev-recover` run the code of your checkout, and that can be older or newer than
+the release: each release is started by its own code. The same holds for the release that
+served before. When a new one fails and the old one has to start again, its own source
+does that too. The source stays as long as the release is saved.
+
+After a release has become ready, its controller also replaces the copy that the timer
+runs, so the next revision is found by the code that serves. `make dev-status` shows as
+`updater_revision` which release the copy came from; it is unknown for one that a checkout
+installed and no release has replaced yet.
+
+A revision whose controller does not work cannot end the updates. The code of a release first
+records that it accepted the handover. Until it has, nothing has changed, and the running
+release stays. Either the revision is at fault then or the copy that hands it over, so the
+timer tries again at each tick. The launcher, which the service starts and which picks the
+copy, counts the faults. After three it goes back to the copy before, which is kept for this,
+and writes a line to the journal. If that copy gets no further in three tries, the revision is
+at fault: `make dev-status` shows it as `failed_revision`, and the timer waits for the next one.
+
+Runs that end on an error which the code did not foresee count as well, and so do those that
+cannot write the source of a new release. A handover that is accepted takes the count back to
+none, and nothing else does, also not a tick without news. A run that was stopped or killed does
+not count, and neither does a refusal or a failed release. Automatic updates never replace the
+launcher itself, because nothing would take over from it; only `make dev-up` does.
+
+A release's code that hangs keeps the lock, and nothing ends it, because it could be migrating
+the database. `make dev-status` shows under `operation` which process holds the lock, since when,
+and for which step and revision, and the journal shows how far it has come. If it does nothing
+any more, ask it to end with `kill <process>`. Before you use `kill -9`, look at the phase. At
+`database_mutating`, wait until the migration's container has ended, which Docker keeps running
+without its caller. `make dev-down` and `make dev-recover` refuse until then. Afterwards the timer
+or `make dev-recover` goes on from the saved phase.
+
+The two controllers have to agree on a few things: the command, the names of the saved
+fields and phases, and the lock. A copy also has to agree with the launcher, which can be
+older than any of them. `packages/baander-dev-environment/resources/controller-contract.json`
+lists them under a version number. When a release has another number, the
+controller refuses it with the reason, and the instance stays on its release. Then run
+`make dev-up` from a checkout of the new revision. Raise the number in the commit that
+renames or removes a listed name or gives it another meaning, or that changes the command so
+that older code cannot use it. A new name that the other side can do without needs no new
+number. `ControllerContractTest` fails when the code reads a field that the list does not have.
 
 ### Gateway network
 
@@ -303,8 +423,9 @@ An instance can lose its release images while it is stopped, most often to
 `docker system prune -a`. Startup then applies three rules. A recorded PostgreSQL or
 Redis identity is kept only while the daemon still holds that image; when the daemon
 answers "No such image", the role's image is built or pulled as for a new instance and
-the retained data is started on it. The preflight runs from the newly prepared release
-when the previous release's images are gone. A worker boot whose operator image is gone
+the retained data is started on it. The preflight uses the Compose file of the release that
+is running, as that release's own code wrote it. When none is running, or when its images
+are gone, the preflight runs from the newly prepared release. A worker boot whose operator image is gone
 is recorded as retired when none of its containers exists. Startup refuses before
 anything starts while containers of that boot survive. While the database still
 registers the boot, startup refuses after the preflight has started PostgreSQL, Redis
@@ -450,7 +571,18 @@ failed build or activation after its cause has been corrected. Inspect `make dev
 before using `make dev-recover`; recovery reconciles a blocked attempt after database
 history has been checked. It does not reverse a migration. When the attempt has not
 changed the database and Docker no longer has its images, for example after
-`docker system prune --all`, recovery builds the release again. `make restart` refreshes
+`docker system prune --all`, recovery builds the release again.
+
+The migrations of a preview run with the code of the image that was built from the worktree,
+not with the worktree itself. A migration that comes in while `make preview-up` builds
+therefore waits for the next `make preview-up`. The database of a preview can nevertheless have
+a migration that its interrupted release does not know, for example one that older tooling
+applied. Then `php scripts/dev-environment.php recover` builds a release from the worktree as it
+is now, and starts it when it has every applied migration. A preview also takes a migration whose
+version is earlier than one that is already applied, as after a rebase; the persistent instance
+refuses that.
+
+`make restart` refreshes
 the selected instance. `make ssh`, `make logs`, and dependency or migration commands
 use the same explicit instance selection.
 

@@ -9,7 +9,13 @@ calling or changing that tooling; [Development Environment](development-environm
 covers its everyday use through `make`.
 
 The tooling runs outside the application: `scripts/bootstrap.php` requires the
-scripts loader without booting the application kernel. Each package's Composer
+scripts loader without booting the application kernel. The development controller is the
+exception. It also runs from the source of a release, which has no vendor directory, so
+`scripts/dev-environment.php` loads
+[`controller-autoload.php`](../../../packages/baander-dev-environment/resources/controller-autoload.php),
+which reads packages and prefixes from the Composer manifests. The controller's packages
+therefore cannot require a third-party package; `ControllerSourceTest` fails when one of
+them uses a name that neither these packages nor PHP and its extensions provide. Each package's Composer
 manifest declares its dependencies and PSR-4 namespace. Generate the scripts loader
 for development with `composer --working-dir=scripts install`, or run
 `composer tooling:autoload` at the root to install both the `scripts/` and `relay/`
@@ -155,14 +161,18 @@ A development prepared release saves its layout, Docker target, immutable image
 identities, effective settings and generated-input/source identities before
 activation. Recovery uses that saved contract even when current local preferences
 are invalid or changed. Manual startup and update preparation validate selected
-settings; unattended updates use preparation settings saved by `up`.
+settings; unattended updates keep the settings that were chosen for the last `up` and take
+every other one from the defaults of the release they build.
 Existing PostgreSQL and Redis data retain their recorded image identities; changing
 a preference does not authorize upgrading those data stores. Retained-record
 conversion preserves original records and refuses ambiguous ownership. A conversion
 refusal requires inspection of the saved state, not a data reset.
 
-Installed controllers publish complete generations and atomically select one.
-Invocations hold generation leases, so publication cannot prune code still in use.
+Installed controllers publish complete generations and atomically select one; the one
+selected before is kept to go back to. A release of the persistent instance is started by
+the controller code in its own source, as
+[Which controller starts a release](development-environment.md#which-controller-starts-a-release)
+describes. Invocations hold generation leases, so publication cannot prune code still in use.
 Conversion drains older readers before replacing their saved-record contract;
 unleased legacy dispatchers require an established invocation fence before that
 conversion can proceed.
