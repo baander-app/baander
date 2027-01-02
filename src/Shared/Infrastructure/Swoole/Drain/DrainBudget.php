@@ -35,4 +35,13 @@ final readonly class DrainBudget
         $this->windowSeconds = intdiv($deadlineSeconds - self::POOL_STOP_AND_MARGIN_SECONDS, 2);
         $this->maxWaitSeconds = intdiv($deadlineSeconds - self::POOL_STOP_AND_MARGIN_SECONDS - $this->windowSeconds, 2);
     }
+
+    /**
+     * How long a worker that a reload replaces goes on with work that has no end of its own. Swoole counts
+     * max_wait_time in whole seconds and can end the worker up to one second earlier.
+     */
+    public function reloadMilliseconds(): int
+    {
+        return max(0, ($this->maxWaitSeconds - 1) * 1000 - WorkerDrain::STREAM_CUT_LEAD_MILLISECONDS);
+    }
 }

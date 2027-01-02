@@ -53,7 +53,7 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 /**
  * Starts every PHP timer an HTTP worker 0 runs, as the web server starts them, then exits the
  * worker: a draining worker must leave no timer behind, since any timer holds a stopping worker
- * until Swoole kills it at max_wait_time. A reloading worker keeps them until WorkerStop.
+ * until Swoole kills it at max_wait_time. A reloading worker keeps them until shortly before.
  * (The transcode loop lock renewal timers are covered by TranscodeWorkerExitSubscriberTest.)
  */
 #[RunTestsInSeparateProcesses]
@@ -107,20 +107,34 @@ final class DrainWorkerExitSubscriberTest extends TestCase
         self::assertSame([], $this->timerIds());
     }
 
-    public function testAReloadingWorkerKeepsItsTimersOnWorkerExit(): void
+    public function testAReloadingWorkerClearsItsTimersShortlyBeforeSwooleEndsIt(): void
     {
         [$server, $dispatcher] = $this->startWorkerZero();
+        $running = $this->timerIds();
 
         $dispatcher->dispatch(new WorkerExitedEvent($server, 0), WorkerExitedEvent::NAME);
         $dispatcher->dispatch(new WorkerExitedEvent($server, 0), WorkerExitedEvent::NAME);
 
-        self::assertSame(self::WORKER_ZERO_TIMERS, Timer::stats()['num']);
+        self::assertCount(self::WORKER_ZERO_TIMERS, array_intersect($running, $this->timerIds()));
+        $added = array_values(array_diff($this->timerIds(), $running));
+        self::assertCount(1, $added);
+        self::assertEqualsWithDelta(4500, Timer::info($added[0])['exec_msec'] ?? null, 100, 'Swoole ends the worker after five to six seconds.');
+    }
+
+    public function testAReloadingWorkerWithoutTimeToWaitClearsItsTimersAtOnce(): void
+    {
+        [$server, $dispatcher] = $this->startWorkerZero(DrainBudget::MINIMUM_DEADLINE_SECONDS);
+
+        $dispatcher->dispatch(new WorkerExitedEvent($server, 0), WorkerExitedEvent::NAME);
+
+        self::assertCount(1, $this->timerIds(), 'Only the mid-stream monitor is left, which no web worker runs.');
     }
 
     /** @return array{Server, EventDispatcher} */
-    private function startWorkerZero(): array
+    private function startWorkerZero(int $deadlineSeconds = 30): array
     {
-        $workerDrain = new WorkerDrain($this->state, new DrainBudget(10), new EventDispatcher(), new NullLogger());
+        $budget = new DrainBudget($deadlineSeconds);
+        $workerDrain = new WorkerDrain($this->state, $budget, new EventDispatcher(), new NullLogger());
         $healthMonitor = $this->healthMonitor();
         $memoryTable = new WorkerMemoryTable();
         $memoryTable->boot();
@@ -132,7 +146,7 @@ final class DrainWorkerExitSubscriberTest extends TestCase
         foreach ([$workerDrain, $healthMonitor, $memoryReporter, $this->qol(), $reconciler] as $subscriber) {
             $dispatcher->addSubscriber($subscriber);
         }
-        $dispatcher->addSubscriber(new DrainWorkerExitSubscriber($this->state, $workerDrain, $healthMonitor, $memoryReporter, [$reconciler], $watchdog));
+        $dispatcher->addSubscriber(new DrainWorkerExitSubscriber($this->state, $workerDrain, $healthMonitor, $memoryReporter, [$reconciler], $budget, $watchdog));
 
         // A constructed server also keeps the timers' event loop from running when the test ends.
         $server = new Server('127.0.0.1', 0);

@@ -40,8 +40,7 @@ final class ReloadStreamCutSubscriber implements EventSubscriberInterface
             return;
         }
         $this->scheduled = true;
-        // Swoole counts max_wait_time in whole seconds and can end the worker up to one second earlier.
-        $delay = ($this->budget->maxWaitSeconds - 1) * 1000 - WorkerDrain::STREAM_CUT_LEAD_MILLISECONDS;
+        $delay = $this->budget->reloadMilliseconds();
         if ($delay > 0) {
             Timer::after($delay, $this->streams->abortAll(...));
         } else {
