@@ -150,13 +150,14 @@ ReaderFrame {
         const opened = !root.reading && state.status === "reading";
         const isMissing = view.problem.length > 0 && state.status !== "unreadable";
         root.reader = isMissing ? Object.assign({}, state, { status: "failed", message: view.problem, mayRetry: true, busy: false }) : state;
+        root.offersSearch = state.offersSearch !== false;
         if (state.status === "opening") {
             root.begin(state);
             root.heardText = "";
         }
         if (opened) {
             root.wake();
-            if (root.listsFinds) root.openPanel("search");
+            if (root.listsFinds && root.offersSearch) root.openPanel("search");
             root.listsFinds = false;
         }
         root.heardText = state.shownText || "";
@@ -250,6 +251,7 @@ ReaderFrame {
                 required property var modelData
                 x: root.ribbonAt(modelData)
                 y: Math.max(modelData.top, root.resting ? 0 : root.topBar.height)
+                noted: !!modelData.noted
             }
         }
 
@@ -302,6 +304,7 @@ ReaderFrame {
         downloading: root.downloading
         fillsWindow: root.fillsWindow
         onViewChosen: view => root.act("setView", view)
+        onHelpRequested: root.helpRequested(DesktopKeys.keyboard ? viewPanel.button : null)
         onDownloadRequested: root.downloadRequested()
         onFullScreenRequested: root.fillsWindow = !root.fillsWindow
         onClosed: {
@@ -312,22 +315,25 @@ ReaderFrame {
 
     ribbonButtons: Repeater {
         id: ribbonRow
-        readonly property var ribbons: (root.reader.pages || []).length === 2 ? root.reader.pages : []
+        /** Each with the number of its page. */
+        readonly property var ribbons: (root.reader.pages || []).map((page, number) => Object.assign({ number: number }, page))
+            .filter(page => page.ribbonButton === true)
         model: ribbonRow.ribbons.length
         delegate: RibbonButton {
             required property int index
-            readonly property var page: ribbonRow.ribbons[index] || ({ left: 0, top: 0, width: 0 })
+            readonly property var page: ribbonRow.ribbons[index] || ({ number: 0, left: 0, top: 0, width: 0 })
             objectName: "bookRibbon-" + index
             x: root.ribbonAt(page) - (width - 20) / 2
             y: Math.max(page.top, root.topBar.height)
             label: page.bookmarkLabel || ""
             on: page.bookmarked === true
             // The button in the upper bar is about the page that the pages hold on to.
-            repeated: index === (root.reader.bookmark?.page ?? 0)
+            repeated: page.number === (root.reader.bookmark?.page ?? 0) && !page.noted
             pressable: !root.resting
             onClicked: {
-                PageMarks.switchBookmark({ page: index });
                 root.giveKeysBack();
+                if (page.noted) PageMarks.noteRequested(page.noted);
+                else PageMarks.switchBookmark({ page: page.number });
             }
         }
     }
@@ -462,7 +468,8 @@ ReaderFrame {
     panelComponent: ReaderPanel {
         tab: root.panelTab
         covers: root.panelCovers
-        entries: [{ key: "contents", label: "Contents" }, { key: "bookmarks", label: "Bookmarks" }, { key: "search", label: "Search" }]
+        entries: [{ key: "contents", label: "Contents" }, { key: "bookmarks", label: "Bookmarks" }]
+            .concat(root.offersSearch ? [{ key: "search", label: "Search" }] : [])
         part: root.panelTab === "search" ? searchPart : root.panelTab === "bookmarks" ? marksPart : contentsPart
         onTabChosen: tab => root.changeTab(tab)
         onCloseRequested: root.closePanel()
@@ -473,6 +480,7 @@ ReaderFrame {
         BookContents {
             readonly property var contents: contentsWatch.state || ({})
             chapters: contents.rows || []
+            sharesText: contents.sharesText || ""
             message: contents.message || ""
             onChapterPressed: chapter => root.openPlace(chapter.place)
         }

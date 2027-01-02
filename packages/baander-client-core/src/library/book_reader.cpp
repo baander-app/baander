@@ -454,7 +454,7 @@ void BookReader::see(const Json &event)
         if (isTurn) countTurn();
         if (by != "scroll" || isTurn) countedAt_ = sight;
         if (isJump && !(isStep && findRun_->hasWayBack)) {
-            jumps_.push_back({.place = sight_->held, .chapter = outline_.chapterTitle(sight_->start), .share = percentText(sight_->shareEnd),
+            jumps_.push_back({.place = sight_->held, .chapter = outline_.chapterTitle(sight_->held), .share = percentText(sight_->shareEnd),
                               .isBeginning = sight_->shareStart == 0 || percentText(sight_->shareEnd) == percentText(0), .isLook = isLooking_});
             turnsSinceJump_ = 0;
             if (isStep) findRun_->hasWayBack = true;
@@ -859,7 +859,8 @@ Json BookReader::contents() const
     const bool isLoading = book_.isNull();
     const std::string message = !isLoading && rows.empty() ? "This book has no list of its chapters." : "";
     return Json::object({
-        {"loading", isLoading}, {"message", message}, {"current", current ? Json(static_cast<std::int64_t>(*current)) : Json()}, {"rows", std::move(rows)}});
+        {"loading", isLoading}, {"message", message}, {"current", current ? Json(static_cast<std::int64_t>(*current)) : Json()},
+        {"sharesText", book_["sharesText"].string()}, {"rows", std::move(rows)}});
 }
 
 Json BookReader::searchState() const
@@ -903,11 +904,16 @@ Json BookReader::pagesState() const
         // The last page of a chapter can stand alone beside an empty one, and its outer corner is the left one then too.
         const double middle = width_ > 0 ? width_ / 2 - 1 : isPair ? (middleOf(sight_->pages.front()) + middleOf(sight_->pages.back())) / 2 : 0;
         const bool isLeft = middleOf(page) < middle;
-        const bool isMarked = !bookmarksOn(page).empty();
+        const std::vector<std::string> bookmarks = bookmarksOn(page);
+        const auto withNote = std::ranges::find_if(bookmarks, [this](const std::string &key) { return !marks_->find(key)["note"].string().empty(); });
+        Json noted = withNote == bookmarks.end() ? Json() : marks_->find(*withNote);
         const std::string name = !isPair ? "this page" : isLeft ? "the left page" : "the right page";
-        const std::string label = !isMarked ? "Bookmark " + name : isPair ? "Remove the bookmark of " + name : "Remove the bookmark";
+        const std::string label = !noted.isNull() ? "Edit the note of " + name : bookmarks.empty() ? "Bookmark " + name
+            : isPair ? "Remove the bookmark of " + name : "Remove the bookmark";
         Json drawn = page.box;
-        pages.append(drawn.set("text", page.text).set("bookmarked", isMarked).set("bookmarkLabel", label).set("ribbonAtLeft", isLeft));
+        drawn.set("text", page.text).set("bookmarked", !bookmarks.empty()).set("bookmarkLabel", label).set("ribbonAtLeft", isLeft);
+        drawn.set("ribbonButton", isPair || !noted.isNull()).set("noted", std::move(noted));
+        pages.append(std::move(drawn));
     }
     return pages;
 }
@@ -937,6 +943,7 @@ Json BookReader::state() const
         {"viewHeadings", bookViewHeadings(view)},
         {"sizeSteps", bookSizeSteps(view)},
         {"fixed", outline_.isFixed()},
+        {"offersSearch", hasWords()},
         {"rightToLeft", book_["rightToLeft"].boolean()},
         {"noteLimit", kLongestNote},
         {"highlightColors", highlightColors()},
@@ -962,22 +969,25 @@ Json BookReader::state() const
     const Left back = jumps_.empty() ? Left() : jumps_.back();
     const std::string backTo = jumps_.empty() ? std::string()
         : "Back to " + (!back.chapter.empty() ? back.chapter : back.isBeginning ? std::string("the beginning") : back.share);
-    const std::string backShare = back.chapter.empty() ? std::string() : ", " + back.share;
-    state.set("returnLabel", backTo + backShare).set("returnStart", backTo).set("returnEnd", backShare);
+    // The comma goes with a name that is cut.
+    const std::string backStart = backTo.empty() || back.chapter.empty() ? backTo : backTo + ",";
+    const std::string backShare = back.chapter.empty() ? std::string() : " " + back.share;
+    state.set("returnLabel", backStart + backShare).set("returnStart", backStart).set("returnEnd", backShare);
     const FoundPlaces places = found();
     const std::string all = groupedText(finds_.total());
     state.set("findStrip", findStrip(places, places.chosen ? std::to_string(*places.chosen + 1) + " of " + all : all + (finds_.total() == 1 ? " find" : " finds")));
     state.set("wayOn", wayOn());
     state.set("noteOffer", noteOffer());
     Json enlarged;
-    if (!enlarged_.empty()) enlarged = Json::object({{"part", enlarged_}, {"label", "Back to the page"}});
+    if (!enlarged_.empty()) enlarged = Json::object({{"part", enlarged_}, {"label", "Whole page"}});
     state.set("enlarged", std::move(enlarged));
     state.set("placeProblem", positions_.isLost(positionPath()) ? kPlaceNotSaved : "");
     state.set("leftTurn", turnState(false));
     state.set("rightTurn", turnState(true));
     Json pages = pagesState();
     if (sight_) {
-        const std::string chapter = outline_.chapterTitle(sight_->start);
+        // After a jump its target has the name, also where that begins on the second page.
+        const std::string chapter = outline_.chapterTitle(sight_->held);
         state.set("chapterText", chapter);
         state.set("shareText", percentText(sight_->shareEnd));
         state.set("timeLeftText", outline_.timeLeftText(sight_->chapter, sight_->end));

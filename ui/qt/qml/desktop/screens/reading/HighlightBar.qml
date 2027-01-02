@@ -3,7 +3,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * What a member does with the selected words, or with a highlight that is open: copying, a colour, a note, removing it.
+ * What a member does with the selected words, or with a highlight that is open: copying and searching them, a colour, a note,
+ * removing it. Its buttons are words where the pages have room for them, and icons otherwise.
  * It stands above them, or below them where there is no room, and never over the bars of the reader.
  */
 FocusScope {
@@ -22,6 +23,7 @@ FocusScope {
     property real from: 0
     property real to: parent ? parent.height : 0
 
+    readonly property bool hasWords: root.parent !== null && root.parent.width >= DesktopTheme.scaled(480)
     readonly property bool isHighlight: root.selection !== null && root.selection.kind === "highlight"
     readonly property string problemText: root.selection !== null ? String(root.selection.problemText || "") : ""
     readonly property var ink: PagePaper.inkOf(root.paper)
@@ -89,14 +91,26 @@ FocusScope {
 
             ArrowGroup {}
 
-            DesktopIconButton {
+            ReaderTool {
                 id: copyButton
                 objectName: "highlightCopy"
-                iconName: "copy"
-                tooltip: "Copy"
+                icon: "copy"
+                action: "Copy"
+                word: "Copy"
                 shortcut: "Ctrl+C"
-                variant: "ghost"
+                showsWord: root.hasWords
                 onClicked: root.copyRequested()
+            }
+
+            ReaderTool {
+                id: searchButton
+                objectName: "highlightSearch"
+                visible: root.searchText.length > 0
+                icon: "search"
+                action: root.searchText
+                word: "Search"
+                showsWord: root.hasWords
+                onClicked: root.searchRequested()
             }
 
             Repeater {
@@ -123,32 +137,25 @@ FocusScope {
                 }
             }
 
-            DesktopButton {
+            ReaderTool {
                 id: noteButton
                 objectName: "highlightNote"
-                text: root.selection !== null ? root.selection.noteLabel || "" : ""
-                variant: "ghost"
+                icon: "pencil"
+                action: root.selection !== null ? root.selection.noteLabel || "" : ""
+                word: "Note"
+                showsWord: root.hasWords
                 enabled: root.problemText.length === 0
                 onClicked: root.noteRequested()
             }
 
-            DesktopIconButton {
-                id: searchButton
-                objectName: "highlightSearch"
-                visible: root.searchText.length > 0
-                iconName: "search"
-                tooltip: root.searchText
-                variant: "ghost"
-                onClicked: root.searchRequested()
-            }
-
-            DesktopIconButton {
+            ReaderTool {
                 id: removeButton
                 objectName: "highlightRemove"
                 visible: root.selection !== null && root.selection.removable === true
-                iconName: "trash"
-                tooltip: "Remove the highlight"
-                variant: "ghost"
+                icon: "trash"
+                action: "Remove the highlight"
+                word: "Remove"
+                showsWord: root.hasWords
                 onClicked: root.removeRequested()
             }
         }

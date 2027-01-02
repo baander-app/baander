@@ -10,6 +10,11 @@ FocusScope {
     property string issueId: ""
     /** The book whose marks they are, in the place of an issue. */
     property string bookId: ""
+    /** The paper of the open issue. */
+    property string paper: ""
+    property real pixelRatio: 1
+    /** The rows that the client core knows to be in sight. */
+    property string told: ""
 
     readonly property alias read: marksRead
     readonly property alias list: list
@@ -35,11 +40,31 @@ FocusScope {
         else root.forceActiveFocus();
     }
 
+    /** Tells the client core which rows are in sight, whose pictures it loads. Those of a book have none. */
+    function tellSight() {
+        if (root.issueId.length === 0) return;
+        const inSight = [];
+        for (let at = 0; list.visible && at < list.count; ++at) {
+            const row = list.itemAtIndex(at);
+            if (row && row.y + row.height > list.contentY && row.y < list.contentY + list.height) inSight.push(at);
+        }
+        const sight = inSight.length > 0 ? { first: inSight[0], last: inSight[inSight.length - 1] } : {};
+        const told = JSON.stringify([root.issueId, sight]);
+        if (told === root.told) return;
+        root.told = told;
+        actions.call("reading.marksSight", sight);
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
     ClientRead {
         id: marksRead
         client: root.client
         name: root.bookId.length > 0 ? "books.marks" : root.issueId.length > 0 ? "reading.marks" : ""
-        parameters: root.bookId.length > 0 ? { bookId: root.bookId } : { issueId: root.issueId }
+        parameters: Object.assign({ keys: true }, root.bookId.length > 0 ? { bookId: root.bookId } : { issueId: root.issueId })
     }
 
     MediaStateView {
@@ -98,7 +123,13 @@ FocusScope {
         Accessible.name: "Bookmarks and highlights"
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        onCountChanged: if (root.awaited && list.count > 0 && root.activeFocus) Qt.callLater(root.takeFocus)
+        onCountChanged: {
+            if (root.awaited && list.count > 0 && root.activeFocus) Qt.callLater(root.takeFocus);
+            Qt.callLater(root.tellSight);
+        }
+        onContentYChanged: Qt.callLater(root.tellSight)
+        onContentHeightChanged: Qt.callLater(root.tellSight)
+        onHeightChanged: Qt.callLater(root.tellSight)
 
         ArrowGroup {}
 
@@ -109,6 +140,8 @@ FocusScope {
         delegate: MarkRow {
             width: ListView.view.width
             mark: JSON.parse(model.json)
+            paper: root.paper
+            pixelRatio: root.pixelRatio
             onOpened: root.chosen(mark)
             onMenuRequested: (source, x, y) => markMenu.show(mark, source, x, y)
         }

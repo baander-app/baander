@@ -40,6 +40,11 @@ bool hasChanged(const Failure &failure);
 /** The note as it is sent, or why it cannot be. */
 std::expected<std::optional<std::string>, Failure> enteredNote(std::optional<std::string> note);
 
+/** What to say while there are no marks. With `namesKey` there is a keyboard, and the sentence names the key as well. */
+std::string noMarksYet(bool hasWords, bool namesKey);
+/** What to say when the words of the filter are in none of them, or else noMarksYet(). */
+std::string noMarksText(std::string_view words, bool namesKey);
+
 /** All of these as one text below the title, each with the name of its place, its passage and its note. */
 std::string marksAsText(const std::string &title, const Json::Array &marks, std::string (*placeOf)(const Json &mark));
 

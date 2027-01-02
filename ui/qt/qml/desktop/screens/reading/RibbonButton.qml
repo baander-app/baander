@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Sets or removes the bookmark of one of two pages at its own corner. A page that has one shows its ribbon itself. */
+/** Sets or removes the bookmark of a page at its own corner, or opens its note. A page that has one shows its ribbon itself. */
 FocusScope {
     id: root
     property string label: ""

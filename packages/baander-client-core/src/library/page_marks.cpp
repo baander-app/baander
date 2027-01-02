@@ -3,6 +3,7 @@
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/page_pictures.h"
 #include "baander/client/library/reading.h"
 #include "baander/client/library/resource.h"
 #include "baander/client/library/word_selection.h"
@@ -14,8 +15,6 @@ namespace baander::client {
 
 namespace {
 
-constexpr const char *kNoMarks = "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them.";
-constexpr const char *kNoBookmarks = "No bookmarks yet. While you read, press the ribbon in the upper bar.";
 constexpr const char *kNotHighlighted = "The passage could not be highlighted. Try again.";
 
 int pageIn(const Json &mark) { return intOf(mark["page"]); }
@@ -63,18 +62,15 @@ void describeListedMark(Json &mark, const DateWords &words)
     describeMark(mark, issue["publicId"].string(), intOf(issue["pageCount"]));
     mark.set("issueName", issue["fullName"]);
     mark.set("coverUrl", issue["coverUrl"]);
+    mark.set("pictureUrl", issue["coverUrl"]);
+    if (saysNothing(mark)) {
+        mark.set("pictureUrl", "/api/reading/issues/" + percentEncoded(issue["publicId"].string()) + "/pages/" + std::to_string(intOf(mark["openPage"]))
+                                   + "?width=" + std::to_string(kSmallPageWidth));
+    }
     mark.set("label", joinPresent({issue["fullName"].string(), kind, "page " + std::to_string(pageIn(mark)), passage, mark["note"].string()}, ", "));
 }
 
-std::string noMarksText(std::string_view words)
-{
-    return trimmed(words).empty() ? kNoMarks : "No bookmark or highlight has these words.";
-}
-
-std::string noMarksText(IssueKind kind)
-{
-    return kind == IssueKind::Comic ? kNoBookmarks : kNoMarks;
-}
+bool saysNothing(const Json &mark) { return isBookmark(mark) && mark["note"].string().empty(); }
 
 PageMarks::PageMarks(Loop &loop, ApiClient &api, LiveUpdates &live, OwnChanges &changes, std::string issueId)
     : marks_(loop, api, live, changes, issueId, rulesFor(issueId))
@@ -167,6 +163,14 @@ void PageMarks::arrange()
 const Json &PageMarks::bookmark(int page) const
 {
     return find(bookmarkKey(page));
+}
+
+Json PageMarks::noted(int page) const
+{
+    Json mark = bookmark(page);
+    if (mark.isNull() || saysNothing(mark)) return {};
+    describeMark(mark, issueId(), 0);
+    return mark;
 }
 
 const std::vector<ShownHighlight> &PageMarks::highlights(int page) const

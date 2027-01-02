@@ -20,6 +20,8 @@ constexpr const char *kNotLoaded = "The issue could not be loaded.";
 constexpr milliseconds kControlsRest{3000};
 /** Of pages that scroll so many on each side of those in sight are drawn. Their pictures come by the rules of the pictures. */
 constexpr int kDrawnBeside = 4;
+/** So many rows on each side of those in sight have the pictures of their pages loaded as well. */
+constexpr int kMarksNearSight = 4;
 /** How far a key moves the text of the pages, as a share of its window. */
 constexpr double kArrowStep = 0.25;
 constexpr double kPageStep = 0.85;
@@ -40,17 +42,17 @@ void tellProblem(Json &place, const std::string &failure, const Spread &pages)
     place.set("retryLabel", mayRetry ? retry : std::string());
 }
 
-/** What the page field shows: one number, or those of a pair. */
-std::string pageNumbers(const Spread &pages)
-{
-    const std::string first = std::to_string(pages.front());
-    return pages.size() > 1 ? first + "–" + std::to_string(pages.back()) : first;
-}
-
 /** What a screen reader calls a page. */
 std::string pageLabel(int page, bool bookmarked)
 {
     return "Page " + std::to_string(page) + (bookmarked ? ", bookmarked" : "");
+}
+
+/** What there is of the small picture of a page. */
+void tellSmallPicture(Json &row, const PagePictures &pictures, int page)
+{
+    row.set("picture", pictures.picture(page, kSmallPageWidth) != nullptr ? kSmallPageWidth : 0);
+    row.set("failed", pictures.hasFailedSmall(page));
 }
 
 /** What the button for the bookmark of a page does. */
@@ -85,6 +87,7 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingP
         changed();
     });
     scope_.connect(words_.changed, [this] {
+        paragraphs_.clear();
         // Words that were recognized later are in the text of their page too.
         for (const int page : shown_.pages) {
             if (!words_.text(page).words.empty()) readText(page);
@@ -94,6 +97,7 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingP
     scope_.connect(pictures_.smallChanged, [this] { overviewChanged(); });
     scope_.connect(marks_->changed, [this] {
         select([this](ReaderSelection &selection) { selection.follow(search_.words()); });
+        pictureMarks();
         overviewChanged();
     });
     scope_.connect(views_.changed, [this] {
@@ -280,8 +284,11 @@ void IssueReader::showSought()
     const auto place = sought_->mark.empty() ? selection_->firstFindOn(sought_->page)
         : highlight == nullptr || highlight->boxes.empty() ? std::nullopt : std::optional(highlight->boxes.front());
     if (!place) return;
-    const int page = std::exchange(sought_, std::nullopt)->page;
-    pages_->reveal(page, *place);
+    const Sought sought = *std::exchange(sought_, std::nullopt);
+    const StagePoint middle{.x = (place->left + place->right) / 2.0, .y = (place->top + place->bottom) / 2.0};
+    const auto column = sought.mark.empty() && !isAsText_ ? columnUnder(words_.text(sought.page), middle) : std::nullopt;
+    if (column) pages_->showFind(sought.page, *place, *column);
+    else pages_->reveal(sought.page, *place);
 }
 
 int IssueReader::chosenPage() const
@@ -339,7 +346,7 @@ void IssueReader::passOver()
 {
     const Spread shown = pages_->around().shown;
     if (!isAsText_ || !pages_->cameByTurn() || shown != shown_.pages) return;
-    const bool isEmpty = std::ranges::all_of(shown, [this](int page) { return words_.state(page) == PageWords::State::Ready && words_.text(page).words.empty(); });
+    const bool isEmpty = std::ranges::all_of(shown, [this](int page) { return hasNothingToRead(page); });
     if (isEmpty) pages_->turn(pages_->isForward() ? 1 : -1);
 }
 
@@ -496,7 +503,11 @@ void IssueReader::show()
             searchChanged();
             current_ = 0;
         }
-        if (std::exchange(current_, pages_->page()) != pages_->page()) overviewChanged();
+        const bool isOther = current_ != pages_->page() || isPaired_ != pages_->showsTwoPages() || isShifted_ != pages_->isShifted();
+        current_ = pages_->page();
+        isPaired_ = pages_->showsTwoPages();
+        isShifted_ = pages_->isShifted();
+        if (isOther) overviewChanged();
         const int page = pages_->readPage();
         // An issue of one page has nowhere to turn.
         const bool isRead = !pages_->isLook() && page == pages_->pageCount();
@@ -545,6 +556,7 @@ void IssueReader::readWords()
     if (!isAsText_) std::erase_if(pages, [this](int page) { return !pictures_.state(page).usual; });
     if (!hasText()) pages.clear();
     words_.show(pages, search_.words());
+    paragraphs_.clear();
     selection_->follow(search_.words());
 }
 
@@ -559,11 +571,16 @@ Json IssueReader::sheet(const Spread &spread, int side) const
         const PagePicture picture = pictures_.state(page);
         const double left = place.width * pages_->leftOf(spread, page);
         const auto text = texts_.find(page);
+        Json noted = marks_->noted(page);
+        // A page alone leaves its bookmark to the button in the upper bar, until there is a note to open.
+        const bool hasButton = side == 0 && !pages_->isScrolled() && !isAsText_ && (spread.size() > 1 || !noted.isNull());
         Json drawn = Json::object({
             {"page", page},
             {"bookmarked", marks_->isBookmarked(page)},
             {"label", pageLabel(page, marks_->isBookmarked(page))},
-            {"bookmarkLabel", bookmarkLabel(page, marks_->isBookmarked(page))},
+            {"bookmarkLabel", noted.isNull() ? bookmarkLabel(page, marks_->isBookmarked(page)) : "Edit the note of page " + std::to_string(page)},
+            {"noted", std::move(noted)},
+            {"ribbonButton", hasButton},
             {"findsChosen", chosen == page},
             {"left", left},
             {"width", place.width * pages_->shareOf(spread, page)},
@@ -609,22 +626,32 @@ Json IssueReader::sheets(const ReaderPages::Around &around) const
     return sheets;
 }
 
+const std::vector<Paragraph> &IssueReader::paragraphsOn(int page) const
+{
+    const auto known = paragraphs_.find(page);
+    return known != paragraphs_.end() ? known->second : paragraphs_.emplace(page, paragraphsOf(words_.text(page), pages_->aspectOf(page))).first->second;
+}
+
 Json IssueReader::textPages(const Spread &shown) const
 {
     Json pages = Json::array();
     for (const int page : shown) {
         const PageWords::State state = words_.state(page);
-        const PageText &text = words_.text(page);
         Json paragraphs = Json::array();
-        if (!text.words.empty()) {
-            const WordRange all{.first = 0, .last = static_cast<int>(text.words.size()) - 1};
-            const std::string passage = passageText(text, all);
-            for (const std::string_view paragraph : split(passage, '\n')) paragraphs.append(paragraph);
+        bool hasFinds = false;
+        for (const Paragraph &paragraph : paragraphsOn(page)) {
+            Json pieces = Json::array();
+            for (const TextPiece &piece : paragraph.pieces) {
+                pieces.append(Json::object({{"text", piece.text}, {"match", piece.match > 0}}));
+                hasFinds = hasFinds || piece.match > 0;
+            }
+            paragraphs.append(Json::object({{"headline", paragraph.isHeadline}, {"pieces", std::move(pieces)}}));
         }
         const char *const message = state == PageWords::State::Ready ? "" : state == PageWords::State::Failed ? "The words of this page could not be read." : "Loading the words…";
-        pages.append(Json::object({{"page", page}, {"title", "Page " + std::to_string(page)}, {"paragraphs", std::move(paragraphs)}, {"message", message}}));
+        pages.append(Json::object({{"page", page}, {"title", "Page " + std::to_string(page)}, {"paragraphs", std::move(paragraphs)},
+                                   {"findsChosen", hasFinds && chosenPage() == page}, {"message", message}}));
     }
-    const bool isEmpty = std::ranges::all_of(shown, [this](int page) { return words_.state(page) == PageWords::State::Ready && words_.text(page).words.empty(); });
+    const bool isEmpty = std::ranges::all_of(shown, [this](int page) { return hasNothingToRead(page); });
     return Json::object({
         {"size", textPixels(bookViews_.chosen())},
         {"sizeHeading", bookViewHeadings(bookViews_.chosen())["size"]},
@@ -644,9 +671,56 @@ Json IssueReader::turnState(bool atRight, const ReaderPages::Around &around) con
     });
 }
 
-std::string IssueReader::noMarksText() const
+Json IssueReader::marksState(bool namesKey) const
 {
-    return pages_ ? baander::client::noMarksText(kind()) : std::string();
+    Json state = marks_->state(shown_.pages, pageCount(), pages_ ? noMarksYet(isForWords(), namesKey) : std::string());
+    for (Json &row : state.member("rows").mutableItems()) {
+        const int page = intOf(row["openPage"]);
+        row.set("showsPage", pages_ && saysNothing(row));
+        if (!row["showsPage"].boolean()) continue;
+        row.set("aspect", pages_->aspectOf(page));
+        tellSmallPicture(row, pictures_, page);
+    }
+    return state;
+}
+
+void IssueReader::seeMarks(int first, int last)
+{
+    firstMark_ = first;
+    lastMark_ = last;
+    pictureMarks();
+}
+
+void IssueReader::pictureMarks()
+{
+    std::vector<int> pages;
+    const Json::Array &marks = marks_->all();
+    const int count = static_cast<int>(marks.size());
+    const auto add = [&](int row) {
+        if (row < 0 || row >= count) return;
+        const Json &mark = marks[static_cast<std::size_t>(row)];
+        if (saysNothing(mark)) pages.push_back(std::min(intOf(mark["page"]), pageCount()));
+    };
+    if (pages_ && lastMark_ >= firstMark_) {
+        for (int row = firstMark_; row <= std::min(lastMark_, count); ++row) add(row);
+        for (int beside = 1; beside <= kMarksNearSight; ++beside) {
+            add(lastMark_ + beside);
+            add(firstMark_ - beside);
+        }
+    }
+    pictures_.showMarked(std::move(pages));
+}
+
+Spread IssueReader::spreadOfStep(int step) const
+{
+    const std::vector<Spread> steps = pages_->spreads();
+    return steps[static_cast<std::size_t>(std::clamp(step, 1, static_cast<int>(steps.size())) - 1)];
+}
+
+Json IssueReader::nameOfStep(int step) const
+{
+    const Spread named = spreadOfStep(step);
+    return Json::object({{"page", named.front()}, {"pageText", spreadNumbers(named)}, {"shownText", spreadName(named, pages_->pageCount())}});
 }
 
 std::string IssueReader::marksText() const
@@ -709,25 +783,37 @@ Json IssueReader::neighbour(const char *which, const char *words) const
 
 Json IssueReader::overview() const
 {
+    const bool isPaired = pages_ && pages_->showsTwoPages();
+    std::vector<int> places;
+    if (isPaired) places = spreadPlaces(pages_->spreads());
+    else for (int page = 1; page <= pageCount(); ++page) places.push_back(page);
     Json pages = Json::array();
-    for (int page = 1; page <= pageCount(); ++page) {
+    for (std::size_t at = 0; at < places.size(); ++at) {
+        const int page = places[at];
+        if (page == 0) {
+            const int beside = places[at % 2 == 0 ? at + 1 : at - 1];
+            pages.append(Json::object({{"key", "beside-" + std::to_string(beside)}, {"page", 0}}));
+            continue;
+        }
         const bool isBookmarked = marks_->isBookmarked(page);
-        pages.append(Json::object({
+        Json row = Json::object({
             {"key", std::to_string(page)},
             {"page", page},
             {"number", std::to_string(page)},
             {"aspect", pages_->aspectOf(page)},
             {"shown", std::ranges::contains(shown_.pages, page)},
             {"bookmarked", isBookmarked},
+            {"hasNote", isBookmarked && !saysNothing(marks_->bookmark(page))},
             {"label", pageLabel(page, isBookmarked)},
-            {"picture", pictures_.picture(page, kSmallPageWidth) != nullptr ? kSmallPageWidth : 0},
-            {"failed", pictures_.hasFailedSmall(page)},
-        }));
+        });
+        tellSmallPicture(row, pictures_, page);
+        pages.append(std::move(row));
     }
     return Json::object({
         {"loading", !pages_},
         {"current", pages_ ? pages_->page() : 0},
         {"rightToLeft", pages_ && pages_->isRightToLeft()},
+        {"paired", isPaired},
         {"pages", std::move(pages)},
     });
 }
@@ -761,8 +847,12 @@ Json IssueReader::state() const
     state.set("page", pages_->page());
     // Of pages that scroll the one in the middle is named.
     const Spread named = pages_->isScrolled() ? Spread{pages_->page()} : around.shown;
-    state.set("pageText", pageNumbers(named));
+    state.set("pageText", spreadNumbers(named));
     state.set("shownText", shownText(named));
+    const std::vector<Spread> steps = pages_->spreads();
+    const auto step = std::ranges::find_if(steps, [this](const Spread &one) { return std::ranges::contains(one, pages_->page()); });
+    state.set("step", step - steps.begin() + 1);
+    state.set("stepCount", std::ssize(steps));
     state.set("bookmark", bookmarkState());
     const auto message = [](const ReaderSelection::Message &said) { return Json::object({{"count", said.count}, {"text", said.text}}); };
     state.set("selection", selection_->state());

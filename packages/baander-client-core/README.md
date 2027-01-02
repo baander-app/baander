@@ -199,7 +199,7 @@ layout and the theme, so those names fail there with its answer.
 | `books.search` | A list of the books that have the words `q` in their text, those with the most passages first: `book`, up to three `finds`, and `allText` when there are more. Without words it finds nothing. `value.message` says how many books, that there are none, or that the words are too common to be searched |
 | `books.reader` | The open book `bookId`, for as long as it is watched. See below |
 | `books.contents`, `books.readerSearch` | The chapters of the open book, and the search in it, which `books.find` begins. See below |
-| `books.marks` | The member's bookmarks and highlights in the book `bookId`, in its order. It has the members of every read, but no parts. See below |
+| `books.marks` | The member's bookmarks and highlights in the book `bookId`, in its order. It has the members of every read, but no parts. `keys` is as for `reading.marks`, also for the next one. See below |
 | `books.allMarks` | A list of the member's bookmarks and highlights in all books, the last changed first, with `q`: the note or the passage has to hold each of its words |
 | `reader.lastSearches` | What the account searched for in open issues and books on this device: the `title` above the list, at most ten `words`, the last ones first, and `forgetText` for the button that calls `reader.forgetSearches` |
 | `reading.continueReading` | A list of the issues that the member has begun, the last read first |
@@ -343,6 +343,7 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `message`, `mayRetry` | why there are no pages, and whether asking again makes sense |
 | `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64`, which also says what is bookmarked |
 | `pageText` | what the page field shows while nobody types in it: `20`, or `20–21` for a pair |
+| `step`, `stepCount` | where the slider stands, counted from 1, and how many steps it has: each pair is one, and each page that stands alone. While it is dragged `reading.nameStep` names the step, and `reading.goTo` goes there |
 | `before`, `after` | whether there is something to turn to |
 | `direction`, `rightToLeft` | `leftToRight` or `rightToLeft`, as the member reads the title, and whether it is the second |
 | `leftTurn`, `rightTurn` | what the button at the left and at the right does: the `step` for `reading.turn`, its `label`, `Next page` or `Previous page`, and whether it is `possible` |
@@ -351,7 +352,7 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `returnPage`, `returnLabel` | the page that `reading.goBack` leads to, 0 for none, and `Back to page 12` |
 | `nextIssue`, `previousIssue` | on the last page the next newer issue of the title, on the first page the one before: `issueId`, `name` and `label`, such as `Next issue: 24 December 2026`. Otherwise null |
 | `titleEnd` | on the last page of the newest issue its `text`, `This is the newest issue.`, with the `label` of a button, `All issues`, and the `publicationId` that the button leads to. Otherwise null |
-| `findStrip` | while a search has finds, what leads through them: its `text`, `12 pages`, or `3 of 12 pages` once somebody has stepped to one, and `hasPrevious` and `hasNext` for `reading.stepFind`. Otherwise null |
+| `findStrip` | while a search has finds, what leads through them: its `text`, `12 pages`, or `3 of 12 pages` once somebody has stepped to one, and `hasPrevious` and `hasNext` for `reading.stepFind`, which are true, since the steps go round at the ends. Otherwise null |
 | `noteOffer` | null, or the offer beside a bookmark that was just set: its `page`, the `label` of the button, `Add a note`, and after how many milliseconds of `rest` the app calls `reading.endNoteOffer`. That time waits while the button has the focus or a mouse |
 | `placeProblem` | `Your place could not be saved yet.` while three reports of the position in a row have failed, otherwise empty |
 | `bookmark` | about the `page` that the reader stands at, also when two are shown: whether it is `set`, its `note`, the `label` of the button, and whether the change is `pending` at the server |
@@ -367,10 +368,16 @@ opened last hears the operations. The command `retry` reads an issue again that 
 | `movable`, `settles` | whether a page is larger than the area; whether the last change moves there, in 120 ms, or is there at once |
 | `scroll` | null, or in the layout `scroll` the strip of all pages: its `width` and `height`, and where the area has to stand in it, `top` and `left`, when `orders` has grown, see below |
 | `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1) in the order of reading, `offset`, where its area begins, which is at the left of the shown one for the next pages of an issue from right to left, `left`, `top`, `width` and `height` in that area, and `pages`. Two pages that could both not be loaded have `problemText`, `mayRetry` and `retryLabel` here, where they are empty or false otherwise |
-| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, `bookmarkLabel` for the button that sets or removes its bookmark, its `left` and `width` in the sheet, `ribbonAtLeft`, whether the ribbon of a bookmark stands at its left corner instead of the right one, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `smallPicture`, 240 or 0, `waitingText`, `problemText`, `mayRetry` and `retryLabel`, see below, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `findsChosen`, whether somebody has stepped to these finds, which are marked more strongly then, `selected` and `cursor`, see below |
+| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, `noted`, `ribbonButton` and `bookmarkLabel`, see below, its `left` and `width` in the sheet, `ribbonAtLeft`, whether the ribbon of a bookmark stands at its left corner instead of the right one, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `smallPicture`, 240 or 0, `waitingText`, `problemText`, `mayRetry` and `retryLabel`, see below, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `findsChosen`, whether somebody has stepped to these finds, which are marked more strongly then, `selected` and `cursor`, see below |
 | `taps` | how many single taps there were, each of which shows or hides the controls |
 | `wakes` | how often the controls had a reason to come back by themselves: the last page, and each step to a find |
 | `controlsRest` | after how many milliseconds without input the controls go away |
+
+The bookmark of a page shows as a ribbon at its corner. `noted` is null, or that bookmark as a row of `reading.marks` when it has
+a note, and the ribbon then shows that it has one. Where `ribbonButton` is true, the corner is a button named `bookmarkLabel`. A
+press there opens the note of `noted` and removes nothing, or without one sets or removes the bookmark of the page. Each of two
+pages side by side has that button, and a page that stands alone only for a note. While the page of `bookmark` has
+no note, it does the same as the button in the upper bar, and an app leaves it out for the Tab key and for a screen reader.
 
 An app passes on each finger, the left button of a mouse and the wheel, and decides nothing about them:
 
@@ -400,9 +407,16 @@ Arrows move the strip by a quarter of the area, `pageDown`, `pageUp` and `readin
 the end of its last page was in sight.
 
 `reading.readAsText` puts the words of the shown pages in the place of the pages. `text` then has the `size` of the type in
-points, which the member chose for books, `pages` with the `title`, `Page 12`, the `paragraphs` and a `message` while there
-are none for each, and a `message` for pages without words. A turn passes over a page without words, and a jump stays at it.
-The app scrolls the text and begins each page at its top. It tells `reading.press` whether the text stands at its start or
+points, which the member chose for books, `pages`, and a `message` for pages without words. Each of `pages` has:
+
+| Member | Value |
+|---|---|
+| `page`, `title` | its number, and `Page 12` |
+| `paragraphs` | each with its `pieces`, which have `text` and `match`, true for what a search found, and `headline`, true for one that an app shows larger and as a heading. The core closes the lines, gives an initial back to its word, puts the columns in the order of reading, and leaves out the running head and the number of the page |
+| `findsChosen` | whether somebody has stepped to the finds of this page. An app brings the first of them to the middle of the window then |
+| `message` | while there are no words, that they are on their way or could not be read |
+
+A turn passes over a page without words, and a jump stays at it. The app scrolls the text and begins each page at its top. It tells `reading.press` whether the text stands at its start or
 its end: the answer says by which share of the window the text moves, or the page has turned.
 
 `text` also has what the group of its size shows, as `books.reader` has it: `sizeHeading`, `Text size, 110 %`, and `sizeSteps`.
@@ -434,7 +448,8 @@ When neither page of a pair could be loaded, these members of both pages are emp
 failed is told in the overview alone.
 
 `reading.goTo`, and `home` and `end` of `reading.press`, jump. A jump that shows other pages leaves the page before it for
-`reading.goBack`, and several jumps lead back one after the other.
+`reading.goBack`, and several jumps lead back one after the other. The way back shows the page as large as it was before the
+jump and at the same place.
 
 Where a jump or a `page` at the opening has led, the member only looks. The core reports no position there until they turn a
 page or have looked for 20 seconds. Those do not count while the app is hidden or something covers the pages, which the app
@@ -447,7 +462,8 @@ all ways back are gone.
 The pages with finds follow one another in the order of the issue. `reading.stepFind` leads to the next one, or to the first one
 in sight or behind it once somebody has turned. `reading.goToFind` is the same for a row of the list. All steps in a row are one
 jump, so one way back leads to where the search began. On pages that are larger than the area the first find comes into sight,
-unless the member has moved the page before its words were there.
+unless the member has moved the page before its words were there. Where a whole page would show the line of the find lower than
+9 points, as on a phone, its column fills the width instead, with the line in the middle. That is still a look.
 
 An issue is read from left to right or from right to left. Pages, spreads, `step`, `before`, `after`, `page` and `shownText` keep
 the order of reading. From right to left the next pages stand at the left, the first page of a pair at the right, and an enlarged
@@ -465,14 +481,16 @@ The view belongs to the account on this device and holds for all issues. `layout
 880 points of width on, `one`, `two` or `scroll`. `fit` is `page` or `width`. `paper` is `printed`, `warm`, `dimmed` or
 `inverted`, and the app colours the pages. `panel` is the tab that the panel of an app showed last, `pages` or `bookmarks`.
 
-`reading.overview` has `loading`, `current`, the page that the reader stands at, `rightToLeft`, as the reader has it, and
-`pages`, one row for each page at once:
+`reading.overview` has `loading`, `current`, the page that the reader stands at, `rightToLeft`, as the reader has it, `paired`, and
+`pages`, one row for each page at once. While the reader shows two pages, `paired` is true. An app then shows the rows in an even
+number of columns, so that the two of a pair stand beside each other, and a row with the `page` 0 and its `key` alone is a place
+that stays empty: before a cover that stands alone, and after any other page that does.
 
 | Member | Value |
 |---|---|
 | `key`, `page`, `number`, `label` | the page, its number as text, and `Page 40, bookmarked` for a screen reader |
 | `aspect` | the width of the page divided by its height, for a place that does not change when the picture comes |
-| `shown`, `bookmarked` | whether the reader shows the page, and whether it has a bookmark |
+| `shown`, `bookmarked`, `hasNote` | whether the reader shows the page, whether it has a bookmark, and whether that has a note |
 | `picture`, `failed` | 240, the width to ask `reading.picture` for, once the small picture is there, or 0; whether it could not be loaded |
 
 `reading.overviewSight` says which pages an app shows of it. The core loads the small pictures of those first and of twelve
@@ -525,12 +543,18 @@ The rows of `reading.marks` and `reading.allMarks` have:
 | `title`, `text`, `label` | `Page 40`; the passage of a highlight, or the note of a bookmark; and all of it for a screen reader |
 | `openPage` | the page for `reading.goTo`. A shorter file can leave a mark past the end, which opens the last page |
 | `shown` | in `reading.marks`, whether the reader shows that page |
+| `showsPage`, `aspect`, `picture`, `failed` | in `reading.marks`, whether the row has the small picture of its page, as a bookmark without a note does, which nothing else tells from the others; and the other three for it, as in `reading.overview` |
 | `issueName`, `coverUrl`, `issue` | in `reading.allMarks`, whose `label` begins with the name of the issue |
+| `pictureUrl` | in `reading.allMarks`, the address of the picture beside the row: that of its page for a bookmark without a note, otherwise the cover. The server can answer 503 for a page that it has yet to draw, with the time after which to ask again |
+
+`reading.marksSight` says which rows an app shows of `reading.marks`. The core loads the pictures of those and of four more on
+each side, as for the overview, and none any more when nobody watches the list.
 
 The server adds a highlight for each request. When the answer to one is lost, the core reads the marks and looks whether it is
 there, and sends nothing else before it knows. A highlight that was refused selects its words again.
 
-`value.message` is the sentence in the place of rows when there are none. A change of this device shows at once in the
+`value.message` is the sentence in the place of rows when there are none. An app that gives `keys`, because there is a mouse and
+so most likely a keyboard, has the key `B` named in it. A change of this device shows at once in the
 reader, the overview and the marks of the issue, and a removed row leaves `reading.allMarks`. When the server refuses the
 change it goes back, and the operation fails with the reason. The core believes no answer that the server may have given
 before the change. The marks of the member's other devices come through the live updates while the issue is watched.
@@ -562,8 +586,8 @@ The reads of books add these members:
 
 | Row | Members |
 |---|---|
-| A book | `authorsText`; `fullName` with title and authors; `numberText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Havnen, book 2.5` for the page of its author; `isReadable`, and `problemText`, why it cannot be opened; `isBegun`, `isRead`, which are both true for a book that is read again, `progress` from 0 to 1 and `progressText`, `34 % read`; `stateText`, one of the last three in words; `factsText` with year, publisher and progress; `openText` for everything that opens it, `Read`, `Continue` or `Read again`; `readMarks`, each with `label` and `read` for `books.setRead`; `favorite`; and `fileName` for its original file |
-| `books.book` | in each of the `chapters` `index`, `level` from 0 to 3 for the indent, `shareText`, which is empty for a heading that leads nowhere, and `current`, whether the member stopped in it |
+| A book | `authorsText`; `fullName` with title and authors; `numberText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Havnen, book 2.5` for the page of its author; `isReadable`, and `problemText`, why it cannot be opened; `isBegun`, `isRead`, which are both true for a book that is read again, `progress` from 0 to 1 and `progressText`, `34 % read`; `stateText`, one of the last three in words; `factsText` with year, publisher and progress; `openText` for everything that opens it, `Read`, `Continue` or `Read again`; `readMarks`, each with `label` and `read` for `books.setRead`: a book that was begun and never read is marked as read or as not started; `sharesText`, `Begins at`, what the shares of its chapters mean, or empty where none has one; `favorite`; and `fileName` for its original file |
+| `books.book` | in each of the `chapters` `index`, `level` from 0 to 3 for the indent, `shareText`, where it begins, which is empty for a heading that leads nowhere and below 1 %, and `current`, whether the member stopped in it |
 | `books.administered` | `filesTitle`, and in each of the `files` `factsText` and `separable` |
 | An author or a series | `authorsText`, `booksText` |
 | `books.review` | `reasonText`; `lacksAuthor`, whether `books.leaveWithoutAuthor` applies; and `namesTwo`, whether `other` names the same edition, which `books.join` or `books.keepApart` settle |
@@ -619,18 +643,19 @@ last hears the operations. The command `retry` opens a book again that has faile
 | `book`, `busy` | the row of a book, or null; whether the server has yet to answer |
 | `message`, `mayRetry`, `openingText` | why there are no pages, whether asking again makes sense, and the sentence below the cover until they are there |
 | `commands` | how many commands there have been for the engine |
-| `chapterText`, `shareText`, `timeLeftText` | the lower bar: the chapter, the share up to the last word in sight, and how long the rest of the chapter takes. The first and the last can be empty. `findStrip`, and after it `wayOn`, stand in the place of the last |
+| `offersSearch` | whether the book has words. One of pictures alone has none, and an app then has no button, no tab and no keys for the search. It is true until the book is known |
+| `chapterText`, `shareText`, `timeLeftText` | the lower bar: the chapter of the character that the engine holds on to, which after a jump is its target, the share up to the last word in sight, and how long the rest of the chapter takes. The first and the last can be empty. `findStrip`, and after it `wayOn`, stand in the place of the last |
 | `findStrip` | as in `reading.reader`, for `books.stepFind`, with the text `48 finds` or `3 of 48` |
 | `wayOn` | once the text has ended, in front of its notes and the like, what the end leads to: the `label`, `Next book`, with the `bookId`, the `name` and the `language` of the next book of the series in this library that can be read; or `All books` with an empty `bookId`. Otherwise null |
 | `noteOffer` | as in `reading.reader`, with the number of the page in `pages` and the `mark`, a row of `books.marks`, for `books.endNoteOffer` and `books.changeMark` |
-| `enlarged` | null, or the `part` of a page that is enlarged, `picture`, `table` or `page`, with the `label` of the button for `books.shrink`, `Back to the page`. The controls stay away meanwhile |
+| `enlarged` | null, or the `part` of a page that is enlarged, `picture`, `table` or `page`, with the `label` of the button for `books.shrink`, `Whole page`. The controls stay away meanwhile |
 | `placeProblem` | as in `reading.reader` |
 | `share`, `placeText` | the value of the slider from 0 to 1, which is the share up to the last word in sight, and the name of the place with that share, `The Road North, 38 %` |
 | `shownText`, `shownCount` | what a screen reader hears at a turn, which also says that the page is bookmarked. The count grows with each turn and jump, and an app says the text again then, also when it is the same as before |
-| `pages` | each page in sight with its place in the browser view, `left`, `top`, `width` and `height`, its `text` for a screen reader, whether it is `bookmarked`, `bookmarkLabel` for the button that calls `books.switchBookmark` with the number of this page, and `ribbonAtLeft`. That one is right for a page that stands alone beside an empty one only where the app tells `books.resize` |
+| `pages` | each page in sight with its place in the browser view, `left`, `top`, `width` and `height`, its `text` for a screen reader, whether it is `bookmarked`, `noted`, `ribbonButton` and `bookmarkLabel`, as in `reading.reader`, for a button that opens the note or calls `books.switchBookmark` with the number of this page, and `ribbonAtLeft`. That one is right for a page that stands alone beside an empty one only where the app tells `books.resize` |
 | `rightToLeft`, `leftTurn`, `rightTurn` | as in `reading.reader`, for `books.turn` |
 | `bookmark` | about the page that has the character that the engine holds on to: its number in `pages` as `page`, whether one is `set`, and the `label` of the button that calls `books.switchBookmark` |
-| `returnLabel`, `returnStart`, `returnEnd` | `Back to The Road North, 38 %`, for `books.goBack`, with the `shareText` that was shown there, or an empty text. Before the first chapter it has the share alone, and `Back to the beginning` for the first pages. The other two are its parts, `Back to The Road North` and `, 38 %`: an app cuts the first where there is no room, and never the second |
+| `returnLabel`, `returnStart`, `returnEnd` | `Back to The Road North, 38 %`, for `books.goBack`, with the `shareText` that was shown there, or an empty text. Before the first chapter it has the share alone, and `Back to the beginning` for the first pages. The other two are its parts, `Back to The Road North,` and ` 38 %`: an app cuts the first where there is no room, and never the second |
 | `turned` | whether the member has read on from where the book opened, or has looked at a place for 20 seconds. From then on an app no longer asks for the `place` when it opens the book again, for example from its history |
 | `view` | what the member chose with `books.setView`, for all books of the account on this device: `pages` (`fitting`, `one`, `two` or `scroll`), `size` in percent, `typeface` (`printed` for the fonts of the publisher, or `sans`, `serif` or `readable`), `margins`, `lines`, `paper` and `panel` (`contents` or `bookmarks`) |
 | `viewChoices`, `viewHeadings` | the entries for `pages`, `typeface`, `margins`, `lines` and `paper`, each with `value` and `label`, and the word above each. Of the typefaces there are those that the app has. `size` has a heading alone |
@@ -647,8 +672,8 @@ A jump leaves the place before it for `books.goBack`, whether an operation, a li
 back one after the other. The fifth turn after a jump takes them away, and so do five heights of the window where the text
 scrolls. All steps to finds in a row are one jump. Where a jump or a `place` at the opening has led, the member only looks.
 The core reports no place there until they turn, scroll, or have looked for 20 seconds while they can see the pages, which
-`books.cover` is about, and nothing is enlarged. A look at the last page, at the back matter of a book or at a section that
-only a link leads to never counts, because the server would call the book read. The way back reports the place before the
+`books.cover` is about, and nothing is enlarged. A look at the last page of the text, at the back matter behind it or at a section
+that only a link leads to never counts, because the server would call the book read. The way back reports the place before the
 jump again, if anything was reported and that place was not itself a look.
 
 A bookmark and the way back stand at the character that the engine names as `held` in its `place` event, or at the first one
@@ -656,7 +681,7 @@ in sight without that. It stays in sight when a panel beside the pages changes t
 note or highlight closes it and does nothing else.
 
 `books.contents` has `loading`, `message` when the book has no chapters, `current`, the index of the chapter in sight or null,
-and `rows`: the `chapters` of `books.book`, whose `current` follows the pages, each with a `key`. `place` of a row goes to
+`sharesText` of the book, and `rows`: the `chapters` of `books.book`, whose `current` follows the pages, each with a `key`. `place` of a row goes to
 `books.goTo`.
 
 `books.readerSearch` has `words`, `loading`, `failed` and `message` as `reading.readerSearch`, and `finds`: each with `key`,
@@ -960,6 +985,7 @@ again after a failure.
 | `books.changeMark` | `bookId`, `markId` or `key`, and `color`, `note` or both. What is missing stays. An empty `markId` counts as missing | `message`, which is empty for a color |
 | `books.removeMark` | `bookId`, `markId` or `key` | `message`, and `restore`, the parameters with which `books.restoreMarks` brings the mark back |
 | `books.restoreMarks` | that `restore` | `message` |
+| `reader.gestures` | `kind`: that of an issue, `book`, or `pictureBook` for a book without words | within the call the `title` of the help for a finger, `Reading by touch`, and its `rows`, each with the `hand`, such as `Swipe`, and its `effect`, `Turn the page` |
 | `reader.forgetSearches` | | nothing: `reader.lastSearches` shows what follows |
 | `reader.pointer` | the place `x`, `y` of a mouse over the pages of an issue or a book, their `width` and `height`, and the `time` of the event in milliseconds | within the call whether it `wakes` the controls, which takes 40 points within a second, or any movement within 96 points of the upper or lower edge; and `near`, `left` or `right` in the outer eighth of a side, where the button for the turn shows, or an empty text |
 | `reader.pointerLeft` | | nothing. The mouse has left the pages |
@@ -977,7 +1003,8 @@ again after a failure.
 | `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next rows without another answer |
 | `reading.cover` | `covered`, whether something of the app lies over all of the pages, as a panel does in a narrow window. It is false until an app says otherwise | |
 | `reading.turn` | `step`, 1 or -1 | |
-| `reading.goTo` | `page`, and `jump`: with false it goes there as a turn does, for an app that opens an issue again after the system has ended it; and the `markId` of a highlight to bring into sight | |
+| `reading.nameStep` | `step`, where the slider is dragged to | within the call the first `page` of that step, what the page field shows for it as `pageText`, and its name as `shownText`, `Pages 4 and 5 of 7` |
+| `reading.goTo` | `page`, or the `step` of the slider, and `jump`: with false it goes there as a turn does, for an app that opens an issue again after the system has ended it; and the `markId` of a highlight to bring into sight | |
 | `reading.scrolled` | `top` and `left`, where the area stands in the strip | |
 | `reading.readAsText` | `on` | |
 | `reading.goToFind` | the `page` of a find | |
@@ -1002,6 +1029,7 @@ again after a failure.
 | `reading.openHighlight` | `markId` or `key` of a highlight on a shown page | |
 | `reading.pointAt` | `x`, `y` | within the call what is `over` there (`word`, `highlight`, `page` or `none`) and the `cursor` of a mouse (`text`, `pointer`, `hand` or `arrow`) |
 | `reading.selectedText` | | within the call the `text` to copy, whose divided words are whole and whose lines are closed, and a `message` |
+| `reading.marksSight` | `first` and `last`, the rows in sight, both inclusive and counted from 0, or nothing for none | nothing: `reading.marks` shows what follows |
 | `reading.overviewSight` | `first` and `last`, the pages in sight, both inclusive, or 0 for none | nothing: `reading.overview` shows what follows |
 | `reading.find` | `q`, what the person looks for in the open issue. An empty text ends the search | nothing: `reading.readerSearch` shows what follows |
 | `reading.enterSearch` | `q`, as somebody sends it from the field. The same words as before lead to the next page with finds | within the call whether it `stepped` to one |

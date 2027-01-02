@@ -106,6 +106,7 @@ Item {
                     readonly property real to: Math.min(slot.width, leaf.x + leaf.width * (page.left + page.width) / slot.sheet.width)
 
                     objectName: "readerBookmark-" + page.page
+                    noted: !!page.noted
                     x: atLeft ? from + inset : to - inset - width
                     y: Math.max(leaf.y, root.covered)
                     // The software renderer draws a shape that is wholly clipped away.

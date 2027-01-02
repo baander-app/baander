@@ -48,6 +48,8 @@ TEST_CASE("a wide page always stands alone")
 
 TEST_CASE("the shown pages have a name")
 {
+    CHECK(spreadNumbers({1}) == "1");
+    CHECK(spreadNumbers({2, 3}) == "2–3");
     CHECK(spreadName({1}, 64) == "Page 1 of 64");
     CHECK(spreadName({2, 3}, 64) == "Pages 2 and 3 of 64");
 }
@@ -236,6 +238,104 @@ TEST_CASE("the way back after a jump leads to the page before the jump, and is g
     CHECK(pages.returnPage() == 0);
     pages.goBack();
     CHECK(pages.page() == 12);
+}
+
+TEST_CASE("the way back after a jump shows the page as large as it was and at the same place, whatever a find has enlarged")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    SUBCASE("a whole page")
+    {
+        pages.goToFind(20);
+        pages.showFind(20, {1000, 4000, 1400, 4050}, {.left = 800, .right = 3000, .line = 4025, .lineHeight = 50});
+        CHECK(pages.view().zoom > 2);
+        pages.goBack();
+        CHECK(pages.page() == 12);
+        CHECK(pages.view() == PageView());
+    }
+    SUBCASE("a part of an enlarged one")
+    {
+        pages.zoomBy(3, {.x = 250, .y = 300});
+        const PageView before = pages.view();
+        pages.jumpTo(60);
+        pages.endZoom();
+        pages.goBack();
+        CHECK(pages.page() == 12);
+        CHECK(pages.view() == before);
+    }
+    SUBCASE("a part of a strip")
+    {
+        pages.setLayout(PageLayout::Scroll);
+        pages.scrolledTo({.x = 0, .y = pages.scroll().top + 300});
+        const double top = pages.scroll().top;
+        const int page = pages.page();
+        pages.jumpTo(60);
+        const int orders = pages.scroll().orders;
+        SUBCASE("on the same stage")
+        {
+            pages.goBack();
+            CHECK(pages.scroll().top == doctest::Approx(top));
+            CHECK(pages.scroll().orders > orders);
+        }
+        SUBCASE("on a wider one")
+        {
+            const PageBox before = [&] {
+                ReaderPages same = pages;
+                same.goBack();
+                return same.sightOf(page);
+            }();
+            pages.resize({.width = 700, .height = 800});
+            pages.goBack();
+            CHECK(std::abs(pages.sightOf(page).top - before.top) < 40);
+        }
+        SUBCASE("in pages that turn by now")
+        {
+            pages.setLayout(PageLayout::One);
+            pages.goBack();
+            CHECK(pages.view() == PageView());
+        }
+        CHECK(pages.page() == page);
+    }
+}
+
+TEST_CASE("the column of a find fills the width where the lines of a whole page are too low to be read")
+{
+    // A page is 400 by 800 on the stage, and a line of a hundredth 8 high.
+    ReaderPages pages = opened(kNarrow, 12, 3);
+    pages.jumpTo(6);
+    const PageBox find{7000, 4000, 7600, 4100};
+    const TextColumn column{.left = 5200, .right = 9200, .line = 4050, .lineHeight = 100};
+    SUBCASE("in pages that turn") {}
+    SUBCASE("in a strip, where pages are 600 wide")
+    {
+        pages.setLayout(PageLayout::Scroll);
+        pages.resize({.width = 300, .height = 800});
+    }
+    pages.showFind(6, find, column);
+    const double width = pages.stage().width;
+    const SheetPlace fitted = pages.placeOf(6, {column.left, 4000, column.right, 4100});
+    CHECK(fitted.left == doctest::Approx(width * 0.04));
+    CHECK(fitted.width == doctest::Approx(width * 0.92));
+    CHECK(fitted.top + fitted.height / 2 == doctest::Approx(400));
+    CHECK(pages.isLook());
+    CHECK_FALSE(pages.hasTurned());
+    // The next one on such a page has the width of its own column, whatever is enlarged by then.
+    pages.showFind(6, {1000, 2000, 1400, 2100}, {.left = 800, .right = 4600, .line = 2050, .lineHeight = 100});
+    CHECK(pages.placeOf(6, {800, 2000, 4600, 2100}).width == doctest::Approx(width * 0.92));
+}
+
+TEST_CASE("a find whose lines can be read only comes into sight")
+{
+    ReaderPages pages = opened(kNarrow, 12, 6);
+    const TextColumn column{.left = 5200, .right = 9200, .line = 4050, .lineHeight = 120};
+    pages.showFind(6, {7000, 4000, 7600, 4120}, column);
+    CHECK(pages.view().zoom == 1);
+    // Also on a page that somebody has enlarged, which keeps its size.
+    pages.zoomBy(3, {.x = 300, .y = 100});
+    pages.showFind(6, {7000, 9000, 7600, 9120}, column);
+    CHECK(pages.view().zoom == 3);
+    const SheetPlace place = pages.placeOf(6, {7000, 9000, 7600, 9120});
+    CHECK(place.top > 0);
+    CHECK(place.top + place.height < 800);
 }
 
 TEST_CASE("the way back after a jump leads through several jumps, the last one first")

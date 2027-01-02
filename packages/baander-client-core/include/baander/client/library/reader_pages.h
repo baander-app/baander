@@ -105,6 +105,8 @@ public:
     /** Whether the last page is in sight, or its end where it is higher than the stage and the pages scroll. */
     bool isAtEnd() const;
 
+    /** Every spread of the issue in order. Pages that scroll stand alone. */
+    std::vector<Spread> spreads() const;
     Around around() const;
     /** A spread on the stage that it has beside the shown one: -1 before it, 1 after it. Of pages that scroll it is the place in the strip. */
     SheetPlace place(const Spread &spread, int side) const;
@@ -138,6 +140,8 @@ public:
     PageBox sightOf(int page) const;
     /** Moves pages that are larger than the stage so far that the box is in sight, with some room around it. */
     void reveal(int page, const PageBox &box);
+    /** The same for a find. Where a whole page would show its line too low to be read, its column fills the width, whatever was enlarged before. */
+    void showFind(int page, const PageBox &find, const TextColumn &column);
     /** The page to remember: the first one shown, or the one in the middle of pages that scroll, and the last of the issue once isAtEnd(). */
     int readPage() const;
 
@@ -152,7 +156,7 @@ public:
     void jumpTo(int page);
     /** Jumps to a page with a find. All such steps in a row are one jump, so that one way back leads to where the search began. */
     void goToFind(int page);
-    /** Back to where the last jump began, and then to where the one before it did. */
+    /** Back to where the last jump began, as large as the page was then and at the same place, and then to where the one before it did. */
     void goBack();
     /** Goes to a page as a turn does. */
     void turnTo(int page);
@@ -196,7 +200,6 @@ private:
     /** The key of the side whose edge a tap was at. Nothing for one further in, and on pages that scroll. */
     std::optional<ReaderKey> edgeAt(const StagePoint &at) const;
 
-    std::vector<Spread> spreads() const;
     double aspectOf(const Spread &spread) const;
     StageSize fitted(const Spread &spread) const;
     StageSize shownSize() const { return fitted(around().shown); }
@@ -249,12 +252,17 @@ private:
     bool cameByTurn_ = false;
     /** Whether any pages were the place of the member since the issue opened. */
     bool hasRead_ = false;
-    /** The page that a jump left. */
+    /** The page that a jump left, with the part of it that was in sight. */
     struct Left
     {
         int page = 1;
         bool isLook = false;
+        bool wasScrolled = false;
+        StageSize stage{};
+        Standing standing{};
     };
+    /** Shows the page again as the jump has left it. In another layout it begins where every page does. */
+    void restore(const Left &left);
     /** Of each jump that was not taken back, the last one at the end. */
     std::vector<Left> jumps_;
     int turnsSinceJump_ = 0;

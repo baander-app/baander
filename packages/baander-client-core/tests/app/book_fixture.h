@@ -47,10 +47,11 @@ struct BookFixture : NamesFixture
     /** Sections of 1000, 2000 and 1000 characters, with chapters at the second and in its middle. */
     std::string book() const
     {
+        const auto length = [this](int characters) { return std::to_string(isOfPictures ? 1 : characters); };
         return R"({"publicId": "fyr", "title": "Fyrmesteren", "authors": ["Ghita Nørby"], "language": "da", "state": ")" + state + R"(", "coverUrl": "/api/images/c/file",
             "loved": false, "rightToLeft": )" + rightToLeft + R"(, "revision": ")" + revision + R"(", "canDownload": true,
-            "sections": [{"length": )" + std::to_string(beginning) + R"(, "linear": true, "size": null, "side": null}, {"length": 2000, "linear": true, "size": null, "side": null},
-                         {"length": 1000, "linear": )" + (isLastLinked ? "false" : "true") + R"(, "size": [600, 800], "side": "left"}],
+            "sections": [{"length": )" + length(beginning) + R"(, "linear": true, "size": null, "side": null}, {"length": )" + length(2000) + R"(, "linear": true, "size": null, "side": null},
+                         {"length": )" + length(1000) + R"(, "linear": )" + (isLastLinked ? "false" : "true") + R"(, "size": [600, 800], "side": "left"}],
             "chapters": [{"title": "Nordvejen", "depth": 0, "place": {"section": 2, "character": 0}},
                          {"title": "Broen", "depth": 1, "place": {"section": 2, "character": 1000}}],
             "backMatter": )" + backMatter + R"(, "series": )" + series + R"(, "libraryPublicId": "shelf",
@@ -109,7 +110,7 @@ struct BookFixture : NamesFixture
     {
         const auto place = [&](int character) { return R"({"section": )" + std::to_string(section) + R"(, "character": )" + std::to_string(character) + "}"; };
         const int before = section == 1 ? 0 : section == 2 ? 1000 : 3000;
-        const std::string chapter = section == 1 ? "null" : section == 2 && start < 1000 ? "0" : "1";
+        const std::string chapter = section == 1 ? "null" : section == 2 && held.value_or(start) < 1000 ? "0" : "1";
         hear(R"({"type": "place", "by": ")" + std::string(by) + R"(", "start": )" + place(start) + R"(, "end": )" + place(end)
              + (held ? R"(, "held": )" + place(*held) : std::string()) + R"(, "share": {"start": )"
              + std::to_string((before + start) / 4000.0) + R"(, "end": )" + std::to_string((before + end) / 4000.0) + R"(}, "chapter": )" + chapter
@@ -165,6 +166,8 @@ struct BookFixture : NamesFixture
     int beginning = 1000;
     /** Whether only a link leads to the last section. */
     bool isLastLinked = false;
+    /** Each section has one character, as one with a picture alone. */
+    bool isOfPictures = false;
     /** The command that has opened the book. */
     Json opened;
     SignedInMember member{api};

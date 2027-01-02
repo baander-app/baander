@@ -257,6 +257,10 @@ TestCase {
         tryVerify(() => row(2) !== null);
         compare(screenReader.read(row(1)).name, "Nordvejen, 25\u00a0%");
         verify(row(1).current && !row(2).current);
+        const heading = page.contents.heading;
+        verify(heading.visible);
+        compare(heading.text, "Begins at");
+        verify(page.mapFromItem(heading, 0, heading.height).y <= page.mapFromItem(row(0), 0, 0).y);
         // A heading that leads nowhere takes no press.
         click(row(0));
         compare(router.path, "/reading/books/fyr");
@@ -476,6 +480,7 @@ TestCase {
         tryCompare(contents.list, "count", 3);
         tryVerify(() => contents.list.itemAtIndex(2) !== null);
         verify(contents.list.itemAtIndex(1).current);
+        compare(contents.heading.text, "Begins at");
         see("turn", 2, 1100, 1300);
         tryVerify(() => contents.list.itemAtIndex(2).current);
         click(contents.list.itemAtIndex(2));
@@ -490,6 +495,24 @@ TestCase {
         click(row);
         tryVerify(() => commands("go").length === 2);
         compare(commands("go")[1].to, { section: 2, character: 1100 });
+    }
+
+    function test_a_book_of_pictures_has_no_search_and_no_heading_without_shares() {
+        const pictures = Object.assign({}, testCase.opened, {
+            characterCount: 2, sections: [{ length: 1, linear: true, size: null, side: null }, { length: 1, linear: true, size: null, side: null }],
+            chapters: [{ title: "Omslag", depth: 0, place: { section: 1, character: 0 } }],
+            reading: { progress: null, readAt: null, updatedAt: null, place: null }
+        });
+        const page = openReader({ "GET /api/books/fyr": pictures, "GET /api/books/fyr/search": paged([]) }, null, "?list=finds&q=blinkede").page;
+        compare(page.panelTab, "");
+        verify(!page.offersSearch && !page.searchButton.visible);
+        verify(!page.takesSearch());
+        keyClick(Qt.Key_O);
+        compare(screenReader.read(page.panel).name, "Contents and bookmarks");
+        tryCompare(page.panel.content.list, "count", 1);
+        verify(!page.panel.content.heading.visible);
+        page.panel.tabChosen("bookmarks");
+        tryVerify(() => page.panel.content.message.text === "No bookmarks yet. While you read, press the ribbon in the upper bar or the key B.");
     }
 
     function test_a_bookmark_hangs_on_its_page_and_comes_back() {
@@ -645,9 +668,13 @@ TestCase {
         page.parent.width = 720;
         waitForPolish(testCase.Window.window);
         verify(back.startText.width < back.startText.implicitWidth, "the name of the chapter is cut");
-        compare(back.endingText.text, ", 42\u00a0%");
+        compare(back.endingText.text, " 42\u00a0%");
         verify(back.endingText.width >= back.endingText.implicitWidth);
         verify(back.mapFromItem(back.endingText, back.endingText.width, 0).x <= back.width);
+        // It follows the last letter that is there, and both stand in the middle of the button, on whole pixels.
+        verify(Math.abs(back.endingText.x - back.startText.contentWidth) <= 1, back.endingText.x + " behind " + back.startText.contentWidth);
+        const left = back.mapFromItem(back.startText, 0, 0).x, right = back.width - back.mapFromItem(back.endingText, back.endingText.width, 0).x;
+        verify(Math.abs(left - right) < 2, left + " and " + right);
 
         // In narrow pages it takes the place of the chapter and the minutes.
         page.parent.width = 390;
@@ -742,7 +769,7 @@ TestCase {
         compare(commands("open")[0].enlarges, true);
         testCase.engine.pages.tell({ type: "enlarged", part: "picture" });
         tryCompare(page.shrinkButton, "visible", true);
-        compare(page.shrinkButton.text, "Back to the page");
+        compare(page.shrinkButton.text, "Whole page");
         verify(!page.controls.visible);
         click(page.shrinkButton);
         tryVerify(() => commands("key").some(command => command.key === "Escape"));
@@ -773,6 +800,28 @@ TestCase {
         see("turn", 2, 800, 1200);
         verify(!page.noteOffer.visible);
         compare(page.ribbonRow.count, 0);
+    }
+
+    function test_the_ribbon_of_a_noted_bookmark_in_a_book_opens_the_note() {
+        const made = { publicId: "b9", kind: "bookmark", section: 2, start: 450, end: null, text: null, color: null, note: "Ove Sprogøe", chapter: "Nordvejen", progress: 0.36 };
+        const f = openReader({ "GET /api/books/fyr/marks": [made], "DELETE /api/books/marks/b9": { ok: true, status: 204, data: null, error: "" } }, null, "", 2), page = f.page;
+        const asked = [];
+        const ask = mark => asked.push(mark);
+        PageMarks.noteRequested.connect(ask);
+        tryVerify(() => page.ribbonRow.count === 2 && page.ribbonRow.itemAt(1).label === "Edit the note of the right page");
+        tryCompare(page.ribbons, "count", 1);
+        verify(page.ribbons.itemAt(0).noted);
+        click(page.ribbonRow.itemAt(1));
+        compare(asked.length, 1);
+        compare([asked[0].bookId, asked[0].markId, asked[0].note, asked[0].title], ["fyr", "b9", "Ove Sprogøe", "Nordvejen, 36\u00a0%"]);
+        compare(f.server.calls("DELETE", "/api/books/marks/b9").length, 0);
+        // A page alone has the button only for its note.
+        see("turn", 2, 400, 700);
+        compare(page.ribbonRow.count, 1);
+        compare(screenReader.read(page.ribbonRow.itemAt(0)).name, "Edit the note of this page");
+        see("turn", 2, 800, 1200);
+        compare(page.ribbonRow.count, 0);
+        PageMarks.noteRequested.disconnect(ask);
     }
 
     function test_a_book_has_four_typefaces_whose_files_the_book_view_gets() {
@@ -844,6 +893,8 @@ TestCase {
         compare(Array.from(view.groups.children).filter(item => item.visible).map(item => item.heading || item.text),
                 ["Pages", "Text size, 100\u00a0%", "Typeface", "Margins", "Lines", "Paper"]);
         verify(view.scroller.contentItem.contentHeight <= view.panel.height, "a low window has all of it: " + view.scroller.contentItem.contentHeight);
+        verify(view.panel.y + view.panel.height <= 650 - 8 && view.helpButton.visible, view.panel.y + view.panel.height);
+        verify(view.helpButton.mapToItem(view.panel.contentItem, 0, view.helpButton.height).y <= view.panel.height);
         mouseClick(view.sizeSteps.buttons.itemAt(0));
         tryVerify(() => commands("look").length === 1);
         verify(Math.abs(commands("look")[0].look.size - 19.8) < 0.01, commands("look")[0].look.size);
@@ -942,6 +993,24 @@ TestCase {
         compare(router.route, "/reading/books/fyr/read?section=2&character=1110&q=blinkede");
         card.allLink.clicked();
         compare(router.route, "/reading/books/fyr/read?section=2&character=1110&list=finds&q=blinkede");
+    }
+
+    Component { id: placeComponent; PlaceName {} }
+
+    function test_the_share_of_a_long_chapter_follows_its_last_letter() {
+        const place = create(placeComponent, { title: "The Long Road to the Northern Harbour, 38\u00a0%", chapter: "The Long Road to the Northern Harbour", width: 160 });
+        const [chapter, share] = Array.from(place.children);
+        for (let width = 140; width <= 200; width += 3) {
+            place.width = width;
+            verify(place.cut);
+            verify(Math.abs(share.x - chapter.contentWidth) <= 1, share.x + " behind " + chapter.contentWidth);
+            verify(share.x + share.width <= width);
+            // The comma goes with the name.
+            compare(share.text, " 38\u00a0%");
+        }
+        place.width = 600;
+        verify(!place.cut);
+        compare(share.x, chapter.width);
     }
 
     function test_the_bookmarks_in_books_have_a_tab() {

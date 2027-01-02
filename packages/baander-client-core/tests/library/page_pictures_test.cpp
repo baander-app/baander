@@ -415,6 +415,30 @@ TEST_CASE_FIXTURE(Fixture, "a shown page without any picture has waited long aft
     }
 }
 
+TEST_CASE_FIXTURE(Fixture, "the list of the marks has small pictures of its own pages, behind those of the overview")
+{
+    pictures.overlook(1, 1, 5);
+    // Two bookmarks past the end of the issue open the same last page.
+    pictures.showMarked({40, 9, 40});
+    CHECK(asking() == small({1, 2, 3, 4}));
+    give("1?width=240");
+    CHECK(asking() == small({2, 3, 4, 5}));
+    give("2?width=240");
+    CHECK(asking() == small({3, 4, 5, 40}));
+    request("40?width=240").answer(502, Json::object());
+    CHECK(pictures.hasFailedSmall(40));
+    // Another row in sight changes nothing for one that stays.
+    pictures.showMarked({40, 9, 12});
+    CHECK(pictures.hasFailedSmall(40));
+    pictures.showMarked({9});
+    pictures.showMarked({9, 40});
+    CHECK_FALSE(pictures.hasFailedSmall(40));
+    pictures.overlook(0, 0, 5);
+    CHECK(asking() == small({9, 40}));
+    pictures.showMarked({});
+    CHECK(asking().empty());
+}
+
 TEST_CASE_FIXTURE(Fixture, "a small picture that leaves the sight on its way is given up, and one that is there stays")
 {
     pictures.overlook(1, 2, 64);

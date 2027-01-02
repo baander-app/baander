@@ -154,6 +154,7 @@ FocusScope {
         router: root.router
         ready: !bookRead.loading
         chapters: root.book && actions.readable ? root.book.chapters : []
+        sharesText: root.book ? root.book.sharesText || "" : ""
         message: actions.readable ? "This book has no list of its chapters." : "This book cannot be opened."
         onChapterPressed: chapter => {
             root.router.remember("read", false);

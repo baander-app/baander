@@ -262,6 +262,23 @@ TestCase {
         compare(f.shell.contextPanelOpen, false);
     }
 
+    function test_the_next_member_sees_nothing_of_a_note_that_was_not_saved() {
+        const f = createRoot(layoutServer({ mode: "compact", activeTab: "lyrics" }, 3).routes), auth = f.auth;
+        const note = f.shell.pageNote, mark = { kind: "bookmark", issueId: "winter", page: 4, note: "" };
+        note.write(mark);
+        tryCompare(note, "opened", true);
+        note.formItem.text = "For Ghita Nørby";
+        // The session ends while the note is open.
+        auth.authenticated = false;
+        tryCompare(note, "visible", false);
+        auth.authenticated = true;
+        note.write(mark);
+        tryCompare(note, "opened", true);
+        compare(note.formItem.text, "");
+        verify(!note.unsaved);
+        note.close();
+    }
+
     function test_the_gate_opens_the_email_change() {
         const f = createRoot({
             "PUT /api/auth/me/email": ok({ data: { message: "Check the new address." } })

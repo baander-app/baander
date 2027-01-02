@@ -6,7 +6,8 @@ import Baander.Desktop.Components
 /**
  * Small pictures of all pages of the open issue. It opens with the shown page in the middle and follows a turn that leaves
  * what it shows, until the member scrolls it and from the page on that they choose then. The client core loads the pictures
- * of the part that is in sight.
+ * of the part that is in sight. While the reader shows two pages, the two of a pair stand beside each other, and the client
+ * core has a row without a page for the empty place beside one that stands alone.
  */
 FocusScope {
     id: root
@@ -22,8 +23,8 @@ FocusScope {
     /** Whether the grid has shown the page that it opened with. */
     property bool placed: false
     property bool scrolled: false
-    /** The page that the grid has followed. */
-    property int followed: 0
+    /** Where the page that the grid has followed stood in it. */
+    property int followed: -1
     /** What the client core knows to be in sight. */
     property string told: ""
 
@@ -55,10 +56,10 @@ FocusScope {
         if (!root.placed) {
             grid.moveTo(index, GridView.Center);
             root.placed = true;
-        } else if (!root.scrolled && root.followed !== root.current) {
+        } else if (!root.scrolled && root.followed !== index) {
             grid.moveTo(index, GridView.Contain);
         }
-        root.followed = root.current;
+        root.followed = index;
         grid.laidOut = grid.size;
         if (root.awaited && root.activeFocus) root.takeFocus();
         root.tellSight();
@@ -66,11 +67,11 @@ FocusScope {
 
     function tellSight() {
         if (!root.visible || !root.placed || grid.count === 0) return;
-        const pages = root.overview.pages;
         const first = Math.max(0, Math.floor(grid.contentY / grid.cellHeight)) * grid.columns;
-        const last = Math.min(pages.length, Math.ceil((grid.contentY + grid.height) / grid.cellHeight) * grid.columns) - 1;
-        if (first > last) return;
-        const sight = { first: pages[first].page, last: pages[last].page };
+        const last = Math.ceil((grid.contentY + grid.height) / grid.cellHeight) * grid.columns;
+        const pages = root.overview.pages.slice(first, last).filter(row => row.page > 0);
+        if (pages.length === 0) return;
+        const sight = { first: pages[0].page, last: pages[pages.length - 1].page };
         const told = root.issueId + ":" + sight.first + "-" + sight.last;
         if (told === root.told) return;
         root.told = told;
@@ -98,10 +99,11 @@ FocusScope {
 
     GridView {
         id: grid
-        readonly property int columns: Math.max(2, Math.floor(grid.width / DesktopTheme.scaled(184)))
+        readonly property int room: Math.max(2, Math.floor(grid.width / DesktopTheme.scaled(184)))
+        readonly property int columns: root.overview.paired === true ? grid.room - grid.room % 2 : grid.room
         readonly property real pictureWidth: grid.cellWidth - 24
         /** The room of the pictures, which the tallest page fills. One that is much taller than a magazine gets narrower instead. */
-        readonly property real pictureHeight: Math.round(grid.pictureWidth / Math.max(0.6, Math.min(1.5, ...root.overview.pages.map(row => row.aspect))))
+        readonly property real pictureHeight: Math.round(grid.pictureWidth / Math.max(0.6, Math.min(1.5, ...root.overview.pages.filter(row => row.page > 0).map(row => row.aspect))))
         readonly property real numberHeight: DesktopTheme.scaled(24)
         /** The cell of the page that the reader stands at. */
         property Item shownCell: null
@@ -153,15 +155,16 @@ FocusScope {
             readonly property var row: JSON.parse(model.json)
             readonly property bool isCurrent: cell.row.page === root.current
             readonly property bool selected: cell.row.shown === true
-            readonly property alias picture: picture
+            readonly property alias picture: sheet.picture
             readonly property alias sign: sign
 
             objectName: "overviewPage-" + cell.row.page
+            visible: cell.row.page > 0
             width: grid.cellWidth
             height: grid.cellHeight
             activeFocusOnTab: true
             Accessible.role: Accessible.ListItem
-            Accessible.name: cell.row.label
+            Accessible.name: cell.row.label || ""
             Accessible.selectable: true
             Accessible.selected: cell.selected
             Accessible.onPressAction: root.choose(cell.row.page)
@@ -188,43 +191,22 @@ FocusScope {
                 }
             }
 
-            Item {
+            SmallPage {
                 id: sheet
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 12 + grid.pictureHeight - height
-                width: Math.round(Math.min(grid.pictureWidth, grid.pictureHeight * cell.row.aspect))
-                height: Math.round(width / cell.row.aspect)
-
-                DesktopSkeleton {
-                    anchors.fill: parent
-                    visible: !picture.drawn
-                    animated: cell.row.failed !== true
-                    radius: 0
-                }
-
-                ReaderImage {
-                    id: picture
-                    anchors.fill: parent
-                    issueId: root.issueId
-                    page: cell.row.page
-                    drawnWidth: cell.row.picture || 0
-                    paper: root.paper
-                    pixelRatio: root.pixelRatio
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: -1
-                    color: "transparent"
-                    border.width: 1
-                    border.color: DesktopTheme.color.border
-                }
+                width: Math.round(Math.min(grid.pictureWidth, grid.pictureHeight * (cell.row.aspect || 1)))
+                issueId: root.issueId
+                row: cell.row
+                paper: root.paper
+                pixelRatio: root.pixelRatio
 
                 BookmarkSign {
                     id: sign
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     visible: cell.row.bookmarked === true
+                    noted: cell.row.hasNote === true
                     width: 14
                     height: 21
                 }

@@ -943,6 +943,9 @@ TEST_CASE_FIXTURE(Fixture, "marks that could not be loaded say so and can be ask
     answer(kMarks, "[]");
     CHECK(list->value()["failure"].isNull());
     CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them."));
+    // With a keyboard it names the key as well.
+    const auto byKey = watch("reading.marks", R"({"issueId": "winter", "keys": true})");
+    CHECK(byKey->value()["value"]["message"] == Json("No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them."));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a mark that a shorter file left past the end opens the last page, and is removed by its own number")
@@ -1006,6 +1009,25 @@ TEST_CASE_FIXTURE(Fixture, "the marks of all issues have their issue in words, a
     const auto found = watch("reading.allMarks", R"({"q": "  ferry quay "})");
     answer("GET /api/user/reading-marks?limit=50&page=1&q=ferry%20quay", "[]");
     CHECK(found->value()["value"]["message"] == Json("No bookmark or highlight has these words."));
+    // Only the sentence hears of the keyboard, not the server.
+    const auto byKey = watch("reading.allMarks", R"({"keys": true})");
+    answer(all, "[]");
+    CHECK(byKey->value()["value"]["message"] == Json("No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a bookmark without a note shows its page in the place of the cover in the list of all marks")
+{
+    const auto list = watch("reading.allMarks");
+    const std::string issue = R"(, "issue": {"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"},
+        "designation": {"date": "2026-12-31"}, "coverUrl": "/api/images/cover", "pageCount": 64}})";
+    answer("GET /api/user/reading-marks?limit=50&page=1", (R"([{"publicId": "m4", "kind": "bookmark", "page": 4, "note": null)" + issue
+        + R"(, {"publicId": "m90", "kind": "bookmark", "page": 90, "note": null)" + issue
+        + R"(, {"publicId": "m5", "kind": "bookmark", "page": 5, "note": "A recipe")" + issue
+        + R"(, {"publicId": "h6", "kind": "highlight", "page": 6, "note": null, "text": "two eggs", "color": "blue", "lines": [])" + issue + "]").c_str());
+    CHECK(list->row(0)["pictureUrl"] == Json("/api/reading/issues/winter/pages/4?width=240"));
+    CHECK(list->row(1)["pictureUrl"] == Json("/api/reading/issues/winter/pages/64?width=240"));
+    CHECK(list->row(2)["pictureUrl"] == Json("/api/images/cover"));
+    CHECK(list->row(3)["pictureUrl"] == Json("/api/images/cover"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a bookmark in a comic has the number of the comic, without its story")
@@ -1211,7 +1233,7 @@ TEST_CASE_FIXTURE(Fixture, "a new issue takes over from the open one, whose end 
 
     const auto reader = watch("reading.reader", R"({"issueId": "spring"})");
     const auto overview = watch("reading.overview", R"({"issueId": "spring"})");
-    CHECK(overview->value() == *Json::parse(R"({"loading": true, "current": 0, "rightToLeft": false, "pages": []})"));
+    CHECK(overview->value() == *Json::parse(R"({"loading": true, "current": 0, "rightToLeft": false, "paired": false, "pages": []})"));
     REQUIRE(call("reading.resize", kNarrow));
     answer("GET /api/reading/issues/spring", R"({"state": "readable", "pageCount": 2, "reading": {"page": null}})");
     answer("GET /api/reading/issues/spring/marks", "[]");
@@ -1238,11 +1260,12 @@ TEST_CASE_FIXTURE(Fixture, "the overview has every page at once, and its small p
     auto overview = watch("reading.overview", R"({"issueId": "winter"})");
     CHECK(overview->value()["loading"] == Json(false));
     CHECK(overview->value()["current"] == Json(2));
-    REQUIRE(overview->value()["pages"].size() == 5);
+    // The cover stands alone beside an empty place.
+    REQUIRE(overview->value()["pages"].size() == 6);
     CHECK(pagesWith(overview->value(), "shown") == std::vector{2, 3});
     CHECK(pagesWith(overview->value(), "bookmarked") == std::vector{3});
-    CHECK(overview->value()["pages"].at(2)["label"] == Json("Page 3, bookmarked"));
-    CHECK(overview->value()["pages"].at(0)["aspect"].number() == doctest::Approx(210.0 / 297.0));
+    CHECK(overview->value()["pages"].at(3)["label"] == Json("Page 3, bookmarked"));
+    CHECK(overview->value()["pages"].at(1)["aspect"].number() == doctest::Approx(210.0 / 297.0));
     CHECK(pagesWith(overview->value(), "picture").empty());
 
     for (const int page : {2, 3, 4, 5, 1}) asked("GET /api/reading/issues/winter/pages/" + std::to_string(page) + "?width=1600").answer(200, Json::object());

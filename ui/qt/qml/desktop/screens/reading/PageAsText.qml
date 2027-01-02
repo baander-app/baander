@@ -2,7 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The words of the shown pages as paragraphs that flow into the window, in the place of the pages and on their paper. */
+/**
+ * The words of the shown pages as paragraphs and headlines that flow into the window, in the place of the pages and on their
+ * paper. A step to the finds of a page brings the first of them to the middle.
+ */
 Rectangle {
     id: root
     /** `text` of the reader's state, or null. */
@@ -18,6 +21,12 @@ Rectangle {
     readonly property real size: root.text !== null ? root.text.size : 0
     /** The first page, at whose change the text begins anew. */
     readonly property int first: root.text !== null && root.text.pages.length > 0 ? root.text.pages[0].page : 0
+    /** The page whose finds somebody has stepped to, or 0. */
+    readonly property int chosen: root.text !== null ? root.text.pages.find(page => page.findsChosen === true)?.page ?? 0 : 0
+    /** Whether its first find has yet to come into sight. */
+    property bool seeks: false
+    /** As text, because the reader reports more than the words, and another model would make them anew. */
+    readonly property string content: JSON.stringify(root.text !== null ? root.text.pages : [])
     readonly property bool atStart: flick.contentY <= 0
     readonly property bool atEnd: flick.contentY >= flick.contentHeight - flick.height - 1
     readonly property alias flickable: flick
@@ -36,6 +45,27 @@ Rectangle {
     onFirstChanged: {
         glide.stop();
         flick.contentY = 0;
+    }
+    onChosenChanged: {
+        root.seeks = root.chosen > 0;
+        root.seek();
+    }
+
+    /** Brings the first find of the chosen page to the middle, once it has its place. */
+    function seek() { if (root.seeks) Qt.callLater(root.showFind); }
+
+    function showFind() {
+        const index = root.text !== null && root.seeks ? root.text.pages.findIndex(page => page.page === root.chosen) : -1;
+        const page = index >= 0 ? pages.itemAt(index) : null;
+        const paragraphs = Array.from({ length: page ? page.paragraphs.count : 0 }, (_, at) => page.paragraphs.itemAt(at));
+        const find = paragraphs.find(paragraph => paragraph.find !== null)?.find;
+        if (!find) return;
+        root.seeks = false;
+        // A new paragraph has its place only with the next frame.
+        for (const one of [...paragraphs, page, column]) one.forceLayout();
+        glide.stop();
+        const middle = find.mapToItem(flick.contentItem, 0, find.height / 2).y;
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, middle - flick.height / 2));
     }
 
     /** Moves the text by a share of the window. */
@@ -89,12 +119,13 @@ Rectangle {
 
             Repeater {
                 id: pages
-                model: root.text !== null ? root.text.pages : []
+                model: JSON.parse(root.content)
 
                 delegate: Column {
                     id: page
                     required property var modelData
                     required property int index
+                    readonly property alias paragraphs: paragraphs
                     width: column.width
                     topPadding: page.index > 0 ? 32 : 0
 
@@ -115,12 +146,29 @@ Rectangle {
                     }
 
                     Repeater {
+                        id: paragraphs
                         model: page.modelData.paragraphs
-                        delegate: Words {
-                            required property string modelData
+                        delegate: Column {
+                            id: place
+                            required property var modelData
+                            required property int index
+                            /** The first find in it, or null. */
+                            readonly property Item find: read.finds.count > 0 ? read.finds.itemAt(0) : null
+                            readonly property alias read: read
+                            onFindChanged: root.seek()
                             width: page.width
-                            text: modelData
-                            bottomPadding: root.size
+                            // A headline stands apart from what is before it.
+                            topPadding: read.headline && place.index > 0 ? 1.2 * read.letters - root.size : 0
+                            bottomPadding: read.headline ? 0.5 * read.letters : root.size
+
+                            ReadParagraph {
+                                id: read
+                                width: place.width
+                                paragraph: place.modelData
+                                size: root.size
+                                paper: root.paper
+                                color: root.ink
+                            }
                         }
                     }
                 }

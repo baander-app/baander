@@ -29,7 +29,7 @@ TEST_CASE("a book says who wrote it, where it belongs and how far the member is"
     CHECK(book["factsText"] == Json("2019 · Strandforlaget · 34\u00a0% read"));
     CHECK(book["openText"] == Json("Continue"));
     CHECK(book["fileName"] == Json("Ghita Nørby - Fyrmesteren.epub"));
-    CHECK(book["readMarks"] == *Json::parse(R"([{"label": "Mark as read", "read": true}, {"label": "Mark as unread", "read": false}])"));
+    CHECK(book["readMarks"] == *Json::parse(R"([{"label": "Mark as read", "read": true}, {"label": "Mark as not started", "read": false}])"));
 }
 
 TEST_CASE("a book that was not begun or is read has no progress")
@@ -53,6 +53,7 @@ TEST_CASE("a book that was not begun or is read has no progress")
     CHECK(again["openText"] == Json("Continue"));
     CHECK(again["stateText"] == Json("25\u00a0% read"));
     CHECK(again["readMarks"].size() == 2);
+    CHECK(again["readMarks"].at(1)["label"] == Json("Mark as unread"));
 }
 
 TEST_CASE("a book that cannot be opened says why and offers nothing")
@@ -76,6 +77,23 @@ TEST_CASE("the contents have shares and levels, and know where the member stoppe
     CHECK(book["chapters"].at(1)["current"] == Json(true));
     CHECK(book["chapters"].at(0)["current"] == Json(false));
     CHECK(book["chapters"].at(2)["shareText"] == Json(""));
+    CHECK(book["sharesText"] == Json("Begins at"));
+}
+
+TEST_CASE("what stands before the text has no share, and without any nothing says what they mean")
+{
+    const auto starts = [](int length) {
+        return described((R"({"sections": [{"length": )" + std::to_string(length) + R"(, "linear": true}, {"length": 1000, "linear": true}],
+            "chapters": [{"title": "Omslag", "depth": 0, "place": {"section": 1, "character": 0}}, {"title": "Titel", "depth": 0, "place": {"section": 2, "character": 0}}]})").c_str());
+    };
+    const Json cover = starts(4);
+    CHECK(cover["chapters"].at(0)["shareText"] == Json(""));
+    CHECK(cover["chapters"].at(1)["shareText"] == Json(""));
+    CHECK(cover["sharesText"] == Json(""));
+    const Json foreword = starts(11);
+    CHECK(foreword["chapters"].at(0)["shareText"] == Json(""));
+    CHECK(foreword["chapters"].at(1)["shareText"] == Json("1\u00a0%"));
+    CHECK(foreword["sharesText"] == Json("Begins at"));
 }
 
 TEST_CASE("the files of an administrator say what is in them, and one alone cannot leave")

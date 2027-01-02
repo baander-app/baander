@@ -976,7 +976,8 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   highlight shows its passage above the field, in four lines at most. Nothing darkens the pages behind it. A refused
   note stays in the field with the reason. Ctrl+Enter saves.
 - Words that were typed and not saved stay as long as the reader is open. The note opens with them, says "These words are
-  not saved yet." and offers "Discard them". The page Bookmarks keeps them as well.
+  not saved yet." and offers "Discard them". The page Bookmarks keeps them as well. The desktop app keeps them until the
+  member signs out.
 - "Copy all" above the list puts all marks into the clipboard as one text: the title, and each mark with its place, its
   passage and its note. On Android "Share" beside it gives the same text to another app.
 

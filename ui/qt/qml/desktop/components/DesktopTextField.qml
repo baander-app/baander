@@ -15,6 +15,8 @@ FocusScope {
     property string label: ""
     /** Names a field without a label where the placeholder does not. */
     property string accessibleName: ""
+    /** What a screen reader says of it after its name. */
+    property string accessibleDescription: ""
     property string errorText: ""
     property alias readOnly: input.readOnly
     property alias echoMode: input.echoMode
@@ -87,7 +89,7 @@ FocusScope {
             selectByMouse: true
             Accessible.name: input.accessibleLabel
             // Qt hides the name of a field whose text is a password.
-            Accessible.description: [input.echoMode === TextInput.Password ? input.accessibleLabel : "", root.errorText]
+            Accessible.description: [input.echoMode === TextInput.Password ? input.accessibleLabel : "", root.accessibleDescription, root.errorText]
                 .filter(part => part.length > 0).join(". ")
             onAccepted: root.accepted()
 

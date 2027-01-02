@@ -8,8 +8,10 @@ Text {
     property QtObject typeRole: DesktopTheme.text.body
     /** Role's weight; set `fontWeight` to override without changing the role. */
     property int fontWeight: root.typeRole.weight
-    /** The size in which the member reads running text, whose lines stand as far apart as in a book, or 0 for the size of the role. */
+    /** The size in which the member reads running text, or 0 for the size of the role. */
     property real readingSize: 0
+    /** How far apart those lines are, by the size. */
+    property real readingLine: 1.6
     /** Render this text in the mono family while keeping the role's size and weight. */
     property bool mono: false
     /**
@@ -23,11 +25,13 @@ Text {
     property bool heading: false
     readonly property bool monoFont: root.typeRole.mono || root.mono
     readonly property var shownRole: root.readingSize <= 0 ? root.typeRole : ({
-        size: root.readingSize, lineHeight: 1.6, weight: root.typeRole.weight, letterSpacing: root.typeRole.letterSpacing,
+        size: root.readingSize, lineHeight: root.readingLine, weight: root.typeRole.weight, letterSpacing: root.typeRole.letterSpacing,
         capitalization: root.typeRole.capitalization, mono: root.typeRole.mono
     })
     readonly property var scriptRules: Typography.textRules(root.text, root.shownRole, DesktopTheme.font, root.mono)
     readonly property string family: root.scriptRules.family
+    /** How far its one line reaches, which is less than the width where it is cut at a letter. */
+    readonly property real lineEnd: Math.min(root.width, Math.ceil(root.contentWidth))
 
     color: DesktopTheme.color.foreground
     font.family: root.family

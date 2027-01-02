@@ -18,7 +18,10 @@ struct FoundPlaces
     int nextInSight = 0;
 };
 
-/** Where a step leads, 1 onward and -1 back: from the chosen one, or from what is in sight without one. Nothing where no find follows. */
+/**
+ * Where a step leads, 1 onward and -1 back: from the chosen one, or from what is in sight without one. Behind the last one the
+ * first follows, and before the first one the last. Nothing without a find.
+ */
 std::optional<int> findAfter(const FoundPlaces &found, int step);
 
 /** What leads through the finds, with the words in its middle: `text`, `hasPrevious` and `hasNext`. Null without a find. */

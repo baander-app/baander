@@ -147,8 +147,9 @@ struct Reading
     Json::Array listedMarks;
     /** The ids of those that were removed here and may stand in an earlier answer. */
     std::set<std::string> removedMarks;
-    /** How many watch the overview of an issue. */
+    /** How many watch the overview of an issue, and its marks. */
     std::map<std::string, int> overviews;
+    std::map<std::string, int> markLists;
     /** The reader that was opened last, which the operations act on. */
     std::weak_ptr<IssueReader> reader;
     /** The search in the issue of that reader, or the reader itself, is another one. */
@@ -161,6 +162,20 @@ struct Reading
 };
 
 using Shared = std::shared_ptr<Reading>;
+/** By issue, how many watch something of it. */
+using Watches = std::map<std::string, int>;
+
+/** Counts one more until the connection goes. With the last one `ended` tells the open reader. */
+std::shared_ptr<Connection> counted(const Shared &reading, Watches Reading::*watches, const std::string &issueId, void (*ended)(IssueReader &reader))
+{
+    ++((*reading).*watches)[issueId];
+    return std::make_shared<Connection>([reading, watches, issueId, ended] {
+        Watches &left = (*reading).*watches;
+        if (--left[issueId] > 0) return;
+        left.erase(issueId);
+        if (const auto reader = reading->readerOf(issueId)) ended(*reader);
+    });
+}
 
 /** The rows without the one that a choice is about. */
 std::function<Json::Array(const Json::Array &)> without(std::string publicId)
@@ -322,6 +337,7 @@ void addReads(NamedRoutes &routes, const Shared &reading)
     routes.read("reading.allMarks", [](Json &parameters) -> ResourceRequest {
         const std::string words(trimmed(parameters.take("q").string()));
         if (!words.empty()) parameters.set("q", words);
+        parameters.take("keys");
         return {
             .path = "/api/user/reading-marks",
             .parts = Parts::Page,
@@ -336,7 +352,7 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             dropMarks(state, reading->removedMarks);
             reading->listedMarks = state["rows"].items();
             const bool isEmpty = reading->listedMarks.empty() && !state["loading"].boolean() && state["failure"].isNull();
-            state.member("value").set("message", isEmpty ? noMarksText(given["q"].string()) : std::string());
+            state.member("value").set("message", isEmpty ? noMarksText(given["q"].string(), given["keys"].boolean()) : std::string());
         },
         .dependsOn = {&reading->listChanged},
     });
@@ -451,10 +467,10 @@ void addMarks(Registry &names, const Shared &reading, Loop &loop)
     names.addState("reading.marks", loop, [reading](const NamedCall &call) -> std::function<Json()> {
         const std::string issueId = call.parameters["issueId"].string();
         const auto watch = reading->marks.watch(issueId, call);
-        return [watch, reading, issueId] {
+        auto list = counted(reading, &Reading::markLists, issueId, [](IssueReader &reader) { reader.seeMarks(0, -1); });
+        return [watch, list = std::move(list), reading, issueId, namesKey = call.parameters["keys"].boolean()] {
             const auto reader = reading->readerOf(issueId);
-            return reader ? watch->marks->state(reader->shownPages(), reader->pageCount(), reader->noMarksText())
-                          : watch->marks->state({}, 0, noMarksText(IssueKind::Magazine));
+            return reader ? reader->marksState(namesKey) : watch->marks->state({}, 0, noMarksYet(true, namesKey));
         };
     }, reading->overviewChanged);
     addChange(names, "reading.setBookmark", {"issueId", "page"}, [reading](const Json &given, const OwnChanges::Report &report) {
@@ -475,15 +491,10 @@ void addOverview(Registry &names, const Shared &reading, Loop &loop)
 {
     names.addState("reading.overview", loop, [reading](const NamedCall &call) -> std::function<Json()> {
         const std::string issueId = call.parameters["issueId"].string();
-        ++reading->overviews[issueId];
-        auto watch = std::make_shared<Connection>([reading, issueId] {
-            if (--reading->overviews[issueId] > 0) return;
-            reading->overviews.erase(issueId);
-            if (const auto reader = reading->readerOf(issueId)) reader->overlook(0, 0);
-        });
+        auto watch = counted(reading, &Reading::overviews, issueId, [](IssueReader &reader) { reader.overlook(0, 0); });
         return [watch = std::move(watch), reading, issueId] {
             if (const auto reader = reading->readerOf(issueId)) return reader->overview();
-            return Json::object({{"loading", true}, {"current", 0}, {"rightToLeft", false}, {"pages", Json::array()}});
+            return Json::object({{"loading", true}, {"current", 0}, {"rightToLeft", false}, {"paired", false}, {"pages", Json::array()}});
         };
     }, reading->overviewChanged);
 }
@@ -576,7 +587,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         reader.change([step = given["step"].integer(1)](ReaderPages &pages) { pages.turn(step < 0 ? -1 : 1); });
     });
     act("reading.goTo", [](IssueReader &reader, const Json &given) {
-        const int page = intOf(given["page"]);
+        const int page = given["step"].isNull() ? intOf(given["page"]) : reader.pageOfStep(intOf(given["step"]));
         if (given["jump"].boolean(true)) reader.goTo(page, given["markId"].string());
         else reader.change([page](ReaderPages &pages) { pages.turnTo(page); });
     });
@@ -584,6 +595,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         reader.change([at = StagePoint{.x = given["left"].number(), .y = given["top"].number()}](ReaderPages &pages) { pages.scrolledTo(at); });
     });
     act("reading.goBack", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.goBack(); }); });
+    act("reading.marksSight", [](IssueReader &reader, const Json &given) { reader.seeMarks(intOf(given["first"]), maybeInt(given["last"]).value_or(-1)); });
     act("reading.overviewSight", [](IssueReader &reader, const Json &given) { reader.overlook(intOf(given["first"]), intOf(given["last"])); });
     names.addAction("reading.press", [reading](const NamedCall &call) -> NamedOutcome {
         const auto reader = reading->reader.lock();
@@ -659,6 +671,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
     ask("reading.stepFind", [](IssueReader &reader, const Json &given) {
         return Json::object({{"stepped", reader.stepFind(given["step"].integer(1) < 0 ? -1 : 1)}});
     });
+    ask("reading.nameStep", [](IssueReader &reader, const Json &given) { return reader.nameOfStep(intOf(given["step"])); });
     ask("reading.marksText", [](IssueReader &reader, const Json &) { return Json::object({{"text", reader.marksText()}, {"message", "Copied"}}); });
     act("reading.retryPage", [](IssueReader &reader, const Json &given) { reader.retryPage(intOf(given["page"])); });
     act("reading.retryShown", [](IssueReader &reader, const Json &) { reader.retryShown(); });

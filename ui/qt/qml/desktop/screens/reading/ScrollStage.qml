@@ -141,6 +141,7 @@ Item {
                 BookmarkSign {
                     objectName: "readerBookmark-" + leaf.sheet.key
                     visible: leaf.sheet.pages[0].bookmarked === true
+                    noted: !!leaf.sheet.pages[0].noted
                     x: Math.min(leaf.width, flick.contentX + flick.width - leaf.x) - 12 - width
                     y: Math.max(0, Math.min(leaf.height - height, flick.contentY + root.covered - leaf.y))
                 }

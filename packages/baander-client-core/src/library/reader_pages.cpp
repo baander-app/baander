@@ -30,6 +30,8 @@ constexpr double kFlickSpeed = 0.3;
 constexpr double kColumnShare = 0.92;
 /** A column that grows by less than this is fitted for nothing. */
 constexpr double kWorthFitting = 1.15;
+/** The lines of a find that are lower than this cannot be read. */
+constexpr double kLeastLine = 9;
 /** After so many turns nobody wants to go back to where a jump began. */
 constexpr int kForgetsJumpsAfter = 5;
 
@@ -261,6 +263,15 @@ void ReaderPages::reveal(int page, const PageBox &box)
     move({.x = toMove(place.left, place.width, stage_.width), .y = toMove(place.top, place.height, stage_.height)});
 }
 
+void ReaderPages::showFind(int page, const PageBox &find, const TextColumn &column)
+{
+    const double lineOnWholePage = placeOf(page).height / view_.zoom * column.lineHeight / kWholePage;
+    if (lineOnWholePage >= kLeastLine) return reveal(page, find);
+    if (view_.zoom > 1) endZoom();
+    const SheetPlace place = placeOf(page, find);
+    fitColumn(page, column, {.x = place.left + place.width / 2, .y = place.top + place.height / 2});
+}
+
 int ReaderPages::readPage() const
 {
     if (isAtEnd()) return pageCount_;
@@ -390,7 +401,7 @@ void ReaderPages::jumpTo(int page)
 {
     // The shown page of a strip can have its beginning out of sight.
     if (isScrolled() && page == page_) return showInStrip(page);
-    const Left left{.page = page_, .isLook = isLook_};
+    const Left left{.page = page_, .isLook = isLook_, .wasScrolled = isScrolled(), .stage = stage_, .standing = standing()};
     const Spread shown = around().shown;
     openAt(page);
     if (std::ranges::contains(shown, page_)) return;
@@ -423,10 +434,22 @@ void ReaderPages::goBack()
     const Left left = jumps_.back();
     jumps_.pop_back();
     openAt(left.page);
+    restore(left);
     isLook_ = left.isLook;
     turned_ = !isLook_ && hasRead_;
     turnsSinceJump_ = 0;
     findRun_.reset();
+}
+
+void ReaderPages::restore(const Left &left)
+{
+    if (left.wasScrolled != isScrolled()) return;
+    if (!isScrolled()) return look(left.standing.view);
+    // The stage can have another width by now.
+    const StageSize now = std::exchange(stage_, left.stage);
+    view_ = left.standing.view;
+    putStage({.x = left.standing.scroll.left, .y = left.standing.scroll.top}, left.page);
+    resize(now);
 }
 
 void ReaderPages::turnTo(int page)

@@ -32,6 +32,23 @@ std::vector<Spread> pageSpreads(const SpreadLayout &layout)
     return spreads;
 }
 
+std::vector<int> spreadPlaces(const std::vector<Spread> &spreads)
+{
+    std::vector<int> places;
+    for (const Spread &spread : spreads) {
+        const bool isCoverAlone = spread == Spread{1};
+        places.push_back(isCoverAlone ? 0 : spread.front());
+        places.push_back(isCoverAlone ? 1 : spread.size() > 1 ? spread.back() : 0);
+    }
+    return places;
+}
+
+std::string spreadNumbers(const Spread &spread)
+{
+    const std::string first = std::to_string(spread.front());
+    return spread.size() > 1 ? first + "–" + std::to_string(spread.back()) : first;
+}
+
 std::string spreadName(const Spread &spread, int pageCount)
 {
     const std::string of = " of " + std::to_string(pageCount);

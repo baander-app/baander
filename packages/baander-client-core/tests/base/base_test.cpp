@@ -112,6 +112,11 @@ TEST_CASE("the initial of a name")
         CHECK(initialOf(name) == initial);
     }
     CHECK(initialOf("\xE2\x82") == "\uFFFD");
+    for (const char32_t letter : {U'A', U'Z', U'Æ', U'Ø', U'Å', U'É', U'Ł', U'Š', U'Ž', U'Ÿ', U'Ș', U'Ω', U'Ά', U'Ж', U'Ё'}) CHECK_MESSAGE((isCapital(letter) && !isSmall(letter)), static_cast<int>(letter));
+    for (const char32_t letter : {U'a', U'z', U'æ', U'ø', U'å', U'ß', U'é', U'ł', U'š', U'ž', U'ÿ', U'ș', U'ω', U'ά', U'ς', U'ж', U'ё'}) CHECK_MESSAGE((isSmall(letter) && !isCapital(letter)), static_cast<int>(letter));
+    for (const char32_t sign : {U'1', U'@', U'[', U'`', U'-', U'×', U'÷', U'“', U'海', U'ا'}) CHECK_MESSAGE((!isSmall(sign) && !isCapital(sign)), static_cast<int>(sign));
+    for (const char32_t sign : {U'0', U'9', U'²', U'½', U'Ⅳ', U'٣', U'３'}) CHECK_MESSAGE(isNumeral(sign), static_cast<int>(sign));
+    CHECK_FALSE(isNumeral(U'x'));
 }
 
 TEST_CASE("a name is under its letter without the marks, as the server's lists have it")

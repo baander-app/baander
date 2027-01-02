@@ -24,6 +24,7 @@ ViewPanel {
     ViewOptions {
         id: pagesOptions
         width: parent.width
+        spacing: root.rowSpacing
         heading: root.headings.pages || ""
         choices: root.viewChoices.pages || []
         value: root.view.pages
@@ -33,6 +34,7 @@ ViewPanel {
     ViewSteps {
         id: sizeSteps
         width: parent.width
+        spacing: root.rowSpacing
         visible: !root.fixed
         heading: root.headings.size || ""
         steps: root.reader.sizeSteps || []
@@ -42,6 +44,7 @@ ViewPanel {
     ViewOptions {
         id: typefaceOptions
         width: parent.width
+        spacing: root.rowSpacing
         visible: !root.fixed
         heading: root.headings.typeface || ""
         choices: root.viewChoices.typeface || []
@@ -52,6 +55,7 @@ ViewPanel {
     ViewOptions {
         id: marginOptions
         width: parent.width
+        spacing: root.rowSpacing
         visible: !root.fixed
         heading: root.headings.margins || ""
         choices: root.viewChoices.margins || []
@@ -62,6 +66,7 @@ ViewPanel {
     ViewOptions {
         id: lineOptions
         width: parent.width
+        spacing: root.rowSpacing
         visible: !root.fixed
         heading: root.headings.lines || ""
         choices: root.viewChoices.lines || []
@@ -72,6 +77,7 @@ ViewPanel {
     ViewOptions {
         id: paperOptions
         width: parent.width
+        spacing: root.rowSpacing
         heading: root.headings.paper || ""
         choices: root.viewChoices.paper || []
         value: root.view.paper

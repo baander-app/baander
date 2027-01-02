@@ -10,6 +10,7 @@
 #include "baander/client/library/find_steps.h"
 #include "baander/client/library/issue_label.h"
 #include "baander/client/library/page_marks.h"
+#include "baander/client/library/page_paragraphs.h"
 #include "baander/client/library/page_pictures.h"
 #include "baander/client/library/page_search.h"
 #include "baander/client/library/page_words.h"
@@ -123,6 +124,8 @@ public:
     void offerNote(int page);
     /** The overview shows the pages from `first` to `last`, or none of them for 0. */
     void overlook(int first, int last);
+    /** The list of the marks shows its rows from `first` to `last`, counted from 0, or none of them where `last` is less. */
+    void seeMarks(int first, int last);
     /** Turns the title round, for the account on this device. Nothing happens before the issue is known. */
     void chooseDirection(ReadingDirection direction);
     /** While it is out of sight nothing is read again. The app may end then, so the position goes out at once. */
@@ -135,8 +138,12 @@ public:
     Spread shownPages() const { return shown_.pages; }
     /** 0 before the pages are there. */
     int pageCount() const { return pages_ ? pages_->pageCount() : 0; }
-    /** The sentence for an issue without marks, empty before the pages are there. */
-    std::string noMarksText() const;
+    /** The first page of a step of the slider, counted from 1. Each pair of pages is one step. */
+    int pageOfStep(int step) const { return spreadOfStep(step).front(); }
+    /** What the slider and the page field say of a step while it is dragged, as the package's README describes it. */
+    Json nameOfStep(int step) const;
+    /** The marks of the issue, as the package's README describes them. Without any, `namesKey` has the sentence name the key. */
+    Json marksState(bool namesKey) const;
     /** All marks as one text to copy. */
     std::string marksText() const;
     const PagePictures::Picture *picture(int page, int width) const { return pictures_.picture(page, width); }
@@ -175,6 +182,8 @@ private:
     /** Counts the time that a page is looked at, where that can become the place of the member. */
     void followLook();
     void readTexts(const Spread &shown);
+    /** Has the small pictures of the bookmarks without a note that the list of the marks shows or is about to show. */
+    void pictureMarks();
     void readText(int page);
     /** The words of a page follow its picture. */
     void readWords();
@@ -195,10 +204,16 @@ private:
     Json findStripState() const;
     /** Brings what a result or a list has led to into sight, on pages that are larger than the stage. */
     void showSought();
+    /** The pages of a step of the slider, or those of the nearest one. */
+    Spread spreadOfStep(int step) const;
     Json sheet(const Spread &spread, int side) const;
     Json sheets(const ReaderPages::Around &around) const;
     /** The words of the shown pages in the place of the pages. */
     Json textPages(const Spread &shown) const;
+    /** Those of a shown page, which are worked out once: the text is told again with each movement of a finger. */
+    const std::vector<Paragraph> &paragraphsOn(int page) const;
+    /** Whether the page has nothing to read as text, for which its words have to be there. */
+    bool hasNothingToRead(int page) const { return words_.state(page) == PageWords::State::Ready && paragraphsOn(page).empty(); }
     /** What the button at one side of the pages does, and a tap at that edge. */
     Json turnState(bool atRight, const ReaderPages::Around &around) const;
     /** The name of the shown pages, which also says what is bookmarked. */
@@ -233,9 +248,16 @@ private:
     std::optional<ReaderPages> pages_;
     PagePictures pictures_;
     PagePictures::Shown shown_;
-    /** The page that the overview was told of. */
+    /** The page that the overview was told of, and how its pages stood beside each other then. */
     int current_ = 0;
+    bool isPaired_ = false;
+    bool isShifted_ = false;
+    /** The rows that the list of the marks shows. */
+    int firstMark_ = 0;
+    int lastMark_ = -1;
     PageWords words_;
+    /** Of the words that are there now. */
+    mutable std::map<int, std::vector<Paragraph>> paragraphs_;
     std::optional<ReaderSelection> selection_;
     ReaderHands hands_;
     int taps_ = 0;

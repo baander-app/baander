@@ -75,7 +75,7 @@ FocusScope {
         id: marksRead
         client: root.client
         name: root.tab === "books" ? "books.allMarks" : "reading.allMarks"
-        parameters: ({ q: root.queryText, dates: SystemDates.words })
+        parameters: ({ q: root.queryText, dates: SystemDates.words, keys: true })
     }
 
     Connections {

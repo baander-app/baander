@@ -1656,6 +1656,9 @@ moves the strip or selects words, and so do two fingers, which enlarge it.
 `PageAsText` shows the words of the pages in their place, in the size of text that the member has chosen for books and can change
 in the panel View. The core says what a key does there, by which share the text moves or that the page has turned. `ReaderHands`
 passes on a finger there too, until the `Flickable` scrolls the text with it: a tap at an edge and a swipe turn the page.
+The core says which paragraphs are headlines and which words a search has found. `ReadParagraph` draws one of them, with an
+outline around each find. `Text` does not tell where its letters stand, so a hidden `TextEdit` with the same lines does. A
+step to the finds of a page brings the first one to the middle.
 
 A double click on a page fits the column below it to the window; on a picture it enlarges. Escape leads from the text to the
 page and from an enlarged page to the fitted one, before it leaves the issue.
@@ -1667,18 +1670,25 @@ near which side the mouse is: a `TurnButton` shows there alone, or while it has 
 the pages. A finger brings the bars with a tap and not with its press, which belongs to the pages.
 
 After a jump the way back (`returnButton`) stands in the place that the lower bar keeps free for it, `returnPlace`, and
-above the bar where the pages are narrower than 720 px. Its `ending`, the share of a book, is never cut. What leads
+above the bar where the pages are narrower than 720 px. Its `ending`, the share of a book, is never cut and follows the last
+letter of a chapter that is (`lineEnd` of `DesktopText`). What leads
 through the finds of a search (`FindStrip`) has the other end of the bar, `stripPlace`, by the same rule. The last page
 of the newest issue says so and leads to all issues, and the end of a book to the next one of its series or to all
 books. A place that the server did not take is told at the edge of the bar (`placeProblem`).
+
+`ReaderChooser` is the slider with the page field. The core counts its steps, one for each pair of pages, and names the one under
+a slider that is dragged (`reading.nameStep`). A number that is typed opens that page.
 
 `ReaderFrame` tells the core with `cover` while the panel lies over the pages, in an issue as in a book. A page that the
 member looks at for 20 seconds becomes their place, and that time does not count then.
 
 `ViewPanel` is the button "View" with its panel, which hangs at the upper bar and is a sheet from below in a narrow window. It is
 modal without a shade, so that a press beside it only closes it. `ReaderViewPanel` and `BookViewPanel` put the choices of the
-core into it: `ViewOptions` has those of a group side by side, as one Tab stop whose arrows choose, `ViewSteps` the size of the
-text and `ViewSwitch` a line that is on or off. The core keeps the choices for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the
+core into it: `ViewOptions` has those of a group, as one Tab stop whose arrows choose, `ViewSteps` the size of the text and
+`ViewSwitch` a line that is on or off. `EvenColumns` places the buttons of a group in columns. The last button of the panel,
+"Help", opens the overlay of the keys through `helpRequested`, which the shell hears, and gets the focus back from it if a key
+pressed it. In a window lower than 720 px less room stands between the choices, so that none of them is out of sight. The
+core keeps the choices for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the
 address of a picture (`PagePaper`). The provider colours the decoded picture with it on its own threads, so the
 paper also shows with the software renderer, and the page before stays until the new one is made.
 
@@ -1697,25 +1707,29 @@ screen are in the panel "View" below 768 px of the reader, and where its own pan
 
 - `PageOverview` has a small picture of every page (`reading.overview`). It tells the core which pages are in sight, and
   the core loads those and a few around them. It opens at the shown page and follows a turn until the member scrolls it.
-  From the page that they choose then it follows again.
-- `MarkList` has the bookmarks and highlights of the issue (`reading.marks`), and copies all of them as one text.
+  From the page that they choose then it follows again. While the reader shows two pages, its number of columns is even and
+  the core has a row for each empty place, so that the two of a pair stand beside each other.
+- `MarkList` has the bookmarks and highlights of the issue (`reading.marks`), and copies all of them as one text. A bookmark
+  without a note shows its page (`SmallPage`), whose picture the core loads for the rows in sight (`reading.marksSight`).
 - `ReaderSearch` finds words in the open issue (`reading.readerSearch`). With an empty field it lists the last searches
   of the account on this device (`reader.lastSearches`).
 
-After the Tab key a ring stands around the pages (`pagesStop`), as long as the bars show. A panel that a key has opened from
+After the Tab key a ring stands around the pages (`pagesStop`), also while the bars rest, until a key turns or moves the pages
+or something is pressed. A panel that a key has opened from
 its button gives the focus back to that button, and one that a key has opened from the pages to the pages. The title of the
 window names the open issue or book (`openItem`), and the sidebar marks All Titles for an issue, as the core says
 (`sidebar.place`).
 
 Ctrl+F opens that search from anywhere in the window: `DesktopShell` asks the open page with `takesSearch()` before it goes to
-the field in the sidebar. F3 and Shift+F3 lead to the next and the previous find, and Return in the field does for the same
-words. Escape ends the finds once no panel and no bar is open.
+the field in the sidebar. F3 and Shift+F3 lead to the next and the previous find and go round at the ends, and Return in the
+field leads to the next one for the same words. Escape ends the finds once no panel and no bar is open. A comic and a book of
+pictures alone have no search (`offersSearch`).
 
 Words are marked and selected on the pages. The core has the places of the words and decides whether a press selects,
 moves the page or opens a highlight; the app never gets a list of words. `ReaderWords` draws the boxes that the state of
 the reader has for each page as shares of it, in the colours of `DesktopTheme.reader.marks`. `HighlightBar` stands over
-the selected words or the open highlight with Copy, the four colours, the note, a search for these words and, for a
-highlight, Remove. `SelectionHandle` is one of the two handles after a finger has selected. While words are selected or
+the selected words or the open highlight with Copy, a search for these words, the four colours, the note and, for a
+highlight, Remove. Where the pages are 480 px wide and more, its buttons are words but for the colours. `SelectionHandle` is one of the two handles after a finger has selected. While words are selected or
 have the word cursor of the keyboard, the reader takes the arrows also with Shift, which the shell seeks with otherwise.
 `Return` on the pages begins with the cursor, a second one leads to the bar, and Escape ends the selection, then the
 cursor.
@@ -1731,10 +1745,13 @@ the panel, and stay there when a turn takes the `page` out.
 `PageMarks` sets and removes bookmarks and highlights and shows the notices about them. It belongs to the shell, as
 `IssueDownloads` does, so that Undo in a notice still works after the reader has closed. `DesktopShell` holds the dialog
 for a note (`PageNote`), which has the passage above its field and darkens nothing behind it. Ctrl+Enter saves it, and
-what was typed and not saved is there again the next time, as long as no other issue or book was written in. While two
-pages stand side by side, a `RibbonButton` at the corner of each sets or removes its bookmark, as long as the bars show.
+what was typed and not saved is there again the next time, says so, and can be discarded. While two pages stand side by side,
+a `RibbonButton` at the corner of each sets or removes its bookmark, as long as the bars show. A bookmark with a note has lines
+of writing on its ribbon (`noted` of `BookmarkSign`). Its button opens the note and removes nothing, also on a page that
+stands alone, and the dialog has "Remove the bookmark" at the other end of its buttons (`asideText` of `CorrectionDialog`).
 A new bookmark has no notice: `NoteOffer` stands beside its ribbon for eight seconds. The page `ReadingMarksPage` below
-`/reading/bookmarks` lists the bookmarks of all issues.
+`/reading/bookmarks` lists the bookmarks of all issues, where the page of one without a note takes the place of the cover.
+`DesktopImageProvider` loads that picture, and asks again when the server has yet to draw it.
 
 The next issue opens in the same `IssueReaderPage`, which stays loaded because its `takesParams` is true. Full screen
 would end otherwise.
@@ -1789,7 +1806,7 @@ engine, and `src/books` has the view:
   The files of a book stand in frames that run no scripts, and nothing is kept on the disk. A `preconnect` in a book and WebRTC
   open connections without a request, so `ChromiumSwitches` has Chromium refuse every host and send no UDP for WebRTC.
 - A press on a picture, or on a table that was made narrower, enlarges it, which the reader asks for with `enlarges`.
-  The bars are away meanwhile, and "Back to the page" and Escape call `books.shrink`.
+  The bars are away meanwhile, and "Whole page" and Escape call `books.shrink`.
 - A book is read as printed, or as simple text in Geist, Literata or Atkinson Hyperlegible Next. The files of the last two
   are in `fonts/reading`, with the rules of their style sheet. The view alone gets them, and `BookView.typefaces` names their
   families to the core.

@@ -3,6 +3,7 @@
 #include "core/api_client.h"
 
 #include <QCache>
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QImage>
 #include <QObject>
@@ -12,6 +13,7 @@
 #include <QThreadPool>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 
 namespace baander::app {
@@ -48,7 +50,8 @@ private:
  * that of the active TV member, so protected cover art and stills carry the same DPoP token and refresh
  * handling as JSON requests. A picture with a requested size is asked for in the nearest size the server keeps
  * and covers that size. Nothing waits for a picture: its request gives way to every other one, and one that the
- * engine cancels, because its item has gone, ends at once. The engine asks from a thread of its own; the session, the
+ * engine cancels, because its item has gone, ends at once. One that the server has yet to make, such as the page of an issue, is
+ * asked for again after the time that it names, for a minute at most. The engine asks from a thread of its own; the session, the
  * cache and the answers belong to the application's thread, and threads of the provider decode.
  */
 class DesktopImageProvider : public QQuickAsyncImageProvider
@@ -66,6 +69,8 @@ private:
         QString source;
         QSize size;
         QString cacheKey;
+        /** Until then a picture that the server has yet to make is asked for again. */
+        QDeadlineTimer patience{std::chrono::minutes(1)};
     };
 
     /** A request on its way to the server. */

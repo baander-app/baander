@@ -95,6 +95,7 @@ add_executable(baander_client_tests
     library/music_tracks_test.cpp
     library/named_routes_test.cpp
     library/own_changes_test.cpp
+    library/page_paragraphs_test.cpp
     library/page_pictures_test.cpp
     library/page_search_test.cpp
     library/page_strip_test.cpp

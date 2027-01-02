@@ -40,8 +40,10 @@ Rectangle {
         foregroundOverride: root.ending.length > 0 ? "transparent" : null
         onClicked: root.clicked()
 
-        Row {
+        Item {
             anchors.centerIn: parent
+            width: ending.x + ending.width
+            height: ending.height
             visible: root.ending.length > 0
 
             DesktopText {
@@ -55,6 +57,7 @@ Rectangle {
 
             DesktopText {
                 id: ending
+                x: start.lineEnd
                 text: root.ending
                 typeRole: label.typeRole
                 fontWeight: label.labelWeight

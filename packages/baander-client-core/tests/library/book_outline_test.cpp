@@ -79,7 +79,19 @@ TEST_CASE("the time that is left ends with the next chapter")
     CHECK(BookOutline(book("kok")).timeLeftText(1, {2, 0}) == "1 minute left in this chapter");
 }
 
-TEST_CASE("a book is read on its last page, or as soon as something of its back matter is in sight")
+TEST_CASE("a book of pictures alone has no words and no minutes")
+{
+    Json json = book();
+    CHECK(BookOutline(json).hasWords());
+    json.set("sections", *Json::parse(R"([{"length": 1, "linear": true, "size": null}, {"length": 4, "linear": true, "size": null}])"));
+    json.set("chapters", *Json::parse(R"([{"title": "Vinter", "depth": 0, "place": {"section": 1, "character": 0}}])"));
+    CHECK_FALSE(BookOutline(json).hasWords());
+    CHECK(BookOutline(json).timeLeftText(0, {1, 0}).empty());
+    json.member("sections").append(*Json::parse(R"({"length": 5, "linear": true, "size": null})"));
+    CHECK(BookOutline(json).hasWords());
+}
+
+TEST_CASE("a book is read once all of its text has been in sight, which ends at its back matter")
 {
     Json json = book();
     SUBCASE("on its last page")
@@ -95,11 +107,23 @@ TEST_CASE("a book is read on its last page, or as soon as something of its back 
         json.member("sections").append(*Json::parse(R"({"length": 0, "linear": true, "size": null})"));
         CHECK(BookOutline(json).isReadAt({4, 2000}));
     }
-    SUBCASE("at its back matter")
+    SUBCASE("in front of its back matter")
     {
         json.set("backMatter", toJson(BookPlace{4, 1500}));
-        CHECK_FALSE(BookOutline(json).isReadAt({4, 1500}));
-        CHECK(BookOutline(json).isReadAt({4, 1501}));
+        CHECK_FALSE(BookOutline(json).isReadAt({4, 1499}));
+        CHECK(BookOutline(json).isReadAt({4, 1500}));
+    }
+    SUBCASE("at the end of the section before its back matter")
+    {
+        json.member("sections").append(*Json::parse(R"({"length": 300, "linear": true, "size": null})"));
+        json.set("backMatter", toJson(BookPlace{5, 0}));
+        CHECK_FALSE(BookOutline(json).isReadAt({4, 1999}));
+        CHECK(BookOutline(json).isReadAt({4, 2000}));
+        // A section that only a link leads to can stand between them.
+        json.set("backMatter", toJson(BookPlace{4, 0}));
+        CHECK_FALSE(BookOutline(json).isReadAt({2, 1899}));
+        CHECK(BookOutline(json).isReadAt({2, 1900}));
+        CHECK_FALSE(BookOutline(json).isReadAt({3, 500}));
     }
     SUBCASE("on its last page when only a link leads to the back matter")
     {

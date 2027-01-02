@@ -15,6 +15,8 @@ namespace {
 /** In characters. One of Chinese, Japanese or Korean holds as much as several letters. */
 constexpr int kLettersInAMinute = 1400;
 constexpr int kIdeographsInAMinute = 500;
+/** What a section of pictures has for each of them and for the spaces between them. */
+constexpr int kCharactersOfPictures = 4;
 
 /** `ja` of `ja-JP` */
 std::string primaryLanguage(const std::string &tag)
@@ -64,6 +66,11 @@ BookOutline::BookOutline(const Json &book)
 bool BookOutline::isFixed() const
 {
     return !sections_.empty() && std::ranges::all_of(sections_, [](const Section &section) { return !section.isLinear || section.isFixed; });
+}
+
+bool BookOutline::hasWords() const
+{
+    return std::ranges::any_of(sections_, [](const Section &section) { return section.length > kCharactersOfPictures; });
 }
 
 std::int64_t BookOutline::before(const BookPlace &place) const
@@ -130,7 +137,7 @@ bool BookOutline::isInOrder(const BookPlace &place) const
 bool BookOutline::isReadAt(const BookPlace &end) const
 {
     if (!isInOrder(end)) return false;
-    if (backMatter_ && isInOrder(*backMatter_)) return *backMatter_ < end;
+    if (backMatter_ && isInOrder(*backMatter_)) return before(end) >= before(*backMatter_);
     // Empty documents behind the last words show nothing that one could reach.
     const auto last = std::ranges::find_if(sections_.rbegin(), sections_.rend(), [](const Section &section) { return section.isLinear && section.length > 0; });
     return last != sections_.rend() && end >= BookPlace{.section = static_cast<int>(sections_.rend() - last), .character = last->length};
@@ -143,7 +150,7 @@ bool BookOutline::isPlaceToRead(const BookPlace &start, const BookPlace &end) co
 
 std::string BookOutline::timeLeftText(std::optional<std::size_t> chapter, const BookPlace &read) const
 {
-    if (!chapter || *chapter >= chapters_.size() || !chapters_[*chapter].place) return {};
+    if (!hasWords() || !chapter || *chapter >= chapters_.size() || !chapters_[*chapter].place) return {};
     const std::int64_t start = before(*chapters_[*chapter].place);
     std::int64_t end = characters_;
     for (const Chapter &other : chapters_) {

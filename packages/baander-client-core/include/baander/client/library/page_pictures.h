@@ -17,7 +17,7 @@ namespace baander::client {
 /** The widths that the server draws a page in. */
 inline constexpr int kUsualPageWidth = 1600;
 inline constexpr int kLargePageWidth = 2400;
-/** For the overview of all pages, and for a shown one until its usual picture is there. */
+/** For the overview of all pages and the list of the marks, and for a shown one until its usual picture is there. */
 inline constexpr int kSmallPageWidth = 240;
 
 /** What there is of a page. */
@@ -46,8 +46,8 @@ struct PagePicture
  * pages around follow in the order in which the reader will need them.
  *
  * The small pictures of the overview are asked for only while no page waits for a request: those in sight, then those
- * near them. What goes out of sight on its way is given up. A small one that is there stays, because it takes little
- * room, the overview comes back, and so may the reader.
+ * near them, and then those of the list of the marks. What goes out of sight on its way is given up. A small one that is
+ * there stays, because it takes little room, the overview comes back, and so may the reader.
  */
 class PagePictures
 {
@@ -79,6 +79,8 @@ public:
     void show(const Shown &shown);
     /** The overview shows the pages from `first` to `last` of so many, or none of them for 0. */
     void overlook(int first, int last, int pageCount);
+    /** The list of the marks shows these pages, the most needed first. */
+    void showMarked(std::vector<int> pages);
     /** Asks again for those of the pages that have failed. */
     void retry(const std::vector<int> &pages);
 
@@ -122,9 +124,14 @@ private:
     const Slots &slotsOf(int width) const { return width == kSmallPageWidth ? small_ : slots_; }
     Slots &slotsOf(int width) { return width == kSmallPageWidth ? small_ : slots_; }
     void cancel(const Slots &slots);
+    /** Puts `pages` in the place of `wanted`, which is one of the lists of pages whose small pictures are needed. */
+    void need(std::vector<int> &wanted, std::vector<int> pages);
     /** Those that are not first wait again. */
     void holdBack(Slots &slots);
-    /** Puts the small ones in the order of need: those of the shown pages that have no usual picture yet, then those of the overview. */
+    /**
+     * Puts the small ones in the order of need: those of the shown pages that have no usual picture yet, then those of the
+     * overview and of the marks.
+     */
     void arrangeSmall();
     void load();
     /** Asks for at most `free` of them, or of those that are first, and tells whether one is left that could be asked for now. */
@@ -143,6 +150,8 @@ private:
     std::vector<int> shown_;
     /** The pages whose small pictures the overview needs, those in sight first. */
     std::vector<int> overlooked_;
+    /** Those that the list of the marks needs. */
+    std::vector<int> marked_;
     Timer askAgain_{loop_, [this] { load(); }};
     Timer waitIsLong_{loop_, [this] {
         nameWaits();

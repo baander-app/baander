@@ -2,11 +2,16 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The slider and the page field of the reader, behind the place of the way back. While the slider is dragged, both tell the page that it would open. */
+/**
+ * The slider and the page field of the reader, behind the place of the way back. Each pair of pages is one step of the slider.
+ * While it is dragged, both tell the pages that it would open.
+ */
 Row {
     id: root
-    property int page: 1
     property int pageCount: 1
+    /** Where the slider stands, counted from 1, and how many steps it has. */
+    property int step: 1
+    property int stepCount: 1
     /** What the field shows while nobody types in it, which are both numbers of a pair. */
     property string pageText: ""
     /** Whether two pages can stand side by side, for which the field keeps its width. */
@@ -14,8 +19,10 @@ Row {
     /** What is shown, in words. */
     property string shownText: ""
     property bool rightToLeft: false
-    /** The page under the slider while it is dragged, 0 otherwise. */
+    /** The step under the slider while it is dragged, 0 otherwise. */
     property int dragged: 0
+    /** `pageText` and `shownText` of that one. */
+    property var draggedName: ({ pageText: "", shownText: "" })
     /** What was typed into the field, until it is taken or given up. */
     property string typed: ""
 
@@ -26,8 +33,10 @@ Row {
 
     readonly property alias slider: slider
     readonly property alias field: field
-    readonly property int current: root.dragged > 0 ? root.dragged : root.page
 
+    /** Asks the client core for `draggedName`. */
+    signal nameAsked(int step)
+    signal stepChosen(int step)
     signal pageChosen(int page)
     /** The keys go back to the pages. */
     signal done()
@@ -54,14 +63,18 @@ Row {
         visible: root.pageCount > 1
         mirrored: root.rightToLeft
         accessibleName: "Page"
-        valueText: root.dragged > 0 ? "Page " + root.dragged + " of " + root.pageCount : root.shownText
+        valueText: root.dragged > 0 ? root.draggedName.shownText : root.shownText
         from: 1
-        to: Math.max(2, root.pageCount)
-        value: root.page
-        onMoved: value => root.dragged = Math.round(value)
+        to: Math.max(2, root.stepCount)
+        value: root.step
+        onMoved: value => {
+            const step = Math.round(value);
+            root.nameAsked(step);
+            root.dragged = step;
+        }
         onCommitted: value => {
             root.dragged = 0;
-            root.pageChosen(Math.round(value));
+            root.stepChosen(Math.round(value));
         }
     }
 
@@ -76,6 +89,7 @@ Row {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(DesktopTheme.scaled(56), Math.ceil(widest.advanceWidth) + field.input.leftPadding + field.input.rightPadding + 4)
             accessibleName: "Page number"
+            accessibleDescription: root.shownText
             inputMethodHints: Qt.ImhDigitsOnly
             onAccepted: {
                 root.takeTyped();
@@ -100,7 +114,7 @@ Row {
             Binding {
                 target: field
                 property: "text"
-                value: root.dragged > 0 || root.pageText.length === 0 ? String(root.current) : root.pageText
+                value: root.dragged > 0 ? root.draggedName.pageText : root.pageText
                 when: root.typed.length === 0
                 restoreMode: Binding.RestoreNone
             }

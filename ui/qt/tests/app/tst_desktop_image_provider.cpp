@@ -190,6 +190,27 @@ private slots:
         QVERIFY(!broken->response->errorString().isEmpty());
     }
 
+    void aPictureThatTheServerHasYetToMakeIsAskedForAgain()
+    {
+        int asked = 0;
+        server_->setHandler([&asked](const LocalHttpServer::Request &) {
+            return ++asked == 1 ? LocalHttpServer::Response{503, {{"Retry-After", "1"}}, {}} : LocalHttpServer::Response{200, {}, png({240, 340})};
+        });
+        const auto page = ask(u"/api/reading/issues/winter/pages/4?width=240"_s, {240, 340});
+        QTRY_COMPARE(page->finished, 1);
+        QCOMPARE(page->size(), QSize(240, 340));
+        QCOMPARE(server_->requests().size(), 2);
+
+        // One that its item no longer wants by then is not.
+        asked = 0;
+        const auto gone = ask(u"/api/reading/issues/winter/pages/5?width=240"_s, {240, 340});
+        QTRY_COMPARE(server_->requests().size(), 3);
+        QTest::qWait(100);
+        gone->response->cancel();
+        QTRY_COMPARE(gone->finished, 1);
+        QCOMPARE(server_->requests().size(), 3);
+    }
+
     void aCancelledImageStillFinishesSoThatTheEngineDeletesIt()
     {
         server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({8, 8}), 200}; });

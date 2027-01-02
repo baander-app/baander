@@ -10,6 +10,8 @@ TEST_CASE("only the server's own pictures need the member's credentials")
     CHECK(isMemberImage("https://music.baander.app/api/images/abc123/file"));
     CHECK(isMemberImage("/api/videos/video-1/timeline-preview?party=party-1"));
     CHECK(isMemberImage("/api/albums/album-1/cover?preset=small"));
+    CHECK(isMemberImage("/api/reading/issues/winter/pages/4?width=240"));
+    CHECK_FALSE(isMemberImage("/api/reading/issues/winter"));
     CHECK_FALSE(isMemberImage("/api/albums/album-1"));
     CHECK_FALSE(isMemberImage("/api/videos/video-1/playback-information"));
     CHECK_FALSE(isMemberImage("https://cdn.baander.app/cover.jpg?from=/api/images/abc123"));

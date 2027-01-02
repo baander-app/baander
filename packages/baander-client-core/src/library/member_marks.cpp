@@ -66,6 +66,17 @@ std::expected<std::optional<std::string>, Failure> enteredNote(std::optional<std
     return text;
 }
 
+std::string noMarksYet(bool hasWords, bool namesKey)
+{
+    return std::string("No bookmarks yet. While you read, press the ribbon in the upper bar") + (namesKey ? " or the key B" : "")
+        + (hasWords ? ", or select words to highlight them." : ".");
+}
+
+std::string noMarksText(std::string_view words, bool namesKey)
+{
+    return trimmed(words).empty() ? noMarksYet(true, namesKey) : "No bookmark or highlight has these words.";
+}
+
 std::string marksAsText(const std::string &title, const Json::Array &marks, std::string (*placeOf)(const Json &mark))
 {
     std::string text = title;

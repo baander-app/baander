@@ -12,6 +12,7 @@
 #include <QPointer>
 #include <QSize>
 #include <QThread>
+#include <QTimer>
 #include <QtMath>
 
 #include <algorithm>
@@ -119,6 +120,14 @@ void DesktopImageProvider::fetch(DesktopImageResponse *response, const Wanted &w
     const auto id = api->send(request, [this, provider = QPointer(&applicationThread_), response, wanted, pixels](const baander::core::ApiResponse &answer) {
         if (!provider) return response->complete({}, {});
         sent_.remove(response);
+        const auto wait = std::chrono::milliseconds(answer.failure.retryAfter);
+        if (answer.status == 503 && wait.count() > 0 && wanted.patience.remainingTimeAsDuration() > wait) {
+            QTimer::singleShot(wait, &applicationThread_, [this, response, wanted, pixels] {
+                if (response->isCancelled()) response->complete({}, {});
+                else fetch(response, wanted, pixels);
+            });
+            return;
+        }
         if (!answer.ok) return response->complete({}, answer.error);
         receive(response, wanted, pixels, answer.body);
     });

@@ -168,6 +168,26 @@ bool equalsIgnoringCase(std::string_view left, std::string_view right)
     return std::ranges::equal(left, right, {}, lower, lower);
 }
 
+bool isCapital(char32_t letter)
+{
+    const bool isAccentedGreek = letter >= 0x386 && letter <= 0x38F && letter != 0x387;
+    return isAccentedGreek || letter == 0x178 || letter == 0x1E9E
+        || (capitalOf(letter) == letter && (capitalOf(letter + 0x20) == letter || capitalOf(letter + 1) == letter || capitalOf(letter + 0x50) == letter));
+}
+
+bool isSmall(char32_t letter)
+{
+    const bool isOtherGreek = (letter >= 0x3AC && letter <= 0x3CE) || letter == 0x390;
+    return capitalOf(letter) != letter || letter == 0xDF || isOtherGreek;
+}
+
+bool isNumeral(char32_t sign)
+{
+    const auto within = [sign](char32_t first, char32_t last) { return sign >= first && sign <= last; };
+    return within(U'0', U'9') || within(0xB2, 0xB3) || sign == 0xB9 || within(0xBC, 0xBE) || within(0x660, 0x669) || within(0x6F0, 0x6F9) || within(0x966, 0x96F)
+        || within(0x2070, 0x2089) || within(0x2150, 0x2189) || within(0xFF10, 0xFF19);
+}
+
 std::string capitalized(std::string_view word)
 {
     return uppered(word.substr(0, 1)) + std::string(word.substr(std::min<std::size_t>(1, word.size())));

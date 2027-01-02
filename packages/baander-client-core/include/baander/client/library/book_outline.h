@@ -68,14 +68,16 @@ public:
     std::string chapterTitle(const BookPlace &place) const;
     std::string nameOf(const BookPlace &place) const;
 
+    /** Whether there is anything to search and to measure the time by. A book of pictures alone has a few characters in each section. */
+    bool hasWords() const;
     /** Whether the place lies in a section that one comes to by reading on, and not only by a link. */
     bool isInOrder(const BookPlace &place) const;
-    /** Whether the server calls the book read that somebody has seen up to `end`: something of its back matter, or else its last page. */
+    /** Whether the server calls the book read that somebody has seen up to `end`: all of its text in front of the back matter, or else its last page. */
     bool isReadAt(const BookPlace &end) const;
     /** Whether a look at these pages can become the place of the member. The end of the book and what only a link leads to cannot. */
     bool isPlaceToRead(const BookPlace &start, const BookPlace &end) const;
 
-    /** How long the rest of the chapter behind `read` takes, or an empty text outside of a chapter and at its end. */
+    /** How long the rest of the chapter behind `read` takes, or an empty text outside of a chapter, at its end, and without words. */
     std::string timeLeftText(std::optional<std::size_t> chapter, const BookPlace &read) const;
 
 private:

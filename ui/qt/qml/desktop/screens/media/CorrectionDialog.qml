@@ -6,7 +6,8 @@ import Baander.Desktop.Components
 /**
  * The dialog of a correction: what it does, a `form`, and the button that saves. It stays open until its owner closes it,
  * so that a refusal of the server stands beside what was entered. A second step of the owner changes the words and the
- * form; without a control in it, the button that leads back has the focus.
+ * form; without a control in it, the button that leads back has the focus. `asideText` names a button at the other end of the
+ * others, behind them for the Tab key, which does something else with the thing that the form is about.
  */
 DesktopPopup {
     id: root
@@ -16,6 +17,7 @@ DesktopPopup {
     property string saveText: ""
     property string cancelText: "Cancel"
     property string savingText: "Saving…"
+    property string asideText: ""
     property bool ready: false
     property bool saving: false
     property string refusal: ""
@@ -30,11 +32,13 @@ DesktopPopup {
     readonly property alias formItem: formLoader.item
     readonly property alias saveButton: saveButton
     readonly property alias cancelButton: cancelButton
+    readonly property alias asideButton: asideButton
     readonly property alias refusalText: refusalText
     readonly property alias bodyText: bodyText
 
     signal saveRequested()
     signal cancelRequested()
+    signal asideRequested()
 
     parent: Overlay.overlay
     width: parent ? Math.min(root.wide ? 640 : 480, parent.width - 48) : 480
@@ -128,24 +132,42 @@ DesktopPopup {
                 text: root.refusal
             }
 
-            Row {
-                anchors.right: parent.right
-                spacing: 8
+            Item {
+                id: actions
+                readonly property bool inOneRow: !asideButton.visible || asideButton.width + 16 + closing.width <= width
+                width: parent.width
+                height: closing.height + (actions.inOneRow ? 0 : asideButton.height + 8)
 
-                DesktopButton {
-                    id: cancelButton
-                    text: root.cancelText
-                    variant: "ghost"
-                    enabled: !root.saving
-                    onClicked: root.cancelRequested()
+                Row {
+                    id: closing
+                    anchors.right: parent.right
+                    spacing: 8
+
+                    DesktopButton {
+                        id: cancelButton
+                        text: root.cancelText
+                        variant: "ghost"
+                        enabled: !root.saving
+                        onClicked: root.cancelRequested()
+                    }
+
+                    DesktopButton {
+                        id: saveButton
+                        text: root.saving ? root.savingText : root.saveText
+                        variant: "primary"
+                        enabled: !root.saving && root.ready
+                        onClicked: root.save()
+                    }
                 }
 
                 DesktopButton {
-                    id: saveButton
-                    text: root.saving ? root.savingText : root.saveText
-                    variant: "primary"
-                    enabled: !root.saving && root.ready
-                    onClicked: root.save()
+                    id: asideButton
+                    y: actions.inOneRow ? 0 : closing.height + 8
+                    visible: root.asideText.length > 0
+                    text: root.asideText
+                    variant: "ghost"
+                    enabled: !root.saving
+                    onClicked: root.asideRequested()
                 }
             }
         }

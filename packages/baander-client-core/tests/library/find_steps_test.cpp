@@ -14,17 +14,19 @@ TEST_CASE("the first step leads to what is in sight or behind it, and the next o
     CHECK(findAfter({.count = 5, .chosen = 2, .nextInSight = 4}, -1) == 1);
 }
 
-TEST_CASE("no find follows at the ends")
+TEST_CASE("the steps go round at the ends")
 {
-    CHECK_FALSE(findAfter({.count = 5, .chosen = 4, .nextInSight = 0}, 1));
-    CHECK_FALSE(findAfter({.count = 5, .chosen = 0, .nextInSight = 0}, -1));
+    CHECK(findAfter({.count = 5, .chosen = 4, .nextInSight = 0}, 1) == 0);
+    CHECK(findAfter({.count = 5, .chosen = 0, .nextInSight = 0}, -1) == 4);
+    CHECK(findAfter({.count = 1, .chosen = 0, .nextInSight = 0}, 1) == 0);
     // All finds lie before what is in sight.
-    CHECK_FALSE(findAfter({.count = 5, .chosen = {}, .nextInSight = 5}, 1));
+    CHECK(findAfter({.count = 5, .chosen = {}, .nextInSight = 5}, 1) == 0);
     CHECK(findAfter({.count = 5, .chosen = {}, .nextInSight = 5}, -1) == 4);
+    CHECK_FALSE(findAfter({}, 1));
 }
 
 TEST_CASE("the strip says where somebody is and which ways are open")
 {
     CHECK(findStrip({}, "0 pages").isNull());
-    CHECK(findStrip({.count = 3, .chosen = 2, .nextInSight = 0}, "3 of 3 pages") == *Json::parse(R"({"text": "3 of 3 pages", "hasPrevious": true, "hasNext": false})"));
+    CHECK(findStrip({.count = 3, .chosen = 2, .nextInSight = 0}, "3 of 3 pages") == *Json::parse(R"({"text": "3 of 3 pages", "hasPrevious": true, "hasNext": true})"));
 }

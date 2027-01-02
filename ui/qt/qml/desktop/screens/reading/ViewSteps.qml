@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Buttons side by side below a heading that change one thing by steps. */
+/** Buttons in even columns below a heading that change one thing by steps. */
 Column {
     id: root
     property string heading: ""
@@ -24,9 +24,9 @@ Column {
         Accessible.ignored: true
     }
 
-    Flow {
+    EvenColumns {
         width: parent.width
-        spacing: 8
+        rowSpacing: root.spacing
 
         Repeater {
             id: buttons

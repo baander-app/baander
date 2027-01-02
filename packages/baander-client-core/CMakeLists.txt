@@ -119,6 +119,7 @@ add_library(baander-client STATIC
     src/library/duplicates.cpp
     src/library/favorites.cpp
     src/library/find_steps.cpp
+    src/library/gestures.cpp
     src/library/images.cpp
     src/library/issue_label.cpp
     src/library/issue_reader.cpp
@@ -139,6 +140,7 @@ add_library(baander-client STATIC
     src/library/own_changes.cpp
     src/library/page_geometry.cpp
     src/library/page_marks.cpp
+    src/library/page_paragraphs.cpp
     src/library/page_pictures.cpp
     src/library/page_search.cpp
     src/library/page_spreads.cpp

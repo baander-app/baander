@@ -181,6 +181,8 @@ FocusScope {
     /** A new bookmark gets its note. */
     signal offeredNoteRequested()
     signal removeRequested()
+    /** The help of the keys is to open. `opener` is the button that a key has pressed for it, or null. */
+    signal helpRequested(Item opener)
     /** A key has moved the word cursor. */
     signal wordsMoved()
 
@@ -366,6 +368,9 @@ FocusScope {
         [Qt.Key_Plus]: "zoomIn", [Qt.Key_Equal]: "zoomIn", [Qt.Key_Minus]: "zoomOut", [Qt.Key_0]: "zoomReset"
     })
 
+    /** Those that turn or move the pages. */
+    readonly property var readingKeys: ["right", "left", "down", "up", "pageDown", "pageUp", "home", "end"]
+
     /**
      * Does what a key means in the reader and tells whether it means anything. The shell asks too, because a press on
      * the sidebar takes the focus out of this page, and with `inDetails` while its own panel has the focus. Keys with a
@@ -413,6 +418,7 @@ FocusScope {
         }
         const name = root.keyNames[event.key];
         if (!name) return false;
+        if (root.readingKeys.includes(name)) pagesStop.reads = true;
         if (root.pressPages !== null) root.pressPages(name);
         else root.act("press", { key: name });
         if (root.reader.wordCursor === true) root.uncoverWords();
@@ -555,6 +561,10 @@ FocusScope {
             // They keep their places among the Tab stops and come back with the focus.
             opacity: root.resting ? 0 : 1
             onActiveFocusChanged: root.wake()
+            // A control that goes, such as the ribbon of a removed bookmark, leaves the keys to the scope around it.
+            Window.onActiveFocusItemChanged: if (controls.Window.activeFocusItem === controls) Qt.callLater(controls.passKeysOn)
+
+            function passKeysOn() { if (controls.Window.activeFocusItem === controls) root.focusInitial(); }
 
             Behavior on opacity { NumberAnimation { duration: DesktopTheme.reducedMotion ? 0 : 120; easing.type: Easing.OutQuad } }
 
@@ -923,10 +933,12 @@ FocusScope {
         }
 
         // The stop of the Tab key for the pages, whose keys all go to the reader. It holds no focus that came another way, so an
-        // issue opens without a ring. Without the bars there is nothing else to tell the pages from.
+        // issue opens without a ring. The ring stays when the bars rest, until somebody reads.
         Item {
             id: pagesStop
             objectName: "readerPages"
+            /** Whether a key has turned or moved the pages since the focus came. */
+            property bool reads: false
             anchors.fill: parent
             visible: root.reading
             activeFocusOnTab: true
@@ -934,12 +946,15 @@ FocusScope {
             Accessible.name: "Pages"
             Accessible.focusable: true
             Accessible.focused: pagesStop.activeFocus
-            onActiveFocusChanged: if (pagesStop.activeFocus) root.wake()
+            onActiveFocusChanged: {
+                pagesStop.reads = false;
+                if (pagesStop.activeFocus) root.wake();
+            }
 
             Rectangle {
                 id: pagesRing
                 anchors.fill: parent
-                visible: !root.resting && DesktopKeys.showsFocus(pagesStop)
+                visible: !pagesStop.reads && DesktopKeys.showsFocus(pagesStop)
                 color: "transparent"
                 border.color: DesktopTheme.focus.ringColor
                 border.width: DesktopTheme.focus.ringWidth

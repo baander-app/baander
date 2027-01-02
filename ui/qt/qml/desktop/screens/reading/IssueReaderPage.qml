@@ -35,8 +35,8 @@ ReaderFrame {
         return placed ? placed.area : Qt.rect(0, 0, 0, 0);
     }
     /** Those that have buttons for their bookmarks at their corners. */
-    readonly property var ribbons: root.asText || root.reader.scroll || root.placedPages.length < 2 ? []
-        : root.placedPages.map(placed => root.ribbonOf(placed)).filter(ribbon => ribbon.fits)
+    readonly property var ribbons: root.placedPages.filter(placed => placed.page.ribbonButton === true)
+        .map(placed => root.ribbonOf(placed)).filter(ribbon => ribbon.fits)
     readonly property var offeredRibbon: {
         const offer = root.reader.noteOffer;
         const placed = offer ? root.placedPages.find(one => one.page.page === offer.page) : undefined;
@@ -141,6 +141,7 @@ ReaderFrame {
         const from = Math.max(0, placed.area.x), to = Math.min(stage.width, placed.area.x + placed.area.width);
         return {
             page: placed.page.page, atLeft: placed.page.ribbonAtLeft === true, label: placed.page.bookmarkLabel, on: placed.page.bookmarked === true,
+            noted: placed.page.noted || null,
             x: placed.page.ribbonAtLeft ? from + inset : to - inset - width, y: Math.max(0, placed.area.y), fits: to - from >= width + 2 * inset
         };
     }
@@ -330,6 +331,7 @@ ReaderFrame {
         downloading: root.downloading
         fillsWindow: root.fillsWindow
         onViewChosen: view => root.act("setView", view)
+        onHelpRequested: root.helpRequested(DesktopKeys.keyboard ? viewPanel.button : null)
         onDirectionChosen: direction => root.act("setDirection", { direction: direction })
         onShiftRequested: root.act("shiftPairs")
         onTextRequested: on => root.act("readAsText", { on: on })
@@ -354,12 +356,18 @@ ReaderFrame {
             width: parent.width
             before: root.returnPlace !== null ? backPlace.width : 0
             after: stripPlace.width
-            page: root.reader.page || 1
             pageCount: root.reader.pageCount || 1
+            step: root.reader.step || 1
+            stepCount: root.reader.stepCount || 1
             pageText: root.reader.pageText || ""
             hasPairs: root.reader.twoPages === true
             shownText: root.reader.shownText || ""
             rightToLeft: root.reader.rightToLeft === true
+            onNameAsked: step => chooser.draggedName = root.ask("nameStep", { step: step })
+            onStepChosen: step => {
+                root.act("goTo", { step: step });
+                root.giveKeysBack();
+            }
             onPageChosen: page => {
                 root.act("goTo", { page: page });
                 root.giveKeysBack();
@@ -388,11 +396,12 @@ ReaderFrame {
             y: Math.max(ribbon.y, root.topBar.height)
             label: ribbon.label
             on: ribbon.on
-            repeated: ribbon.page === root.reader.page
+            repeated: ribbon.page === root.reader.page && !ribbon.noted
             pressable: !root.resting
             onClicked: {
-                root.switchBookmarkOf(ribbon.page, ribbon.on);
                 root.giveKeysBack();
+                if (ribbon.noted) PageMarks.noteRequested(ribbon.noted);
+                else root.switchBookmarkOf(ribbon.page, ribbon.on);
             }
         }
     }
@@ -518,6 +527,8 @@ ReaderFrame {
         MarkList {
             client: root.client
             issueId: root.issueId
+            paper: root.reader.paper || ""
+            pixelRatio: stage.pixelRatio
             onChosen: mark => root.openPage(mark.openPage, mark.kind === "highlight" ? mark.markId : "")
             onCopyRequested: root.copyMarks()
         }

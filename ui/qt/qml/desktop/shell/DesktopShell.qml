@@ -63,14 +63,15 @@ FocusScope {
     readonly property alias tvModeDialog: tvModeDialog
     readonly property alias pageNote: pageNote
     readonly property alias readAllDialog: readAllDialog
-    /** The page has the whole screen, as an open issue or book can. */
     /** The name of the open issue or book, or empty. */
     readonly property string openItem: routeView.currentScreen?.openItem ?? ""
+    /** The page has the whole screen, as an open issue or book can. */
     readonly property bool pageFillsWindow: routeView.currentScreen !== null && routeView.currentScreen.fillsWindow === true
     /** The page has the room of the player bar as well, and steers what plays itself. */
     readonly property bool pageTakesPlayer: root.pageFillsWindow
         || routeView.currentScreen !== null && routeView.currentScreen.takesPlayer === true
     property int visibilityBeforePage: Window.Windowed
+    property Item helpOpener: null
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -408,14 +409,19 @@ FocusScope {
         else return false;
     }
 
-    function openShortcutsHelp() {
+    /** `opener` is the button that gets the focus back when a key closes the help, or null for the page. */
+    function openShortcutsHelp(opener) {
+        root.helpOpener = opener || null;
         root.shortcutsOpen = true;
         root.shortcutsHelpRequested();
     }
 
     function closeShortcutsHelp() {
+        const opener = root.helpOpener;
+        root.helpOpener = null;
         root.shortcutsOpen = false;
-        root.focusInitial();
+        if (DesktopKeys.keyboard && opener && opener.visible) opener.forceActiveFocus(Qt.BacktabFocusReason);
+        else root.focusInitial();
     }
 
     function toggleShortcutsHelp() {
@@ -771,6 +777,7 @@ FocusScope {
         target: routeView.currentScreen
         ignoreUnknownSignals: true
         function onTvModeRequested() { root.switchToTv(); }
+        function onHelpRequested(opener) { root.openShortcutsHelp(opener); }
     }
 
     Connections {

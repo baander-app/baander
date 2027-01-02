@@ -72,6 +72,7 @@ export const ICONS = {
   'panel-right': 'panel-right',
   party: 'users',
   pause: 'pause',
+  pencil: 'pencil',
   play: 'play',
   playlists: 'list-music',
   plus: 'plus',

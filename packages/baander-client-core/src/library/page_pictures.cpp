@@ -109,9 +109,22 @@ void PagePictures::show(const Shown &shown)
 
 void PagePictures::overlook(int first, int last, int pageCount)
 {
-    const std::vector<int> before = std::exchange(overlooked_, first > 0 ? pagesNear(first, last, pageCount) : std::vector<int>());
-    // One that failed out of the sight of the overview is asked for again when it comes there.
-    std::erase_if(small_, [&before](const Slot &slot) { return slot.progress == Progress::Failed && !std::ranges::contains(before, slot.page); });
+    need(overlooked_, first > 0 ? pagesNear(first, last, pageCount) : std::vector<int>());
+}
+
+void PagePictures::showMarked(std::vector<int> pages)
+{
+    need(marked_, std::move(pages));
+}
+
+void PagePictures::need(std::vector<int> &wanted, std::vector<int> pages)
+{
+    if (wanted == pages) return;
+    const std::vector<int> before = std::exchange(wanted, std::move(pages));
+    // One that failed out of sight is asked for again when it comes there.
+    std::erase_if(small_, [&](const Slot &slot) {
+        return slot.progress == Progress::Failed && std::ranges::contains(wanted, slot.page) && !std::ranges::contains(before, slot.page);
+    });
     load();
     // A page that has failed and comes into sight again is on its way.
     smallChanged();
@@ -165,6 +178,7 @@ void PagePictures::arrangeSmall()
         if (slot.isFirst && slot.width == kUsualPageWidth && !slot.isSettled()) take(slot.page, true);
     }
     for (const int page : overlooked_) take(page, false);
+    for (const int page : marked_) take(page, false);
     cancel(small_);
     std::erase_if(small_, [](const Slot &slot) { return slot.progress != Progress::Ready; });
     kept.splice(kept.end(), small_);

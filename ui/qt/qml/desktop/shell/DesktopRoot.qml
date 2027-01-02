@@ -33,7 +33,10 @@ FocusScope {
 
     onAdmittedChanged: if (root.admitted && desktopShell && desktopShell.ready) desktopShell.loadAccount()
 
-    onAuthenticatedChanged: root.downloadsOpen = false
+    onAuthenticatedChanged: {
+        root.downloadsOpen = false;
+        desktopShell.pageNote.forget();
+    }
     Component.onCompleted: {
         if (!root.auth || root.auth.hasServerUrl !== true) return;
         root.auth.probeServer(function(live) {

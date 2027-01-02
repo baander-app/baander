@@ -221,6 +221,7 @@ qt_add_qml_module(desktop_screens
         reading/MarkedArea.qml
         reading/MatchLine.qml
         reading/PageAsText.qml
+        reading/ReadParagraph.qml
         reading/PageMarks.qml
         reading/NoteOffer.qml
         reading/PageNote.qml
@@ -261,6 +262,8 @@ qt_add_qml_module(desktop_screens
         reading/SelectionHandle.qml
         reading/UnfinishedCard.qml
         reading/ViewOptions.qml
+        reading/EvenColumns.qml
+        reading/SmallPage.qml
         reading/ViewPanel.qml
         reading/ViewSteps.qml
         reading/ViewSwitch.qml

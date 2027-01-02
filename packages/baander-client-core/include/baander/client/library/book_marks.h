@@ -32,8 +32,6 @@ std::string passageProblem(const BookPassage &passage);
 
 /** Adds what a list of all marks says about one, whose `book` it describes too; the package's README lists it. */
 void describeListedBookMark(Json &mark);
-/** What to say in the place of the marks of all books when there are none, for the words of the filter. */
-std::string noBookMarksText(std::string_view words);
 
 /** The bookmarks and highlights that the member has made in one book. They stand at its words and are named by chapter and share. */
 class BookMarks
@@ -70,8 +68,11 @@ public:
     /** The highlights as the engine draws them, each under the key that it keeps. */
     Json drawn() const;
 
-    /** The marks as a state that is read from the server; the package's README describes the rows. `isShown` says which places are in sight. */
-    Json state(const std::function<bool(const BookPlace &place)> &isShown) const;
+    /**
+     * The marks as a state that is read from the server; the package's README describes the rows. `isShown` says which places
+     * are in sight, and `none` stands in the place of rows.
+     */
+    Json state(const std::function<bool(const BookPlace &place)> &isShown, const std::string &none) const;
     /** All of them as one text to copy. */
     std::string asText(const std::string &title) const;
     Signal<> changed;

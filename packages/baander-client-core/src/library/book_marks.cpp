@@ -113,12 +113,6 @@ void describeListedBookMark(Json &mark)
     mark.set("label", joinPresent({book["fullName"].string(), mark["label"].string()}, ", "));
 }
 
-std::string noBookMarksText(std::string_view words)
-{
-    return trimmed(words).empty() ? "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them."
-                                  : "No bookmark or highlight has these words.";
-}
-
 BookMarks::BookMarks(Loop &loop, ApiClient &api, LiveUpdates &live, OwnChanges &changes, std::string bookId)
     : marks_(loop, api, live, changes, bookId, rulesFor(bookId))
 {
@@ -223,14 +217,14 @@ std::string BookMarks::asText(const std::string &title) const
     return marksAsText(title, marks_.all(), [](const Json &mark) { return placeName(mark["chapter"].string(), mark["progress"].number()); });
 }
 
-Json BookMarks::state(const std::function<bool(const BookPlace &place)> &isShown) const
+Json BookMarks::state(const std::function<bool(const BookPlace &place)> &isShown, const std::string &none) const
 {
     ResourceState state = marks_.state();
     for (Json &row : state.rows) {
         row.set("shown", isShown(placeIn(row)));
         describeMark(row, bookId());
     }
-    state.value = Json::object({{"message", marks_.isLoaded() && state.rows.empty() ? noBookMarksText({}) : std::string()}});
+    state.value = Json::object({{"message", marks_.isLoaded() && state.rows.empty() ? none : std::string()}});
     return toJson(state);
 }
 

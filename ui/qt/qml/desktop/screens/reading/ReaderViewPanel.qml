@@ -29,6 +29,7 @@ ViewPanel {
     ViewOptions {
         id: layoutOptions
         width: parent.width
+        spacing: root.rowSpacing
         heading: root.headings.layout || ""
         choices: root.viewChoices.layout || []
         value: root.reader.layout
@@ -39,7 +40,7 @@ ViewPanel {
         id: shiftSwitch
         width: parent.width
         visible: root.reader.twoPages === true
-        text: "Shift pairs"
+        text: "Move pairs by one page"
         on: root.reader.shifted === true
         onSwitched: root.shiftRequested()
     }
@@ -57,6 +58,7 @@ ViewPanel {
         id: textSizeSteps
         readonly property var text: root.reader.text || null
         width: parent.width
+        spacing: root.rowSpacing
         visible: textSizeSteps.text !== null
         heading: textSizeSteps.text !== null ? textSizeSteps.text.sizeHeading : ""
         steps: textSizeSteps.text !== null ? textSizeSteps.text.sizeSteps : []
@@ -66,6 +68,7 @@ ViewPanel {
     ViewOptions {
         id: directionOptions
         width: parent.width
+        spacing: root.rowSpacing
         visible: !!root.viewChoices.direction
         heading: root.headings.direction || ""
         choices: root.viewChoices.direction || []
@@ -76,6 +79,7 @@ ViewPanel {
     ViewOptions {
         id: fitOptions
         width: parent.width
+        spacing: root.rowSpacing
         visible: !!root.viewChoices.fit
         heading: root.headings.fit || ""
         choices: root.viewChoices.fit || []
@@ -86,6 +90,7 @@ ViewPanel {
     ViewOptions {
         id: paperOptions
         width: parent.width
+        spacing: root.rowSpacing
         heading: root.headings.paper || ""
         choices: root.viewChoices.paper || []
         value: root.reader.paper

@@ -17,12 +17,6 @@ constexpr int kReach = 150;
 
 bool isSame(int side, int other) { return std::abs(side - other) <= kSameSide; }
 
-/** Whether a paragraph stands in a column: both sides agree, or one does and it is the shorter one. */
-bool isWithin(const PageBox &box, const TextColumn &column)
-{
-    const bool isInside = box.left >= column.left - kSameSide && box.right <= column.right + kSameSide;
-    return isInside && (isSame(box.left, column.left) || isSame(box.right, column.right));
-}
 
 /** The line with the point, or the one that is nearest to it within the reach of a finger. */
 const TextLine *lineAt(const PageText &text, const StagePoint &at)
@@ -43,6 +37,12 @@ const TextLine *lineAt(const PageText &text, const StagePoint &at)
 
 } // namespace
 
+bool isWithin(const PageBox &paragraph, const TextColumn &column)
+{
+    const bool isInside = paragraph.left >= column.left - kSameSide && paragraph.right <= column.right + kSameSide;
+    return isInside && (isSame(paragraph.left, column.left) || isSame(paragraph.right, column.right));
+}
+
 std::optional<TextColumn> columnUnder(const PageText &text, const StagePoint &at)
 {
     const TextLine *const line = lineAt(text, at);
@@ -55,13 +55,17 @@ std::optional<TextColumn> columnUnder(const PageText &text, const StagePoint &at
         if (!isNew) paragraph->second = around(paragraph->second, word.box);
     }
     const PageBox own = paragraphs.at(block);
-    TextColumn column{.left = own.left, .right = own.right, .line = (line->box.top + line->box.bottom) / 2.0};
+    TextColumn column{.left = own.left, .right = own.right, .line = (line->box.top + line->box.bottom) / 2.0,
+                      .lineHeight = static_cast<double>(line->box.bottom - line->box.top)};
     if (std::ranges::count_if(text.lines, [&](const TextLine &one) { return blockOf(one) == block; }) == 1) {
         const PageBox *wider = nullptr;
         for (const auto &[number, box] : paragraphs) {
             if (isSame(box.left, own.left) && box.right > own.right + kSameSide && (wider == nullptr || box.right < wider->right)) wider = &box;
         }
-        if (wider != nullptr) column = {.left = wider->left, .right = wider->right, .line = column.line};
+        if (wider != nullptr) {
+            column.left = wider->left;
+            column.right = wider->right;
+        }
     }
     for (const auto &[number, box] : paragraphs) {
         if (!isWithin(box, column)) continue;

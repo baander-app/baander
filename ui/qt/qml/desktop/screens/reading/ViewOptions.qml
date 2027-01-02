@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Choices side by side below their heading, one of which is on. They are one stop of the Tab key, and the arrows choose. */
+/** Choices in even columns below their heading, one of which is on. They are one stop of the Tab key, and the arrows choose. */
 Column {
     id: root
     property string heading: ""
@@ -51,9 +51,9 @@ Column {
         Accessible.ignored: true
     }
 
-    Flow {
+    EvenColumns {
         width: parent.width
-        spacing: 8
+        rowSpacing: root.spacing
 
         Repeater {
             id: buttons
@@ -63,6 +63,9 @@ Column {
                 required property var modelData
                 text: modelData.label
                 swatch: root.swatches !== null ? root.swatches[modelData.value] : null
+                // The samples stand below each other.
+                alignment: root.swatches !== null ? Text.AlignLeft : Text.AlignHCenter
+                marked: true
                 twoState: true
                 checked: index === root.current
                 activeFocusOnTab: index === Math.max(0, root.current)

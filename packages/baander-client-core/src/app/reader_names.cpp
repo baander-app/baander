@@ -1,5 +1,6 @@
 #include "baander/client/app/reader_names.h"
 
+#include "baander/client/library/gestures.h"
 #include "baander/client/library/pointer_way.h"
 
 #include <string>
@@ -17,6 +18,9 @@ std::shared_ptr<ReaderHabits> addReaderNames(Registry &names, Loop &loop, Signed
     names.addAction("reader.forgetSearches", [habits](const NamedCall &) {
         habits->searches.forget();
         return NamedReply{};
+    });
+    names.addAction("reader.gestures", [](const NamedCall &call) {
+        return NamedReply{.value = gesturesOn(call.parameters["kind"].string())};
     });
     const auto way = std::make_shared<PointerWay>();
     names.addAction("reader.pointer", [way](const NamedCall &call) {

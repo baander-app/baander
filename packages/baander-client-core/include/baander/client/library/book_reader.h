@@ -118,6 +118,8 @@ public:
      * 0, it is the one with the character that the engine holds on to, and the bookmark stands at that.
      */
     void switchBookmark(std::optional<int> page, BookMarks::Report report);
+    /** Whether there are words to search and to highlight, which is so as long as nobody knows the book. */
+    bool hasWords() const { return book_.isNull() || outline_.hasWords(); }
     /** The offer to add a note to the last bookmark is over. */
     void endNoteOffer();
     /** All marks as one text to copy. */

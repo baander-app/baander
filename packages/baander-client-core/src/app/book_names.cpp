@@ -221,13 +221,14 @@ void addAllMarks(NamedRoutes &routes, const Shared &books)
     routes.read("books.allMarks", [](Json &parameters) {
         const std::string words(trimmed(parameters.take("q").string()));
         if (!words.empty()) parameters.set("q", words);
+        parameters.take("keys");
         return listOf("/api/user/book-marks", "marks", describeListedBookMark, "The bookmarks could not be loaded.");
     }, {
         .follow = [books](const Json &, Resource &resource, Scope &scope) { books->marks.changes().follow(resource, scope); },
         .complete = [books](Json &state, const Json &given) {
             dropMarks(state, books->removedMarks);
             books->listedMarks = state["rows"].items();
-            state.member("value").set("message", isEmpty(state) ? noBookMarksText(given["q"].string()) : std::string());
+            state.member("value").set("message", isEmpty(state) ? noMarksText(given["q"].string(), given["keys"].boolean()) : std::string());
         },
         .dependsOn = {&books->listChanged},
     });
@@ -264,8 +265,10 @@ void addMarks(Registry &names, const Shared &books, Loop &loop)
 {
     names.addState("books.marks", loop, [books](const NamedCall &call) -> std::function<Json()> {
         const std::string bookId = call.parameters["bookId"].string();
-        return [books, bookId, watch = books->marks.watch(bookId, call)] {
-            return watch->marks->state([reader = books->readerOf(bookId)](const BookPlace &place) { return reader && reader->isShown(place); });
+        return [books, bookId, namesKey = call.parameters["keys"].boolean(), watch = books->marks.watch(bookId, call)] {
+            const auto reader = books->readerOf(bookId);
+            return watch->marks->state([&reader](const BookPlace &place) { return reader && reader->isShown(place); },
+                                       noMarksYet(!reader || reader->hasWords(), namesKey));
         };
     }, books->sightChanged);
     addChange(names, "books.changeMark", {"bookId"}, [books](const Json &given, const OwnChanges::Report &report) { books->changeMark(given, report); });

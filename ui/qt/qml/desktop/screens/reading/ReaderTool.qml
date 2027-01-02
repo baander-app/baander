@@ -1,7 +1,7 @@
 import QtQuick
 import Baander.Desktop.Components
 
-/** A button in the upper bar of a reader: a word where the bar has room for it, and an icon otherwise. */
+/** A button in a bar of a reader: a word where the bar has room for it, and an icon otherwise. */
 DesktopIconButton {
     id: root
     /** What a press does, in full. */

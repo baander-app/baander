@@ -6,7 +6,7 @@ import Baander.Desktop.Components
 /**
  * The button "View" of a reader with its panel, whose groups of choices the reader gives. The panel hangs at the end of the
  * upper bar, and in a narrow window it is a sheet from below. It leaves the pages in sight and stays open after a choice, which
- * the pages show. It also has what the upper bar has no room for.
+ * the pages show. It also has what the upper bar has no room for, and ends with the help.
  */
 Item {
     id: root
@@ -31,7 +31,15 @@ Item {
     readonly property alias groups: groups
     readonly property alias downloadButton: downloadButton
     readonly property alias fullButton: fullButton
+    readonly property alias helpButton: helpButton
+    /** In the window of a low laptop all choices for a book stand in sight with less between them. */
+    readonly property bool low: root.area !== null && root.area.height < DesktopTheme.scaled(720)
+    /** Between the choices of a group. */
+    readonly property real rowSpacing: root.low ? 4 : 8
+    /** The help opens once the panel has given the keys back to its button, which gets them from the help again. */
+    property bool asksForHelp: false
 
+    signal helpRequested()
     signal downloadRequested()
     signal fullScreenRequested()
     /** The panel is gone. */
@@ -68,7 +76,11 @@ Item {
         modal: true
         dim: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        onClosed: Qt.callLater(root.closed)
+        onClosed: Qt.callLater(() => {
+            root.closed();
+            if (root.asksForHelp) root.helpRequested();
+            root.asksForHelp = false;
+        })
 
         background: Item {
             clip: true
@@ -96,31 +108,31 @@ Item {
                 Column {
                     id: groups
                     width: parent.width - 32
-                    spacing: 12
+                    spacing: extras.gap
                 }
 
                 Item {
                     id: extras
+                    readonly property real gap: root.low ? 8 : 12
                     width: parent.width - 32
-                    height: root.short ? extraRow.height + 24 : 0
-                    visible: root.short
+                    height: extraRow.y + extraRow.height
 
                     Rectangle {
-                        y: 12
+                        y: extras.gap
                         width: parent.width
                         height: 1
                         color: DesktopTheme.color.border
                     }
 
-                    Flow {
+                    EvenColumns {
                         id: extraRow
-                        y: 24
+                        y: 2 * extras.gap + 1
                         width: parent.width
-                        spacing: 8
+                        rowSpacing: root.rowSpacing
 
                         DesktopButton {
                             id: downloadButton
-                            visible: root.canDownload
+                            visible: root.short && root.canDownload
                             text: root.downloading ? "Downloading the file…" : "Download the file"
                             enabled: !root.downloading
                             onClicked: {
@@ -131,10 +143,21 @@ Item {
 
                         DesktopButton {
                             id: fullButton
+                            visible: root.short
                             text: root.fillsWindow ? "Leave full screen" : "Full screen"
                             onClicked: {
                                 panel.close();
                                 root.fullScreenRequested();
+                            }
+                        }
+
+                        DesktopButton {
+                            id: helpButton
+                            objectName: "readerHelp"
+                            text: "Help"
+                            onClicked: {
+                                root.asksForHelp = true;
+                                panel.close();
                             }
                         }
                     }

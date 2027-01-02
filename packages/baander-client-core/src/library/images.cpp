@@ -36,7 +36,7 @@ bool isMemberImage(std::string_view address)
     const auto url = Url::parse(address);
     if (!url || !(url->isHttp() || address.starts_with('/'))) return false;
     const std::string &path = url->path();
-    return path.starts_with("/api/images/") || isCover(path)
+    return path.starts_with("/api/images/") || isCover(path) || (path.starts_with("/api/reading/issues/") && path.find("/pages/") != std::string::npos)
         || (path.starts_with("/api/videos/") && path.ends_with("/timeline-preview"));
 }
 

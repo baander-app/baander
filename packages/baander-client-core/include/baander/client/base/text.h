@@ -25,6 +25,11 @@ std::string_view trimmed(std::string_view text);
 std::string lowered(std::string_view text);
 std::string uppered(std::string_view text);
 bool equalsIgnoringCase(std::string_view left, std::string_view right);
+/** Whether it is a capital or a small letter of the Latin, Greek or Cyrillic script. Other scripts have no such letters, or few use them. */
+bool isCapital(char32_t letter);
+bool isSmall(char32_t letter);
+/** Whether it is a digit or another sign for a number, such as `½`. */
+bool isNumeral(char32_t sign);
 /** The word with a capital letter. */
 std::string capitalized(std::string_view word);
 /** The first character of a name as a capital, with the marks over it. It stands in for a picture that is not there. */

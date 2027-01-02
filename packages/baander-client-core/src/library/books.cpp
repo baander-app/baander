@@ -42,13 +42,13 @@ std::string namesOf(const Json &names)
     return join(textsOf(names), ", ");
 }
 
-/** A book in progress can be marked both ways: as read, or as one that was not begun. */
+/** A book in progress can be marked both ways: as read, or as one that was not begun, which forgets the place. */
 Json readMarks(bool isRead, bool isBegun)
 {
     const auto mark = [](const char *label, bool read) { return Json::object({{"label", label}, {"read", read}}); };
     Json marks = Json::array();
-    if (!isRead) marks.append(mark("Mark as read", true));
-    if (isRead || isBegun) marks.append(mark("Mark as unread", false));
+    if (isBegun || !isRead) marks.append(mark("Mark as read", true));
+    if (isBegun || isRead) marks.append(mark(isRead ? "Mark as unread" : "Mark as not started", false));
     return marks;
 }
 
@@ -73,14 +73,20 @@ void describeChapters(Json &book)
     const auto place = readBookPlace(book["reading"]["place"]);
     const auto current = place ? outline.chapterAt(*place) : std::nullopt;
     std::size_t index = 0;
+    bool tellsShares = false;
     for (Json &chapter : book.member("chapters").mutableItems()) {
         const auto begin = readBookPlace(chapter["place"]);
+        // What stands before the text, such as a cover, would only say 0 %.
+        const std::string share = percentText(begin ? outline.shareOf(*begin) : 0);
+        const bool tells = share != percentText(0);
+        tellsShares = tellsShares || tells;
         chapter.set("index", static_cast<std::int64_t>(index));
         chapter.set("level", std::min(kDeepestLevel, intOf(chapter["depth"])));
-        chapter.set("shareText", begin ? percentText(outline.shareOf(*begin)) : std::string());
+        chapter.set("shareText", tells ? share : std::string());
         chapter.set("current", current == index);
         ++index;
     }
+    book.set("sharesText", tellsShares ? "Begins at" : "");
 }
 
 constexpr auto kFields = std::to_array<CorrectionField>({
@@ -122,7 +128,7 @@ void describeBook(Json &book)
     book.set("factsText", dotted({asText(book["year"]), book["publisher"].string(), progress}));
     book.set("stateText", !problem.empty() ? problem : isRead && !isBegun ? "Read" : progress);
     book.set("openText", isBegun ? "Continue" : isRead ? "Read again" : "Read");
-    book.set("readMarks", problem.empty() ? readMarks(isRead && !isBegun, isBegun) : Json::array());
+    book.set("readMarks", problem.empty() ? readMarks(isRead, isBegun) : Json::array());
     // A love that was changed here comes as `favorite` alone, as for a song or a movie.
     const bool isLoved = book["favorite"].boolean(book["loved"].boolean());
     book.set("favorite", isLoved).set("loved", isLoved);
