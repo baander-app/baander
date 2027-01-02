@@ -7,6 +7,7 @@ namespace App\Tests\Fixtures\Library;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Domain\Model\Library;
@@ -109,7 +110,7 @@ final class LibraryDiscoveryObservationRace
     /** @param array{process: resource, output: resource, application: string, payload: string} $child */
     public static function awaitLockWait(Connection $observer, array $child, int $blockerPid): void
     {
-        $deadline = microtime(true) + 15;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         do {
             $observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             if ($observer->fetchOne("SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock' AND ? = ANY(pg_blocking_pids(pid))", [$child['application'], $blockerPid]) !== false) {

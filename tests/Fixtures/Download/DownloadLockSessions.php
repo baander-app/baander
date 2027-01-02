@@ -8,6 +8,7 @@ use App\Download\Infrastructure\Doctrine\OfflineDownloadRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Party\PartyCreationRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 
@@ -100,7 +101,7 @@ trait DownloadLockSessions
      */
     private function finish(array $child): array
     {
-        $deadline = microtime(true) + 15;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($child['process'])['running']) {
             if (microtime(true) > $deadline) {
                 proc_terminate($child['process'], 9);

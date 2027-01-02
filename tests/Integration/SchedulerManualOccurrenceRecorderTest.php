@@ -321,7 +321,7 @@ $params = (new \Doctrine\DBAL\Tools\DsnParser(['postgresql' => 'pdo_pgsql']))->p
 $connection = \Doctrine\DBAL\DriverManager::getConnection($params);
 $connection->executeStatement('SET search_path TO ' . $argv[2] . ', public');
 file_put_contents($argv[3] . '.ready', 'ready');
-$deadline = microtime(true) + 5;
+$deadline = microtime(true) + \App\Tests\Fixtures\Shared\BlockedLockWait::LONGEST_SECONDS;
 while (!is_file($argv[4])) { if (microtime(true) > $deadline) { exit(2); } usleep(1000); }
 $recorder = new \App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder($connection, 2000, 1000);
 $occurrence = $recorder->record(\App\Shared\Domain\Model\Uuid::fromString($argv[5]), \App\Shared\Domain\Model\Uuid::fromString($argv[6]));
@@ -338,7 +338,7 @@ CHILD;
                 self::assertIsResource($process);
                 $processes[] = $process;
             }
-            $deadline = microtime(true) + 5;
+            $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
             while (!is_file($gate . '0.ready') || !is_file($gate . '1.ready')) {
                 if (microtime(true) > $deadline) {
                     self::fail('Both independent manual recording contenders must become ready.');
@@ -413,7 +413,7 @@ CHILD;
                     'command' => $winner->command, 'parameters' => $winner->parametersJson(), 'origin' => $winner->origin->value]);
             $this->second->executeStatement('DELETE FROM scheduled_jobs WHERE id = :id', ['id' => $job->toString()]);
             $this->second->commit();
-            $deadline = microtime(true) + 3;
+            $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
             while (proc_get_status($process)['running']) {
                 if (microtime(true) > $deadline) {
                     self::fail('Waiting retry must finish after the winning commit.');

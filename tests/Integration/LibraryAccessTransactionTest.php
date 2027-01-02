@@ -148,7 +148,7 @@ final class LibraryAccessTransactionTest extends TestCase
             $this->observer->commit();
         }
 
-        $deadline = microtime(true) + 10;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($process)['running']) {
             if (microtime(true) > $deadline) {
                 proc_terminate($process, 9);

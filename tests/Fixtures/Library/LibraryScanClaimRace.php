@@ -85,7 +85,7 @@ final class LibraryScanClaimRace
      */
     public static function finish(array $child, ?Connection $observer = null): array
     {
-        $deadline = microtime(true) + 10;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($child['process'])['running']) {
             if (microtime(true) > $deadline) {
                 try {

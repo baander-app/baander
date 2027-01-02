@@ -18,6 +18,7 @@ use App\Library\Infrastructure\Filesystem\MediaFileGuard;
 use App\Library\Infrastructure\LibraryDiscBackups;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscTitle;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Transcode\Application\Port\VideoProbePortInterface;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use Doctrine\DBAL\Connection;
@@ -92,7 +93,7 @@ final class DiscJudgingRace
      */
     public static function awaitRowLockWait(Connection $observer, array $child): string
     {
-        $deadline = microtime(true) + 10;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         do {
             $observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             $table = $observer->fetchOne(

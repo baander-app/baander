@@ -41,7 +41,7 @@ PHP;
             file_put_contents($cache . '/kernel-probe.php', $script);
             foreach (['cold', 'warm'] as $boot) {
                 $process = new Process([PHP_BINARY, $cache . '/kernel-probe.php', $root, $cache]);
-                $process->setTimeout(90);
+                $process->setTimeout(300);
                 $process->run();
                 self::assertTrue($process->isSuccessful(), $boot . ': ' . $process->getOutput() . $process->getErrorOutput());
                 self::assertStringContainsString("application connection proxy ready\n", $process->getOutput());

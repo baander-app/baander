@@ -431,7 +431,7 @@ final class AccountDeletionTranscodeLockTest extends TestCase
      */
     private function finish(array $child): array
     {
-        $deadline = microtime(true) + 15;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($child['process'])['running']) {
             if (microtime(true) > $deadline) {
                 proc_terminate($child['process'], 9);

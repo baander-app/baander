@@ -9,6 +9,7 @@ use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\MovieIdentityRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -166,7 +167,7 @@ final class VideoDeleteImportRaceTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitVideoDelete(array $child): void
     {
-        $deadline = microtime(true) + 10;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         do {
             $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             if ($this->observer->fetchOne(

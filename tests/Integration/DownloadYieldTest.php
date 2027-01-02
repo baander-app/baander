@@ -47,6 +47,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionClient;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Shared\Infrastructure\Worker\NativeMediaCommand;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
@@ -670,7 +671,7 @@ final class DownloadYieldTest extends TestCase
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->directory . '/daemon.log', 'a'], 2 => ['file', $this->directory . '/daemon.log', 'a']], $pipes, null, $environment);
         self::assertIsResource($daemon);
         $this->daemon = $daemon;
-        $deadline = microtime(true) + 2;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (!file_exists($this->directory . '/native.sock') && microtime(true) < $deadline && proc_get_status($daemon)['running']) {
             usleep(10_000);
         }

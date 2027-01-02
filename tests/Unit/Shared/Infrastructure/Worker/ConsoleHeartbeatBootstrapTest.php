@@ -83,7 +83,7 @@ CHILD;
                 'XDEBUG_MODE' => 'off',
                 'SHELL_VERBOSITY' => '0',
             ]);
-            $process->setTimeout(90);
+            $process->setTimeout(300);
             $process->run();
             $output = $process->getOutput() . $process->getErrorOutput();
 

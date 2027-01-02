@@ -158,9 +158,11 @@ final class PgroongaCleanupScanner
         $pendingFunctionDepth = null;
         $pendingArrowDepths = [];
         foreach ($tokens as $i => $token) {
-            $closes = in_array($token->text, [')', ']', '}'], true);
+            // The text between two variables in a string can be a single bracket, comma or semicolon.
+            $text = $token->is(T_ENCAPSED_AND_WHITESPACE) ? '' : $token->text;
+            $closes = in_array($text, [')', ']', '}'], true);
             // An arrow function's expression ends at a `,` or `;` at its own depth, or with the bracket around it.
-            if ($closes || $token->text === ',' || $token->text === ';') {
+            if ($closes || $text === ',' || $text === ';') {
                 while ($open !== [] && array_last($open)['arrow'] && array_last($open)['depth'] === $depth) {
                     array_pop($open);
                 }
@@ -176,17 +178,17 @@ final class PgroongaCleanupScanner
                 $pendingFunctionDepth = $depth;
             } elseif ($token->is(T_FN)) {
                 $pendingArrowDepths[] = $depth;
-            } elseif ($token->text === ';' && $pendingFunctionDepth === $depth) {
+            } elseif ($text === ';' && $pendingFunctionDepth === $depth) {
                 // An abstract or interface method, or `use function`.
                 $pendingFunctionDepth = null;
             } elseif ($token->is(T_DOUBLE_ARROW) && $pendingArrowDepths !== [] && array_last($pendingArrowDepths) === $depth) {
                 array_pop($pendingArrowDepths);
                 $open[] = ['id' => ++$lastId, 'depth' => $depth, 'arrow' => true];
-            } elseif ($token->text === '{' && $pendingFunctionDepth === $depth) {
+            } elseif ($text === '{' && $pendingFunctionDepth === $depth) {
                 $pendingFunctionDepth = null;
                 $open[] = ['id' => ++$lastId, 'depth' => $depth, 'arrow' => false];
             }
-            if (in_array($token->text, ['(', '[', '{', '${', '#['], true)) {
+            if (in_array($text, ['(', '[', '{', '${', '#['], true)) {
                 ++$depth;
             }
         }

@@ -123,7 +123,7 @@ describe('messages about new episodes of a show', () => {
     choice = aChoice({ notify: true })
     await act(async () => client.invalidateQueries())
 
-    expect(control).toBeChecked()
+    await waitFor(() => expect(control).toBeChecked())
   })
 
   it('stay as they are when the answer about the order is the older one', async () => {

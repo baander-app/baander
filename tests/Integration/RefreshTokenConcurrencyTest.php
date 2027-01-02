@@ -627,7 +627,7 @@ final class RefreshTokenConcurrencyTest extends TestCase
      */
     private function awaitFlag(array $child, string $directory, string $flag): void
     {
-        $deadline = microtime(true) + 20;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (!IssuanceFaults::isSet($directory, $flag)) {
             if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
                 rewind($child['output']);

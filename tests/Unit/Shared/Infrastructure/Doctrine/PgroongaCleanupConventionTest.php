@@ -118,6 +118,7 @@ final class PgroongaCleanupConventionTest extends TestCase
         yield 'method' => ["final class Probe\n{\n    public function test(\$c): void\n    {\n        PgroongaLeftovers::clear(\$c);\n        \$c->executeStatement('ANALYZE songs');\n    }\n}"];
         yield 'closure' => ["\$test = static function (\$c): void {\n    PgroongaLeftovers::clear(\$c);\n    \$c->executeStatement('ANALYZE songs');\n};"];
         yield 'code outside any function' => ["PgroongaLeftovers::clear(\$connection);\n\$connection->executeStatement('ANALYZE songs');"];
+        yield 'a string with a bracket of its own' => ["function probe(\$c): void\n{\n    PgroongaLeftovers::clear(\$c);\n    \$c->executeStatement(\"INSERT INTO songs VALUES ({\$c->id()})\");\n    \$c->executeStatement('ANALYZE songs');\n}"];
     }
 
     #[DataProvider('clearedCleanups')]

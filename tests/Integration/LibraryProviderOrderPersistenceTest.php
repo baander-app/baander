@@ -9,6 +9,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\LibraryProviderOrderRepositor
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
@@ -161,7 +162,7 @@ final class LibraryProviderOrderPersistenceTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitLockWait(array $child): void
     {
-        $deadline = microtime(true) + 10;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         do {
             $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             if ($this->observer->fetchOne(

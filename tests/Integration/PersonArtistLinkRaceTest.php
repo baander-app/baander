@@ -118,7 +118,7 @@ final class PersonArtistLinkRaceTest extends TestCase
         $child = ['process' => $process, 'output' => $output, 'application' => $application];
         $this->children[] = $child;
         // The time in which the child boots its kernel is no time of waiting for a lock.
-        $deadline = microtime(true) + 60;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while ($this->observer->fetchOne('SELECT 1 FROM pg_stat_activity WHERE application_name = ?', [$application]) === false
             && proc_get_status($process)['running'] && microtime(true) < $deadline) {
             usleep(5000);

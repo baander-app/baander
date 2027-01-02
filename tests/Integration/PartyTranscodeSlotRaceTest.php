@@ -8,6 +8,7 @@ use App\Party\Application\DTO\PartyPlaybackGrant;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Party\PartySlotRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
@@ -140,7 +141,7 @@ final class PartyTranscodeSlotRaceTest extends TestCase
     /** @param resource $process */
     private function awaitAdvisoryWait(string $application, $process): void
     {
-        $deadline = microtime(true) + 8;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (microtime(true) < $deadline && proc_get_status($process)['running']) {
             $waiting = (int) $this->observer->fetchOne(
                 "SELECT count(*) FROM pg_stat_activity WHERE application_name = :name AND wait_event_type = 'Lock' AND wait_event = 'advisory'",

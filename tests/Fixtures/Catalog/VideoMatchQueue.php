@@ -11,6 +11,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\VideoMatchStateRepository;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use RuntimeException;
@@ -90,7 +91,7 @@ final class VideoMatchQueue
     /** @param array{process: resource, output: resource, application: string} $child */
     public function awaitRowWait(array $child): void
     {
-        $deadline = microtime(true) + 10;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         do {
             $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             if ($this->observer->fetchOne(

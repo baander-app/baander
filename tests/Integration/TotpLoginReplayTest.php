@@ -427,7 +427,7 @@ final class TotpLoginReplayTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitFlag(array $child, string $directory): void
     {
-        $deadline = microtime(true) + 20;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (!IssuanceFaults::isSet($directory, IssuanceFaults::SIGN_BLOCKED)) {
             if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
                 rewind($child['output']);

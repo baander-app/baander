@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Catalog;
 
 use App\Catalog\Domain\ValueObject\AlbumMatchState;
 use App\Catalog\Infrastructure\Doctrine\Repository\AlbumMatchStateRepository;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -59,7 +60,7 @@ final class AlbumMatchClaimRace
      */
     public static function awaitRowWait(Connection $observer, array $child): void
     {
-        $deadline = microtime(true) + 5;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         do {
             $observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             if ($observer->fetchOne(

@@ -20,6 +20,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Fixtures\Shared\CollectedAdministratorActions;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
@@ -348,7 +349,7 @@ final class PersonIdentityPersistenceTest extends TestCase
         try {
             $pid = (int) fgets($pipes[1]);
             self::assertGreaterThan(0, $pid);
-            $deadline = microtime(true) + 10;
+            $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
             do {
                 $waiting = $this->connection->fetchOne(
                     "SELECT 1 FROM pg_locks WHERE pid = :pid AND locktype = 'advisory' AND NOT granted LIMIT 1",

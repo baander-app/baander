@@ -10,6 +10,7 @@ use App\Catalog\Application\Port\IdentifiedArtist;
 use App\Catalog\Infrastructure\Doctrine\ImportIdentity\ArtistIdentityResolver;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
@@ -127,7 +128,7 @@ final class ArtistImportIdentityRace
     /** @param array{process: resource, output: resource, application: string} $child */
     public static function awaitAdvisoryLockWait(Connection $observer, array $child): void
     {
-        $deadline = microtime(true) + 5;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         do {
             $observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             if ($observer->fetchOne(
@@ -152,7 +153,7 @@ final class ArtistImportIdentityRace
      */
     public static function finish(array $child, ?Connection $observer = null): array
     {
-        $deadline = microtime(true) + 15;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (proc_get_status($child['process'])['running']) {
             if (microtime(true) > $deadline) {
                 try {

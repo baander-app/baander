@@ -17,6 +17,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Fixtures\Transcode\CopyStartRace;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\CommandHandler\CreateTranscodeSessionHandler;
@@ -1196,7 +1197,7 @@ PHP;
     /** @param resource $process */
     private function awaitAdvisoryWait(Connection $observer, string $application, $process): void
     {
-        $deadline = microtime(true) + 8;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (microtime(true) < $deadline && proc_get_status($process)['running']) {
             $waiting = (int) $observer->fetchOne("SELECT count(*) FROM pg_stat_activity WHERE application_name = :name AND wait_event_type = 'Lock' AND wait_event = 'advisory'", ['name' => $application]);
             if ($waiting === 1) {
