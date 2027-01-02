@@ -51,6 +51,7 @@ These jobs have checkpoints:
 | `BatchExtractCoversCommand` | The admin cover extraction or [app:album:extract-covers](app-album-extract-covers.md) | Its next page of 500 albums |
 | `ScanLibraryCommand` | A library scan from the admin panel, one job per library with **Scan all**, or [app:library:scan](app-library-scan.md) | Its next directory (an album or a movie folder) |
 | `RecognizePagesMessage` | The recognition of scanned magazine pages, one job per page, or [app:reading:recognize](app-reading-recognize.md) | Its page. The round ends with it |
+| `FindLanguagesMessage` | The search for the [languages](../media/reading.md#languages) of titles, one job per title | Its title. The round ends with it |
 | `PurgeEndedPartiesCommand` | The daily purge of ended parties, or [app:party:purge](app-party-purge.md) | Its next batch of 100 parties |
 | `PurgeDownloadsCommand` | The purge of download files every 15 minutes, or [app:download:purge](app-download-purge.md) | Its next batch of 100 downloads or directories |
 

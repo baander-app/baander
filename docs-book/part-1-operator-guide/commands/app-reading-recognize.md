@@ -23,7 +23,7 @@ make exec cmd="php bin/console app:reading:recognize --status"
 
 ## Details
 
-You seldom need the command. A round starts after each import and every hour while the setting `reading.recognize_text` is on. The command starts one also while it is off, and that round runs to its end.
+You seldom need the command. A round starts after each import and every hour while the setting `reading.recognize_text` is on. The command starts one also while it is off, and that round runs to its end. When a round that looked at pages ends, the search for the [languages](../media/reading.md#languages) of titles begins.
 
 The command queues the round and returns. The workers read a page in each step and let other work pass in between, so a round of many issues takes hours. One round runs at a time: while one does, or when no issue waits, the command starts nothing.
 

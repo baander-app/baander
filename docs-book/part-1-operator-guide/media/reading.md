@@ -150,13 +150,26 @@ A page that takes longer than two minutes, or more memory than Bånder allows, i
 
 To switch it off, turn off **Recognize text on scanned pages** in the admin settings, or set `reading.recognize_text` with [app:settings:set](../commands/app-settings.md). Words that were recognized before stay. [app:reading:recognize](../commands/app-reading-recognize.md) shows how many issues wait, and starts a round also while the setting is off.
 
+## Languages
+
+A screen reader needs the language of a page to read it aloud. Bånder finds the language of a title in the words of up to 60 pages of its newest issues, and the web app announces the pages and the finds of a search in it. This needs no action: the search starts after an import, after scanned pages were recognized, and every hour, also while the recognition is switched off.
+
+- **Found by their words:** Danish, Dutch, English, Finnish, French, German, Italian, Norwegian, Polish, Portuguese, Russian, Spanish and Swedish.
+- **Found by their letters:** Greek, Hebrew, Japanese, Korean and Thai.
+- **No clear answer:** a title with few words, or with as much text in one language as in another, has no language. It is looked at again when an issue comes or more of its pages are recognized.
+- **Other languages:** a magazine in a language that is not in these lists usually gets none. Five are taken for a neighbour: Afrikaans for Dutch, Bulgarian and Macedonian for Russian, Catalan for Spanish and Galician for Portuguese. Set the language of such a title by hand.
+
+A comic has no words on its pages and gets no language. Books have the language that their files name.
+
+Administrators set the language with **Correct title** in the web app or with [app:reading:publication:rename](../commands/app-reading-publication-rename.md), also one that Bånder cannot find. No scan changes it then. **Let the server find it** gives the title back, and the server reads its pages again.
+
 ## Corrections
 
 Administrators correct titles and issues in the web app, in the desktop app or at the console. A correction changes Bånder's catalog and not the file, and it stays when the library is scanned again or the file gets another name.
 
 | Correction | Command |
 |------------|---------|
-| Rename a title, or set the direction it is read in | [app:reading:publication:rename](../commands/app-reading-publication-rename.md) |
+| Rename a title, or set the direction it is read in or its language | [app:reading:publication:rename](../commands/app-reading-publication-rename.md) |
 | Set the date, week, number, year or story of an issue | [app:reading:issue:correct](../commands/app-reading-issue-correct.md) |
 | Move an issue to another title of the library | [app:reading:issue:move](../commands/app-reading-issue-move.md) |
 | Join two issues that are copies of one | [app:reading:issue:join](../commands/app-reading-issue-join.md) |

@@ -6,7 +6,7 @@ The Reading context keeps magazines, newspapers and other PDF files, and comics:
 
 | Model | Purpose |
 |-------|---------|
-| `Publication` | A title of a library. Its `titleKey` says which file names belong to it. A rename locks the title and leaves the key alone. `rightToLeft` is the direction it is read in, with a lock of its own |
+| `Publication` | A title of a library. Its `titleKey` says which file names belong to it. A rename locks the title and leaves the key alone. `rightToLeft` is the direction it is read in, with a lock of its own. Its [language](#languages) is not part of the aggregate |
 | `Issue` | One number of a publication, with its `IssueKind` and its `IssueDesignation`. A correction locks the designation, a move locks the publication. The kind never changes |
 | `IssueCopy` | A file that holds an issue, with what the import found in it (`IssueContents`) |
 | `PageMark` | A member's bookmark of a page, or highlight of a `Passage` on it, with an optional note |
@@ -111,11 +111,28 @@ A page without text in its file gets the words that Transcode [recognizes](trans
 - **What waits:** pages of magazines, never those of a comic. [`PageRecognitionStore`](../../../src/Reading/Infrastructure/Doctrine/PageRecognitionStore.php) looks for the first page without a row in `issue_page_texts` behind the last page it looked at, in the best copy of the newest issue that has one. `issue_copy_recognitions` holds that page number for each copy. A turn looks into the issue of the turn before it first, because the newest issue is found by comparing all of them. A page of photos moves it on without leaving a text, so it is looked at once.
 - **Failures:** a damaged page counts as looked at. A page that runs out of time or memory, or on whose picture Tesseract fails, lets its copy wait a day and is passed over after three attempts, because the server may have been busy or broken. A fault of the server lets the copy wait a day too. Five of these in a row end the round. A file that is away or has changed waits a day and does not count, so that a folder that is not mounted holds up no other library. A server that cannot confine Tesseract ends it at once and records nothing.
 - **Changed files:** [`PageRecognition`](../../../src/Reading/Application/Service/PageRecognition.php) reads a page by the path of its file, where another file can stand by then. It compares size and modification time with the last scan before and after, and stores the words only while the file index and the copy still name the same contents for the path.
-- **The copy:** `has_text` speaks of the file alone, because a text layer has to win the choice of the [best copy](#the-best-copy). `has_recognized_text` is set with the first recognized word. The `hasText` of an issue is true for either, and as the column is captured for live updates, an open reader learns of it. Later pages send nothing; a client asks again for a page that had no words.
+- **The copy:** every page with words moves `updated_at` of the copy, by which the search for [languages](#languages) knows that words have come. `has_text` speaks of the file alone, because a text layer has to win the choice of the [best copy](#the-best-copy). `has_recognized_text` is set with the first recognized word. The `hasText` of an issue is true for either, and as the column is captured for live updates, an open reader learns of it. Later pages send nothing; a client asks again for a page that had no words.
 
 The write takes the library's lock, the row of the file index and then the copy `FOR NO KEY UPDATE`, as an import does. `PublicationRepository::replaceText()` removes recognized words, the page number and the flag together with the text of the former contents. `PageRecognitionRaceTest` lets an import replace the file while words of it are about to be stored.
 
 On 31 December 2026 a worker went through 18 magazines beside test runs that kept the computer busy: 526 pages in 48 minutes, 4.5 seconds for a page on average and 55 at most. 486 of them had words, 339 a page, which take 7 KB each. No page reached a limit.
+
+## Languages
+
+`publications` holds the `language` of a title as a code of two letters, `language_locked` for one that an administrator set, and `language_read_at`, the last change of an issue or a file whose words have been counted. [`PublicationLanguageStore`](../../../src/Reading/Infrastructure/Doctrine/PublicationLanguageStore.php) alone writes the three. `PublicationRepository::save()` leaves them out, because an import saves a title that it read a while ago and would write an old language back.
+
+[`TextLanguage`](../../../src/Reading/Domain/Service/TextLanguage.php) gives an answer only when it is clear. Greek, Hebrew, Japanese, Korean and Thai are told by their letters, of which a text needs at least 1,000, and 1.5 times as many as it has others. The other languages are told by the lists of [`FrequentWords`](../../../src/Reading/Domain/Service/FrequentWords.php):
+
+- At least 200 words of the text are on the list of the language, and at least 15 percent of all words.
+- Against each other language it has 1.5 times as many of the words that are on only one of the two lists. Danish and Norwegian share most of their frequent words and differ in `af` and `av`, `mig` and `meg` or `efter` and `etter`.
+
+The share keeps out languages without a list. In the translations of installed programs, the list of a language held between 18 and 45 percent of the words. The Russian list held 8 percent of the Ukrainian words, the Finnish one 6 percent of the Estonian and the Spanish one 13 percent of the Romanian. Afrikaans, Bulgarian, Catalan, Galician and Macedonian pass it, with 19 to 30 percent of the words of a neighbour, and are taken for that neighbour.
+
+[`FindLanguagesTurnHandler`](../../../src/Reading/Application/MessageHandler/FindLanguagesTurnHandler.php) works through the titles in a round of turns, as the recognition does. A turn takes one title and reads up to 60 pages of its newest issues. An import that filed a file starts a round, and so do the end of a round of recognitions, a title that was given back, and the hourly job, whatever `reading.recognize_text` says. A title waits while it has words, no language and no lock, and a file or an issue changed since `language_read_at`. An issue counts as well because one that moves to another title brings its words along.
+
+A turn reads without a lock and writes in one statement, which takes the title's row with `SKIP LOCKED`. It does not take the library's lock, so it writes beside an import. While an import or a correction is writing the title, the turn leaves it, and the next one comes after five seconds. `PublicationLanguageRaceTest` holds each of these transactions open beside the other.
+
+The API gives the `language` with every title and with the title of every issue, null while there is none. The live updates capture `language` and `language_locked`, so lists and details in an open app follow. A reader keeps the language that its issue had when it was opened, like all else of the issue.
 
 ## Reading Positions
 
@@ -174,7 +191,7 @@ Each correction is a command that a controller and a console command share, and 
 
 | Command | Effect |
 |---------|--------|
-| `RenamePublicationCommand` | Names a title and locks the name, sets its direction and locks that, or both |
+| `RenamePublicationCommand` | Names a title and locks the name, sets its direction or its language and locks that, or several of these. An empty language unlocks it and starts a round that looks for it |
 | `CorrectIssueCommand` | Sets fields of the designation and locks it; also places the issue under another title of its library |
 | `JoinIssuesCommand` | Refuses a comic and a magazine. Moves the copies, positions and marks of one issue into another and removes the emptied one. Where a member has a position in both, the later report stays and either read mark is kept; [marks](#page-marks) are all kept |
 | `SeparateIssueCopyCommand` | Makes a copy an issue of its own, of the same kind and named after its file. The last copy of an issue cannot leave it |
