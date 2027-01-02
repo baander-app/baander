@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import { render } from '../../../../../../tests/test-utils'
 import type { JobDetail } from '../../../api/job-monitor-api'
 import { JobDetailPanel } from '../JobDetailPanel'
@@ -55,5 +56,24 @@ describe('job times', () => {
     render(<JobDetailPanel jobId="job-1" onClose={vi.fn()} />)
 
     expect(screen.getByText('Duration').parentElement).toHaveTextContent('6.0s')
+  })
+})
+
+describe('the details of a job', () => {
+  it('stand at the right edge of the window, wherever the page is scrolled to', () => {
+    render(<JobDetailPanel jobId="job-1" onClose={vi.fn()} />)
+
+    const panel = screen.getByRole('dialog', { name: 'Scan library' })
+    expect(panel).toHaveStyle({ position: 'fixed' })
+    expect(panel).toHaveAttribute('data-side', 'right')
+  })
+
+  it('close with their own button', async () => {
+    const onClose = vi.fn()
+    render(<JobDetailPanel jobId="job-1" onClose={onClose} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(onClose).toHaveBeenCalledOnce()
   })
 })

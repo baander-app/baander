@@ -3,7 +3,6 @@ import { focusVisibleRing, textRole } from '@/shared/theme'
 import { useState } from 'react'
 import styled, { keyframes } from 'styled-components'
 import { toast } from 'sonner'
-import { X } from 'lucide-react'
 import { useJobDetail, useRetryJob, useCancelJob } from '../../hooks/use-job-monitor'
 import { jobNameText } from './job-name'
 import { jobTimeText } from './job-time'
@@ -11,6 +10,11 @@ import {
   Dialog,
   DialogContent,
 } from '@/shared/components/ui/dialog'
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from '@/shared/components/ui/sheet'
 
 const pulse = keyframes`
   0%, 100% { opacity: 1; }
@@ -30,52 +34,18 @@ function formatTimestamp(iso: string | null): string {
 
 // --- Styled Components ---
 
-// Override the centered DialogContent to render as a right-side slide-in drawer,
-// preserving the original JobDetailPanel layout.
-const PanelContent = styled(DialogContent)`
-  top: 0;
-  left: auto;
-  right: 0;
-  transform: none;
-  height: 100%;
-  width: 100%;
-  max-width: 32rem;
-  border-radius: 0;
-  border-left: 1px solid var(--color-border);
-  background-color: var(--color-card);
-  color: var(--color-card-foreground);
-  padding: 0;
-  gap: 0;
-  position: relative;
-  overflow-y: auto;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-`
-
-const PanelBody = styled.div`
+const PanelContent = styled(SheetContent)`
   padding: 1.5rem;
+
+  &[data-side='right'] {
+    width: 100%;
+    max-width: 32rem;
+  }
 `
 
-const Header = styled.div`
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-`
-
-const TitleGroup = styled.div`
-  min-width: 0;
-  flex: 1;
-`
-
-const Title = styled.h2`
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  ${textRole('title')}
-  color: var(--color-card-foreground);
-`
-
-const BadgeWrapper = styled.div`
-  margin-top: 0.25rem;
+const Title = styled(SheetTitle)`
+  /* Beside the button that closes. */
+  padding-inline-end: 2rem;
 `
 
 const colorMap: Record<string, { bg: string; text: string }> = {
@@ -105,29 +75,8 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
-const CloseButton = styled.button`
-  ${focusVisibleRing}
-  border: 0;
-  background-color: transparent;
-  color: var(--color-foreground);
-  margin-left: 1rem;
-  display: flex;
-  height: 2rem;
-  width: 2rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: var(--color-muted-foreground);
-  transition: background-color 0.15s, color 0.15s;
-
-  &:hover {
-    background-color: var(--color-muted);
-    color: var(--color-foreground);
-  }
-`
-
 const MetadataGrid = styled.div`
-  margin-top: 1.5rem;
+  margin-top: 0.5rem;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   column-gap: 1rem;
@@ -165,7 +114,7 @@ const TextValue = styled.span`
 `
 
 const ExceptionBox = styled.div`
-  margin-top: 1.5rem;
+  margin-top: 0.5rem;
   border-radius: 0.375rem;
   border: 1px solid var(--color-destructive);
   background-color: var(--color-muted);
@@ -189,7 +138,7 @@ const RetryButton = styled.button`
   border: 0;
   background-color: transparent;
   color: var(--color-foreground);
-  margin-top: 1.5rem;
+  margin-top: 0.5rem;
   width: 100%;
   border-radius: var(--radius-md);
   background-color: var(--color-secondary);
@@ -208,7 +157,7 @@ const CancelJobButton = styled.button`
   border: 0;
   background-color: transparent;
   color: var(--color-foreground);
-  margin-top: 1.5rem;
+  margin-top: 0.5rem;
   width: 100%;
   border-radius: var(--radius-md);
   background-color: var(--color-destructive);
@@ -298,20 +247,6 @@ const ErrorDetail = styled.p`
   color: var(--color-muted-foreground);
 `
 
-const ErrorCloseBtn = styled.button`
-  ${focusVisibleRing}
-  border: 0;
-  background-color: transparent;
-  color: var(--color-foreground);
-  margin-top: 0.75rem;
-  border-radius: var(--radius-md);
-  background-color: var(--color-secondary);
-  padding: 0.375rem 0.75rem;
-  ${textRole('body')}
-  font-weight: 500;
-  color: var(--color-secondary-foreground);
-`
-
 const NotFoundText = styled.p`
   ${textRole('body')}
   color: var(--color-muted-foreground);
@@ -326,6 +261,11 @@ function SkeletonRow() {
       <SkeletonLine style={{ height: '1rem', width: '50%' }} />
     </SkeletonContainer>
   )
+}
+
+function panelTitle(job: { name: string | null } | undefined): string {
+  if (!job) return 'Job details'
+  return job.name ? jobNameText(job.name) : 'Unnamed job'
 }
 
 export function JobDetailPanel({ jobId, onClose }: JobDetailPanelProps) {
@@ -374,47 +314,23 @@ export function JobDetailPanel({ jobId, onClose }: JobDetailPanelProps) {
 
   return (
     <>
-      <Dialog open={!!jobId} onOpenChange={(o) => !o && onClose()}>
-        <PanelContent
-          showCloseButton={false}
-          role="dialog"
-          aria-label="Job details"
-        >
-          {isPending && (
-            <PanelBody>
-              <SkeletonRow />
-            </PanelBody>
-          )}
+      <Sheet open={!!jobId} onOpenChange={(o) => !o && onClose()}>
+        <PanelContent aria-describedby={undefined}>
+          <Title>{panelTitle(job)}</Title>
+
+          {isPending && <SkeletonRow />}
 
           {isError && (
-            <PanelBody>
-              <ErrorBox>
-                <ErrorTitle>Failed to load job details</ErrorTitle>
-                <ErrorDetail>{error instanceof Error ? error.message : 'An unknown error occurred.'}</ErrorDetail>
-                <ErrorCloseBtn onClick={onClose}>Close</ErrorCloseBtn>
-              </ErrorBox>
-            </PanelBody>
+            <ErrorBox>
+              <ErrorTitle>Failed to load job details</ErrorTitle>
+              <ErrorDetail>{error instanceof Error ? error.message : 'An unknown error occurred.'}</ErrorDetail>
+            </ErrorBox>
           )}
 
-          {!isPending && !isError && !job && (
-            <PanelBody>
-              <NotFoundText>Job not found.</NotFoundText>
-              <ErrorCloseBtn onClick={onClose}>Close</ErrorCloseBtn>
-            </PanelBody>
-          )}
+          {!isPending && !isError && !job && <NotFoundText>Job not found.</NotFoundText>}
 
           {job && (
-            <PanelBody>
-              <Header>
-                <TitleGroup>
-                  <Title>{job.name ? jobNameText(job.name) : 'Unnamed Job'}</Title>
-                  <BadgeWrapper><StatusBadge status={job.status} /></BadgeWrapper>
-                </TitleGroup>
-                <CloseButton onClick={onClose} aria-label="Close panel">
-                  <X style={{ height: '1.25rem', width: '1.25rem' }} />
-                </CloseButton>
-              </Header>
-
+            <>
               <MetadataGrid>
                 <MetadataItem>
                   <MetadataLabel>Status</MetadataLabel>
@@ -490,10 +406,10 @@ export function JobDetailPanel({ jobId, onClose }: JobDetailPanelProps) {
                   {cancelMutation.isPending ? 'Cancelling...' : 'Cancel Job'}
                 </CancelJobButton>
               )}
-            </PanelBody>
+            </>
           )}
         </PanelContent>
-      </Dialog>
+      </Sheet>
 
       <Dialog open={!!confirmAction} onOpenChange={(o) => !o && setConfirmAction(null)}>
         <DialogContent>
