@@ -13,6 +13,7 @@ import {
   TooltipTrigger,
 } from '@/shared/components/ui/tooltip'
 import type { AlbumSummary } from '../types'
+import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
@@ -54,6 +55,8 @@ const YearRow = styled.div`
   display: flex;
   align-items: flex-start;
   gap: 1rem;
+  /* The decade cuts off what lies in the margin of the page, where the arrow of the row stands. */
+  padding-right: var(--space-lg);
 `
 
 const YearLabel = styled.span`
@@ -65,11 +68,8 @@ const YearLabel = styled.span`
   color: var(--color-foreground);
 `
 
-const AlbumStrip = styled.div`
-  display: flex;
+const AlbumStrip = styled(HorizontalScrollRow)`
   gap: 0.5rem;
-  overflow-x: auto;
-  padding-bottom: 0.5rem;
 `
 
 interface TimelineYearProps {

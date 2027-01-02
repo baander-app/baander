@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import styled from 'styled-components'
+import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { Button } from '@/shared/components/ui/button'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import type { VideoExtraResource } from '@/shared/api-client/gen/endpoints'
@@ -20,14 +21,11 @@ const Heading = styled.h2`
   ${textRole('title')}
 `
 
-const Scroll = styled.div`
-  overflow-x: auto;
-  padding: 0.25rem;
-`
-
 const Shelf = styled.ul`
   position: relative;
   display: flex;
+  flex: none;
+  width: 100%;
   gap: var(--space-md);
   padding: 0;
   list-style: none;
@@ -159,7 +157,7 @@ export function ExtrasRow({ extras, onPlay }: ExtrasRowProps) {
   return (
     <Section aria-label="Extras">
       <Heading>Extras</Heading>
-      <Scroll
+      <HorizontalScrollRow
         ref={scrollRef}
         role={virtual ? 'group' : undefined}
         tabIndex={virtual ? 0 : undefined}
@@ -181,7 +179,7 @@ export function ExtrasRow({ extras, onPlay }: ExtrasRowProps) {
             {extras.map(extra => <Extra key={extra.placementPublicId}>{itemContent(extra)}</Extra>)}
           </Shelf>
         )}
-      </Scroll>
+      </HorizontalScrollRow>
     </Section>
   )
 }

@@ -699,6 +699,11 @@ mixins `touchSize` and `touchLine` from `@/shared/theme` do it; the second one m
 - Grid item: aspect-ratio `1/1` for album art cards.
 - Hover on list row: reveal inline action (play button replacing index number).
 - Hover on grid card: no visible change — content is the affordance.
+- A row of cards that goes on beyond its edge has an arrow in the web app on each side that hides something, as long as
+  a mouse is over it. It is a chevron, because no word fits there, 20 by 64px in the margin of the page, in the middle
+  of the row's height, so that it lies on no card. It moves the row by 85 % of its width, and with reduced motion
+  without a movement. Keys and fingers scroll the row as they are used to: a finger sees no arrow, and the Tab key and a
+  screen reader pass it over.
 - On a TV a tile is a picture with the name below it, without a card behind them. A cover or a photo is square, a poster
   2:3. A film or an episode that somebody is in the middle of has a wide still, as high as a cover, with the title, the
   episode and the position below. A title has two lines where it needs them. An item without a picture keeps the

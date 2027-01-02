@@ -2,6 +2,7 @@ import styled, { css } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Music, UserRound } from 'lucide-react'
 import { useSelectionStore } from '../stores/selection-store'
+import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import type { Recommendation, RecommendationCluster } from '../types/recommendation'
 import { focusVisibleRing, noTextSelection, textRole } from '@/shared/theme'
@@ -84,11 +85,8 @@ const SectionTitle = styled.h3`
   color: var(--color-foreground);
 `
 
-const RecStrip = styled.div`
-  display: flex;
+const RecStrip = styled(HorizontalScrollRow)`
   gap: 1rem;
-  overflow-x: auto;
-  padding-bottom: 0.5rem;
 `
 
 interface RecommendationClusterProps {

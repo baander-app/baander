@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { box, leaveFixture, PHONE, reachFixture, share, slider, wordsInSight } from './book-page'
 import { BOOK_ID, serveSampleBooks } from './sample-library'
 
@@ -45,6 +45,48 @@ test('gives the focus back to the card of a book that is closed, and names the o
   await expect(slider(page)).toBeAttached()
   await page.goBack()
   await expect(card).toBeFocused()
+})
+
+/** The row of authors, which goes on beyond the edge of a narrow window. */
+async function openAuthors(page: Page) {
+  await page.setViewportSize(PHONE)
+  await serveSampleBooks(page)
+  await page.goto('/reading/books')
+  const shelf = page.getByRole('region', { name: 'Authors' })
+  const cards = shelf.getByRole('article')
+  await expect(cards).toHaveCount(5)
+
+  return { cards, arrows: shelf.locator('[data-arrow]'), row: cards.first().locator('xpath=ancestor::*[2]') }
+}
+
+test('has an arrow for a mouse on each side of a row that hides something, in the margin of the page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { cards, arrows, row } = await openAuthors(page)
+  await expect(arrows).toHaveCount(0)
+  await cards.first().hover()
+  await expect(arrows).toHaveCount(1)
+  const scrolled = () => row.evaluate(({ scrollLeft, clientWidth }) => ({ scrollLeft, clientWidth }))
+  const { x, width } = await box(row)
+  const right = await box(arrows)
+  expect(right.x).toBeGreaterThanOrEqual(x + width)
+  expect(right.x + right.width).toBeLessThanOrEqual(PHONE.width)
+
+  await arrows.click()
+  const { scrollLeft, clientWidth } = await scrolled()
+  expect(Math.abs(scrollLeft - clientWidth * 0.85)).toBeLessThan(1.5)
+  await expect(arrows).toHaveCount(2)
+  const left = await box(arrows.first())
+  expect(left.x).toBeGreaterThanOrEqual(0)
+  expect(left.x + left.width).toBeLessThanOrEqual(x)
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+  expect(await page.getByRole('main').locator(':scope > div').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+
+  await arrows.last().click()
+  await cards.last().hover()
+  await expect(arrows).toHaveCount(1)
+  await expect(arrows).toHaveAttribute('data-arrow', 'left')
+  await page.getByRole('heading', { name: 'Books', exact: true }).hover()
+  await expect(arrows).toHaveCount(0)
 })
 
 test('has the chapters of a book as one stop of the Tab key, with arrows inside', async ({ page }) => {
@@ -109,6 +151,14 @@ for (const address of ['/reading/books', '/reading', '/reading/books/authors', '
 
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
+
+  test('has no arrow beside a row that goes on', async ({ page }) => {
+    const { cards, arrows } = await openAuthors(page)
+    const { x, y, width } = await box(cards.first())
+    // Between two cards, where nothing opens.
+    await page.touchscreen.tap(x + width + 6, y + 40)
+    await expect(arrows).toHaveCount(0)
+  })
 
   test('has room for a finger on the buttons of all books and of one book', async ({ page }) => {
     await serveSampleBooks(page, { place: { section: 3, character: 0 } })
