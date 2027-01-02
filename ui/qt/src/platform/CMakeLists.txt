@@ -13,7 +13,8 @@ target_include_directories(platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(platform PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Widgets PRIVATE core)
 
 if(APPLE)
-    set_source_files_properties(media_controls_mac.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    # AppKit includes headers of Apple's SDK that add values of two enumerations, which C++26 forbids.
+    set_source_files_properties(media_controls_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-std=gnu++23")
     target_sources(platform PRIVATE media_controls_mac.mm)
     target_link_libraries(platform PRIVATE "-framework AppKit" "-framework MediaPlayer" "-framework IOKit"
         "-framework CoreFoundation")

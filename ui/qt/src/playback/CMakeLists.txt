@@ -32,6 +32,8 @@ target_include_directories(playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(playback PUBLIC core Qt6::Core Qt6::Network)
 if(APPLE)
     target_sources(playback PRIVATE display_mode_controller_mac.cpp)
+    # CoreVideo includes headers of Apple's SDK that add values of two enumerations, which C++26 forbids.
+    set_source_files_properties(display_mode_controller_mac.cpp PROPERTIES COMPILE_OPTIONS -std=gnu++23)
     target_link_libraries(playback PRIVATE "-framework CoreGraphics" "-framework CoreFoundation" "-framework CoreVideo")
 endif()
 if(WIN32)
