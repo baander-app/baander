@@ -97,6 +97,10 @@ def require(condition: bool, message: str) -> None:
         fail(message)
 
 
+# As in build-qt-media-native.py.
+MACOS_MINIMUM = (15, 0)
+
+
 def host_platform() -> str:
     if sys.platform == "darwin":
         return "macos"
@@ -421,13 +425,17 @@ def check_linux_linkage(prefix: Path, found: dict[str, object]) -> None:
                             f"{Path(path).name} has an absolute or stale rpath {entry}")
 
 
+def macos_minimum(load_commands: str) -> tuple[int, ...]:
+    """The oldest macOS of `otool -l`, from LC_BUILD_VERSION or the older LC_VERSION_MIN_MACOSX."""
+    match = re.search(r"cmd LC_BUILD_VERSION\n(?:.*\n)*?\s*minos (\S+)", load_commands) \
+        or re.search(r"cmd LC_VERSION_MIN_MACOSX\n(?:.*\n)*?\s*version (\S+)", load_commands)
+    require(match is not None, "a library names no minimum macOS")
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
 def check_macos_linkage(prefix: Path, found: dict[str, object]) -> None:
-    names = ["mpv", "avcodec", "avfilter", "avformat", "avutil", "swresample"]
-    if found.get("placebo"):
-        names.append("placebo")
-    names += ["ffmpeg", "ffprobe"]
-    for name in names:
-        target = Path(found[name])
+    libraries = sorted(path for path in (prefix / "lib").glob("*.dylib") if not path.is_symlink())
+    for target in [*libraries, Path(found["ffmpeg"]), Path(found["ffprobe"])]:
         linked = run(["otool", "-L", str(target)])
         require(linked.returncode == 0, f"otool -L failed for {target.name}: {linked.stdout}")
         lines = [line.strip() for line in linked.stdout.splitlines() if line.strip()]
@@ -455,6 +463,9 @@ def check_macos_linkage(prefix: Path, found: dict[str, object]) -> None:
                 require(id_lines[0].startswith(("@rpath/", "@loader_path/")),
                         f"{target.name} has a non-relocatable install name: {id_lines[0]}")
         rpaths = run(["otool", "-l", str(target)]).stdout
+        minimum = macos_minimum(rpaths)
+        require(minimum <= MACOS_MINIMUM,
+                f"{target.name} needs macOS {'.'.join(map(str, minimum))}, and the client runs from {'.'.join(map(str, MACOS_MINIMUM))} on")
         rpath_values = re.findall(r"cmd LC_RPATH.*?\n(?:.*\n)*?\s*path (.+?) \(offset", rpaths)
         for rpath in rpath_values:
             require(rpath.startswith(("@loader_path", "@executable_path", "@rpath")),
