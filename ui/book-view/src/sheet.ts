@@ -1,11 +1,15 @@
-import type { BookSection, Look } from './messages.ts'
+import type { Box, BookSection, Look, Wording } from './messages.ts'
 import type { Point, Size } from './geometry.ts'
 import { Ink, type Marks, type Selected } from './ink.ts'
 import type { Link } from './links.ts'
-import type { PageRoom } from './look.ts'
-import { SectionDocument } from './section-document.ts'
+import type { PageKind, PageRoom } from './look.ts'
+import { Notices, type Notice } from './notices.ts'
+import { SectionDocument, type MissingPicture } from './section-document.ts'
+import type { SectionPicture } from './section-pictures.ts'
 
-/** How long a section waits for its pictures before it shows its text without them. */
+/** A wait below this is over before anybody has read about it. */
+const WAIT_IS_NAMED_AFTER_MS = 1000
+/** How long a text waits for its pictures, which move it when they come. */
 const PICTURES_WAIT_MS = 2000
 const LOOK_AGAIN_MS = 250
 /** How long a frame may stay empty, and how long a section may take that has begun. */
@@ -16,6 +20,7 @@ const GIVE_UP_MS = 45_000
 export interface SheetBook {
   readonly language: string | null
   readonly rightToLeft: boolean
+  readonly wording: Wording
 }
 
 export interface SheetEvents {
@@ -23,6 +28,8 @@ export interface SheetEvents {
   readonly onChange: (sheet: Sheet) => void
   /** A link was pressed in the frame itself, as a screen reader does it. */
   readonly onPress: (sheet: Sheet, link: Link) => void
+  /** Somebody asks for a picture again that has failed. */
+  readonly onRetry: (sheet: Sheet, picture: SectionPicture) => void
 }
 
 /** A section in a frame that runs nothing, with its paper and marks above it. */
@@ -38,24 +45,29 @@ export class Sheet {
   laidFor: string | null = null
   private readonly frame = document.createElement('iframe')
   private readonly ink = new Ink()
+  readonly notices = new Notices()
+  /** Stands in the place of the picture that the section is, while that is on its way. */
+  private readonly cover = document.createElement('img')
   private readonly events: SheetEvents
-  private readonly language: string | null
-  private readonly rightToLeft: boolean
+  private readonly book: SheetBook
   private readonly begun = performance.now()
   private looking: ReturnType<typeof setInterval> | undefined
-  /** The pictures that have come so far, while others are still on their way. */
-  private pictures = 0
+  /** Whether the browser has everything that it asked for with the section. */
+  private isLoaded = false
+  /** What the last layout was made for, and where the text or the picture stands in it. */
+  private laid: { readonly look: Look; readonly place: Box } | null = null
   private awaitsFonts = false
   private scrolled: Point = { x: 0, y: 0 }
 
   constructor(section: BookSection, files: string, title: string, book: SheetBook, events: SheetEvents) {
     this.section = section
     this.events = events
-    this.language = book.language
-    this.rightToLeft = book.rightToLeft
+    this.book = book
     Object.assign(this.element.style, { position: 'absolute', overflow: 'hidden', isolation: 'isolate' })
     this.element.dataset.section = String(section.number)
-    this.element.append(this.frame, ...this.ink.layers)
+    this.element.append(this.frame, this.notices.layer, this.cover, ...this.ink.layers)
+    this.cover.alt = ''
+    Object.assign(this.cover.style, { position: 'absolute', display: 'none', objectFit: 'contain', pointerEvents: 'none' })
     Object.assign(this.frame.style, {
       position: 'absolute',
       left: '0',
@@ -69,10 +81,10 @@ export class Sheet {
     this.frame.title = title
     this.frame.tabIndex = -1
     this.frame.addEventListener('load', () => {
-      this.stopLooking()
+      this.isLoaded = true
       this.onLoad()
     }, { once: true })
-    this.looking = setInterval(() => this.lookAfter(), LOOK_AGAIN_MS)
+    this.keepLooking()
     this.frame.src = `${files}${section.number}.xhtml`
   }
 
@@ -89,31 +101,40 @@ export class Sheet {
    */
   private lookAfter(): void {
     if (!this.element.isConnected) return
-    if (this.state === 'ready') return this.lookForPictures()
+    if (this.state === 'ready') return this.lookAtPictures()
     const passed = performance.now() - this.begun
     const { contentDocument: inside } = this.frame
     const hasBegun = inside !== null && inside.URL !== 'about:blank'
     if (inside === null || passed > (hasBegun ? GIVE_UP_MS : NO_ANSWER_MS)) return this.fail()
     // The text and the styles are there, and the pictures are still on their way.
     const { page } = this
-    const isReadable = passed > PICTURES_WAIT_MS && page && page.readyState !== 'loading'
+    const isReadable = passed > (this.isText ? PICTURES_WAIT_MS : WAIT_IS_NAMED_AFTER_MS) && page && page.readyState !== 'loading'
       && [...page.querySelectorAll('link')].every(link => link.sheet !== null)
-    if (!isReadable) return
-    this.pictures = this.countPictures(page)
-    this.onLoad()
+    if (isReadable) this.onLoad()
+    else this.sayWhatIsMissing()
+  }
+
+  /** Pictures move the words that flow around them, and no others. */
+  private get isText(): boolean {
+    return this.section.fixedSize === null && this.section.length > 1
+  }
+
+  /** What the section asks of its page. One that is a single character is a picture, as far as is known before it is there. */
+  get kind(): PageKind {
+    return this.content?.kind ?? (this.section.length === 1 ? 'plate' : 'text')
   }
 
   /** Each picture that comes later moves the text below it. */
-  private lookForPictures(): void {
-    const { page } = this
-    const count = page ? this.countPictures(page) : 0
-    if (count === this.pictures) return
-    this.pictures = count
-    this.onLoad()
+  private lookAtPictures(): void {
+    const pictures = this.content?.pictures
+    if (pictures?.look()) this.change()
+    else this.sayWhatIsMissing()
+    if (this.isLoaded && !pictures?.areComing) this.stopLooking()
   }
 
-  private countPictures(page: Document): number {
-    return [...page.images].filter(({ complete }) => complete).length
+  private change(): void {
+    this.laidFor = null
+    this.events.onChange(this)
   }
 
   private onLoad(): void {
@@ -121,12 +142,13 @@ export class Sheet {
     const { page } = this
     if (!page) return this.fail()
     if (!this.content) {
-      this.content = new SectionDocument(page, this.section, this.language, this.rightToLeft)
+      this.content = new SectionDocument(page, this.section, this.book.language, this.book.rightToLeft)
       if (Sheet.hearsFrames(page)) this.content.listen(link => this.events.onPress(this, link))
     }
     this.state = 'ready'
-    this.laidFor = null
-    this.events.onChange(this)
+    this.content.pictures.look()
+    if (this.isLoaded && !this.content.pictures.areComing) this.stopLooking()
+    this.change()
   }
 
   /** Fonts that come after the layout make other lines. */
@@ -136,9 +158,7 @@ export class Sheet {
     this.awaitsFonts = true
     await fonts.ready
     this.awaitsFonts = false
-    if (this.state !== 'ready') return
-    this.laidFor = null
-    this.events.onChange(this)
+    if (this.state === 'ready') this.change()
   }
 
   private fail(): void {
@@ -167,20 +187,20 @@ export class Sheet {
     const size = { width: room.page.width * room.shown, height: room.page.height }
     this.resize(size)
     this.content?.layPages(room, look)
-    this.finish(look)
+    this.finish(look, this.placeIn(room))
   }
 
   layStrip(room: PageRoom, look: Look): void {
     this.resize({ width: room.page.width, height: this.size.height || room.page.height })
     const height = this.content?.layStrip(room, look)
     if (height !== undefined) this.resize({ width: room.page.width, height })
-    this.finish(look)
+    this.finish(look, this.placeIn(room))
   }
 
   layFixed(own: Size, scale: number, look: Look): void {
     this.resize({ width: own.width * scale, height: own.height * scale }, scale)
     this.content?.layFixed(own, scale)
-    this.finish(look)
+    this.finish(look, { left: 0, top: 0, ...this.size })
   }
 
   private resize(size: Size, scale = 1): void {
@@ -193,10 +213,18 @@ export class Sheet {
     })
   }
 
-  private finish(look: Look): void {
+  /** The room of the text on the first pages in sight. */
+  private placeIn({ page, shown, margin }: PageRoom): Box {
+    return { left: margin.x, top: margin.y, width: page.width * shown - 2 * margin.x, height: page.height - margin.y - margin.below }
+  }
+
+  private finish(look: Look, place: Box): void {
+    this.laid = { look, place }
     this.scrollTo({ x: 0, y: 0 })
     this.awaitFonts().catch(() => undefined)
     this.ink.setPaper(this.content, this.frame, look, this.section.fixedSize !== null)
+    this.notices.layer.style.filter = this.frame.style.filter
+    this.sayWhatIsMissing()
   }
 
   draw(marks: Marks, look: Look): void {
@@ -212,6 +240,65 @@ export class Sheet {
     this.content?.scrollTo(point)
     this.scrolled = this.content?.scrolled ?? point
     this.ink.move(this.scrolled)
+    this.notices.move(this.scrolled, this.size)
+  }
+
+  // What is not there
+
+  /** A small picture of what the section shows, for as long as that is on its way. */
+  setCover(address: string | null): void {
+    if (address) this.cover.src = address
+    else this.cover.removeAttribute('src')
+    this.sayWhatIsMissing()
+  }
+
+  private sayWhatIsMissing(): void {
+    if (!this.laid) return
+    const { look, place } = this.laid
+    const missing = this.content?.missingPictures(look.size) ?? []
+    const isComing = this.state === 'loading'
+    const covered = isComing ? place : missing.find(({ picture, isPage }) => isPage && picture.state === 'loading')?.box
+    const hasCover = covered !== undefined && this.cover.hasAttribute('src')
+    Object.assign(this.cover.style, hasCover
+      ? { display: 'block', left: `${covered.left}px`, top: `${covered.top}px`, width: `${covered.width}px`, height: `${covered.height}px` }
+      : { display: 'none' })
+    const isLong = performance.now() - this.begun > WAIT_IS_NAMED_AFTER_MS
+    const text = this.section.length === 1 ? this.book.wording.loadingPicture : this.book.wording.loadingPage
+    const notices: Notice[] = isComing
+      ? isLong && !hasCover ? [{ of: null, box: place, hasEdge: false, text, isName: false, retry: null }] : []
+      : missing.flatMap(one => this.noticeOf(one, isLong, hasCover) ?? [])
+    this.notices.draw(notices, look, this.content?.lightPaper ?? '#fff')
+    this.notices.move(this.scrolled, this.size)
+  }
+
+  /** A page that is one picture says what became of it. Within the text the name of the picture does, in its place. */
+  private noticeOf({ picture, box, isPage }: MissingPicture, isLong: boolean, hasCover: boolean): Notice | null {
+    const { wording } = this.book
+    const hasFailed = picture.state === 'failed'
+    if (!hasFailed && !isLong && picture.tries === 0) return null
+    // The small cover needs no words, but what it stands for is on its way all the same.
+    const said = hasFailed ? wording.pictureFailed : isPage && !hasCover ? wording.loadingPicture : ''
+    const isName = !isPage && picture.name !== ''
+
+    return {
+      of: { state: picture.state, tries: picture.tries },
+      box,
+      hasEdge: !isPage,
+      text: isName ? picture.name : said,
+      isName,
+      retry: hasFailed ? { label: wording.retry, name: picture.name, run: () => this.events.onRetry(this, picture) } : null,
+    }
+  }
+
+  /** Loads pictures again that have failed: one, or all of the section. */
+  retryPictures(one?: SectionPicture): boolean {
+    const failed = (one ? [one] : this.content?.pictures.missing ?? []).filter(({ state }) => state === 'failed')
+    if (this.state !== 'ready' || failed.length === 0) return false
+    failed.forEach(picture => picture.tryAgain())
+    this.keepLooking()
+    this.change()
+
+    return true
   }
 
   /** Whether a screen reader has scrolled the frame to something that it reads. */
@@ -222,8 +309,13 @@ export class Sheet {
     return isMoved ? now : null
   }
 
+  private keepLooking(): void {
+    this.looking ??= setInterval(() => this.lookAfter(), LOOK_AGAIN_MS)
+  }
+
   private stopLooking(): void {
     clearInterval(this.looking)
+    this.looking = undefined
   }
 
   dispose(): void {

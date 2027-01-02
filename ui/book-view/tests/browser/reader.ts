@@ -213,6 +213,22 @@ export class Reader {
   }
 }
 
+/** The color that somebody sees at a point of the window. */
+export async function colorAt(page: Page, x: number, y: number): Promise<[number, number, number]> {
+  const picture = await page.screenshot({ clip: { x, y, width: 1, height: 1 } })
+
+  return page.evaluate(async encoded => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${encoded}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d') as CanvasRenderingContext2D
+    context.drawImage(image, 0, 0)
+
+    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)] as [number, number, number]
+  }, picture.toString('base64'))
+}
+
 export const comesBefore = (one: Place, other: Place) => (
   one.section < other.section || (one.section === other.section && one.character < other.character)
 )

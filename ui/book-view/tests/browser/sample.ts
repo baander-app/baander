@@ -54,6 +54,9 @@ export const HOSTILE = section(10)
 /** Blank pages before its chapters, numbers beside its notes, a table and a box that are longer than a page. */
 export const NOTES = section(11)
 
+/** A cover as many programs write it: a drawing that holds one picture. */
+export const DRAWN_COVER = section(12)
+
 export function book(sections: readonly BookSection[], more: Partial<BookCommandOf<'open'>> = {}): BookCommandOf<'open'> {
   return {
     type: 'open',

@@ -28,10 +28,11 @@ const middle = ({ left, top, width, height }: Seen) => ({ x: left + width / 2, y
 
 /** Turns until an element is in sight, and says where it stands. */
 async function reach(reader: Reader, page: Page, section: number, selector: string): Promise<Seen> {
-  const { width, height } = page.viewportSize()!
+  const { height } = page.viewportSize()!
   for (let turn = 0; turn < 12; turn++) {
     const box = await seen(page, section, selector)
-    if (box.left >= -1 && box.left < width && box.top >= 0 && box.top + Math.min(box.height, 120) < height) return box
+    const sheet = await reader.sheet(section)
+    if (box.left >= sheet.x - 1 && box.left < sheet.x + sheet.width && box.top >= 0 && box.top + Math.min(box.height, 120) < height) return box
     await reader.turn()
     await reader.rest()
   }
@@ -200,6 +201,41 @@ test.describe('on a phone', () => {
     await pinch(page, MIDDLE, 30, 90)
     expect(await reader.events('enlarged')).toEqual([])
   })
+})
+
+test('a picture is enlarged no further than the window is high, and then by a double click or the wheel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
+  const reader = new Reader(page)
+  await reader.open(book([STORY], { enlarges: true }))
+  const small = await reach(reader, page, 2, 'figure img')
+  await page.mouse.click(middle(small).x, middle(small).y)
+  expect(await reader.next('enlarged')).toMatchObject({ part: 'picture' })
+  await expect.poll(async () => (await seen(page, 2, 'figure img')).height).toBeCloseTo(700, -1)
+  await page.waitForTimeout(200)
+  const large = await seen(page, 2, 'figure img')
+  expect(large.top).toBeGreaterThan(-2)
+  expect(large.top + large.height).toBeLessThan(702)
+  expect(large.left).toBeGreaterThan(-1)
+  expect(large.left + large.width).toBeLessThan(1441)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -60)
+  await page.keyboard.up('Control')
+  expect((await seen(page, 2, 'figure img')).height).toBeGreaterThan(800)
+  await reader.send({ type: 'key', key: 'Escape', shift: false })
+
+  // In a low window it is nearly as high as the window already.
+  await page.setViewportSize({ width: 1440, height: 470 })
+  await reader.after('place', { type: 'look', look: { ...LOOK, size: 24, margins: 'narrow' } })
+  await reader.go('start')
+  const low = await reach(reader, page, 2, 'figure img')
+  await page.waitForTimeout(500)
+  await reader.forget()
+  await page.mouse.click(middle(low).x, middle(low).y)
+  expect(await reader.next('tap')).toMatchObject({ zone: 'middle' })
+  await page.waitForTimeout(500)
+  await page.mouse.dblclick(middle(low).x, middle(low).y)
+  expect(await reader.next('enlarged')).toMatchObject({ part: 'picture' })
+  await expect.poll(async () => (await seen(page, 2, 'figure img')).width / low.width).toBeCloseTo(2.5, 1)
 })
 
 test('a touchpad enlarges in many small steps', async ({ page }) => {

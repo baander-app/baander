@@ -46,7 +46,7 @@ function isReading({ namespaceURI, localName }: Element): boolean {
 }
 
 /** What a picture shows, as its publisher says it. */
-function nameOf(picture: Element): string {
+export function nameOf(picture: Element): string {
   const name = picture.getAttribute('alt') ?? picture.getAttribute('aria-label') ?? picture.getAttribute('alttext')
     ?? (picture.localName === 'math' ? picture.textContent : picture.querySelector('title')?.textContent)
 

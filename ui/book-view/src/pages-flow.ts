@@ -54,7 +54,7 @@ export class PagesFlow implements Flow {
 
   /** The room of a section's pages. The pages of vertical text are known when it is there. */
   private roomOf(sheet: Sheet): PageRoom {
-    return pageRoom(this.host.look, this.host.size, sheet.content?.kind ?? 'text')
+    return pageRoom(this.host.look, this.host.size, sheet.kind)
   }
 
   /** Puts the sheets of a spread into the window and lays them out, unless that is done already. */

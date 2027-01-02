@@ -1,6 +1,7 @@
 import tokens from '../../design-tokens/tokens/reader.json' with { type: 'json' }
 import { clamp, type Size } from './geometry.ts'
 import type { Look, MarkColor } from './messages.ts'
+import { FAILED } from './section-pictures.ts'
 
 /** Two pages stand side by side from this width on. */
 const TWO_PAGES_FROM = 880
@@ -26,6 +27,9 @@ const HYPHENS = `
   body { hyphens: auto; -webkit-hyphens: auto }
   h1, h2, h3, h4, h5, h6, pre, code, kbd, samp { hyphens: manual; -webkit-hyphens: manual }
 `
+
+/** The browser's sign for a broken picture gives way to a notice, and the name of the picture stays for a screen reader. */
+export const WITHOUT_SIGNS = `[${FAILED}] { opacity: 0 !important }`
 
 const LINES = { printed: null, wide: 1.75, wider: 2.1 } as const
 
@@ -168,6 +172,7 @@ export function sectionStyle(look: Look, column: number): string {
     ${column < NARROW_COLUMN * look.size ? HYPHENS : ''}
     img, svg:not(svg svg), video { max-width: 100% !important; max-height: calc(100 * var(--book-height)) !important; break-inside: avoid }
     img { object-fit: contain }
+    ${WITHOUT_SIGNS}
     pre { white-space: pre-wrap }
     h1, h2, h3, h4, h5, h6 { break-inside: avoid; break-after: avoid }
     ${height ? SPACED(height) : ''}

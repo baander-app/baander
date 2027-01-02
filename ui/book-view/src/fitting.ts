@@ -1,4 +1,5 @@
 import type { Size } from './geometry.ts'
+import { LINES_OF_A_SIGN } from './look.ts'
 import { isBreak, SOLID, type Traits } from './publisher-rules.ts'
 import { isText, type SectionText } from './section-text.ts'
 
@@ -9,6 +10,9 @@ const MANY_LEAVES = 10_000
 
 /** A picture that is alone in its section grows up to this multiple of its own size. */
 const PLATE_GROWTH = 3
+
+/** The place of a picture whose size nobody knows yet: as shares of the text's width and of a page, and in sizes of the text. */
+const PLACE = { widest: 20, flat: 0.6, lowest: 8, highest: 0.5 } as const
 
 /** What is seen of a box without words. */
 const CONTENT = 'img, svg, math, hr'
@@ -28,6 +32,7 @@ export class Fitting {
   /** What holds the paragraphs: the body, or the box in it that keeps the direction of the text. */
   private readonly box: Element
   private readonly images: readonly HTMLImageElement[]
+  private readonly text: SectionText
   private readonly tables: readonly HTMLElement[]
   /** The boxes that a browser may not divide between two pages. */
   private readonly solid: readonly HTMLElement[]
@@ -45,6 +50,7 @@ export class Fitting {
     this.isVertical = isVertical
     this.hasManyLeaves = text.leaves.length > MANY_LEAVES
     this.images = [...document.images]
+    this.text = text
     this.tables = [...document.querySelectorAll('table')].filter(table => !table.parentElement?.closest('table'))
     this.solid = hasSolid
       ? [...this.body.querySelectorAll<HTMLElement>('*')].filter(element => SOLID.test(this.view.getComputedStyle(element).display))
@@ -110,11 +116,14 @@ export class Fitting {
   /**
    * @param room of the text on a page
    * @param page the width of a page, or null where the text is not divided
+   * @param missing the pictures that are on their way or have failed
+   * @param size of the text
    */
-  fit(room: Size, page: number | null): void {
+  fit(room: Size, page: number | null, missing: readonly Element[], size: number): void {
     this.restore()
-    this.fitPlate(room)
+    this.fitPlate(room, missing)
     this.fitPictures()
+    this.keepPlaces(room, missing, size)
     this.fitTables(this.isVertical ? room.height : room.width)
     if (page === null || this.isVertical) return
     this.openTallBoxes(room.height)
@@ -135,9 +144,9 @@ export class Fitting {
   }
 
   /** The picture of a plate fills the page, whatever boxes stand around it. What these draw would stand beside it as a frame. */
-  private fitPlate(room: Size): void {
+  private fitPlate(room: Size, missing: readonly Element[]): void {
     const picture = this.plate
-    const own = picture && this.ownSize(picture)
+    const own = picture && (this.ownSize(picture) ?? (missing.includes(picture) ? room : null))
     if (!picture || !own) return
     const scale = Math.min(room.width / own.width, room.height / own.height, PLATE_GROWTH)
     for (let holder = picture.parentElement; holder && holder !== this.body; holder = holder.parentElement) {
@@ -188,6 +197,39 @@ export class Fitting {
       naturalWidth > 0 && clientHeight > 0 && clientWidth / clientHeight < naturalWidth / naturalHeight * 0.98
     ))
     for (const image of flattened) this.lend(image, { height: 'auto' })
+  }
+
+  /** Gives a picture that is not there the place that it will have, so that the words below it stay where they are. */
+  private keepPlaces(room: Size, missing: readonly Element[], size: number): void {
+    if (this.plate) return
+    const places = this.images.filter(image => missing.includes(image)).map(image => ({ image, set: this.setSize(image) }))
+    for (const { image, set } of places) {
+      const isKnown = set.width > 0 && set.height > 0
+      // A sign in a line of text, for which the browser shows its name.
+      if (set.height > 0 ? !isKnown || set.height < LINES_OF_A_SIGN * size : !this.standsAlone(image)) continue
+      const width = set.width || Math.min(room.width, PLACE.widest * size)
+      const height = set.height || Math.max(PLACE.lowest * size, Math.min(width * PLACE.flat, room.height * PLACE.highest))
+      this.lend(image, { display: isKnown ? 'inline-block' : 'block', width: `${width}px`, height: `${height}px`, ...(isKnown ? {} : { 'margin-inline': 'auto' }) })
+    }
+  }
+
+  /** The size that the publisher sets for a picture, or 0 where it follows from the file. Browsers measure its name instead once it has failed. */
+  private setSize(image: HTMLImageElement): Size {
+    const twin = image.cloneNode() as HTMLImageElement
+    for (const name of ['src', 'srcset', 'alt', 'id']) twin.removeAttribute(name)
+    twin.style.setProperty('display', 'inline-block', 'important')
+    image.after(twin)
+    const { width, height } = twin.getBoundingClientRect()
+    twin.remove()
+
+    return { width, height }
+  }
+
+  /** Whether no words stand in the same paragraph. */
+  private standsAlone(image: HTMLImageElement): boolean {
+    const { start, end } = this.text.paragraphOf(this.text.placeOf(image))
+
+    return this.text.passage(start, end) === ''
   }
 
   /** Makes tables smaller that are wider than the page. Browsers reckon their width anew at each zoom, so it is tried. */

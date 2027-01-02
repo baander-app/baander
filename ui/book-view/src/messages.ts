@@ -74,6 +74,17 @@ export interface Look {
   readonly roomBelow?: number
 }
 
+/** What the engine itself says on the pages. */
+export interface Wording {
+  /** In the place of a section that takes longer than a second. */
+  readonly loadingPage: string
+  /** In the place of a page that is one picture, while that takes longer. */
+  readonly loadingPicture: string
+  readonly pictureFailed: string
+  /** On the button that loads a picture again. */
+  readonly retry: string
+}
+
 /** Where a jump leads. An element is named by its `id`, as in the target of a link. */
 export type Target =
   | Place
@@ -98,7 +109,11 @@ export type BookCommand =
     readonly at: Target
     /** Lets a hand enlarge pictures, tables that were made narrower, and pages that are one picture or laid out as a whole. */
     readonly enlarges?: boolean
+    /** The words of the app for what is not there. Those that are left out are English. */
+    readonly wording?: Partial<Wording>
   }
+  /** A small picture of the cover, which stands in the place of the large one while that is on its way. */
+  | { readonly type: 'cover'; readonly address: string | null }
   /** The files have another address from now on. What is shown stays. */
   | { readonly type: 'files'; readonly files: string }
   | { readonly type: 'look'; readonly look: Look }
@@ -114,7 +129,7 @@ export type BookCommand =
   | { readonly type: 'select'; readonly passage: Passage | null }
   /** The mark whose bar is open, which is outlined. */
   | { readonly type: 'choose'; readonly mark: string | null }
-  /** Loads the sections in sight again that have failed. */
+  /** Loads the sections in sight again that have failed, and the pictures that have failed in them. */
   | { readonly type: 'retry' }
   /** Gives the keys to the pages. */
   | { readonly type: 'focus' }
@@ -216,6 +231,8 @@ export type BookEvent =
   }
   /** What became of the sections in sight. */
   | { readonly type: 'section'; readonly section: number; readonly state: 'loading' | 'shown' | 'failed' }
+  /** How many pictures in sight are named as on their way or have failed, whenever that changes and when another try has failed. */
+  | { readonly type: 'pictures'; readonly loading: number; readonly failed: number }
   /** A key that the pages have no use for, while they have the focus. */
   | {
     readonly type: 'key'

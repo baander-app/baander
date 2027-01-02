@@ -105,6 +105,16 @@ export function lighthouse(): SampleText {
   }
 }
 
+/** The same book, whose cover is a file of its own. */
+export function withCoverFile(): SampleText {
+  const text = lighthouse()
+  const files = new Map(text.files)
+  files.set('1.xhtml', xhtml('en', '<div><img src="r/1.svg" alt="A lighthouse at night"/></div>'))
+  files.set('r/1.svg', { type: 'image/svg+xml', body: COVER })
+
+  return { ...text, files }
+}
+
 /** The files of the engine's own sample that its sections ask for, with one of them as the first section. */
 function engineSample(numbers: readonly number[]): SampleText['files'] {
   return new Map([

@@ -2,8 +2,9 @@ import type { Box, BookSection, Look } from './messages.ts'
 import { distanceTo, linesOf, middleOf, moved, scaled, type Point, type Size } from './geometry.ts'
 import { Fitting, put } from './fitting.ts'
 import { SectionLinks, type Link } from './links.ts'
-import { LINES_OF_A_SIGN, sectionStyle, type PageKind, type PageRoom } from './look.ts'
+import { LINES_OF_A_SIGN, sectionStyle, WITHOUT_SIGNS, type PageKind, type PageRoom } from './look.ts'
 import { freePages, reachInto } from './publisher-rules.ts'
+import { SectionPictures, type SectionPicture } from './section-pictures.ts'
 import { firstIndex, SectionText, type Leaf } from './section-text.ts'
 import { SectionWords, type Word } from './words.ts'
 
@@ -18,6 +19,9 @@ const GAP: Point = { x: 8, y: 5 }
 /** How far apart the lines are looked for from a point between two of them, in CSS pixels. */
 const PROBE = 6
 
+/** From this value of each channel on, a color is light paper. */
+const LIGHT = 200
+
 /** How the text of a section is laid out. */
 export type Layout =
   | { readonly kind: 'pages'; readonly room: PageRoom }
@@ -30,6 +34,15 @@ export interface Picture {
   readonly box: Box
   readonly fit: string
   readonly radius: string
+}
+
+/** A picture that is on its way or has failed. */
+export interface MissingPicture {
+  readonly picture: SectionPicture
+  /** The place that it has on the pages. */
+  readonly box: Box
+  /** Whether it is all that the page shows, and no part of a text. */
+  readonly isPage: boolean
 }
 
 /** One percent of the page's width and height, of which the server makes the units of the window. */
@@ -67,6 +80,7 @@ export class SectionDocument {
   readonly text: SectionText
   readonly words: SectionWords
   readonly links: SectionLinks
+  readonly pictures: SectionPictures
   readonly isVertical: boolean
   /** Whether the next page lies at the left, as in every section of a book from right to left, whatever its language. */
   readonly turnsLeft: boolean
@@ -94,6 +108,7 @@ export class SectionDocument {
     this.text = new SectionText(this.body)
     this.words = new SectionWords(this.text, this.body.closest('[lang]')?.getAttribute('lang') || language)
     this.links = new SectionLinks(document, section.number)
+    this.pictures = new SectionPictures(document)
     this.reach = document.createElementNS(XHTML, 'div') as HTMLElement
     this.style = document.createElementNS(XHTML, 'style') as HTMLStyleElement
     const { writingMode, direction } = this.view.getComputedStyle(this.body)
@@ -105,7 +120,7 @@ export class SectionDocument {
     this.fitting = new Fitting(document, this.body.querySelector(`:scope > ${TEXT_BOX}`) ?? this.body, this.text, traits, this.isVertical)
     if (section.fixedSize) {
       // A publisher who sets a margin sets it later in the document.
-      this.style.textContent = 'body { margin: 0 }'
+      this.style.textContent = `body { margin: 0 } ${WITHOUT_SIGNS}`
       document.head.prepend(this.style)
     } else {
       document.head.append(this.style)
@@ -228,7 +243,7 @@ export class SectionDocument {
       'overflow': 'visible',
       'direction': direction,
     })
-    this.fitting.fit(text, isPaged ? page.width : null)
+    this.fitting.fit(text, isPaged ? page.width : null, this.pictures.missing.map(({ element }) => element), look.size)
   }
 
   get kind(): PageKind {
@@ -468,7 +483,7 @@ export class SectionDocument {
     const element = this.document.elementFromPoint(at.x, at.y)
     const picture = element?.closest('img, svg, video')
     const found = picture ?? element?.closest<HTMLElement>('table')
-    if (!found) return null
+    if (!found || this.pictures.missing.some(missing => found === missing.element)) return null
     // A table that goes on over pages has a box on each of them.
     const boxes = [...found.getClientRects()]
     const own = boxes.find(box => {
@@ -493,12 +508,8 @@ export class SectionDocument {
    * The larger pictures in the text, with where they stand. Those in a line of text are part of it. The caller draws them
    * outside of the frame, where its walls do not reach, so only files of the book are named.
    */
-  pictures(size: number): Picture[] {
-    const files = new URL('.', this.document.URL).href
-    const drawn = [...this.document.querySelectorAll<SVGImageElement>('svg image')]
-      .filter(image => !image.closest('defs, mask, pattern, clipPath'))
-
-    return [...this.document.images, ...drawn].flatMap(element => {
+  drawnPictures(size: number): Picture[] {
+    return this.pictures.shown.flatMap(({ element, address }) => {
       const box = element.getBoundingClientRect()
       if (box.height < LINES_OF_A_SIGN * size || box.width === 0) return []
       const { objectFit, borderTopLeftRadius: radius, ...style } = this.view.getComputedStyle(element)
@@ -506,10 +517,6 @@ export class SectionDocument {
         parseFloat(style[`border${side}Width`] || '0') + parseFloat(style[`padding${side}`] || '0')
       )
       const isImage = 'naturalWidth' in element
-      const address = isImage
-        ? (element as HTMLImageElement).currentSrc || (element as HTMLImageElement).src
-        : new URL((element as SVGImageElement).href.baseVal, this.document.URL).href
-      if (!address.startsWith(files)) return []
 
       return [{
         address,
@@ -523,6 +530,39 @@ export class SectionDocument {
         radius,
       }]
     })
+  }
+
+  /** The larger pictures that are not there. For a small one in a line of text the browser shows its name. */
+  missingPictures(size: number): MissingPicture[] {
+    const { pictures: { missing }, layout } = this
+    const page = layout?.kind === 'fixed' ? layout.size : null
+
+    return missing.flatMap(picture => {
+      const own = moved(picture.element.getBoundingClientRect(), this.offset)
+      const isSeen = own.width > 0 && own.height >= LINES_OF_A_SIGN * size
+      // On a page with a fixed layout a picture can have no size of its own until its file is there.
+      if (!isSeen && !(page && missing.length === 1)) return []
+      const box = isSeen || !page ? own : { left: 0, top: 0, ...page }
+      const isPage = this.fitting.plate !== null || (page !== null && box.width * box.height > page.width * page.height / 2)
+
+      return [{ picture, box: scaled(box, this.scale), isPage }]
+    })
+  }
+
+  /** The color of the page where dark words can be read on it, and otherwise white. */
+  get lightPaper(): string {
+    for (const element of [this.body, this.root]) {
+      const color = this.view.getComputedStyle(element).backgroundColor
+      const [red, green, blue, alpha = 1] = (color.match(/[\d.]+/g) ?? []).map(Number)
+      if (alpha === 1 && Math.min(red, green, blue) > LIGHT) return color
+    }
+
+    return '#fff'
+  }
+
+  /** Whether the section is one picture, and that is there. */
+  get hasPlate(): boolean {
+    return this.fitting.plate !== null && this.pictures.missing.length === 0
   }
 
   // What a screen reader does in the frame

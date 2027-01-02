@@ -114,10 +114,38 @@ at its start.
 }
 ```
 
-`enlarges` is optional. With it a press on a picture within the text enlarges that to the width of the view, and one on a
-table that was made narrower shows that at its own width. A cover or another page that is one picture, and a page with a
-fixed layout, leave a press to the app; a double press or two fingers enlarge them. Two fingers, and the wheel with Ctrl,
+`enlarges` is optional. With it a press on a picture within the text enlarges that until its width or its height fills the
+view, and one on a table that was made narrower shows that at its own width. A cover or another page that is one picture,
+a page with a fixed layout, and a picture that fills the view already leave a press to the app; a double press or two
+fingers enlarge them. Two fingers, and the wheel with Ctrl,
 go up to four times. What is enlarged moves with the hand. A press, Escape, a turn, a jump and another layout lead back.
+
+`wording` is optional, and so is each of its words. They stand on the pages in the place of what is not there, and are
+English without the app:
+
+```json
+{
+  "wording": {
+    "loadingPage": "Loading the page…",
+    "loadingPicture": "Loading the picture…",
+    "pictureFailed": "This picture could not be loaded.",
+    "retry": "Retry"
+  }
+}
+```
+
+The engine draws them on the paper that is chosen. A section and a page that is one picture say after a second that they
+are on their way. A picture that has failed says so, or within the text by its own name, with a button that loads it
+again. A small one in a line of text keeps what the browser shows for it.
+
+### `cover`
+
+The address of a small picture of the cover. Where the book begins with a section that is one picture, it stands in the
+place of that until the large one is there. `null` takes it away. An app sends it after `open`, as soon as it has it.
+
+```json
+{ "type": "cover", "address": "blob:https://baander.app/0198f0a2" }
+```
 
 ### `files`
 
@@ -232,7 +260,7 @@ the word cursor.
 
 ### `retry`
 
-Loads the sections in sight again that have failed.
+Loads the sections in sight again that have failed, and the pictures that have failed in them.
 
 ```json
 { "type": "retry" }
@@ -414,6 +442,17 @@ an app sends `files` first.
 
 ```json
 { "type": "section", "section": 4, "state": "failed" }
+```
+
+### `pictures`
+
+How many pictures in sight are named as on their way or have failed. It comes whenever that changes, and when another try
+has failed like the one before it; with two zeros nothing is missing any more. The pages themselves say it and have a
+button, so an app needs the event only for a screen reader that cannot reach into the view, and to ask for a new address
+of the files before it sends `retry`. Enter loads failed pictures again on pages that have no word for the word cursor.
+
+```json
+{ "type": "pictures", "loading": 0, "failed": 1 }
 ```
 
 ### `key`

@@ -542,6 +542,33 @@ describe('a section that does not come', () => {
   })
 })
 
+describe('pictures that do not come', () => {
+  const spoken = (text: string) => screen.queryAllByRole('status').some(({ textContent }) => textContent?.trim() === text)
+
+  it('are asked for under a new address first, and a screen reader hears once what became of them', async () => {
+    await open()
+    say({ type: 'pictures', loading: 1, failed: 0 })
+    expect(spoken('Loading the picture…')).toBe(true)
+    say({ type: 'pictures', loading: 0, failed: 1 })
+    await waitFor(() => expect(engine().sent('retry')).toHaveLength(1))
+    expect(server.requests('GET', `${PATH}/files`)).toHaveLength(2)
+    expect(spoken('The picture could not be loaded.')).toBe(false)
+
+    say({ type: 'pictures', loading: 1, failed: 0 })
+    say({ type: 'pictures', loading: 0, failed: 1 })
+    expect(spoken('The picture could not be loaded.')).toBe(true)
+    // Another try is that of the member, in the place of the picture.
+    expect(engine().sent('retry')).toHaveLength(1)
+    expect(server.requests('GET', `${PATH}/files`)).toHaveLength(2)
+
+    say({ type: 'pictures', loading: 0, failed: 0 })
+    say({ type: 'pictures', loading: 0, failed: 2 })
+    await waitFor(() => expect(engine().sent('retry')).toHaveLength(2))
+    say({ type: 'pictures', loading: 0, failed: 2 })
+    expect(spoken('2 pictures could not be loaded.')).toBe(true)
+  })
+})
+
 describe('keys', () => {
   it('change the size of the text, which the device keeps', async () => {
     await open()

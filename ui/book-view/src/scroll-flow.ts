@@ -71,7 +71,7 @@ export class ScrollFlow implements Flow {
   // Layout
 
   private roomOf(sheet: Sheet | null): PageRoom {
-    return pageRoom(this.host.look, this.host.size, sheet?.content?.kind ?? 'text')
+    return pageRoom(this.host.look, this.host.size, sheet?.kind ?? 'text')
   }
 
   /** A page with a fixed layout is shown whole. */

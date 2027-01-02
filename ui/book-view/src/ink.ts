@@ -71,7 +71,7 @@ export class Ink {
     const isInverted = look.paper === 'inverted' && !isFixed
     this.paper.style.background = paperTint(look) ?? 'none'
     frame.style.filter = isInverted ? INVERTED : ''
-    this.pictures.replaceChildren(...(isInverted && section ? section.pictures(look.size) : []).map(picture => {
+    this.pictures.replaceChildren(...(isInverted && section ? section.drawnPictures(look.size) : []).map(picture => {
       const image = document.createElement('img')
       image.src = picture.address
       image.alt = ''

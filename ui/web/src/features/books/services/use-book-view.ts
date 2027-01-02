@@ -52,6 +52,8 @@ interface BookViewOptions {
   book: BookDetail
   /** The address of the prepared files. */
   files: string
+  /** The address of the small cover, once it is there. */
+  cover: string | null
   look: BookLook
   /** What the controls take of the lower edge of the pages, in px. */
   roomBelow: number
@@ -66,7 +68,7 @@ interface BookViewOptions {
 }
 
 /** Shows the book with the engine for as long as the reader is open. A book with another text needs a new reader. */
-export function useBookView({ stage, book, files, look, roomBelow, marks, finds, chosenFind, chosen, at, onEvent }: BookViewOptions) {
+export function useBookView({ stage, book, files, cover, look, roomBelow, marks, finds, chosenFind, chosen, at, onEvent }: BookViewOptions) {
   const view = useRef<BookView | null>(null)
   const send = useCallback((command: BookCommand) => view.current?.send(command), [])
   const hear = useEffectEvent(onEvent)
@@ -102,6 +104,7 @@ export function useBookView({ stage, book, files, look, roomBelow, marks, finds,
   }, [stage])
 
   useEffect(() => send({ type: 'files', files }), [send, files])
+  useEffect(() => send({ type: 'cover', address: cover }), [send, cover])
   // The list that the panel shows is a part of the choices, and no reason to lay the pages out again.
   const { pages, size, margins, lines, simple, typeface, paper } = look
   useEffect(() => {

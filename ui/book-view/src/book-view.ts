@@ -22,9 +22,11 @@ import type {
   PlaceCause,
   Surroundings,
   Target,
+  Wording,
 } from './messages.ts'
 import { PagesFlow } from './pages-flow.ts'
 import { ScrollFlow } from './scroll-flow.ts'
+import type { SectionPicture } from './section-pictures.ts'
 import { Sheet } from './sheet.ts'
 import { goesOn, moveOf, wordAfter } from './word-cursor.ts'
 import type { Word } from './words.ts'
@@ -41,6 +43,13 @@ const HANDLE_REACH = 22
 
 /** How often the engine looks for what a screen reader did in the frames, which some browsers do not say. */
 const WATCH_MS = 250
+
+const ENGLISH: Wording = {
+  loadingPage: 'Loading the page…',
+  loadingPicture: 'Loading the picture…',
+  pictureFailed: 'This picture could not be loaded.',
+  retry: 'Retry',
+}
 
 const MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta']
 
@@ -83,6 +92,8 @@ export class BookView implements FlowHost {
   private files = ''
   private title = ''
   private language: string | null = null
+  private wording: Wording = ENGLISH
+  private cover: string | null = null
   private marks: readonly BookMark[] = []
   private finds: readonly Find[] = []
   private chosen: string | null = null
@@ -136,6 +147,7 @@ export class BookView implements FlowHost {
     switch (command.type) {
       case 'open': return this.openBook(command)
       case 'files': this.files = command.files; return
+      case 'cover': return this.setCover(command.address)
       case 'look': return this.setLook(command.look)
       case 'marks': this.marks = command.marks; return this.drawAll()
       case 'finds': this.finds = command.finds; return this.drawAll()
@@ -158,6 +170,7 @@ export class BookView implements FlowHost {
     this.look = command.look
     this.marks = command.marks
     this.enlarges = command.enlarges ?? false
+    this.wording = { ...ENGLISH, ...command.wording }
     this.element.setAttribute('aria-label', command.title)
     this.startFlow()
     // An address can name a section that the book has no more.
@@ -184,6 +197,8 @@ export class BookView implements FlowHost {
     this.note = null
     this.awaited = null
     this.said = { sight: '', states: new Map() }
+    this.saidOfPictures = ''
+    this.cover = null
     for (const sheet of this.open.values()) sheet.dispose()
     this.open.clear()
     this.placeHandles()
@@ -229,7 +244,9 @@ export class BookView implements FlowHost {
   }
 
   private retry(): void {
-    const failed = (this.flow?.sheets ?? []).filter(({ state }) => state === 'failed')
+    const sheets = this.flow?.sheets ?? []
+    for (const sheet of sheets) sheet.retryPictures()
+    const failed = sheets.filter(({ state }) => state === 'failed')
     for (const sheet of failed) {
       sheet.dispose()
       this.open.delete(sheet.section.number)
@@ -260,13 +277,33 @@ export class BookView implements FlowHost {
     const known = this.open.get(section.number)
     if (known) return known
     const title = this.book.titleOf(section, this.title)
-    const sheet = new Sheet(section, this.files, title, { language: this.language, rightToLeft: this.book.rightToLeft }, {
+    const { language, wording, book: { rightToLeft } } = this
+    const sheet = new Sheet(section, this.files, title, { language, rightToLeft, wording }, {
       onChange: changed => this.onSheet(changed),
       onPress: (pressed, link) => this.follow(pressed, link, 'keys'),
+      onRetry: (failed, picture) => this.retryPicture(failed, picture),
     })
+    if (this.isCover(section)) sheet.setCover(this.cover)
     this.open.set(section.number, sheet)
 
     return sheet
+  }
+
+  /** Whether the book begins with a section that is one picture. */
+  private isCover(section: BookSection): boolean {
+    return section.length === 1 && section === this.book.sections.find(({ linear }) => linear)
+  }
+
+  private setCover(address: string | null): void {
+    this.cover = address
+    for (const sheet of this.open.values()) if (this.isCover(sheet.section)) sheet.setCover(address)
+  }
+
+  /** The button goes with its notice, and hands the focus to the pages when it has it. */
+  private retryPicture(sheet: Sheet, picture: SectionPicture): void {
+    const hadFocus = sheet.element.contains(document.activeElement)
+    sheet.retryPictures(picture)
+    if (hadFocus) this.element.focus({ preventScroll: true })
   }
 
   opened(section: number): Sheet | null {
@@ -302,6 +339,25 @@ export class BookView implements FlowHost {
 
   /** What was said of the sections in sight, since each layout says it again. */
   private said = { sight: '', states: new Map<number, string>() }
+
+  private saidOfPictures = ''
+
+  /**
+   * Says how many pictures in sight have a notice in their place, also when another try has ended as the one before it.
+   * While a part is enlarged, no others count.
+   */
+  private sayPictures(): void {
+    if (this.enlarging.part) return
+    const window = this.element.getBoundingClientRect()
+    const seen = (this.flow?.sheets ?? []).flatMap(({ section: { number }, notices }) => (
+      notices.inSight(window).map(outcome => ({ ...outcome, section: number }))
+    ))
+    const now = seen.length === 0 ? '' : JSON.stringify(seen)
+    if (now === this.saidOfPictures) return
+    this.saidOfPictures = now
+    const count = (sought: string) => seen.filter(({ state }) => state === sought).length
+    this.tell({ type: 'pictures', loading: count('loading'), failed: count('failed') })
+  }
 
   onEdge(side: 'start' | 'end'): void {
     this.tell({ type: 'edge', side })
@@ -561,7 +617,7 @@ export class BookView implements FlowHost {
     if (this.enlarging.part) return 'grab'
     const sheet = this.sheetAt(at)
     if (!sheet?.content) return ''
-    if (sheet.content.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)) return 'pointer'
+    if (this.retryAt(at) || sheet.content.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)) return 'pointer'
 
     return this.enlargeableAt(at) ? 'zoom-in' : this.wordUnder(at, 0) ? 'text' : ''
   }
@@ -636,8 +692,17 @@ export class BookView implements FlowHost {
     return mark ?? null
   }
 
+  /** The button at a point that loads a picture again. */
+  private retryAt({ x, y }: Point): HTMLElement | null {
+    const { left, top } = this.element.getBoundingClientRect()
+
+    return this.sheetAt({ x, y })?.notices.buttonAt({ x: left + x, y: top + y }) ?? null
+  }
+
   private onPress(at: Point, hand: 'mouse' | 'finger'): void {
     if (this.enlarging.part) return this.enlarging.end()
+    const button = this.retryAt(at)
+    if (button) return button.click()
     const sheet = this.sheetAt(at)
     const link = sheet?.content?.linkAt(this.onSheetAt(sheet, at), hand === 'finger' ? FINGER_REACH : 0)
     if (sheet && link) return this.follow(sheet, link, hand)
@@ -669,12 +734,12 @@ export class BookView implements FlowHost {
     return hand === 'finger' && this.look.flow === 'pages' && this.zoneOf(at) !== 'middle'
   }
 
-  /** Enlarges a page that is one picture or has a fixed layout, or selects the word for a mouse. A link or a highlight takes each click for itself. */
+  /** Enlarges what fills the view already, or selects the word for a mouse. A link or a highlight takes each click for itself. */
   private onDoublePress(at: Point, hand: 'mouse' | 'finger'): void {
     if (!this.enlarging.part && this.isEdgeTap(at, hand)) return this.onPress(at, hand)
     const sheet = this.sheetAt(at)
-    const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)
-    const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet)
+    const isTaken = this.retryAt(at) || sheet?.content?.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)
+    const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet) ?? this.partOfTextAt(at)?.part
     if (filling) return this.enlarging.show(filling, { left: at.x, top: at.y, width: 0, height: 0 }, DOUBLE_PRESS_ZOOM)
     if (isTaken || this.enlarging.part || hand === 'finger' || !this.beginSelection(at, 'mouse')) return this.onPress(at, hand)
     this.endSelection()
@@ -687,21 +752,32 @@ export class BookView implements FlowHost {
     if (!this.enlarges || sheet?.state !== 'ready') return null
     if (sheet.section.fixedSize) return 'page'
 
-    return sheet.content?.kind === 'plate' ? 'picture' : null
+    return sheet.content?.hasPlate ? 'picture' : null
   }
 
-  /** A picture or a table within the text that a press enlarges, and how far. */
-  private enlargeableAt(at: Point): { part: EnlargedPart; box: Box; zoom: number } | null {
+  /** A picture within the text or a table that was made narrower, and how much larger the whole of it can be seen. */
+  private partOfTextAt(at: Point): { part: EnlargedPart; box: Box; zoom: number } | null {
     const sheet = this.enlarges ? this.sheetAt(at) : null
     if (!sheet || this.partOfWhole(sheet)) return null
     const found = sheet.content?.partAt(this.onSheetAt(sheet, at))
     if (!found) return null
     const box = moved(found.box, this.originOf(sheet))
-    // A small picture belongs to the text, as a sign does.
-    if (found.part === 'picture' && box.height < LINES_OF_A_SIGN * this.look.size) return null
-    const zoom = Math.min(LARGEST, found.part === 'table' ? 1 / found.shrunk : this.size.width / box.width)
+    if (found.part === 'table') {
+      const zoom = Math.min(LARGEST, 1 / found.shrunk)
 
-    return zoom < WORTH_ENLARGING ? null : { part: found.part, box, zoom }
+      return zoom < WORTH_ENLARGING ? null : { part: 'table', box, zoom }
+    }
+    // A small picture belongs to the text, as a sign does.
+    if (box.height < LINES_OF_A_SIGN * this.look.size) return null
+
+    return { part: 'picture', box, zoom: Math.min(LARGEST, this.size.width / box.width, this.size.height / box.height) }
+  }
+
+  /** What a press enlarges. A picture that fills the view already leaves a single press to the app. */
+  private enlargeableAt(at: Point): { part: EnlargedPart; box: Box; zoom: number } | null {
+    const found = this.partOfTextAt(at)
+
+    return found && found.zoom >= WORTH_ENLARGING ? found : null
   }
 
   /** What two fingers take hold of. */
@@ -709,7 +785,7 @@ export class BookView implements FlowHost {
 
   private beginPinch(at: Point): boolean {
     const sheet = this.sheetAt(at)
-    const part = this.enlarging.part ?? this.partOfWhole(sheet) ?? this.enlargeableAt(at)?.part ?? null
+    const part = this.enlarging.part ?? this.partOfWhole(sheet) ?? this.partOfTextAt(at)?.part ?? null
     if (part === null) return false
     this.pinched = part
     this.enlarging.beginPinch()
@@ -757,6 +833,7 @@ export class BookView implements FlowHost {
       if (link) this.follow(sheet, link, 'keys')
     }
     this.flow?.mend()
+    this.sayPictures()
   }
 
   // Keys
@@ -764,6 +841,8 @@ export class BookView implements FlowHost {
   private onKey(event: KeyboardEvent): void {
     const { key, shiftKey: shift, ctrlKey: control, altKey: alt, metaKey: meta } = event
     if (event.defaultPrevented || MODIFIERS.includes(key)) return
+    // The browser presses the button that has the focus.
+    if ((key === 'Enter' || key === ' ') && event.target instanceof HTMLButtonElement) return
     if (!control && !alt && !meta && this.press(key, shift)) return event.preventDefault()
     this.tell({ type: 'key', key, shift, control, alt, meta })
   }
@@ -803,7 +882,7 @@ export class BookView implements FlowHost {
     const { selection } = this
     if (key === 'Enter' && !isShifted) {
       if (selection) this.ask(selection)
-      else this.putCursor()
+      else if (!this.putCursor()) this.flow?.sheets.forEach(sheet => sheet.retryPictures())
 
       return true
     }
@@ -835,15 +914,20 @@ export class BookView implements FlowHost {
     this.flow?.go(isForward ? { section: next.number, character: 0 } : { section: next.number, end: true }, 'turn')
   }
 
-  /** Puts the word cursor on the first word in sight. */
-  private putCursor(): void {
+  /** Puts the word cursor on the first word in sight, if there is one. */
+  private putCursor(): boolean {
     const sight = this.flow?.sight
-    if (!sight) return
+    if (!sight) return false
     for (const { section: { number: section }, content } of this.flow?.sheets ?? []) {
       const head = content?.words.from(section === sight.start.section ? sight.start.character : 0)
       const isInSight = head && (section < sight.end.section || (section === sight.end.section && head.start < sight.end.character))
-      if (head && isInSight) return this.lead({ section, anchor: null, head, hand: 'keys' })
+      if (!head || !isInSight) continue
+      this.lead({ section, anchor: null, head, hand: 'keys' })
+
+      return true
     }
+
+    return false
   }
 
   /** Puts the word cursor into a section, if that is there and has words. */

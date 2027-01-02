@@ -1134,12 +1134,18 @@ as well, except where this section says something else.
 - **Scrolling:** the third choice beside one page and two. The text runs on without pages, and the next section follows
   below a space of two margins. Arrows move by a quarter of the window, and Page keys, Space and the turn buttons by
   85 % of it. The place is the first line that is wholly in sight.
-- **Enlarged:** a press on a picture within the text enlarges it to the width of the reader, and one on a table that was
-  made narrower shows it at its own width. A cover, a plate and a page with a fixed layout keep a press for the bars; a
-  double press enlarges them 2.5 times. Two fingers, and the wheel with Ctrl, go up to four times. What is enlarged moves
-  with the hand, the bars stay away, and "Back to the page" stands at the lower edge. A press, Escape and a turn lead back
-  too. No place is reported meanwhile.
-- **Failure:** a section on its way is a blank sheet. One that fails says so in the middle of the reader, with Retry.
+- **Enlarged:** a press on a picture within the text enlarges it until its width or its height fills the reader, and one on
+  a table that was made narrower shows it at its own width. What fills the reader already keeps a press for the bars, as a
+  cover, a plate and a page with a fixed layout do; a double press enlarges it 2.5 times. Two fingers, and the wheel with
+  Ctrl, go up to four times. What is enlarged moves with the hand, the bars stay away, and "Back to the page" stands at the
+  lower edge. A press, Escape and a turn lead back too. No place is reported meanwhile.
+- **On its way, or failed:** a section on its way is a blank sheet, which says "Loading the page…" after one second. One
+  that fails says so in the middle of the reader, with Retry. A cover, a plate and a page with a fixed layout that is one
+  picture say "Loading the picture…" after one second, in the middle of their place; the book's first picture has the
+  small cover there until it comes. A picture that fails says "This picture could not be loaded." with Retry, and the
+  sign of the browser for it never shows. A picture within the text keeps a place with a thin edge, its name and Retry.
+  A sign in a line of text keeps its name alone. The words lie on the paper as the text does. A screen reader hears once
+  what became of the pictures in sight.
 
 The panel has the tabs Contents, Bookmarks and Search.
 

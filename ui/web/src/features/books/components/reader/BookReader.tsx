@@ -36,6 +36,7 @@ import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
 import { ONE_ROW_FROM, TOOLBAR_ROOM, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { Button } from '@/shared/components/ui/button'
+import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
 import type { BookEvent, BookEventOf, EnlargedPart, Target } from '../../../../../../book-view/src/index.ts'
 import { useBookMarks } from '../../api/marks'
@@ -63,6 +64,7 @@ import { NotePanel, type BookNote } from './NotePanel'
 import { OutsideLinkDialog } from './OutsideLinkDialog'
 import { useBookKeys } from './use-book-keys'
 import { useLostSections } from './use-lost-sections'
+import { useMissingPictures } from './use-missing-pictures'
 
 /** The most characters of a highlight that the server takes. */
 const MAX_PASSAGE_LENGTH = 4000
@@ -221,10 +223,14 @@ export function BookReader({
     },
   })
 
+  /** A section of one character is a picture. Only such a cover has a small one that can stand in for it. */
+  const beginsWithPicture = book.sections.find(({ linear }) => linear)?.length === 1
+  const { src: cover } = useImageBlob(beginsWithPicture ? book.coverUrl : null)
   const send = useBookView({
     stage,
     book,
     files,
+    cover,
     look,
     roomBelow: isNarrow ? barHeight + ABOVE_BAR : 0,
     marks: marks.marks,
@@ -237,7 +243,9 @@ export function BookReader({
   const byTab = useFocusByTab()
   const focusPages = useCallback(() => send({ type: 'focus' }), [send])
   const go = (to: Target) => send({ type: 'go', to })
-  const lost = useLostSections(askForFiles, () => send({ type: 'retry' }))
+  const retry = () => send({ type: 'retry' })
+  const lost = useLostSections(askForFiles, retry)
+  const hearPictures = useMissingPictures(askForFiles, retry, speak)
   const panel = usePanel<BookLook['list']>({
     element: panelElement,
     opensAt: listsFinds ? 'search' : null,
@@ -350,6 +358,7 @@ export function BookReader({
         speak(`The ${event.part} is enlarged`)
         return
       case 'section': return lost.hear(event)
+      case 'pictures': return hearPictures(event)
     }
   }
 

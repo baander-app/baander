@@ -590,6 +590,371 @@
     }
   };
 
+  // src/section-text.ts
+  var PICTURE = "￼";
+  var XHTML = "http://www.w3.org/1999/xhtml";
+  var SVG = "http://www.w3.org/2000/svg";
+  var MATHML = "http://www.w3.org/1998/Math/MathML";
+  var SPACES = /[\t\n\f\r ]+/g;
+  var ASTRAL = /[\u{10000}-\u{10FFFF}]/gu;
+  var INLINE = /* @__PURE__ */ new Set([
+    "a",
+    "abbr",
+    "b",
+    "bdi",
+    "bdo",
+    "big",
+    "cite",
+    "code",
+    "data",
+    "del",
+    "dfn",
+    "em",
+    "font",
+    "i",
+    "ins",
+    "kbd",
+    "label",
+    "mark",
+    "q",
+    "rb",
+    "ruby",
+    "s",
+    "samp",
+    "small",
+    "span",
+    "strike",
+    "strong",
+    "sub",
+    "sup",
+    "time",
+    "tt",
+    "u",
+    "var",
+    "wbr"
+  ]);
+  function isText(node) {
+    return node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE;
+  }
+  function isElement(node) {
+    return node.nodeType === Node.ELEMENT_NODE;
+  }
+  function isPicture({ namespaceURI, localName }) {
+    return namespaceURI === XHTML ? localName === "img" : namespaceURI === SVG ? localName === "svg" : namespaceURI === MATHML && localName === "math";
+  }
+  function isReading({ namespaceURI, localName }) {
+    return namespaceURI === XHTML && (localName === "rt" || localName === "rp");
+  }
+  function nameOf(picture) {
+    const name = picture.getAttribute("alt") ?? picture.getAttribute("aria-label") ?? picture.getAttribute("alttext") ?? (picture.localName === "math" ? picture.textContent : picture.querySelector("title")?.textContent);
+    return (name ?? "").replace(SPACES, " ").trim();
+  }
+  function isSpace(code) {
+    return code === 32 || code === 10 || code === 9 || code === 13 || code === 12;
+  }
+  function walk(data, afterSpace, see) {
+    let inSpace = afterSpace;
+    for (let unit = 0; unit < data.length; unit++) {
+      const code = data.charCodeAt(unit);
+      const space = isSpace(code);
+      if ((!space || !inSpace) && see(unit)) return;
+      inSpace = space;
+      if (code >= 55296 && code < 56320 && data.charCodeAt(unit + 1) >> 10 === 55) unit++;
+    }
+  }
+  function firstIndex(low, high, isThere) {
+    while (low < high) {
+      const middle = low + high >> 1;
+      if (isThere(middle)) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  }
+  var SectionText = class {
+    leaves;
+    /** Where a paragraph or another line begins that the book itself begins. */
+    breaks;
+    length;
+    text;
+    /** The characters that take two code units. */
+    astral;
+    constructor(body) {
+      const leaves = [];
+      const breaks = [];
+      let text = "";
+      let length = 0;
+      let afterSpace = true;
+      let begins = true;
+      const settle = (character) => {
+        if (begins && breaks.at(-1) !== character) breaks.push(character);
+        begins = false;
+      };
+      const addText = (node2) => {
+        const spaced = node2.data.replace(SPACES, " ");
+        const counted = afterSpace && spaced.startsWith(" ") ? spaced.slice(1) : spaced;
+        if (counted === "") return;
+        const size = counted.length - (counted.match(ASTRAL)?.length ?? 0);
+        if (counted !== " ") settle(length + (counted.startsWith(" ") ? 1 : 0));
+        leaves.push({ node: node2, start: length, end: length + size, afterSpace });
+        text += counted;
+        length += size;
+        afterSpace = counted.endsWith(" ");
+      };
+      const addPicture = (node2) => {
+        settle(length);
+        leaves.push({ node: node2, start: length, end: length + 1, afterSpace: false });
+        text += PICTURE;
+        length++;
+        afterSpace = false;
+      };
+      let node = body.firstChild;
+      while (node) {
+        let goesInside = false;
+        if (isText(node)) {
+          addText(node);
+        } else if (isElement(node)) {
+          if (isPicture(node)) addPicture(node);
+          else if (!isReading(node)) {
+            if (!INLINE.has(node.localName)) begins = true;
+            goesInside = node.firstChild !== null;
+          }
+        }
+        if (goesInside) {
+          node = node.firstChild;
+          continue;
+        }
+        while (node && !node.nextSibling) {
+          node = node.parentNode === body ? null : node.parentNode;
+          if (node && !INLINE.has(node.localName)) begins = true;
+        }
+        node = node?.nextSibling ?? null;
+      }
+      this.leaves = leaves;
+      this.breaks = breaks;
+      this.text = text;
+      this.length = length;
+      this.astral = length === text.length ? [] : [...text].flatMap((character, index) => character.length > 1 ? [index] : []);
+    }
+    slice(start, end) {
+      return this.text.slice(this.unitAt(start), this.unitAt(end));
+    }
+    /** The code unit in `slice(0, …)` at which a character begins. */
+    unitAt(character) {
+      const inside = Math.max(0, Math.min(character, this.length));
+      return inside + firstIndex(0, this.astral.length, (index) => this.astral[index] >= inside);
+    }
+    /** The leaf that holds a character. */
+    leafOf(character) {
+      const index = firstIndex(0, this.leaves.length, (leaf) => this.leaves[leaf].end > character);
+      return this.leaves[index] ?? null;
+    }
+    /** The leaves that hold a part of a passage. */
+    leavesOf(start, end) {
+      const first = firstIndex(0, this.leaves.length, (leaf) => this.leaves[leaf].end > start);
+      const last = firstIndex(first, this.leaves.length, (leaf) => this.leaves[leaf].start >= end);
+      return this.leaves.slice(first, last);
+    }
+    /** The part of a leaf's node that holds the characters from `start` to `end`. */
+    rangeIn(leaf, start, end) {
+      const { node } = leaf;
+      const range = node.ownerDocument.createRange();
+      if (!isText(node)) {
+        range.selectNode(node);
+        return range;
+      }
+      range.setStart(node, start <= leaf.start ? this.firstUnit(leaf) : this.unitIn(leaf, start));
+      range.setEnd(node, end >= leaf.end ? node.data.length : this.unitIn(leaf, end));
+      return range;
+    }
+    firstUnit(leaf) {
+      return this.unitIn(leaf, leaf.start);
+    }
+    unitIn(leaf, character) {
+      const { data } = leaf.node;
+      let found = data.length;
+      let count = leaf.start;
+      walk(data, leaf.afterSpace, (unit) => {
+        if (count++ < character) return false;
+        found = unit;
+        return true;
+      });
+      return found;
+    }
+    /** The character at a point in the document, as `caretPositionFromPoint` gives it: the one that stands behind it. */
+    characterAt(node, offset) {
+      if (!isText(node)) {
+        const child = node.childNodes[offset];
+        return child ? this.leavesFrom(child)?.start ?? this.length : this.endOf(node);
+      }
+      const leaf = this.leaves[this.indexOfLeaf(node)];
+      if (leaf?.node !== node) return leaf?.start ?? this.length;
+      let count = leaf.start;
+      walk(node.data, leaf.afterSpace, (unit) => {
+        if (unit >= offset) return true;
+        count++;
+        return false;
+      });
+      return count;
+    }
+    /** The first leaf that is `node`, lies in it or follows it. */
+    leavesFrom(node) {
+      return this.leaves[this.indexOfLeaf(node)] ?? null;
+    }
+    indexOfLeaf(node) {
+      return firstIndex(0, this.leaves.length, (index) => {
+        const other = this.leaves[index].node;
+        return other === node || (node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      });
+    }
+    /** The end of what an element holds. */
+    endOf(element2) {
+      const index = firstIndex(0, this.leaves.length, (leaf) => {
+        const { node } = this.leaves[leaf];
+        const position = element2.compareDocumentPosition(node);
+        return node !== element2 && (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && (position & Node.DOCUMENT_POSITION_CONTAINED_BY) === 0;
+      });
+      return index === 0 ? 0 : this.leaves[index - 1].end;
+    }
+    /** The first character of an element that is no white space, or the last one of the section. */
+    placeOf(element2) {
+      const from = this.leavesFrom(element2)?.start ?? this.length;
+      return from >= this.length ? Math.max(0, this.length - 1) : this.pastSpace(from);
+    }
+    /** The first character from `from` on that is no white space. */
+    pastSpace(from) {
+      let character = from;
+      while (character < this.length && this.slice(character, character + 1) === " ") character++;
+      return character < this.length ? character : Math.max(0, this.length - 1);
+    }
+    /** The start and end of the paragraph that holds a character. */
+    paragraphOf(character) {
+      const next = firstIndex(0, this.breaks.length, (index) => this.breaks[index] > character);
+      return { start: this.breaks[next - 1] ?? 0, end: this.breaks[next] ?? this.length };
+    }
+    /** The parts of a passage that stand in one node and one paragraph. A picture has the words that name it. */
+    *pieces(start, end) {
+      for (const leaf of this.leavesOf(start, end)) {
+        for (let from = Math.max(leaf.start, start); from < Math.min(leaf.end, end); ) {
+          const paragraph = this.paragraphOf(from);
+          const to = Math.min(paragraph.end, leaf.end, end);
+          const text = isText(leaf.node) ? this.slice(from, to) : nameOf(leaf.node);
+          yield { node: leaf.node, paragraph: paragraph.start, text };
+          from = to;
+        }
+      }
+    }
+    /** A passage as it is read aloud, with a new line for each paragraph and with the names of pictures. */
+    spoken(start, end) {
+      const paragraphs = /* @__PURE__ */ new Map();
+      for (const { paragraph, text } of this.pieces(start, end)) {
+        paragraphs.set(paragraph, (paragraphs.get(paragraph) ?? "") + text);
+      }
+      return [...paragraphs.values()].map((text) => text.trim()).filter((text) => text !== "").join("\n");
+    }
+    /** A passage as one copies it, with a new line for each paragraph and without pictures. */
+    passage(start, end) {
+      const parts = [];
+      for (let from = start; from < end; ) {
+        const to = Math.min(this.paragraphOf(from).end, end);
+        parts.push(this.slice(from, to).replaceAll(PICTURE, "").trim());
+        from = Math.max(to, from + 1);
+      }
+      return parts.filter((part) => part !== "").join("\n");
+    }
+  };
+
+  // src/section-pictures.ts
+  var XLINK2 = "http://www.w3.org/1999/xlink";
+  var GIVE_UP_MS = 45e3;
+  var FAILED = "data-baander-failed";
+  var isImage = (element2) => "naturalWidth" in element2;
+  var SectionPicture = class {
+    element;
+    /** What its publisher calls it. */
+    name;
+    address;
+    state = "loading";
+    /** Whether its own size is known, which comes before the rest of it. */
+    isSized = false;
+    /** How often it was asked for again. */
+    tries = 0;
+    /** A drawing does not say what became of its pictures, so their files are asked for beside it too. The cache answers that. */
+    beside = null;
+    begun = performance.now();
+    constructor(element2, address) {
+      this.element = element2;
+      this.address = address;
+      this.name = nameOf(isImage(element2) ? element2 : element2.ownerSVGElement ?? element2);
+      this.askBeside();
+    }
+    askBeside() {
+      if (isImage(this.element)) return;
+      this.beside = new Image();
+      this.beside.src = this.address;
+    }
+    /** Finds out what became of it, and says whether that is news. A frame without scripts reports nothing in WebKit. */
+    look() {
+      const { complete, naturalWidth } = this.beside ?? this.element;
+      const isSized = naturalWidth > 0;
+      const hasGivenUp = performance.now() - this.begun > GIVE_UP_MS;
+      const state = complete && isSized ? "shown" : complete || hasGivenUp ? "failed" : "loading";
+      const isNews = state !== this.state || isSized !== this.isSized;
+      if (!isNews) return false;
+      this.state = state;
+      this.isSized = isSized;
+      this.element.toggleAttribute(FAILED, state === "failed");
+      if (state === "shown" && this.beside && !this.isInDrawing()) this.load();
+      return true;
+    }
+    /** Whether the drawing got its own answer, as far as the browser tells. */
+    isInDrawing() {
+      const answers = this.element.ownerDocument.defaultView?.performance.getEntriesByName(this.address) ?? [];
+      return answers.some((answer) => {
+        const { responseStatus: status } = answer;
+        return status >= 200 && status < 400;
+      });
+    }
+    tryAgain() {
+      this.load();
+      this.askBeside();
+      this.element.removeAttribute(FAILED);
+      Object.assign(this, { state: "loading", isSized: false, tries: this.tries + 1, begun: performance.now() });
+    }
+    /** WebKit takes the address that it has once more only after that was gone. */
+    load() {
+      for (const [namespace, name] of [[null, "src"], [null, "href"], [XLINK2, "xlink:href"]]) {
+        const address = this.element.getAttributeNS(namespace, name.replace("xlink:", ""));
+        if (address === null) continue;
+        this.element.removeAttributeNS(namespace, name.replace("xlink:", ""));
+        this.element.setAttributeNS(namespace, name, address);
+      }
+    }
+  };
+  var SectionPictures = class {
+    pictures;
+    constructor(document2) {
+      const files = new URL(".", document2.URL).href;
+      const drawn = [...document2.querySelectorAll("svg image")].filter((image) => !image.closest("defs, mask, pattern, clipPath"));
+      this.pictures = [...document2.images, ...drawn].flatMap((element2) => {
+        const address = isImage(element2) ? element2.src : new URL(element2.href.baseVal, document2.URL).href;
+        return address.startsWith(files) && address !== document2.URL ? [new SectionPicture(element2, address)] : [];
+      });
+    }
+    /** Finds out what became of them, and says whether that is news. */
+    look() {
+      return this.pictures.map((picture) => picture.look()).includes(true);
+    }
+    get areComing() {
+      return this.pictures.some(({ state }) => state === "loading");
+    }
+    get shown() {
+      return this.pictures.filter(({ state }) => state === "shown");
+    }
+    get missing() {
+      return this.pictures.filter(({ state }) => state !== "shown");
+    }
+  };
+
   // src/look.ts
   var TWO_PAGES_FROM = 880;
   var LONGEST_LINE = 38;
@@ -604,6 +969,7 @@
   body { hyphens: auto; -webkit-hyphens: auto }
   h1, h2, h3, h4, h5, h6, pre, code, kbd, samp { hyphens: manual; -webkit-hyphens: manual }
 `;
+  var WITHOUT_SIGNS = `[${FAILED}] { opacity: 0 !important }`;
   var LINES = { printed: null, wide: 1.75, wider: 2.1 };
   var LINES_OF_A_SIGN = 3;
   var INVERTED = "invert(1) hue-rotate(180deg)";
@@ -687,6 +1053,7 @@
     ${column < NARROW_COLUMN * look.size ? HYPHENS : ""}
     img, svg:not(svg svg), video { max-width: 100% !important; max-height: calc(100 * var(--book-height)) !important; break-inside: avoid }
     img { object-fit: contain }
+    ${WITHOUT_SIGNS}
     pre { white-space: pre-wrap }
     h1, h2, h3, h4, h5, h6 { break-inside: avoid; break-after: avoid }
     ${height ? SPACED(height) : ""}
@@ -756,7 +1123,7 @@
     // Layout
     /** The room of a section's pages. The pages of vertical text are known when it is there. */
     roomOf(sheet) {
-      return pageRoom(this.host.look, this.host.size, sheet.content?.kind ?? "text");
+      return pageRoom(this.host.look, this.host.size, sheet.kind);
     }
     /** Puts the sheets of a spread into the window and lays them out, unless that is done already. */
     prepare(spread) {
@@ -1141,279 +1508,6 @@
     }
   };
 
-  // src/section-text.ts
-  var PICTURE = "￼";
-  var XHTML = "http://www.w3.org/1999/xhtml";
-  var SVG = "http://www.w3.org/2000/svg";
-  var MATHML = "http://www.w3.org/1998/Math/MathML";
-  var SPACES = /[\t\n\f\r ]+/g;
-  var ASTRAL = /[\u{10000}-\u{10FFFF}]/gu;
-  var INLINE = /* @__PURE__ */ new Set([
-    "a",
-    "abbr",
-    "b",
-    "bdi",
-    "bdo",
-    "big",
-    "cite",
-    "code",
-    "data",
-    "del",
-    "dfn",
-    "em",
-    "font",
-    "i",
-    "ins",
-    "kbd",
-    "label",
-    "mark",
-    "q",
-    "rb",
-    "ruby",
-    "s",
-    "samp",
-    "small",
-    "span",
-    "strike",
-    "strong",
-    "sub",
-    "sup",
-    "time",
-    "tt",
-    "u",
-    "var",
-    "wbr"
-  ]);
-  function isText(node) {
-    return node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE;
-  }
-  function isElement(node) {
-    return node.nodeType === Node.ELEMENT_NODE;
-  }
-  function isPicture({ namespaceURI, localName }) {
-    return namespaceURI === XHTML ? localName === "img" : namespaceURI === SVG ? localName === "svg" : namespaceURI === MATHML && localName === "math";
-  }
-  function isReading({ namespaceURI, localName }) {
-    return namespaceURI === XHTML && (localName === "rt" || localName === "rp");
-  }
-  function nameOf(picture) {
-    const name = picture.getAttribute("alt") ?? picture.getAttribute("aria-label") ?? picture.getAttribute("alttext") ?? (picture.localName === "math" ? picture.textContent : picture.querySelector("title")?.textContent);
-    return (name ?? "").replace(SPACES, " ").trim();
-  }
-  function isSpace(code) {
-    return code === 32 || code === 10 || code === 9 || code === 13 || code === 12;
-  }
-  function walk(data, afterSpace, see) {
-    let inSpace = afterSpace;
-    for (let unit = 0; unit < data.length; unit++) {
-      const code = data.charCodeAt(unit);
-      const space = isSpace(code);
-      if ((!space || !inSpace) && see(unit)) return;
-      inSpace = space;
-      if (code >= 55296 && code < 56320 && data.charCodeAt(unit + 1) >> 10 === 55) unit++;
-    }
-  }
-  function firstIndex(low, high, isThere) {
-    while (low < high) {
-      const middle = low + high >> 1;
-      if (isThere(middle)) high = middle;
-      else low = middle + 1;
-    }
-    return low;
-  }
-  var SectionText = class {
-    leaves;
-    /** Where a paragraph or another line begins that the book itself begins. */
-    breaks;
-    length;
-    text;
-    /** The characters that take two code units. */
-    astral;
-    constructor(body) {
-      const leaves = [];
-      const breaks = [];
-      let text = "";
-      let length = 0;
-      let afterSpace = true;
-      let begins = true;
-      const settle = (character) => {
-        if (begins && breaks.at(-1) !== character) breaks.push(character);
-        begins = false;
-      };
-      const addText = (node2) => {
-        const spaced = node2.data.replace(SPACES, " ");
-        const counted = afterSpace && spaced.startsWith(" ") ? spaced.slice(1) : spaced;
-        if (counted === "") return;
-        const size = counted.length - (counted.match(ASTRAL)?.length ?? 0);
-        if (counted !== " ") settle(length + (counted.startsWith(" ") ? 1 : 0));
-        leaves.push({ node: node2, start: length, end: length + size, afterSpace });
-        text += counted;
-        length += size;
-        afterSpace = counted.endsWith(" ");
-      };
-      const addPicture = (node2) => {
-        settle(length);
-        leaves.push({ node: node2, start: length, end: length + 1, afterSpace: false });
-        text += PICTURE;
-        length++;
-        afterSpace = false;
-      };
-      let node = body.firstChild;
-      while (node) {
-        let goesInside = false;
-        if (isText(node)) {
-          addText(node);
-        } else if (isElement(node)) {
-          if (isPicture(node)) addPicture(node);
-          else if (!isReading(node)) {
-            if (!INLINE.has(node.localName)) begins = true;
-            goesInside = node.firstChild !== null;
-          }
-        }
-        if (goesInside) {
-          node = node.firstChild;
-          continue;
-        }
-        while (node && !node.nextSibling) {
-          node = node.parentNode === body ? null : node.parentNode;
-          if (node && !INLINE.has(node.localName)) begins = true;
-        }
-        node = node?.nextSibling ?? null;
-      }
-      this.leaves = leaves;
-      this.breaks = breaks;
-      this.text = text;
-      this.length = length;
-      this.astral = length === text.length ? [] : [...text].flatMap((character, index) => character.length > 1 ? [index] : []);
-    }
-    slice(start, end) {
-      return this.text.slice(this.unitAt(start), this.unitAt(end));
-    }
-    /** The code unit in `slice(0, …)` at which a character begins. */
-    unitAt(character) {
-      const inside = Math.max(0, Math.min(character, this.length));
-      return inside + firstIndex(0, this.astral.length, (index) => this.astral[index] >= inside);
-    }
-    /** The leaf that holds a character. */
-    leafOf(character) {
-      const index = firstIndex(0, this.leaves.length, (leaf) => this.leaves[leaf].end > character);
-      return this.leaves[index] ?? null;
-    }
-    /** The leaves that hold a part of a passage. */
-    leavesOf(start, end) {
-      const first = firstIndex(0, this.leaves.length, (leaf) => this.leaves[leaf].end > start);
-      const last = firstIndex(first, this.leaves.length, (leaf) => this.leaves[leaf].start >= end);
-      return this.leaves.slice(first, last);
-    }
-    /** The part of a leaf's node that holds the characters from `start` to `end`. */
-    rangeIn(leaf, start, end) {
-      const { node } = leaf;
-      const range = node.ownerDocument.createRange();
-      if (!isText(node)) {
-        range.selectNode(node);
-        return range;
-      }
-      range.setStart(node, start <= leaf.start ? this.firstUnit(leaf) : this.unitIn(leaf, start));
-      range.setEnd(node, end >= leaf.end ? node.data.length : this.unitIn(leaf, end));
-      return range;
-    }
-    firstUnit(leaf) {
-      return this.unitIn(leaf, leaf.start);
-    }
-    unitIn(leaf, character) {
-      const { data } = leaf.node;
-      let found = data.length;
-      let count = leaf.start;
-      walk(data, leaf.afterSpace, (unit) => {
-        if (count++ < character) return false;
-        found = unit;
-        return true;
-      });
-      return found;
-    }
-    /** The character at a point in the document, as `caretPositionFromPoint` gives it: the one that stands behind it. */
-    characterAt(node, offset) {
-      if (!isText(node)) {
-        const child = node.childNodes[offset];
-        return child ? this.leavesFrom(child)?.start ?? this.length : this.endOf(node);
-      }
-      const leaf = this.leaves[this.indexOfLeaf(node)];
-      if (leaf?.node !== node) return leaf?.start ?? this.length;
-      let count = leaf.start;
-      walk(node.data, leaf.afterSpace, (unit) => {
-        if (unit >= offset) return true;
-        count++;
-        return false;
-      });
-      return count;
-    }
-    /** The first leaf that is `node`, lies in it or follows it. */
-    leavesFrom(node) {
-      return this.leaves[this.indexOfLeaf(node)] ?? null;
-    }
-    indexOfLeaf(node) {
-      return firstIndex(0, this.leaves.length, (index) => {
-        const other = this.leaves[index].node;
-        return other === node || (node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      });
-    }
-    /** The end of what an element holds. */
-    endOf(element2) {
-      const index = firstIndex(0, this.leaves.length, (leaf) => {
-        const { node } = this.leaves[leaf];
-        const position = element2.compareDocumentPosition(node);
-        return node !== element2 && (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && (position & Node.DOCUMENT_POSITION_CONTAINED_BY) === 0;
-      });
-      return index === 0 ? 0 : this.leaves[index - 1].end;
-    }
-    /** The first character of an element that is no white space, or the last one of the section. */
-    placeOf(element2) {
-      const from = this.leavesFrom(element2)?.start ?? this.length;
-      return from >= this.length ? Math.max(0, this.length - 1) : this.pastSpace(from);
-    }
-    /** The first character from `from` on that is no white space. */
-    pastSpace(from) {
-      let character = from;
-      while (character < this.length && this.slice(character, character + 1) === " ") character++;
-      return character < this.length ? character : Math.max(0, this.length - 1);
-    }
-    /** The start and end of the paragraph that holds a character. */
-    paragraphOf(character) {
-      const next = firstIndex(0, this.breaks.length, (index) => this.breaks[index] > character);
-      return { start: this.breaks[next - 1] ?? 0, end: this.breaks[next] ?? this.length };
-    }
-    /** The parts of a passage that stand in one node and one paragraph. A picture has the words that name it. */
-    *pieces(start, end) {
-      for (const leaf of this.leavesOf(start, end)) {
-        for (let from = Math.max(leaf.start, start); from < Math.min(leaf.end, end); ) {
-          const paragraph = this.paragraphOf(from);
-          const to = Math.min(paragraph.end, leaf.end, end);
-          const text = isText(leaf.node) ? this.slice(from, to) : nameOf(leaf.node);
-          yield { node: leaf.node, paragraph: paragraph.start, text };
-          from = to;
-        }
-      }
-    }
-    /** A passage as it is read aloud, with a new line for each paragraph and with the names of pictures. */
-    spoken(start, end) {
-      const paragraphs = /* @__PURE__ */ new Map();
-      for (const { paragraph, text } of this.pieces(start, end)) {
-        paragraphs.set(paragraph, (paragraphs.get(paragraph) ?? "") + text);
-      }
-      return [...paragraphs.values()].map((text) => text.trim()).filter((text) => text !== "").join("\n");
-    }
-    /** A passage as one copies it, with a new line for each paragraph and without pictures. */
-    passage(start, end) {
-      const parts = [];
-      for (let from = start; from < end; ) {
-        const to = Math.min(this.paragraphOf(from).end, end);
-        parts.push(this.slice(from, to).replaceAll(PICTURE, "").trim());
-        from = Math.max(to, from + 1);
-      }
-      return parts.filter((part) => part !== "").join("\n");
-    }
-  };
-
   // src/scroll-flow.ts
   var TURN_STEP = 0.85;
   var ARROW_STEP = 0.25;
@@ -1464,7 +1558,7 @@
     }
     // Layout
     roomOf(sheet) {
-      return pageRoom(this.host.look, this.host.size, sheet?.content?.kind ?? "text");
+      return pageRoom(this.host.look, this.host.size, sheet?.kind ?? "text");
     }
     /** A page with a fixed layout is shown whole. */
     scaleOf({ fixedSize }) {
@@ -1814,7 +1908,7 @@
       const isInverted = look.paper === "inverted" && !isFixed2;
       this.paper.style.background = paperTint(look) ?? "none";
       frame.style.filter = isInverted ? INVERTED : "";
-      this.pictures.replaceChildren(...(isInverted && section ? section.pictures(look.size) : []).map((picture) => {
+      this.pictures.replaceChildren(...(isInverted && section ? section.drawnPictures(look.size) : []).map((picture) => {
         const image = document.createElement("img");
         image.src = picture.address;
         image.alt = "";
@@ -1886,6 +1980,106 @@
       });
       element2.dataset[name] = "";
       return element2;
+    }
+  };
+
+  // src/notices.ts
+  var WORDS = { share: 0.9, least: 15, most: 28 };
+  var BUTTON = { mouse: 32, finger: 44 };
+  function styled(name, styles) {
+    const element2 = document.createElement(name);
+    Object.assign(element2.style, { boxSizing: "border-box", margin: "0" }, styles);
+    return element2;
+  }
+  var Notices = class {
+    layer = styled("div", { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none" });
+    drawn = [];
+    now = "";
+    /** Draws them anew only when something about them has changed, so that a button keeps the focus. */
+    draw(notices, look, paper) {
+      const now = JSON.stringify([notices, look.size, look.simpleFont, paper]);
+      if (now === this.now) return;
+      this.now = now;
+      const held = this.drawn.findIndex(({ button }) => button !== null && button === document.activeElement);
+      this.drawn = notices.map((notice) => this.drawnOf(notice, look, paper));
+      this.layer.replaceChildren(...this.drawn.map(({ place }) => place));
+      this.drawn[held]?.button?.focus({ preventScroll: true });
+    }
+    drawnOf({ of, box, hasEdge, text, isName, retry }, look, paper) {
+      const place = styled("div", {
+        position: "absolute",
+        left: `${box.left}px`,
+        top: `${box.top}px`,
+        width: `${box.width}px`,
+        height: `${box.height}px`,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
+        // Seen on the white paper of the engine and on any color of a publisher.
+        border: hasEdge ? "1px solid rgb(128 128 128 / 0.6)" : "0"
+      });
+      const size = Math.round(clamp(look.size * WORDS.share, WORDS.least, WORDS.most));
+      const card = styled("div", {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: "8px",
+        maxWidth: "100%",
+        maxHeight: "100%",
+        padding: "8px 12px",
+        background: paper,
+        color: "#4a4a4a",
+        font: `${size}px/1.4 ${look.simpleFont ?? "system-ui, sans-serif"}`,
+        textAlign: "center"
+      });
+      if (text !== "") {
+        const words = styled("div", { minHeight: "0", overflow: "hidden", overflowWrap: "anywhere" });
+        words.textContent = text;
+        if (isName) words.setAttribute("aria-hidden", "true");
+        card.append(words);
+      }
+      const button = retry && this.buttonOf(retry);
+      if (button) card.append(button);
+      if (card.childElementCount > 0) place.append(card);
+      return { of, box, place, button };
+    }
+    buttonOf({ label, name, run }) {
+      const height = matchMedia("(pointer: coarse)").matches ? BUTTON.finger : BUTTON.mouse;
+      const button = styled("button", {
+        flex: "none",
+        minHeight: `${height}px`,
+        padding: "0 16px",
+        border: "1px solid #767676",
+        borderRadius: "6px",
+        background: "none",
+        color: "#1a1a1a",
+        font: "inherit"
+      });
+      button.type = "button";
+      button.dataset.retry = "";
+      button.textContent = label;
+      if (name !== "") button.setAttribute("aria-label", `${label}, ${name}`);
+      button.addEventListener("click", run);
+      return button;
+    }
+    /** Moves them with the content. What is out of the window takes no focus, which would scroll to it. */
+    move({ x, y }, window2) {
+      this.layer.style.transform = `translate(${-x}px, ${-y}px)`;
+      for (const { box, place } of this.drawn) {
+        place.style.visibility = overlaps(box, { left: x, top: y, ...window2 }) ? "" : "hidden";
+      }
+    }
+    /** What became of the pictures that the notices in sight are about, each with its number among them. */
+    inSight(window2) {
+      return this.drawn.flatMap(({ of, place }, index) => of && place.style.visibility === "" && overlaps(place.getBoundingClientRect(), window2) ? [{ ...of, index }] : []);
+    }
+    /** The button at a point of the window of the browser. */
+    buttonAt({ x, y }) {
+      return this.drawn.find(({ button }) => {
+        const box = button?.getBoundingClientRect();
+        return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      })?.button ?? null;
     }
   };
 
@@ -1998,6 +2192,7 @@
   var ZOOM_ROUNDS = 4;
   var MANY_LEAVES = 1e4;
   var PLATE_GROWTH = 3;
+  var PLACE = { widest: 20, flat: 0.6, lowest: 8, highest: 0.5 };
   var CONTENT = "img, svg, math, hr";
   function put(element2, styles) {
     for (const [property, value] of Object.entries(styles)) element2.style.setProperty(property, value, "important");
@@ -2010,6 +2205,7 @@
     /** What holds the paragraphs: the body, or the box in it that keeps the direction of the text. */
     box;
     images;
+    text;
     tables;
     /** The boxes that a browser may not divide between two pages. */
     solid;
@@ -2026,6 +2222,7 @@
       this.isVertical = isVertical;
       this.hasManyLeaves = text.leaves.length > MANY_LEAVES;
       this.images = [...document2.images];
+      this.text = text;
       this.tables = [...document2.querySelectorAll("table")].filter((table) => !table.parentElement?.closest("table"));
       this.solid = hasSolid ? [...this.body.querySelectorAll("*")].filter((element2) => SOLID.test(this.view.getComputedStyle(element2).display)) : [...document2.querySelectorAll("table")];
       if (hasBreaks && !CSS.supports("break-before", "column")) this.makeBreaks();
@@ -2083,11 +2280,14 @@
     /**
      * @param room of the text on a page
      * @param page the width of a page, or null where the text is not divided
+     * @param missing the pictures that are on their way or have failed
+     * @param size of the text
      */
-    fit(room, page) {
+    fit(room, page, missing, size) {
       this.restore();
-      this.fitPlate(room);
+      this.fitPlate(room, missing);
       this.fitPictures();
+      this.keepPlaces(room, missing, size);
       this.fitTables(this.isVertical ? room.height : room.width);
       if (page === null || this.isVertical) return;
       this.openTallBoxes(room.height);
@@ -2105,9 +2305,9 @@
       put(element2, styles);
     }
     /** The picture of a plate fills the page, whatever boxes stand around it. What these draw would stand beside it as a frame. */
-    fitPlate(room) {
+    fitPlate(room, missing) {
       const picture = this.plate;
-      const own = picture && this.ownSize(picture);
+      const own = picture && (this.ownSize(picture) ?? (missing.includes(picture) ? room : null));
       if (!picture || !own) return;
       const scale = Math.min(room.width / own.width, room.height / own.height, PLATE_GROWTH);
       for (let holder = picture.parentElement; holder && holder !== this.body; holder = holder.parentElement) {
@@ -2152,6 +2352,33 @@
       if (this.plate) return;
       const flattened = this.images.filter(({ naturalWidth, naturalHeight, clientWidth, clientHeight }) => naturalWidth > 0 && clientHeight > 0 && clientWidth / clientHeight < naturalWidth / naturalHeight * 0.98);
       for (const image of flattened) this.lend(image, { height: "auto" });
+    }
+    /** Gives a picture that is not there the place that it will have, so that the words below it stay where they are. */
+    keepPlaces(room, missing, size) {
+      if (this.plate) return;
+      const places = this.images.filter((image) => missing.includes(image)).map((image) => ({ image, set: this.setSize(image) }));
+      for (const { image, set } of places) {
+        const isKnown = set.width > 0 && set.height > 0;
+        if (set.height > 0 ? !isKnown || set.height < LINES_OF_A_SIGN * size : !this.standsAlone(image)) continue;
+        const width = set.width || Math.min(room.width, PLACE.widest * size);
+        const height = set.height || Math.max(PLACE.lowest * size, Math.min(width * PLACE.flat, room.height * PLACE.highest));
+        this.lend(image, { display: isKnown ? "inline-block" : "block", width: `${width}px`, height: `${height}px`, ...isKnown ? {} : { "margin-inline": "auto" } });
+      }
+    }
+    /** The size that the publisher sets for a picture, or 0 where it follows from the file. Browsers measure its name instead once it has failed. */
+    setSize(image) {
+      const twin = image.cloneNode();
+      for (const name of ["src", "srcset", "alt", "id"]) twin.removeAttribute(name);
+      twin.style.setProperty("display", "inline-block", "important");
+      image.after(twin);
+      const { width, height } = twin.getBoundingClientRect();
+      twin.remove();
+      return { width, height };
+    }
+    /** Whether no words stand in the same paragraph. */
+    standsAlone(image) {
+      const { start, end } = this.text.paragraphOf(this.text.placeOf(image));
+      return this.text.passage(start, end) === "";
     }
     /** Makes tables smaller that are wider than the page. Browsers reckon their width anew at each zoom, so it is tried. */
     fitTables(room) {
@@ -2332,6 +2559,7 @@
   var TEXT_BOX = "baander-text";
   var GAP = { x: 8, y: 5 };
   var PROBE = 6;
+  var LIGHT = 200;
   function hundredths({ width, height }) {
     return { "--book-width": `${width / 100}px`, "--book-height": `${height / 100}px` };
   }
@@ -2358,6 +2586,7 @@
     text;
     words;
     links;
+    pictures;
     isVertical;
     /** Whether the next page lies at the left, as in every section of a book from right to left, whatever its language. */
     turnsLeft;
@@ -2384,6 +2613,7 @@
       this.text = new SectionText(this.body);
       this.words = new SectionWords(this.text, this.body.closest("[lang]")?.getAttribute("lang") || language);
       this.links = new SectionLinks(document2, section.number);
+      this.pictures = new SectionPictures(document2);
       this.reach = document2.createElementNS(XHTML2, "div");
       this.style = document2.createElementNS(XHTML2, "style");
       const { writingMode, direction } = this.view.getComputedStyle(this.body);
@@ -2394,7 +2624,7 @@
       if (section.fixedSize === null && !this.isVertical && this.readsLeft !== this.turnsLeft) this.keepDirection();
       this.fitting = new Fitting(document2, this.body.querySelector(`:scope > ${TEXT_BOX}`) ?? this.body, this.text, traits, this.isVertical);
       if (section.fixedSize) {
-        this.style.textContent = "body { margin: 0 }";
+        this.style.textContent = `body { margin: 0 } ${WITHOUT_SIGNS}`;
         document2.head.prepend(this.style);
       } else {
         document2.head.append(this.style);
@@ -2507,7 +2737,7 @@
         "overflow": "visible",
         "direction": direction
       });
-      this.fitting.fit(text, isPaged ? page.width : null);
+      this.fitting.fit(text, isPaged ? page.width : null, this.pictures.missing.map(({ element: element2 }) => element2), look.size);
     }
     get kind() {
       return this.isVertical ? "vertical" : this.fitting.plate ? "plate" : "text";
@@ -2690,7 +2920,7 @@
       const element2 = this.document.elementFromPoint(at2.x, at2.y);
       const picture = element2?.closest("img, svg, video");
       const found = picture ?? element2?.closest("table");
-      if (!found) return null;
+      if (!found || this.pictures.missing.some((missing) => found === missing.element)) return null;
       const boxes = [...found.getClientRects()];
       const own = boxes.find((box2) => {
         const away = distanceTo(box2, at2);
@@ -2709,29 +2939,51 @@
      * The larger pictures in the text, with where they stand. Those in a line of text are part of it. The caller draws them
      * outside of the frame, where its walls do not reach, so only files of the book are named.
      */
-    pictures(size) {
-      const files = new URL(".", this.document.URL).href;
-      const drawn = [...this.document.querySelectorAll("svg image")].filter((image) => !image.closest("defs, mask, pattern, clipPath"));
-      return [...this.document.images, ...drawn].flatMap((element2) => {
+    drawnPictures(size) {
+      return this.pictures.shown.flatMap(({ element: element2, address }) => {
         const box = element2.getBoundingClientRect();
         if (box.height < LINES_OF_A_SIGN * size || box.width === 0) return [];
         const { objectFit, borderTopLeftRadius: radius, ...style } = this.view.getComputedStyle(element2);
         const inner = (side) => parseFloat(style[`border${side}Width`] || "0") + parseFloat(style[`padding${side}`] || "0");
-        const isImage = "naturalWidth" in element2;
-        const address = isImage ? element2.currentSrc || element2.src : new URL(element2.href.baseVal, this.document.URL).href;
-        if (!address.startsWith(files)) return [];
+        const isImage2 = "naturalWidth" in element2;
         return [{
           address,
           box: moved({
-            left: box.left + (isImage ? inner("Left") : 0),
-            top: box.top + (isImage ? inner("Top") : 0),
-            width: box.width - (isImage ? inner("Left") + inner("Right") : 0),
-            height: box.height - (isImage ? inner("Top") + inner("Bottom") : 0)
+            left: box.left + (isImage2 ? inner("Left") : 0),
+            top: box.top + (isImage2 ? inner("Top") : 0),
+            width: box.width - (isImage2 ? inner("Left") + inner("Right") : 0),
+            height: box.height - (isImage2 ? inner("Top") + inner("Bottom") : 0)
           }, this.offset),
-          fit: isImage ? objectFit : "contain",
+          fit: isImage2 ? objectFit : "contain",
           radius
         }];
       });
+    }
+    /** The larger pictures that are not there. For a small one in a line of text the browser shows its name. */
+    missingPictures(size) {
+      const { pictures: { missing }, layout } = this;
+      const page = layout?.kind === "fixed" ? layout.size : null;
+      return missing.flatMap((picture) => {
+        const own = moved(picture.element.getBoundingClientRect(), this.offset);
+        const isSeen = own.width > 0 && own.height >= LINES_OF_A_SIGN * size;
+        if (!isSeen && !(page && missing.length === 1)) return [];
+        const box = isSeen || !page ? own : { left: 0, top: 0, ...page };
+        const isPage = this.fitting.plate !== null || page !== null && box.width * box.height > page.width * page.height / 2;
+        return [{ picture, box: scaled(box, this.scale), isPage }];
+      });
+    }
+    /** The color of the page where dark words can be read on it, and otherwise white. */
+    get lightPaper() {
+      for (const element2 of [this.body, this.root]) {
+        const color = this.view.getComputedStyle(element2).backgroundColor;
+        const [red, green, blue, alpha = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
+        if (alpha === 1 && Math.min(red, green, blue) > LIGHT) return color;
+      }
+      return "#fff";
+    }
+    /** Whether the section is one picture, and that is there. */
+    get hasPlate() {
+      return this.fitting.plate !== null && this.pictures.missing.length === 0;
     }
     // What a screen reader does in the frame
     /** The link that the browser itself followed, whose address is then forgotten. */
@@ -2755,10 +3007,11 @@
   };
 
   // src/sheet.ts
+  var WAIT_IS_NAMED_AFTER_MS = 1e3;
   var PICTURES_WAIT_MS = 2e3;
   var LOOK_AGAIN_MS = 250;
   var NO_ANSWER_MS = 15e3;
-  var GIVE_UP_MS = 45e3;
+  var GIVE_UP_MS2 = 45e3;
   var Sheet = class _Sheet {
     element = document.createElement("div");
     section;
@@ -2771,23 +3024,28 @@
     laidFor = null;
     frame = document.createElement("iframe");
     ink = new Ink();
+    notices = new Notices();
+    /** Stands in the place of the picture that the section is, while that is on its way. */
+    cover = document.createElement("img");
     events;
-    language;
-    rightToLeft;
+    book;
     begun = performance.now();
     looking;
-    /** The pictures that have come so far, while others are still on their way. */
-    pictures = 0;
+    /** Whether the browser has everything that it asked for with the section. */
+    isLoaded = false;
+    /** What the last layout was made for, and where the text or the picture stands in it. */
+    laid = null;
     awaitsFonts = false;
     scrolled = { x: 0, y: 0 };
     constructor(section, files, title, book, events) {
       this.section = section;
       this.events = events;
-      this.language = book.language;
-      this.rightToLeft = book.rightToLeft;
+      this.book = book;
       Object.assign(this.element.style, { position: "absolute", overflow: "hidden", isolation: "isolate" });
       this.element.dataset.section = String(section.number);
-      this.element.append(this.frame, ...this.ink.layers);
+      this.element.append(this.frame, this.notices.layer, this.cover, ...this.ink.layers);
+      this.cover.alt = "";
+      Object.assign(this.cover.style, { position: "absolute", display: "none", objectFit: "contain", pointerEvents: "none" });
       Object.assign(this.frame.style, {
         position: "absolute",
         left: "0",
@@ -2801,10 +3059,10 @@
       this.frame.title = title;
       this.frame.tabIndex = -1;
       this.frame.addEventListener("load", () => {
-        this.stopLooking();
+        this.isLoaded = true;
         this.onLoad();
       }, { once: true });
-      this.looking = setInterval(() => this.lookAfter(), LOOK_AGAIN_MS);
+      this.keepLooking();
       this.frame.src = `${files}${section.number}.xhtml`;
     }
     get page() {
@@ -2818,39 +3076,47 @@
      */
     lookAfter() {
       if (!this.element.isConnected) return;
-      if (this.state === "ready") return this.lookForPictures();
+      if (this.state === "ready") return this.lookAtPictures();
       const passed = performance.now() - this.begun;
       const { contentDocument: inside } = this.frame;
       const hasBegun = inside !== null && inside.URL !== "about:blank";
-      if (inside === null || passed > (hasBegun ? GIVE_UP_MS : NO_ANSWER_MS)) return this.fail();
+      if (inside === null || passed > (hasBegun ? GIVE_UP_MS2 : NO_ANSWER_MS)) return this.fail();
       const { page } = this;
-      const isReadable = passed > PICTURES_WAIT_MS && page && page.readyState !== "loading" && [...page.querySelectorAll("link")].every((link) => link.sheet !== null);
-      if (!isReadable) return;
-      this.pictures = this.countPictures(page);
-      this.onLoad();
+      const isReadable = passed > (this.isText ? PICTURES_WAIT_MS : WAIT_IS_NAMED_AFTER_MS) && page && page.readyState !== "loading" && [...page.querySelectorAll("link")].every((link) => link.sheet !== null);
+      if (isReadable) this.onLoad();
+      else this.sayWhatIsMissing();
+    }
+    /** Pictures move the words that flow around them, and no others. */
+    get isText() {
+      return this.section.fixedSize === null && this.section.length > 1;
+    }
+    /** What the section asks of its page. One that is a single character is a picture, as far as is known before it is there. */
+    get kind() {
+      return this.content?.kind ?? (this.section.length === 1 ? "plate" : "text");
     }
     /** Each picture that comes later moves the text below it. */
-    lookForPictures() {
-      const { page } = this;
-      const count = page ? this.countPictures(page) : 0;
-      if (count === this.pictures) return;
-      this.pictures = count;
-      this.onLoad();
+    lookAtPictures() {
+      const pictures = this.content?.pictures;
+      if (pictures?.look()) this.change();
+      else this.sayWhatIsMissing();
+      if (this.isLoaded && !pictures?.areComing) this.stopLooking();
     }
-    countPictures(page) {
-      return [...page.images].filter(({ complete }) => complete).length;
+    change() {
+      this.laidFor = null;
+      this.events.onChange(this);
     }
     onLoad() {
       if (this.state === "failed") return;
       const { page } = this;
       if (!page) return this.fail();
       if (!this.content) {
-        this.content = new SectionDocument(page, this.section, this.language, this.rightToLeft);
+        this.content = new SectionDocument(page, this.section, this.book.language, this.book.rightToLeft);
         if (_Sheet.hearsFrames(page)) this.content.listen((link) => this.events.onPress(this, link));
       }
       this.state = "ready";
-      this.laidFor = null;
-      this.events.onChange(this);
+      this.content.pictures.look();
+      if (this.isLoaded && !this.content.pictures.areComing) this.stopLooking();
+      this.change();
     }
     /** Fonts that come after the layout make other lines. */
     async awaitFonts() {
@@ -2859,9 +3125,7 @@
       this.awaitsFonts = true;
       await fonts.ready;
       this.awaitsFonts = false;
-      if (this.state !== "ready") return;
-      this.laidFor = null;
-      this.events.onChange(this);
+      if (this.state === "ready") this.change();
     }
     fail() {
       this.state = "failed";
@@ -2886,18 +3150,18 @@
       const size = { width: room.page.width * room.shown, height: room.page.height };
       this.resize(size);
       this.content?.layPages(room, look);
-      this.finish(look);
+      this.finish(look, this.placeIn(room));
     }
     layStrip(room, look) {
       this.resize({ width: room.page.width, height: this.size.height || room.page.height });
       const height = this.content?.layStrip(room, look);
       if (height !== void 0) this.resize({ width: room.page.width, height });
-      this.finish(look);
+      this.finish(look, this.placeIn(room));
     }
     layFixed(own, scale, look) {
       this.resize({ width: own.width * scale, height: own.height * scale }, scale);
       this.content?.layFixed(own, scale);
-      this.finish(look);
+      this.finish(look, { left: 0, top: 0, ...this.size });
     }
     resize(size, scale = 1) {
       this.size = size;
@@ -2908,10 +3172,17 @@
         transform: scale === 1 ? "" : `scale(${scale})`
       });
     }
-    finish(look) {
+    /** The room of the text on the first pages in sight. */
+    placeIn({ page, shown, margin }) {
+      return { left: margin.x, top: margin.y, width: page.width * shown - 2 * margin.x, height: page.height - margin.y - margin.below };
+    }
+    finish(look, place) {
+      this.laid = { look, place };
       this.scrollTo({ x: 0, y: 0 });
       this.awaitFonts().catch(() => void 0);
       this.ink.setPaper(this.content, this.frame, look, this.section.fixedSize !== null);
+      this.notices.layer.style.filter = this.frame.style.filter;
+      this.sayWhatIsMissing();
     }
     draw(marks2, look) {
       if (this.content) this.ink.draw(this.content, marks2, look);
@@ -2924,6 +3195,53 @@
       this.content?.scrollTo(point);
       this.scrolled = this.content?.scrolled ?? point;
       this.ink.move(this.scrolled);
+      this.notices.move(this.scrolled, this.size);
+    }
+    // What is not there
+    /** A small picture of what the section shows, for as long as that is on its way. */
+    setCover(address) {
+      if (address) this.cover.src = address;
+      else this.cover.removeAttribute("src");
+      this.sayWhatIsMissing();
+    }
+    sayWhatIsMissing() {
+      if (!this.laid) return;
+      const { look, place } = this.laid;
+      const missing = this.content?.missingPictures(look.size) ?? [];
+      const isComing = this.state === "loading";
+      const covered = isComing ? place : missing.find(({ picture, isPage }) => isPage && picture.state === "loading")?.box;
+      const hasCover = covered !== void 0 && this.cover.hasAttribute("src");
+      Object.assign(this.cover.style, hasCover ? { display: "block", left: `${covered.left}px`, top: `${covered.top}px`, width: `${covered.width}px`, height: `${covered.height}px` } : { display: "none" });
+      const isLong = performance.now() - this.begun > WAIT_IS_NAMED_AFTER_MS;
+      const text = this.section.length === 1 ? this.book.wording.loadingPicture : this.book.wording.loadingPage;
+      const notices = isComing ? isLong && !hasCover ? [{ of: null, box: place, hasEdge: false, text, isName: false, retry: null }] : [] : missing.flatMap((one) => this.noticeOf(one, isLong, hasCover) ?? []);
+      this.notices.draw(notices, look, this.content?.lightPaper ?? "#fff");
+      this.notices.move(this.scrolled, this.size);
+    }
+    /** A page that is one picture says what became of it. Within the text the name of the picture does, in its place. */
+    noticeOf({ picture, box, isPage }, isLong, hasCover) {
+      const { wording } = this.book;
+      const hasFailed = picture.state === "failed";
+      if (!hasFailed && !isLong && picture.tries === 0) return null;
+      const said = hasFailed ? wording.pictureFailed : isPage && !hasCover ? wording.loadingPicture : "";
+      const isName = !isPage && picture.name !== "";
+      return {
+        of: { state: picture.state, tries: picture.tries },
+        box,
+        hasEdge: !isPage,
+        text: isName ? picture.name : said,
+        isName,
+        retry: hasFailed ? { label: wording.retry, name: picture.name, run: () => this.events.onRetry(this, picture) } : null
+      };
+    }
+    /** Loads pictures again that have failed: one, or all of the section. */
+    retryPictures(one) {
+      const failed = (one ? [one] : this.content?.pictures.missing ?? []).filter(({ state }) => state === "failed");
+      if (this.state !== "ready" || failed.length === 0) return false;
+      failed.forEach((picture) => picture.tryAgain());
+      this.keepLooking();
+      this.change();
+      return true;
     }
     /** Whether a screen reader has scrolled the frame to something that it reads. */
     wasScrolled() {
@@ -2931,8 +3249,12 @@
       const isMoved = now && (Math.abs(now.x - this.scrolled.x) > 2 || Math.abs(now.y - this.scrolled.y) > 2);
       return isMoved ? now : null;
     }
+    keepLooking() {
+      this.looking ??= setInterval(() => this.lookAfter(), LOOK_AGAIN_MS);
+    }
     stopLooking() {
       clearInterval(this.looking);
+      this.looking = void 0;
     }
     dispose() {
       this.stopLooking();
@@ -3002,6 +3324,12 @@
   var KNOB = 14;
   var HANDLE_REACH = 22;
   var WATCH_MS = 250;
+  var ENGLISH = {
+    loadingPage: "Loading the page…",
+    loadingPicture: "Loading the picture…",
+    pictureFailed: "This picture could not be loaded.",
+    retry: "Retry"
+  };
   var MODIFIERS = ["Shift", "Control", "Alt", "Meta"];
   function rangeOf({ anchor, head }) {
     return anchor && { start: Math.min(anchor.start, head.start), end: Math.max(anchor.end, head.end) };
@@ -3027,6 +3355,8 @@
     files = "";
     title = "";
     language = null;
+    wording = ENGLISH;
+    cover = null;
     marks = [];
     finds = [];
     chosen = null;
@@ -3078,6 +3408,8 @@
         case "files":
           this.files = command.files;
           return;
+        case "cover":
+          return this.setCover(command.address);
         case "look":
           return this.setLook(command.look);
         case "marks":
@@ -3113,6 +3445,7 @@
       this.look = command.look;
       this.marks = command.marks;
       this.enlarges = command.enlarges ?? false;
+      this.wording = { ...ENGLISH, ...command.wording };
       this.element.setAttribute("aria-label", command.title);
       this.startFlow();
       const goal = this.goalFor(command.at);
@@ -3136,6 +3469,8 @@
       this.note = null;
       this.awaited = null;
       this.said = { sight: "", states: /* @__PURE__ */ new Map() };
+      this.saidOfPictures = "";
+      this.cover = null;
       for (const sheet of this.open.values()) sheet.dispose();
       this.open.clear();
       this.placeHandles();
@@ -3173,7 +3508,9 @@
       return to.element === null ? { section: to.section, character: 0 } : { section: to.section, element: to.element };
     }
     retry() {
-      const failed = (this.flow?.sheets ?? []).filter(({ state }) => state === "failed");
+      const sheets = this.flow?.sheets ?? [];
+      for (const sheet of sheets) sheet.retryPictures();
+      const failed = sheets.filter(({ state }) => state === "failed");
       for (const sheet of failed) {
         sheet.dispose();
         this.open.delete(sheet.section.number);
@@ -3199,12 +3536,29 @@
       const known = this.open.get(section.number);
       if (known) return known;
       const title = this.book.titleOf(section, this.title);
-      const sheet = new Sheet(section, this.files, title, { language: this.language, rightToLeft: this.book.rightToLeft }, {
+      const { language, wording, book: { rightToLeft } } = this;
+      const sheet = new Sheet(section, this.files, title, { language, rightToLeft, wording }, {
         onChange: (changed) => this.onSheet(changed),
-        onPress: (pressed, link) => this.follow(pressed, link, "keys")
+        onPress: (pressed, link) => this.follow(pressed, link, "keys"),
+        onRetry: (failed, picture) => this.retryPicture(failed, picture)
       });
+      if (this.isCover(section)) sheet.setCover(this.cover);
       this.open.set(section.number, sheet);
       return sheet;
+    }
+    /** Whether the book begins with a section that is one picture. */
+    isCover(section) {
+      return section.length === 1 && section === this.book.sections.find(({ linear }) => linear);
+    }
+    setCover(address) {
+      this.cover = address;
+      for (const sheet of this.open.values()) if (this.isCover(sheet.section)) sheet.setCover(address);
+    }
+    /** The button goes with its notice, and hands the focus to the pages when it has it. */
+    retryPicture(sheet, picture) {
+      const hadFocus = sheet.element.contains(document.activeElement);
+      sheet.retryPictures(picture);
+      if (hadFocus) this.element.focus({ preventScroll: true });
     }
     opened(section) {
       return this.open.get(section) ?? null;
@@ -3234,6 +3588,21 @@
     }
     /** What was said of the sections in sight, since each layout says it again. */
     said = { sight: "", states: /* @__PURE__ */ new Map() };
+    saidOfPictures = "";
+    /**
+     * Says how many pictures in sight have a notice in their place, also when another try has ended as the one before it.
+     * While a part is enlarged, no others count.
+     */
+    sayPictures() {
+      if (this.enlarging.part) return;
+      const window2 = this.element.getBoundingClientRect();
+      const seen = (this.flow?.sheets ?? []).flatMap(({ section: { number }, notices }) => notices.inSight(window2).map((outcome) => ({ ...outcome, section: number })));
+      const now = seen.length === 0 ? "" : JSON.stringify(seen);
+      if (now === this.saidOfPictures) return;
+      this.saidOfPictures = now;
+      const count = (sought) => seen.filter(({ state }) => state === sought).length;
+      this.tell({ type: "pictures", loading: count("loading"), failed: count("failed") });
+    }
     onEdge(side) {
       this.tell({ type: "edge", side });
     }
@@ -3459,7 +3828,7 @@
       if (this.enlarging.part) return "grab";
       const sheet = this.sheetAt(at2);
       if (!sheet?.content) return "";
-      if (sheet.content.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2)) return "pointer";
+      if (this.retryAt(at2) || sheet.content.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2)) return "pointer";
       return this.enlargeableAt(at2) ? "zoom-in" : this.wordUnder(at2, 0) ? "text" : "";
     }
     beginSelection(at2, hand) {
@@ -3516,8 +3885,15 @@
       })).sort((one, other) => one.end - one.start - (other.end - other.start));
       return mark ?? null;
     }
+    /** The button at a point that loads a picture again. */
+    retryAt({ x, y }) {
+      const { left, top } = this.element.getBoundingClientRect();
+      return this.sheetAt({ x, y })?.notices.buttonAt({ x: left + x, y: top + y }) ?? null;
+    }
     onPress(at2, hand) {
       if (this.enlarging.part) return this.enlarging.end();
+      const button = this.retryAt(at2);
+      if (button) return button.click();
       const sheet = this.sheetAt(at2);
       const link = sheet?.content?.linkAt(this.onSheetAt(sheet, at2), hand === "finger" ? FINGER_REACH : 0);
       if (sheet && link) return this.follow(sheet, link, hand);
@@ -3544,12 +3920,12 @@
     isEdgeTap(at2, hand) {
       return hand === "finger" && this.look.flow === "pages" && this.zoneOf(at2) !== "middle";
     }
-    /** Enlarges a page that is one picture or has a fixed layout, or selects the word for a mouse. A link or a highlight takes each click for itself. */
+    /** Enlarges what fills the view already, or selects the word for a mouse. A link or a highlight takes each click for itself. */
     onDoublePress(at2, hand) {
       if (!this.enlarging.part && this.isEdgeTap(at2, hand)) return this.onPress(at2, hand);
       const sheet = this.sheetAt(at2);
-      const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2);
-      const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet);
+      const isTaken = this.retryAt(at2) || sheet?.content?.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2);
+      const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet) ?? this.partOfTextAt(at2)?.part;
       if (filling) return this.enlarging.show(filling, { left: at2.x, top: at2.y, width: 0, height: 0 }, DOUBLE_PRESS_ZOOM);
       if (isTaken || this.enlarging.part || hand === "finger" || !this.beginSelection(at2, "mouse")) return this.onPress(at2, hand);
       this.endSelection();
@@ -3559,24 +3935,32 @@
     partOfWhole(sheet) {
       if (!this.enlarges || sheet?.state !== "ready") return null;
       if (sheet.section.fixedSize) return "page";
-      return sheet.content?.kind === "plate" ? "picture" : null;
+      return sheet.content?.hasPlate ? "picture" : null;
     }
-    /** A picture or a table within the text that a press enlarges, and how far. */
-    enlargeableAt(at2) {
+    /** A picture within the text or a table that was made narrower, and how much larger the whole of it can be seen. */
+    partOfTextAt(at2) {
       const sheet = this.enlarges ? this.sheetAt(at2) : null;
       if (!sheet || this.partOfWhole(sheet)) return null;
       const found = sheet.content?.partAt(this.onSheetAt(sheet, at2));
       if (!found) return null;
       const box = moved(found.box, this.originOf(sheet));
-      if (found.part === "picture" && box.height < LINES_OF_A_SIGN * this.look.size) return null;
-      const zoom = Math.min(LARGEST, found.part === "table" ? 1 / found.shrunk : this.size.width / box.width);
-      return zoom < WORTH_ENLARGING ? null : { part: found.part, box, zoom };
+      if (found.part === "table") {
+        const zoom = Math.min(LARGEST, 1 / found.shrunk);
+        return zoom < WORTH_ENLARGING ? null : { part: "table", box, zoom };
+      }
+      if (box.height < LINES_OF_A_SIGN * this.look.size) return null;
+      return { part: "picture", box, zoom: Math.min(LARGEST, this.size.width / box.width, this.size.height / box.height) };
+    }
+    /** What a press enlarges. A picture that fills the view already leaves a single press to the app. */
+    enlargeableAt(at2) {
+      const found = this.partOfTextAt(at2);
+      return found && found.zoom >= WORTH_ENLARGING ? found : null;
     }
     /** What two fingers take hold of. */
     pinched = "page";
     beginPinch(at2) {
       const sheet = this.sheetAt(at2);
-      const part = this.enlarging.part ?? this.partOfWhole(sheet) ?? this.enlargeableAt(at2)?.part ?? null;
+      const part = this.enlarging.part ?? this.partOfWhole(sheet) ?? this.partOfTextAt(at2)?.part ?? null;
       if (part === null) return false;
       this.pinched = part;
       this.enlarging.beginPinch();
@@ -3617,11 +4001,13 @@
         if (link) this.follow(sheet, link, "keys");
       }
       this.flow?.mend();
+      this.sayPictures();
     }
     // Keys
     onKey(event) {
       const { key, shiftKey: shift, ctrlKey: control, altKey: alt, metaKey: meta } = event;
       if (event.defaultPrevented || MODIFIERS.includes(key)) return;
+      if ((key === "Enter" || key === " ") && event.target instanceof HTMLButtonElement) return;
       if (!control && !alt && !meta && this.press(key, shift)) return event.preventDefault();
       this.tell({ type: "key", key, shift, control, alt, meta });
     }
@@ -3671,7 +4057,7 @@
       const { selection } = this;
       if (key === "Enter" && !isShifted) {
         if (selection) this.ask(selection);
-        else this.putCursor();
+        else if (!this.putCursor()) this.flow?.sheets.forEach((sheet2) => sheet2.retryPictures());
         return true;
       }
       if (!selection) return false;
@@ -3698,15 +4084,18 @@
       this.awaited = awaited;
       this.flow?.go(isForward ? { section: next.number, character: 0 } : { section: next.number, end: true }, "turn");
     }
-    /** Puts the word cursor on the first word in sight. */
+    /** Puts the word cursor on the first word in sight, if there is one. */
     putCursor() {
       const sight = this.flow?.sight;
-      if (!sight) return;
+      if (!sight) return false;
       for (const { section: { number: section }, content } of this.flow?.sheets ?? []) {
         const head = content?.words.from(section === sight.start.section ? sight.start.character : 0);
         const isInSight = head && (section < sight.end.section || section === sight.end.section && head.start < sight.end.character);
-        if (head && isInSight) return this.lead({ section, anchor: null, head, hand: "keys" });
+        if (!head || !isInSight) continue;
+        this.lead({ section, anchor: null, head, hand: "keys" });
+        return true;
       }
+      return false;
     }
     /** Puts the word cursor into a section, if that is there and has words. */
     putCursorIn({ section, word }) {
