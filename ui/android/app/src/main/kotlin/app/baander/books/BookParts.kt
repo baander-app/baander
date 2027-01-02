@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import app.baander.R
 import app.baander.core.Item
 import app.baander.design.BaanderTheme
+import app.baander.design.BarButton
 import app.baander.design.Button
 import app.baander.design.FloatingCard
 import app.baander.design.LowBarHeight
@@ -65,15 +66,17 @@ import app.baander.design.over
 import app.baander.design.rememberShareChoice
 import app.baander.library.Nothing
 import app.baander.reading.BarPlace
+import app.baander.reading.FindStrip
 import app.baander.reading.FoundMessage
 import app.baander.reading.LowerBar
 import app.baander.reading.Options
 import app.baander.reading.Paper
+import app.baander.reading.Part
 import app.baander.reading.ReaderRoom
-import app.baander.reading.ViewGroup
-import app.baander.reading.ViewSwitch
+import app.baander.reading.SearchField
+import app.baander.reading.TextSizes
 import app.baander.reading.WayBack
-import app.baander.reading.WordsField
+import app.baander.reading.lastSearches
 import app.baander.reading.placeBar
 import app.baander.reading.readAsPart
 import app.baander.viewing.heightOf
@@ -84,10 +87,11 @@ import kotlinx.coroutines.flow.first
 /**
  * The lower bar: the chapter, the share of the book that is read, and what is left of the chapter, with the slider over the
  * whole book. In [hasTwoRows] the slider stands above the words. It tells its [height][onHeight] above the edge of the screen.
+ * The end of the book leads to another one, whose id is for [onBook], or with an empty one to all books.
  */
 @Composable
-internal fun PlaceBar(model: BookReaderModel, room: ReaderRoom, modifier: Modifier, onHeight: (Dp) -> Unit) = LowerBar(room, modifier) {
-    Box(Modifier.heightOf { onHeight(it + LineAbove) }) { if (hasTwoRows(room)) PlaceInTwoRows(model) else PlaceInOneRow(model, room) }
+internal fun PlaceBar(model: BookReaderModel, room: ReaderRoom, onBook: (String) -> Unit, modifier: Modifier, onHeight: (Dp) -> Unit) = LowerBar(room, modifier) {
+    Box(Modifier.heightOf { onHeight(it + LineAbove) }) { if (hasTwoRows(room)) PlaceInTwoRows(model, onBook) else PlaceInOneRow(model, room, onBook) }
 }
 
 /** One row has no room for everything in narrow pages or with a large text. A low window has none for a second one. */
@@ -102,7 +106,7 @@ private val BarRow = 48.dp
 private val LineAbove = 1.dp
 
 @Composable
-private fun PlaceInOneRow(model: BookReaderModel, room: ReaderRoom) = BoxWithConstraints(Modifier.padding(vertical = if (room.isLow) 0.dp else 6.dp)) {
+private fun PlaceInOneRow(model: BookReaderModel, room: ReaderRoom, onBook: (String) -> Unit) = BoxWithConstraints(Modifier.padding(vertical = if (room.isLow) 0.dp else 6.dp)) {
     val book = model.book
     // Each part has its place whatever it says, so that the slider keeps its length below a finger. Narrow pages have no time there.
     val words = minOf(448.dp, maxWidth * if (room.isNarrow) 0.4f else 0.3f)
@@ -116,10 +120,26 @@ private fun PlaceInOneRow(model: BookReaderModel, room: ReaderRoom) = BoxWithCon
         PlaceSlider(model, Modifier.weight(1f))
         Share(book)
         if (!room.isNarrow && !BaanderTheme.hasLargeText) {
-            Box(Modifier.width(with(LocalDensity.current) { TimeLeftPlace.toDp() }), Alignment.CenterEnd) { TimeLeft(book) }
+            Box(Modifier.width(with(LocalDensity.current) { maxOf(TimeLeftPlace.toDp(), StripPlace) }), Alignment.CenterEnd) {
+                if (book.hasMoreAtEnd) AtEnd(model, onBook) else TimeLeft(book)
+            }
+        } else if (book.hasMoreAtEnd) {
+            Box(Modifier.widthIn(max = StripPlace)) { AtEnd(model, onBook) }
         }
     }
 }
+
+/** Something takes the place of the time that is left: the finds of a search, or what follows the book. */
+private val OpenBook.hasMoreAtEnd get() = findStrip != null || wayOn != null
+
+@Composable
+private fun AtEnd(model: BookReaderModel, onBook: (String) -> Unit, modifier: Modifier = Modifier) {
+    val (strip, wayOn) = model.book.run { findStrip to wayOn }
+    if (strip != null) FindStrip(strip, model, modifier) else if (wayOn != null) BarButton(wayOn.label, { onBook(wayOn.bookId) }, modifier, name = wayOn.name)
+}
+
+/** Three buttons with "300 of 500" between them. */
+private val StripPlace = 224.dp
 
 /** The words of the lower bar have so much room for the way back and the chapter beside each other. */
 private val BothFrom = 280.dp
@@ -127,14 +147,21 @@ private val BothFrom = 280.dp
 /** "59 minutes left in this chapter" fits in. */
 private val TimeLeftPlace = 200.sp
 
-/** Everything keeps its height, because the pages end above this bar and would be laid out anew. */
+/**
+ * Everything keeps its height, because the pages end above this bar and would be laid out anew. The second row has room for one
+ * thing beside the share: the finds, the way back, what follows the book, or the chapter.
+ */
 @Composable
-private fun PlaceInTwoRows(model: BookReaderModel) = Column {
+private fun PlaceInTwoRows(model: BookReaderModel, onBook: (String) -> Unit) = Column {
     val book = model.book
     PlaceSlider(model, Modifier.fillMaxWidth())
     Row(Modifier.fillMaxWidth().heightIn(min = BarRow), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        if (book.returnStart.isNotEmpty()) {
-            Box(Modifier.weight(1f)) { WayBack(book.returnStart, model::goBack, end = book.returnEnd) }
+        if (book.hasMoreAtEnd || book.returnStart.isNotEmpty()) {
+            Box(Modifier.weight(1f)) {
+                val isBack = book.findStrip == null && book.returnStart.isNotEmpty()
+                // In line with the chapter, whose place it takes.
+                if (isBack) WayBack(book.returnStart, model::goBack, end = book.returnEnd) else AtEnd(model, onBook, Modifier.offset(x = (-12).dp))
+            }
             Share(book)
         } else {
             Chapter(book, Modifier.weight(1f))
@@ -186,13 +213,18 @@ internal fun ContentsOfBook(contents: Contents, onChoose: (place: Item) -> Unit,
     }
 }
 
-/** The search in the open book: a field, and what it has of the words. The finds in sight are marked. */
+/**
+ * The search in the open book: a field, and what it has of the words, or without words what was searched before. The finds in
+ * sight are marked.
+ */
 @Composable
 internal fun FindsInBook(
-    search: BookSearch, list: LazyListState, onFind: (String) -> Unit, onChoose: (place: Item?) -> Unit, first: FocusRequester, end: PaddingValues,
+    model: BookReaderModel, list: LazyListState, onFind: (String) -> Unit, onChoose: (index: Int) -> Unit, first: FocusRequester, end: PaddingValues,
 ) {
     val colors = BaanderTheme.colors
-    WordsField(rememberTextFieldState(search.words), onFind, Modifier.padding(start = 16.dp, top = 4.dp, end = 8.dp), Modifier.focusRequester(first))
+    val search = model.search
+    SearchField(search.words, onFind, { model.find("") }, first)
+    LaunchedEffect(model) { model.searches.follow() }
     LazyColumn(Modifier.fillMaxSize(), list, end, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (search.loading) {
             item("loading") {
@@ -208,7 +240,8 @@ internal fun FindsInBook(
         if (search.failed) {
             item("again") { Button(stringResource(R.string.try_again), { onFind(search.words) }, Modifier.padding(horizontal = 8.dp)) }
         }
-        items(search.finds, { it.text("key") }) { find -> FindRow(find, { onChoose(find.item("place")) }) }
+        if (search.words.isEmpty()) lastSearches(model.searches, onFind)
+        items(search.finds, { it.text("key") }) { find -> FindRow(find, { onChoose(find.number("index").toInt()) }) }
     }
 }
 
@@ -222,14 +255,12 @@ internal fun BookViewSheet(model: BookReaderModel, onDismiss: () -> Unit) {
     Sheet(stringResource(R.string.reader_view), onDismiss, showsPage = true) {
         Options(headings.pages, choices.pages, view.pages, { model.setView("pages", it) })
         if (!book.fixed) {
-            ViewGroup(headings.size) {
-                for (step in book.sizeSteps) Button(step.label, { model.setView("size", step.size) }, enabled = step.possible)
-            }
+            TextSizes(headings.size, book.sizeSteps) { model.setView("size", it) }
+            Options(headings.typeface, choices.typeface, view.typeface, { model.setView("typeface", it) })
             Options(headings.margins, choices.margins, view.margins, { model.setView("margins", it) })
             Options(headings.lines, choices.lines, view.lines, { model.setView("lines", it) })
         }
         Options(headings.paper, choices.paper, view.paper, { model.setView("paper", it) }) { Paper.of(it).swatch }
-        if (!book.fixed) ViewSwitch(headings.simple, view.simple) { model.setView("simple", it) }
     }
 }
 
@@ -263,7 +294,7 @@ internal fun NoteOver(
     note: OpenBook.Note, language: String, isNarrow: Boolean, inset: StageInset, free: Density.(IntSize) -> Rect, model: BookReaderModel, onDone: () -> Unit,
 ) {
     if (isNarrow) {
-        return Sheet(note.title, model::closeNote) {
+        return Sheet(note.title, model::closeNote, showsPage = true) {
             Column(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
                 NoteText(note, language)
                 Button(note.goText, model::goToNote, Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -275,7 +306,7 @@ internal fun NoteOver(
     DisposableEffect(Unit) { onDispose { if (hasFocus) onDone() } }
     val using = Modifier.onFocusChanged { if (it.hasFocus || model.book.note != null) hasFocus = it.hasFocus }
     Layout(
-        { FloatingCard(note.title, { Button(note.goText, model::goToNote) }, using.over().readAsPart(3)) { NoteText(note, language) } },
+        { FloatingCard(note.title, { Button(note.goText, model::goToNote) }, using.over().readAsPart(Part.OverPages)) { NoteText(note, language) } },
         Modifier.fillMaxSize(),
     ) { cards, window ->
         val whole = IntSize(window.maxWidth, window.maxHeight)

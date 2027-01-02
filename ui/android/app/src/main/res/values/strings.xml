@@ -202,6 +202,12 @@
     <string name="reader_view">View</string>
     <!-- Two pages stand side by side, and this moves the pairs by one page. -->
     <string name="reader_shift_pairs">Shift pairs</string>
+    <!-- Shows the words of a page in place of the page. -->
+    <string name="reader_as_text">Read as text</string>
+    <!-- Lead through what a search has found in an open issue or book, for a screen reader. -->
+    <string name="find_previous">Previous find</string>
+    <string name="find_next">Next find</string>
+    <string name="find_end">End the search</string>
     <!-- The slider and the field at the lower edge, for a screen reader. -->
     <string name="reader_page">Page</string>
     <string name="reader_page_number">Page number</string>
@@ -216,6 +222,11 @@
     <string name="bookmarks_hint">Passages and notes</string>
     <string name="bookmark_remove">Remove the bookmark</string>
     <string name="highlight_remove">Remove the highlight</string>
+    <!-- Above the list of bookmarks and highlights: all of them as one text, for the clipboard and for another app. -->
+    <string name="marks_copy">Copy all</string>
+    <string name="marks_share">Share</string>
+    <string name="marks_no_app">No app on this device takes a text.</string>
+
     <!-- Buttons of the bar over the words that somebody has selected or highlighted, for a screen reader. -->
     <string name="selection_copy">Copy</string>
     <string name="selection_remove">Remove</string>

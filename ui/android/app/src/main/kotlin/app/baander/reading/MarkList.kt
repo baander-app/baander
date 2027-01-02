@@ -1,10 +1,14 @@
 package app.baander.reading
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -13,11 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,8 +33,11 @@ import app.baander.R
 import app.baander.books.MarkInBook
 import app.baander.core.Following
 import app.baander.core.Item
+import app.baander.core.News
 import app.baander.core.Shown
 import app.baander.design.ArtworkShape
+import app.baander.design.Button
+import app.baander.design.ButtonKind
 import app.baander.design.ListRow
 import app.baander.design.MenuItem
 import app.baander.design.PassagePiece
@@ -44,6 +53,7 @@ import app.baander.listening.Browsed
 import app.baander.listening.Browsing
 import app.baander.listening.acrossPage
 import app.baander.start.outdented
+import kotlinx.coroutines.launch
 
 @Composable
 private fun markMenu(marks: Marks, mark: Item): List<MenuItem> {
@@ -53,7 +63,7 @@ private fun markMenu(marks: Marks, mark: Item): List<MenuItem> {
     val noteLabel = stringResource(if (note.isEmpty()) R.string.note_add else R.string.note_edit)
     if (mark.isHighlight) {
         return listOf(
-            MenuItem(noteLabel) { marks.write(issue, mark.pageNumber, id, note) },
+            MenuItem(noteLabel) { marks.write(issue, mark.pageNumber, id, note, mark.text("text")) },
             MenuItem(stringResource(R.string.highlight_remove), isDestructive = true) { marks.removeHighlight(issue, id) },
         )
     }
@@ -68,25 +78,55 @@ internal val Item.isHighlight get() = text("kind") == "highlight"
 /** The page that a mark opens. A shorter file can have left it behind the last one. */
 private val Item.pageToOpen get() = number("openPage").toInt()
 
+/** That of a highlight, which has a place on its page. */
+private val Item.shownId get() = text("markId").takeIf { isHighlight && it.isNotEmpty() }
+
 internal val Item.swatch get() = if (isHighlight) swatchOf(text("color")) else null
 
 /** What a mark is called for a screen reader. */
 internal fun Modifier.named(mark: Item) = mark.text("label").let { label -> if (label.isEmpty()) this else semantics { contentDescription = label } }
 
+/** Above the marks of what is open: all of them as one text, for the clipboard or for another app. */
+@Composable
+internal fun MarksAsText(model: PagesModel, news: News) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val noApp = stringResource(R.string.marks_no_app)
+    val share = {
+        scope.launch {
+            val text = model.marksText()?.text("text") ?: return@launch
+            val sending = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            try {
+                context.startActivity(Intent.createChooser(sending, null))
+            } catch (_: ActivityNotFoundException) {
+                news.tell(noApp, isError = true)
+            }
+        }
+        Unit
+    }
+    Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.End) {
+        Button(stringResource(R.string.marks_copy), rememberCopying(news, model::marksText), kind = ButtonKind.Link)
+        Button(stringResource(R.string.marks_share), share, kind = ButtonKind.Link)
+    }
+}
+
 /** The [bookmarks] and highlights of the open issue, by page. Those of the shown pages are marked. */
 @Composable
-internal fun IssueBookmarks(bookmarks: Shown, marks: Marks, list: LazyListState, onChoose: (Int) -> Unit, first: FocusRequester, end: PaddingValues) {
+internal fun IssueBookmarks(
+    model: PagesModel, news: News, bookmarks: Shown, marks: Marks, list: LazyListState, onChoose: (page: Int, mark: String?) -> Unit, first: FocusRequester, end: PaddingValues,
+) {
     Following(bookmarks)
     Readable(bookmarks) {
         val message = bookmarks.value?.text("message").orEmpty()
         if (message.isNotEmpty()) return@Readable Nothing(message)
+        MarksAsText(model, news)
         LazyColumn(Modifier.fillMaxSize().focusRequester(first).focusGroup(), list, end, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(bookmarks.rows, { it.text("key") }) { mark ->
                 val text = mark.text("text")
                 PassageRow(
                     mark.title,
                     if (text.isEmpty()) emptyList() else listOf(PassagePiece(text, isMatch = false)),
-                    { onChoose(mark.pageToOpen) },
+                    { onChoose(mark.pageToOpen, mark.shownId) },
                     Modifier.named(mark),
                     isSelected = mark.isTrue("shown"),
                     lines = 2,
@@ -135,7 +175,7 @@ private fun MarkInIssue(mark: Item, ways: Ways) {
     val issue = mark.text("issueName")
     ListRow(
         issue,
-        { ways.open(Page.Reader(mark.text("issueId"), mark.pageToOpen)) },
+        { ways.open(Page.Reader(mark.text("issueId"), mark.pageToOpen, mark = mark.shownId.orEmpty())) },
         Modifier.named(mark),
         subtitle = mark.title,
         swatch = mark.swatch,

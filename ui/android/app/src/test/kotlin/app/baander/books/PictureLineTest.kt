@@ -102,7 +102,7 @@ class PictureLineTest {
 
         val turn = line.next()!!
         assertEquals("Nobody waits, so all of them are asked for.", others.map { it.picture }.toSet(), turn.asked.toSet())
-        line.settle(turn, answer(setOf("2.xhtml")))
+        assertFalse("Nobody has come meanwhile.", line.settle(turn, answer(setOf("2.xhtml"))))
         assertEquals(-1, end.get(5, SECONDS))
     }
 
@@ -171,7 +171,7 @@ class PictureLineTest {
         val late = Picture("late.png")
         Picture("other.png").assertGivenUp()
         late.assertGivenUp()
-        line.settle(next, answer(setOf("2.xhtml")))
+        assertTrue("The page has yet to mark those that have come meanwhile.", line.settle(next, answer(setOf("2.xhtml"))))
         assertEquals(setOf(wanted.picture, late.picture), line.next()!!.line.toSet())
         assertFalse(patient.any { it.reading.isDone })
     }

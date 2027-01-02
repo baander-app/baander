@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -33,9 +34,12 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val TrackHeight = 4.dp
+/** What is filled is told from the rest by its thickness, because no two colors of a mood differ enough. */
+private val FilledHeight = 4.dp
+private val EmptyHeight = 2.dp
 private val HandleSize = 14.dp
 
 /** What the handle of a [Track] stands for. A place is a share of the whole track, from 0 to 1. */
@@ -101,14 +105,15 @@ internal fun Track(slide: Slide, label: String, state: String, modifier: Modifie
                 .states(interactions, Look.of(colors), Radius.Sm)
                 .scale(if (mirrored) -1f else 1f, 1f)
                 .drawBehind {
-                    val track = TrackHeight.toPx()
-                    val top = (size.height - track) / 2
                     val end = size.width * slide.share
-                    val corner = CornerRadius(track / 2)
-                    drawRoundRect(colors.inputBoundary, Offset(0f, top), Size(size.width, track), corner)
-                    drawRoundRect(colors.foreground, Offset(0f, top), Size(size.width, track), corner, alpha = 0.1f)
-                    drawRoundRect(colors.foreground, Offset(0f, top), Size(size.width * loaded, track), corner, alpha = 0.3f)
-                    drawRoundRect(colors.primary, Offset(0f, top), Size(end, track), corner)
+                    fun part(width: Float, height: Dp, color: Color, alpha: Float = 1f) {
+                        val high = height.toPx()
+                        drawRoundRect(color, Offset(0f, (size.height - high) / 2), Size(width, high), CornerRadius(high / 2), alpha = alpha)
+                    }
+                    part(size.width, EmptyHeight, colors.inputBoundary)
+                    part(size.width, EmptyHeight, colors.foreground, alpha = 0.1f)
+                    part(size.width * loaded, EmptyHeight, colors.foreground, alpha = 0.3f)
+                    part(end, FilledHeight, colors.primary)
                     val line = 2.dp.toPx()
                     val radius = (HandleSize.toPx() - line) / 2
                     drawCircle(colors.foreground, radius, Offset(end, center.y))

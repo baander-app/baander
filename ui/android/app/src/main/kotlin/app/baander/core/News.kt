@@ -29,6 +29,11 @@ class News(private val scope: CoroutineScope) {
         if (current === message) current = null
     }
 
+    /** What was told last has been overtaken by something that shows by itself. */
+    fun clear() {
+        current = null
+    }
+
     /** Does what a person asked for, and tells why when it fails. A play that another one or the next member has overtaken tells nothing. */
     fun work(task: suspend () -> Unit): Job = scope.launch {
         try {

@@ -20,8 +20,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -54,6 +56,24 @@ class BookFilesTest {
 
         val address = Regex("""url\((.+?)\)""").find(text(ask("${BookFiles.ORIGIN}/fonts.css")))!!.groupValues[1]
         assertArrayEquals(font, ask("${BookFiles.ORIGIN}/$address").data.readBytes())
+    }
+
+    @Test
+    fun theTypefacesOfSimpleTextAreThereWithTheirRules() {
+        val rules = text(ask("${BookFiles.ORIGIN}/fonts.css"))
+        assertFalse("The engine looks at the rules of this sheet alone.", "@import" in rules)
+        for (family in listOf("Literata Variable", "Atkinson Hyperlegible Next Variable")) {
+            assertTrue(family, "font-family: '$family'" in rules)
+            assertTrue(family, BookFiles.typefaces.values.any { it.jsonPrimitive.content == "\"$family\"" })
+        }
+        val files = Regex("""url\((.+?)\)""").findAll(rules).map { it.groupValues[1] }.toList()
+        assertEquals("That of the interface, and those of both families.", 19, files.size)
+        for (file in files.drop(1)) {
+            val answer = ask("${BookFiles.ORIGIN}/$file")
+            assertEquals(file, 200 to "font/woff2", answer.statusCode to answer.mimeType)
+            assertEquals(file, "wOF2", answer.data.readNBytes(4).decodeToString())
+        }
+        assertEquals(404, ask("${BookFiles.ORIGIN}/other.woff2").statusCode)
     }
 
     @Test

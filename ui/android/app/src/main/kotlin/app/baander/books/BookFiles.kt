@@ -9,7 +9,9 @@ import app.baander.core.Item
 import app.baander.core.call
 import app.baander.core.parametersOf
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -46,8 +48,9 @@ internal class BookFiles(
             asked.startsWith(ADDRESS) -> fileOfBook(asked, referrer.orEmpty())
             asked == PAGE -> found("text/html", assets.open("host.html"))
             asked == "$ORIGIN/host.js" -> found("text/javascript", assets.open("host.js"))
-            asked == "$ORIGIN/fonts.css" -> found("text/css", FONTS.byteInputStream())
+            asked == "$ORIGIN/fonts.css" -> found("text/css", SequenceInputStream(GEIST.byteInputStream(), assets.open("typefaces.css")))
             asked == "$ORIGIN/geist.ttf" -> found("font/ttf", font())
+            asked.matches(TYPEFACE) -> typeface(asked.substringAfterLast('/'))
             else -> refused()
         }
     }
@@ -96,6 +99,13 @@ internal class BookFiles(
     private fun found(type: String, body: InputStream, headers: Map<String, String> = emptyMap()) =
         WebResourceResponse(type, if (isText(type)) "utf-8" else null, 200, "OK", headers, body)
 
+    /** A [file] of the other typefaces. The [assets] have them as they come, because the browser view reads their format. */
+    private fun typeface(file: String): WebResourceResponse = try {
+        found("font/woff2", assets.open(file))
+    } catch (_: IOException) {
+        refused(404)
+    }
+
     private fun refused(status: Int = 403) =
         WebResourceResponse("text/plain", "utf-8", status, "Refused", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
@@ -109,6 +119,11 @@ internal class BookFiles(
         /** The files of books are below it. */
         const val ADDRESS = "$ORIGIN/files/"
         const val SIMPLE_FONT = "Geist, sans-serif"
-        private const val FONTS = "@font-face { font-family: Geist; src: url(geist.ttf); font-weight: 100 900 }"
+
+        /** The other typefaces of simple text, as the client core calls them. What they lack comes from [SIMPLE_FONT]. */
+        val typefaces = parametersOf("serif" to "\"Literata Variable\"", "readable" to "\"Atkinson Hyperlegible Next Variable\"")
+
+        private val TYPEFACE = Regex("${Regex.escape(ORIGIN)}/[a-z-]+\\.woff2")
+        private const val GEIST = "@font-face { font-family: Geist; src: url(geist.ttf); font-weight: 100 900 }\n"
     }
 }

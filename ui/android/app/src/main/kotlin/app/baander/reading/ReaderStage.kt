@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
@@ -42,7 +43,10 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.design.BaanderTheme
@@ -78,6 +83,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ReaderStage(
     model: ReaderModel,
+    strip: StripScroll,
     covered: () -> Dp,
     free: Density.(IntSize) -> Rect,
     modifier: Modifier,
@@ -90,12 +96,13 @@ internal fun ReaderStage(
     val colors = BaanderTheme.colors
     Box(
         modifier
-            .pointerInput(model) {
-                awaitPointerEventScope { followFingers(model, handles = { handlesIn(model.reader, currentFree(size)) }, { touched() }) }
+            .pointerInput(model, strip) {
+                awaitPointerEventScope { followFingers(model, strip, handles = { handlesIn(model.reader, strip.at, currentFree(size)) }, { touched() }) }
             }
             .drawWithContent {
                 drawContent()
-                for (handle in handlesIn(reader, currentFree(IntSize(size.width.roundToInt(), size.height.roundToInt())))) {
+                if (reader.scroll != null) drawRibbons(reader, strip, covered(), colors.primary, colors.background)
+                for (handle in handlesIn(reader, strip.at, currentFree(IntSize(size.width.roundToInt(), size.height.roundToInt())))) {
                     drawHandle(handle, colors.primary, colors.background)
                 }
             }
@@ -105,6 +112,7 @@ internal fun ReaderStage(
                 contentDescription = reader.shownText
             },
     ) {
+        if (reader.scroll != null) return@Box StripOfPages(model, reader.scroll, strip, onOpen)
         for (sheet in reader.sheets) key(sheet.key) { SheetOfPages(model, sheet, reader.settles, covered, onOpen) }
     }
 }
@@ -121,17 +129,28 @@ internal fun Spoken(told: Reader.Told, modifier: Modifier) = Box(
 /** The same sentence twice in a row counts as another for a screen reader only with something that is not heard. [count] grows each time. */
 internal fun String.asNews(count: Int) = if (isEmpty() || count % 2 == 0) this else this + "\u200B"
 
-/** Where a shown page is now, or null for one that is out of sight. */
-internal fun Density.placeOf(page: Int, reader: Reader): Rect? {
-    val sheet = reader.sheets.firstOrNull { it.side == 0 } ?: return null
-    val shown = sheet.pages.firstOrNull { it.page == page } ?: return null
+/** Where a shown page is now, or null for one that is out of sight. Pages that scroll stand in a strip, which has [moved] so far. */
+internal fun Density.placeOf(page: Int, reader: Reader, moved: Offset): Rect? {
+    val sheet = reader.sheets.firstOrNull { it.side == 0 && it.pages.any { shown -> shown.page == page } } ?: return null
+    val shown = sheet.pages.first { it.page == page }
     val place = sheet.placeOf(shown, Rect(Offset(sheet.left, sheet.top) * density, Size(sheet.width, sheet.height) * density))
-    return Rect(place.left.toFloat(), place.top.toFloat(), place.right.toFloat(), place.bottom.toFloat()).translate(sheet.offset * density, 0f)
+    val by = if (reader.scroll != null) -moved else Offset(sheet.offset * density, 0f)
+    return Rect(place.left.toFloat(), place.top.toFloat(), place.right.toFloat(), place.bottom.toFloat()).translate(by)
 }
 
-internal fun Density.handlesIn(reader: Reader, free: Rect): List<Handle> {
+internal fun Density.handlesIn(reader: Reader, moved: Offset, free: Rect): List<Handle> {
     val selection = reader.selection ?: return emptyList()
-    return handlesOf(selection, placeOf(selection.page, reader) ?: return emptyList(), free)
+    return handlesOf(selection, placeOf(selection.page, reader, moved) ?: return emptyList(), free)
+}
+
+/** Those of the pages in sight that scroll, in the part of each page that the window shows. */
+private fun DrawScope.drawRibbons(reader: Reader, strip: StripScroll, covered: Dp, color: Color, edge: Color) {
+    for (sheet in reader.sheets) for (page in sheet.pages) {
+        if (!page.bookmarked || sheet.side != 0) continue
+        val place = placeOf(page.page, reader, strip.at) ?: continue
+        val at = ribbonOf(IntRect(place.left.roundToInt(), place.top.roundToInt(), place.right.roundToInt(), place.bottom.roundToInt()), size.width, page.ribbonAtLeft, covered) ?: continue
+        if (at.y + Ribbon.Size.height.toPx() < place.bottom) drawRibbon(at, color, edge)
+    }
 }
 
 /** So far goes a notch of a mouse wheel, in the points that the core counts. */
@@ -139,10 +158,11 @@ private const val NOTCH = 100f
 
 /**
  * Tells the core of each finger and of the wheel, and the core decides what they mean. A finger that takes one of the
- * [handles] moves that, and nothing else.
+ * [handles] moves that, and nothing else. One that moves pages that scroll is [the app's][Dragging] from then on.
  */
-private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, handles: () -> List<Handle>, onTouch: () -> Unit) {
+private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, strip: StripScroll, handles: () -> List<Handle>, onTouch: () -> Unit) {
     val fingers = mutableSetOf<PointerId>()
+    val dragging = Dragging(strip)
     var held: Pair<PointerId, HandleEnd>? = null
     fun tell(phase: String, change: PointerInputChange) = model.touch(
         phase, change.id.value, change.position.x.toDp().value, change.position.y.toDp().value, change.uptimeMillis, change.type == PointerType.Mouse,
@@ -183,17 +203,80 @@ private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, han
                     continue
                 }
                 fingers += change.id
+                val scrolls = model.reader.scroll != null && change.type != PointerType.Mouse
+                if (scrolls && fingers.size == 1) {
+                    // A finger that holds a throw means nothing else by that.
+                    if (strip.stop()) dragging.begin(change) else dragging.waitFor(change).also { tell("down", change) }
+                    continue
+                }
+                // Two of them enlarge, also when the first one has moved the pages before.
+                dragging.end()?.let { first -> event.changes.firstOrNull { it.id == first }?.let { tell("down", it) } }
                 tell("down", change)
             } else if (change.id !in fingers) {
                 continue
             } else if (change.changedToUpIgnoreConsumed()) {
                 fingers -= change.id
                 // Android has taken the finger for a gesture of its own, such as Back.
-                tell(if (change.isConsumed) "cancel" else "up", change)
+                if (dragging.isOf(change.id)) dragging.letGo(change, viewConfiguration.maximumFlingVelocity)
+                else tell(if (change.isConsumed) "cancel" else "up", change)
             } else if (change.positionChanged()) {
-                tell("move", change)
+                if (dragging.isOf(change.id)) dragging.move(change)
+                else if (dragging.begins(change, viewConfiguration.touchSlop, isFree = model.reader.selection?.moving != true)) tell("cancel", change)
+                else tell("move", change)
             }
         }
+    }
+}
+
+/** The finger that moves pages that scroll, from the moment on that it has gone further than a finger that rests. */
+private class Dragging(private val strip: StripScroll) {
+    private var waiting: PointerInputChange? = null
+    private var finger: PointerId? = null
+    private var speed = VelocityTracker()
+
+    fun isOf(id: PointerId) = finger == id
+
+    /** The finger came down here, and can still mean something else. */
+    fun waitFor(down: PointerInputChange) {
+        waiting = down
+        finger = null
+        speed = VelocityTracker().also { it.addPointerInputChange(down) }
+    }
+
+    fun begin(down: PointerInputChange) {
+        waitFor(down)
+        waiting = null
+        finger = down.id
+    }
+
+    /** Whether the finger moves the pages with this [change]. While they are not [free][isFree], it selects words. */
+    fun begins(change: PointerInputChange, slop: Float, isFree: Boolean): Boolean {
+        val down = waiting?.takeIf { it.id == change.id } ?: return false
+        speed.addPointerInputChange(change)
+        if (!isFree) waiting = null
+        val by = change.position - down.position
+        if (!isFree || !strip.isDrag(by, slop)) return false
+        waiting = null
+        finger = change.id
+        strip.drag(change.positionChange())
+        return true
+    }
+
+    fun move(change: PointerInputChange) {
+        speed.addPointerInputChange(change)
+        strip.drag(change.positionChange())
+    }
+
+    fun letGo(change: PointerInputChange, most: Float) {
+        finger = null
+        speed.addPointerInputChange(change)
+        if (!change.isConsumed) strip.fling(speed.calculateVelocity(Velocity(most, most)))
+    }
+
+    /** Another finger has come. The one that has moved the pages is no longer theirs. */
+    fun end(): PointerId? {
+        waiting = null
+        return finger.also { finger = null }
     }
 }
 
@@ -271,7 +354,7 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
 private fun IntRect.union(other: IntRect) = IntRect(minOf(left, other.left), minOf(top, other.top), maxOf(right, other.right), maxOf(bottom, other.bottom))
 
 /** Constraints have too few bits for the height of a long strip that is enlarged on a wide screen. Its room then ends above its end. */
-private fun roomFor(page: IntSize) = Constraints.fitPrioritizingWidth(page.width, page.width, page.height, page.height)
+internal fun roomFor(page: IntSize) = Constraints.fitPrioritizingWidth(page.width, page.width, page.height, page.height)
 
 /** How much of a [page] lies below its room. */
 private fun DrawScope.belowRoom(page: IntSize): Float =
@@ -279,7 +362,7 @@ private fun DrawScope.belowRoom(page: IntSize): Float =
 
 /** One page: its picture, and until that can be drawn its small one enlarged, or a sentence about the wait. */
 @Composable
-private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize, modifier: Modifier, onOpen: (key: String) -> Unit) {
+internal fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize, modifier: Modifier, onOpen: (key: String) -> Unit) {
     val colors = BaanderTheme.colors
     val drawn = if (page.sharpPicture > 0 && (size.width > page.picture)) page.sharpPicture else page.picture
     val usual = pictureOf(model, page.page, drawn, size)

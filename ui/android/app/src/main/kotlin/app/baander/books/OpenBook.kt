@@ -42,7 +42,7 @@ data class OpenBook(
     val view: View = View(),
     val viewChoices: ViewChoices = ViewChoices(),
     val viewHeadings: ViewHeadings = ViewHeadings(),
-    val sizeSteps: List<SizeStep> = emptyList(),
+    val sizeSteps: List<Reader.SizeStep> = emptyList(),
     /** The publisher laid out every page, so nothing about its text can be chosen. */
     val fixed: Boolean = false,
     override val selection: Selection? = null,
@@ -56,8 +56,14 @@ data class OpenBook(
     override val notice: Reader.Told = Reader.Told(),
     override val highlightColors: List<Reader.ViewChoice> = emptyList(),
     override val taps: Int = 0,
-    /** Counts the reasons for the controls to come back by themselves, such as the end of the book. */
-    val wakes: Int = 0,
+    override val wakes: Int = 0,
+    override val findStrip: Reader.FindStrip? = null,
+    override val placeProblem: String = "",
+    /** What the end of the book leads to. */
+    val wayOn: WayOn? = null,
+    val noteOffer: NoteOffer? = null,
+    /** A part of a page is enlarged, and nothing else is there meanwhile. */
+    val enlarged: Enlarged? = null,
     override val controlsRest: Long = 3_000,
 ) : OpenPages {
     /** The engine has something to show, or soon will. */
@@ -73,9 +79,23 @@ data class OpenBook(
         val height: Float,
         val text: String = "",
         val bookmarked: Boolean = false,
+        /** What its own ribbon does: "Bookmark the right page" */
+        val bookmarkLabel: String = "",
         /** The outer corner, where its ribbon hangs, is the left one. */
         val ribbonAtLeft: Boolean = false,
     )
+
+    /** "Next book" with its [name] and [bookId], or "All books" without them. */
+    @Serializable
+    data class WayOn(val label: String, val bookId: String = "", val name: String = "", val language: String = "")
+
+    /** "Add a note" for the [mark] that was just set on the page with this number, for so many milliseconds of [rest]. */
+    @Serializable
+    data class NoteOffer(val page: Int, val label: String, val rest: Long, val mark: Item)
+
+    /** "Back to the page" */
+    @Serializable
+    data class Enlarged(val part: String, val label: String)
 
     @Serializable
     data class Box(val left: Float, val top: Float, val width: Float, val height: Float)
@@ -90,7 +110,7 @@ data class OpenBook(
         val size: Int = 100,
         val margins: String = "",
         val lines: String = "",
-        val simple: Boolean = false,
+        val typeface: String = "",
         val paper: String = "",
         val panel: String = "",
     )
@@ -101,15 +121,14 @@ data class OpenBook(
         val margins: List<Reader.ViewChoice> = emptyList(),
         val lines: List<Reader.ViewChoice> = emptyList(),
         val paper: List<Reader.ViewChoice> = emptyList(),
+        val typeface: List<Reader.ViewChoice> = emptyList(),
     )
 
     @Serializable
     data class ViewHeadings(
-        val pages: String = "", val size: String = "", val margins: String = "", val lines: String = "", val simple: String = "", val paper: String = "",
+        val pages: String = "", val size: String = "", val margins: String = "", val lines: String = "", val paper: String = "",
+        val typeface: String = "",
     )
-
-    @Serializable
-    data class SizeStep(val size: Int, val label: String, val possible: Boolean = false)
 
     @Serializable
     data class Selection(
@@ -119,6 +138,7 @@ data class OpenBook(
         val markId: String = "",
         /** "The Road North, 38 %" */
         val title: String = "",
+        val text: String = "",
         override val color: String = "",
         val note: String = "",
         val box: Box,

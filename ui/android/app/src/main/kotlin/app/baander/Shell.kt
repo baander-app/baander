@@ -183,7 +183,7 @@ fun Shell(
             }
         }
         PlaylistSheet(personal.picker, personal.news)
-        NoteSheet(personal.notes)
+        NoteSheet(personal.notes, overPages = (pages.lastOrNull() as? Page)?.isReader == true)
         MarkAllReadQuestion(personal.reading)
         playing.start?.let { DevicesSheet(playing, { playing.start = null }, it) }
     }

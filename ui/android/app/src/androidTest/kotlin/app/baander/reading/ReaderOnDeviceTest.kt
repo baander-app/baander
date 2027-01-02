@@ -12,7 +12,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -232,6 +232,31 @@ class ReaderOnDeviceTest {
         compose.onNodeWithContentDescription("Remove").performClick()
         compose.waitUntil("no highlight", 10_000) { highlight == null }
         compose.await("The highlight on page 5 was removed")
+    }
+
+    /** The page that a screen reader hears of. */
+    private fun shownPage() = (1..PAGES).first { isThere("Page $it of $PAGES") }
+
+    @Test
+    fun pagesThatScrollGoOnWithAThrowAndTheServerHearsWhereTheyStop() {
+        runBlocking { app.core.perform("reading.setView", "layout" to "scroll") }
+        try {
+            open { scenario ->
+                pages("Page 5 of $PAGES").performTouchInput { swipe(center + Offset(0f, height / 6f), center - Offset(0f, height / 6f), durationMillis = 90) }
+                // The finger alone goes a third of the window, which is less than a page.
+                compose.waitUntil("a page further on", 10_000) { shownPage() >= 7 }
+                Thread.sleep(3_000)
+                val reached = shownPage()
+                // A finger at the edge turns no page here, and one in the middle brings the controls.
+                pages("Page $reached of $PAGES").performTouchInput { click(center) }
+                compose.waitUntil("the controls", 10_000) { isThere("View") }
+                back(scenario)
+                compose.await("Continue reading")
+                compose.waitUntil("the position", 10_000) { "\"page\":$reached" in positions.lastOrNull().orEmpty() }
+            }
+        } finally {
+            runBlocking { app.core.perform("reading.setView", "layout" to "automatic") }
+        }
     }
 
     private fun answer(request: RecordedRequest): MockResponse? {

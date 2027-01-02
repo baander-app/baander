@@ -38,9 +38,10 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 
-// The engine for books is a page for the browser view of the device. `yarn build:check` in that folder keeps it current.
+// The engine for books is a page for the browser view of the device. `yarn build:check` in that folder keeps it current. The
+// browser view reads the fonts for simple text as they are.
 androidComponents.onVariants { variant ->
-    variant.sources.assets?.addStaticSourceDirectory("../../book-view/dist")
+    for (folder in listOf("../../book-view/dist", "../../qt/fonts/reading")) variant.sources.assets?.addStaticSourceDirectory(folder)
 }
 
 // Robolectric would download the Android that it runs by itself, without the checksums of this build.

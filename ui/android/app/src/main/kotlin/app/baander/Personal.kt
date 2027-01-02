@@ -84,7 +84,7 @@ class Personal(
     fun booksOfSeries(page: Page.SeriesOfBooks) = detail(page) { books.booksOf(page.name) }
 
     /** Android has kept which page of the issue somebody has [left], unless it is still open. */
-    fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page.id, page.page, page.words, scope, left) }
+    fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page, scope, left) }
 
     /**
      * A book that is open for as long as its page is there. Android has kept whether somebody [has read on][hasReadOn] in it, and

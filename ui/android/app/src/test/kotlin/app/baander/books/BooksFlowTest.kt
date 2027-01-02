@@ -136,7 +136,7 @@ class BooksFlowTest {
         compose.pressTab("Books")
         scrollTo("Winter Ferries")
         compose.press("Winter Ferries")
-        compose.await("Start reading")
+        compose.await("Read again")
     }
 
     @Test
@@ -161,7 +161,7 @@ class BooksFlowTest {
         compose.await("A keeper, a lamp and a ferry that is late.")
         compose.press("Mark as unread")
         assertEquals("""{"bookId":"ferries","read":false}""", core.last("books.setRead"))
-        compose.awaitGone("Read")
+        compose.awaitGone("Read again")
         compose.press("Details")
         compose.press("Series · Book 3")
         compose.await("Ghita Nørby · 2 books")
@@ -184,7 +184,7 @@ class BooksFlowTest {
         scrollTo("Protected against copying")
         compose.press("The Locked Chest")
         compose.await("This book cannot be opened.")
-        assertTrue(!isThere("Start reading"))
+        assertTrue(!isThere("Read"))
     }
 
     @Test

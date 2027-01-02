@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import app.baander.Page
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import app.baander.core.Item
@@ -21,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -35,6 +37,8 @@ data class Reader(
     val message: String = "",
     val mayRetry: Boolean = false,
     val page: Int = 1,
+    /** "12", or "12–13" for two pages. */
+    val pageText: String = "",
     val pageCount: Int = 1,
     /** "Pages 2 and 3 of 64" */
     val shownText: String = "",
@@ -55,6 +59,8 @@ data class Reader(
     /** The issues of the title beside this one, while its last or its first page is shown. */
     val nextIssue: Neighbor? = null,
     val previousIssue: Neighbor? = null,
+    /** On the last page of the newest issue, which nothing follows. */
+    val titleEnd: TitleEnd? = null,
     val twoPages: Boolean = false,
     val shifted: Boolean = false,
     /** What is chosen among the [viewChoices]. */
@@ -73,7 +79,16 @@ data class Reader(
     val movable: Boolean = false,
     /** The last change moves to its place, and is not there at once. */
     val settles: Boolean = false,
+    /** Where the window stands in the strip of all pages, for pages that scroll. */
+    val scroll: Scroll? = null,
     val sheets: List<Sheet> = emptyList(),
+    /** Whether the words can be read in the place of the pages, and those words while they are. */
+    val offersText: Boolean = false,
+    val text: PagesText? = null,
+    val noteOffer: NoteOffer? = null,
+    override val findStrip: FindStrip? = null,
+    override val placeProblem: String = "",
+    override val wakes: Int = 0,
     override val taps: Int = 0,
     override val controlsRest: Long = 3_000,
     override val selection: Selection? = null,
@@ -88,6 +103,10 @@ data class Reader(
     /** The way to the page at one side, for [ReaderModel.turn]. */
     @Serializable
     data class Turn(val step: Int = 0, val label: String = "", val possible: Boolean = false)
+
+    /** All pages one below the other, in dp. When [orders] has grown, the client core wants the window at [top] and [left]. */
+    @Serializable
+    data class Scroll(val width: Float, val height: Float, val top: Float, val left: Float, val orders: Int)
 
     /** A page or a sheet whose picture can be missing: why it is, and what the button for another try does, in full. */
     interface Place {
@@ -133,11 +152,14 @@ data class Reader(
         override val retryLabel: String = "",
         val text: String = "",
         val bookmarked: Boolean = false,
+        /** What its own ribbon does: "Bookmark page 41" */
+        val bookmarkLabel: String = "",
         /** The outer corner, where its ribbon hangs, is the left one. */
         val ribbonAtLeft: Boolean = false,
         val highlights: List<Highlight> = emptyList(),
-        /** Where the words are that were searched. */
+        /** Where the words are that were searched. Somebody has stepped to those that are [chosen][findsChosen]. */
         val finds: List<Find> = emptyList(),
+        val findsChosen: Boolean = false,
         val selected: List<Box> = emptyList(),
         val cursor: Box? = null,
     ) : Place
@@ -191,6 +213,32 @@ data class Reader(
     @Serializable
     data class Neighbor(val issueId: String, val label: String)
 
+    /** "This is the newest issue." and "All issues", which leads to the title. */
+    @Serializable
+    data class TitleEnd(val text: String, val label: String, val publicationId: String)
+
+    /** Leads through what a search has found: "3 of 12 pages". */
+    @Serializable
+    data class FindStrip(val text: String, val hasPrevious: Boolean = false, val hasNext: Boolean = false)
+
+    /** "Add a note" beside the bookmark that was just set on a [page], for so many milliseconds of [rest]. */
+    @Serializable
+    data class NoteOffer(val page: Int, val label: String, val rest: Long)
+
+    /** The words of the shown pages in paragraphs, whose type is [size] dp high. Another size counts for books too. */
+    @Serializable
+    data class PagesText(
+        val size: Float, val pages: List<PageText> = emptyList(), val message: String = "", val sizeHeading: String = "", val sizeSteps: List<SizeStep> = emptyList(),
+    )
+
+    /** "Larger" */
+    @Serializable
+    data class SizeStep(val size: Int, val label: String, val possible: Boolean = false)
+
+    /** Those of "Page 12", or a [message] while there are none. */
+    @Serializable
+    data class PageText(val page: Int, val title: String, val paragraphs: List<String> = emptyList(), val message: String = "")
+
     /** There is no [direction] to choose for most magazines. */
     @Serializable
     data class ViewChoices(
@@ -240,28 +288,30 @@ data class LeftPage(val page: Int, val at: Long, val isLook: Boolean = false) : 
 
 /**
  * An issue that is open until [close]. The client core turns, zooms and moves its pages, holds their pictures and reports
- * where the member stands. The issue opens at a [page] that a search or a bookmark has named, or with 0 where the member
- * stopped. The [words] of such a search are marked on the pages. After Android has ended the app the issue opens at the page
- * that was [left].
+ * where the member stands. The issue opens where the [asked] page says. After Android has ended the app it opens at the page that
+ * was [left].
  */
 @Stable
 class ReaderModel(
     private val core: ClientCore,
     private val scope: CoroutineScope,
-    private val id: String,
-    page: Int,
-    words: String,
+    asked: Page.Reader,
     dates: JsonObject,
     private var left: LeftPage?,
     private val marks: Marks,
 ) : PagesModel, AutoCloseable {
+    private val id = asked.id
+
     // Whoever has read on from the named page does not come back to it.
+    private val named = asked.takeIf { it.page > 0 && left?.isLook != false }
     private val watched = core.watch<Reader>(
         "reading.reader",
         "issueId" to id,
-        "page" to page.takeIf { it > 0 && left?.isLook != false },
-        "q" to words.ifEmpty { null },
+        "page" to named?.page,
+        "markId" to named?.mark?.ifEmpty { null },
+        "q" to asked.words.ifEmpty { null },
         "dates" to dates,
+        "scrolls" to true,
     )
     private var window: JsonObject? = null
 
@@ -269,6 +319,8 @@ class ReaderModel(
         private set
     override val pages get() = reader
     override val mouse = MouseOverPages(core, scope)
+
+    override val searches = LastSearches(core, scope)
 
     /** The search in this issue, which the core keeps until the issue is closed. */
     var search by mutableStateOf(ReaderSearch())
@@ -322,9 +374,19 @@ class ReaderModel(
 
     override fun cover(isCovered: Boolean) = act("cover", "covered" to isCovered)
     override fun turn(step: Int) = act("turn", "step" to step)
-    fun goTo(page: Int) = act("goTo", "page" to page)
 
-    override fun press(key: String, extends: Boolean) = act("press", "key" to key, "extends" to true.takeIf { extends })
+    /** To a page, where the highlight with the id of a [mark] comes into sight. */
+    fun goTo(page: Int, mark: String? = null) = act("goTo", "page" to page, "markId" to mark)
+
+    /** The keys that are pressed while the [text][Reader.text] is there. Only who shows it knows what of it is in sight. */
+    val textKeys = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    override fun press(key: String, extends: Boolean) = if (reader.text == null) pressPages(key, extends) else Unit.also { textKeys.tryEmit(key) }
+
+    /** Back to the page, from its text or from a part of it that is enlarged. */
+    fun goToWholePage() = pressPages("escape", extends = false)
+
+    private fun pressPages(key: String, extends: Boolean) = act("press", "key" to key, "extends" to true.takeIf { extends })
     fun shiftPairs() = act("shiftPairs")
 
     override fun goBack() = act("goBack")
@@ -342,6 +404,21 @@ class ReaderModel(
         if (bookmark.set) marks.remove(id, bookmark.page, bookmark.note) else marks.set(id, bookmark.page)
     }
 
+    /** The same for one of the shown pages, whose note comes back with it. */
+    override fun toggleBookmarkOf(page: Int) {
+        val shown = reader.sheets.firstNotNullOfOrNull { sheet -> sheet.pages.firstOrNull { it.page == page } } ?: return
+        val note = bookmarks.rows.firstOrNull { !it.isHighlight && it.pageNumber == page }?.text("note").orEmpty()
+        if (shown.bookmarked) marks.remove(id, page, note) else marks.set(id, page)
+    }
+
+    override fun writeOfferedNote() {
+        val offer = reader.noteOffer ?: return
+        endNoteOffer()
+        marks.write(id, offer.page, "")
+    }
+
+    override fun endNoteOffer() = act("endNoteOffer")
+
     /** Keeps the [overview] current for as long as the caller runs. The core loads its pictures only meanwhile. */
     suspend fun followOverview() = core.watch<Overview>("reading.overview", "issueId" to id).failing { Overview() }.collect { overview = it }
 
@@ -354,17 +431,16 @@ class ReaderModel(
     fun wheel(x: Float, y: Float, by: Offset, zooms: Boolean, time: Long) =
         act("wheel", "x" to x, "y" to y, "right" to by.x, "down" to by.y, "zooms" to zooms, "time" to time)
 
+    /** Of pages that scroll this place, in dp, is at the upper left corner of the window. */
+    fun scrolled(left: Float, top: Float) = act("scrolled", "left" to left, "top" to top)
+
     /** A finger on the [handle] at the start or the end of the selected words. */
     fun select(handle: String, phase: String, x: Float, y: Float) = act("select", "handle" to handle, "phase" to phase, "x" to x, "y" to y)
 
     /** Opens the bar over a highlight that is in sight. */
     fun openHighlight(key: String) = act("openHighlight", "key" to key)
 
-    override suspend fun selectedText(): Item? = try {
-        core.call<Item>("reading.selectedText")
-    } catch (_: ClientFailure) {
-        null
-    }
+    override suspend fun selectedText() = core.textOrNull("reading.selectedText")
 
     override fun highlight(color: String) {
         val selection = reader.selection ?: return
@@ -373,7 +449,10 @@ class ReaderModel(
 
     override fun writeNote() {
         val selection = reader.selection ?: return
-        if (selection.isHighlight) marks.write(selection.issueId, selection.page, selection.markId, selection.note) else marks.writeForSelected(selection.page)
+        scope.launch {
+            val passage = selectedText()?.text("text").orEmpty()
+            if (selection.isHighlight) marks.write(selection.issueId, selection.page, selection.markId, selection.note, passage) else marks.writeForSelected(id, selection.page, passage)
+        }
     }
 
     override fun removeHighlight() {
@@ -385,7 +464,33 @@ class ReaderModel(
     fun retryShown() = act("retryShown")
 
     /** Looks for the [words] in this issue, also again after a failure. Without words the search ends. */
-    fun find(words: String) = act("find", "q" to words)
+    override fun find(words: String) = act("find", "q" to words)
+    override suspend fun enterSearch(words: String) = core.stepped("reading.enterSearch", "q" to words)
+    override fun findSelected() = act("findSelected")
+    override fun stepFind(step: Int) = act("stepFind", "step" to step)
+    fun goToFind(page: Int) = act("goToFind", "page" to page)
+    override suspend fun marksText() = core.textOrNull("reading.marksText")
+
+    /** Chooses how large the type of the words is, which books have as well. */
+    fun setTextSize(size: Int) {
+        scope.launch {
+            try {
+                core.perform("books.setView", "size" to size)
+            } catch (_: ClientFailure) {
+                // The steps come from the core, which knows them.
+            }
+        }
+    }
+
+    /** Puts the words in the place of the pages, or the pages back. */
+    fun readAsText(on: Boolean) = act("readAsText", "on" to on)
+
+    /** By which share of its window the text moves for this [key], unless the key has turned the page. */
+    suspend fun pressInText(key: String, atStart: Boolean, atEnd: Boolean): Float = try {
+        core.call<Item>("reading.press", "key" to key, "atStart" to atStart, "atEnd" to atEnd).number("textBy").toFloat()
+    } catch (_: ClientFailure) {
+        0f
+    }
 
     /** Reads an issue again that could not be opened. */
     fun retry() = watched.retry()

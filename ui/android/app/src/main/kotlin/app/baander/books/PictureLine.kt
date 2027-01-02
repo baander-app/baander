@@ -83,19 +83,21 @@ internal class PictureLine(private val grace: Duration = 1.seconds, private val 
 
     /**
      * The page has done what this [turn] asks of it. What it does not show any more is not waited for either. Without an answer
-     * everybody goes back to their places.
+     * everybody goes back to their places. Says whether others have come into the line meanwhile, which the page does not know of.
      */
-    fun settle(turn: Turn, answer: Turn.Answer?) {
-        val abandoned = synchronized(this) {
+    fun settle(turn: Turn, answer: Turn.Answer?): Boolean {
+        val (abandoned, hasNew) = synchronized(this) {
             this.turn = null
             last.clear()
             val back = line.toList()
             line.clear()
             line += answer?.left ?: turn.line
             line += back
-            if (answer == null) emptyList() else patient.filterValues { it.section !in answer.sections }.keys.toList()
+            val abandoned = if (answer == null) emptyList() else patient.filterValues { it.section !in answer.sections }.keys.toList()
+            abandoned to back.isNotEmpty()
         }
         for (file in abandoned) file.close()
+        return hasNew
     }
 
     private fun hasPatient(section: String) = patient.values.any { it.section == section }
@@ -110,7 +112,7 @@ internal class PictureLine(private val grace: Duration = 1.seconds, private val 
 
         /**
          * For the engine's page. A picture that has failed is loaded again when its address is set, whatever that was before. Until
-         * then its place is empty, because the sign for a broken picture would say that it does not come.
+         * then it has the mark by which the engine takes it for one on its way.
          */
         val script get() = """
             ((asked, others) => {
@@ -119,12 +121,12 @@ internal class PictureLine(private val grace: Duration = 1.seconds, private val 
               const placesOf = ({ address, section }) => frames.filter(frame => frame.src === section)
                 .flatMap(frame => [...frame.contentDocument?.querySelectorAll('img, image') ?? []]).filter(one => addressOf(one) === address)
               for (const picture of asked) for (const one of placesOf(picture)) {
-                one.style.visibility = ''
+                one.removeAttribute('$WAITING')
                 one.setAttribute(one.src === undefined ? 'href' : 'src', picture.address)
               }
               const left = others.filter(picture => {
                 const places = placesOf(picture)
-                for (const one of places) one.style.visibility = 'hidden'
+                for (const one of places) one.setAttribute('$WAITING', '')
                 return places.length > 0
               })
               return { sections: frames.map(frame => frame.src), left }
@@ -133,6 +135,9 @@ internal class PictureLine(private val grace: Duration = 1.seconds, private val 
     }
 
     private companion object {
+        /** What the engine looks for on a picture that stands in line. */
+        const val WAITING = "data-baander-waiting"
+
         /** The sections in sight and beside them, their styles and fonts have the other threads. */
         const val PATIENT = 3
 

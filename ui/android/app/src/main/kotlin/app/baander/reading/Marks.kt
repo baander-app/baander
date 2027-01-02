@@ -1,7 +1,6 @@
 package app.baander.reading
 
 import androidx.compose.runtime.Stable
-import app.baander.R
 import app.baander.core.ClientCore
 import app.baander.core.Item
 import app.baander.core.News
@@ -11,9 +10,10 @@ import app.baander.core.perform
 /** What a member does with their bookmarks and highlights, in an open issue and in the list of all of them. */
 @Stable
 class Marks(private val core: ClientCore, private val news: News, private val notes: Notes) {
+    /** Its ribbon says enough, and offers the note. */
     fun set(issue: String, page: Int) = news.work {
-        val answer = core.call<Item>("reading.setBookmark", "issueId" to issue, "page" to page)
-        news.tell(answer.text("message"), action = R.string.note_add) { write(issue, page, "") }
+        core.perform("reading.setBookmark", "issueId" to issue, "page" to page)
+        news.clear()
     }
 
     /** Its [note] comes back with it. */
@@ -33,12 +33,12 @@ class Marks(private val core: ClientCore, private val news: News, private val no
         news.work { core.perform("reading.changeMark", "issueId" to issue, "markId" to id, "color" to color) }
 
     fun write(issue: String, page: Int, note: String) =
-        notes.writeOnPage(page, note) { core.call("reading.setBookmark", "issueId" to issue, "page" to page, "note" to it) }
+        notes.writeOnPage("$issue/$page", page, note) { core.call("reading.setBookmark", "issueId" to issue, "page" to page, "note" to it) }
 
-    /** For the highlight [id]. */
-    fun write(issue: String, page: Int, id: String, note: String) =
-        notes.writeOnPage(page, note) { core.call("reading.changeMark", "issueId" to issue, "markId" to id, "note" to it) }
+    /** For the highlight [id] of a [passage]. */
+    fun write(issue: String, page: Int, id: String, note: String, passage: String) =
+        notes.writeOnPage("$issue/$id", page, note, passage) { core.call("reading.changeMark", "issueId" to issue, "markId" to id, "note" to it) }
 
     /** For the words that are selected in the open issue. With the note they become a highlight in the first color. */
-    fun writeForSelected(page: Int) = notes.writeOnPage(page, "") { core.call("reading.highlight", "color" to "yellow", "note" to it) }
+    fun writeForSelected(issue: String, page: Int, passage: String) = notes.writeOnPage("$issue/$page/$passage", page, "", passage) { core.call("reading.highlight", "color" to "yellow", "note" to it) }
 }

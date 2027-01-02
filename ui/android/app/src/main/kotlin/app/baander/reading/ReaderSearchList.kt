@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -26,10 +25,13 @@ import app.baander.design.Skeleton
 import app.baander.design.Text
 import app.baander.design.TextRole
 
-/** The search in the open issue: a field, and the pages that have the words. The entries of the shown pages are marked. */
+/**
+ * The search in the open issue: a field, and the pages that have the words, or without words what was searched before. The
+ * entries of the shown pages are marked.
+ */
 @Composable
 internal fun ReaderSearchList(
-    search: ReaderSearch,
+    model: ReaderModel,
     list: LazyListState,
     onFind: (String) -> Unit,
     onChoose: (Int) -> Unit,
@@ -37,10 +39,9 @@ internal fun ReaderSearchList(
     end: PaddingValues,
 ) {
     val colors = BaanderTheme.colors
-    if (search.searchable) {
-        val place = Modifier.padding(start = 16.dp, top = 4.dp, end = 8.dp)
-        WordsField(rememberTextFieldState(search.words), onFind, place, Modifier.focusRequester(first))
-    }
+    val search = model.search
+    if (search.searchable) SearchField(search.words, onFind, { model.find("") }, first)
+    LaunchedEffect(model) { model.searches.follow() }
     LazyColumn(Modifier.fillMaxSize(), list, end, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (search.loading) {
             item("loading") {
@@ -57,6 +58,7 @@ internal fun ReaderSearchList(
         if (search.failed) {
             item("again") { Button(stringResource(R.string.try_again), { onFind(search.words) }, Modifier.padding(horizontal = 8.dp)) }
         }
+        if (search.searchable && search.words.isEmpty()) lastSearches(model.searches, onFind)
         items(search.pages) { page ->
             PassageRow(page.text("pageText"), page.pieces, { onChoose(page.pageNumber) }, isSelected = page.isTrue("shown"))
         }

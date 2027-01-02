@@ -404,11 +404,13 @@ are in `app/src/main/kotlin/app/baander/reading`.
   `Constraints` cannot hold the height of such a page when it is enlarged on a wide screen, so `roomFor` gives it less room,
   and the page is drawn beyond it.
 - **Window.** The controls and Android's bars go away together, and come back on the last page, where the way to the next
-  issue is among them. Back closes the panel, then makes a zoomed page fit, and then leaves the reader. It never leads
-  back a page.
+  issue is among them. Back closes the panel, then leads from the text to the pages, or makes a zoomed page fit, and then
+  leaves the reader. It never leads back a page.
 - **Bars.** `ReaderRoom` says how much room the pages have. From 720 dp on the lower bar has everything in one row, and the
   way back after a jump stands at its start. In a window lower than 480 dp both bars are 44 dp high. Their controls stand
   `InLowBar` and take presses on the 4 dp of the page beside it, since a finger needs 48.
+- **Order of the parts.** The pages lie below everything else, so `Part` says in which order a screen reader goes through an open
+  reader: the upper bar, the ribbons, the offer of a note, the buttons that turn, the pages, and then what stands at the lower edge.
 - **Words and icons.** Where the panel stands beside the pages, the buttons of the upper bar are words. In narrow pages the
   search has none, because it is a tab of the panel and the title needs the room.
 - **Buttons that turn.** A finger taps and swipes, so a `QuietButton` shows only for a screen reader, for the focus and while
@@ -416,6 +418,14 @@ are in `app/src/main/kotlin/app/baander/reading`.
   begins, and whether the way of the mouse brings the controls. They stay while it rests on one of them.
 - **View.** `ViewSheet` and `BookViewSheet` have the same rows of choices. The sheet takes 70 % of the height at most and
   darkens nothing, because the page shows each choice.
+- **Pages that scroll.** In the layout `scroll` the core says in `scroll` how high the strip of all pages is, and `sheets` has
+  those in sight and four more on each side. `StripScroll` moves the window over them with Android's own throw, in the drawing
+  alone, and tells `reading.scrolled` ten times in a second. When the core goes somewhere itself, `orders` grows and the window
+  follows. `followFingers` takes a finger from the core once it moves the pages. Two fingers, a tap and words stay the core's.
+- **Read as text.** `PagesAsText` has the words of the shown pages in place of the pages, in the size that the member has chosen
+  for books. The core hears of each finger and turns as on the pages, until the text takes the finger to scroll. Only the app
+  knows whether the start or the end of the text is in sight, so it tells that with each key. While the bars are there the text
+  ends at them, so that nothing that gets the focus lies under them, and it stays where it is when they come or go.
 - **Panel.** `ReaderPanel` has the small pictures of all pages, the bookmarks and the search. It stands beside the pages,
   which tell the core their smaller room. Where the window has less than 880 dp, they would keep less than 560 dp, and the
   panel covers them. `isPanelOver` decides that for issues and books, and leaves out what Android's bars and the camera take
@@ -425,8 +435,12 @@ are in `app/src/main/kotlin/app/baander/reading`.
   loads those while `reading.overview` is followed. The grid follows a turn only while it stands where `Following` has
   put it, so that it stays where a member has scrolled it.
 - **Bookmarks and highlights.** `Marks` sets and removes them, for the reader and for the section Bookmarks. A note is written in a
-  `NoteSheet` in the shell, because the notice that offers it can outlast the reader. What was typed stays there until
-  the server has it.
+  `NoteSheet` in the shell, because the section Bookmarks needs it too. What was typed stays there until the server has it. Who
+  leaves the sheet with Back finds it at the same mark again, and "Cancel" forgets it.
+- **Ribbon of each page.** While the bars are there, `RibbonButtons` gives each of two pages beside each other a place of 48 dp at
+  its corner, ahead of the tap that turns there. `NoteOfferButton` hangs beside a new bookmark until the core ends the offer, and
+  stays when the bars go.
+- **Marks for other apps.** `MarksAsText` copies or shares all of them as the text that the core makes.
 - **Words.** The core reads the words of the shown pages, decides whether a finger selects, moves or turns, and gives boxes
   in shares of the page. `drawMarks` in `ReaderWords.kt` draws them over the picture: highlights, found words, the selection
   and the word cursor of a keyboard. Their colors are `ReaderMarks` in the design tokens.
@@ -462,7 +476,12 @@ are in `app/src/main/kotlin/app/baander/reading`.
   buttons that rest, the panel, the keys, the bar over selected words and the notices. It knows a reader by two interfaces:
   `OpenPages`, what the core tells of it, and `PagesModel`, what somebody does with it. `Notes` has the sheet for a note.
 - **Search in the open issue.** `ReaderSearchList` is a tab of the panel. The core keeps the words until the issue is
-  closed. The page keeps them too, to look for them again after a restart.
+  closed. The page keeps them too, to look for them again after a restart. Without words it shows `reader.lastSearches`.
+- **From find to find.** `FindStrip` stands in the lower bar, and in narrow pages of an issue on it. Ctrl+F opens the search, F3
+  and Shift+F3 step through the finds, and Escape ends them while nothing else is open. Back leaves the reader instead, since a
+  search of all issues may have led there.
+- **Rings on paper.** A page can have any color, so what lies on it stands in `OnPaper`, which gives each ring an edge in the
+  color of the background. After the Tab key `PagesRing` tells that the keys belong to the pages.
 - **Text of a page.** It comes from a file and is untrusted. `PassageText` joins its pieces and reads no markup.
 
 ## Books
@@ -489,8 +508,9 @@ no sections for those: `LibraryModel.sectionsOf` says which ones it has.
   seconds. The client core ends a file that makes no progress for a minute.
 - **Pictures that take their time.** The browser view reads all files on a few threads, as few as six, and asks for the next
   section on the same ones. `PictureLine` therefore lets three pictures wait for their bytes for as long as it takes.
-  Once they have for a second, every other one without bytes is given up. The page asks for it again when there is room, and
-  leaves its place empty until then. The engine lays a section out for the last time when nothing of it is on its way any more,
+  Once they have for a second, every other one without bytes is given up. The page asks for it again when there is room. Until
+  then the picture has a mark, which the engine has to see within 200 ms, since it takes a picture without one for missing. So
+  when others have come into the line while the page was answering, it is asked again at once. The engine lays a section out for the last time when nothing of it is on its way any more,
   so a section with pictures in line always has one that waits. When the page no longer has the section of a picture, that one
   ends too. The pictures of a style sheet cannot be asked for again, and always wait.
 - **What the browser view cannot do.** It opens no other page, window or download, reads no file of the device, gets no
@@ -514,9 +534,15 @@ no sections for those: `LibraryModel.sectionsOf` says which ones it has.
   keeps that gesture away from them.
 - **Boxes.** The core gives them in dp from the corner of the browser view, which keeps clear of the camera. `inStage` turns
   them into pixels of the window.
-- **Lower bar.** In pages narrower than 720 dp it has two rows, and `books.resize` tells the core how high it is, so that the
-  words end above it. That height only grows while the book is open, since every change lays the pages out anew. The second
-  row has the chapter, or after a jump the way back, whose share is never cut.
+- **Lower bar.** `books.resize` tells the core how high it is with the 8 dp above it, so that the words end there. That height
+  only grows while the book is open, since every change lays the pages out anew. In pages narrower than 720 dp the bar has two
+  rows. The second one has the chapter, or after a jump the way back, whose share is never cut.
+- **Enlarging.** With `enlarges` the engine enlarges pictures, tables and whole pages under the hand. The bars stay away
+  meanwhile, and Back leads to the page again before it does anything else.
+- **Typefaces.** In place of the publisher's fonts a book can be set in Geist, Literata or Atkinson Hyperlegible Next. The
+  browser view reads the WOFF2 files of the last two from the assets, which the build takes from `ui/qt/fonts/reading` with the
+  rules for them. `BookFiles` puts these rules into the one style sheet of the engine's page, since the engine looks for a
+  typeface there and not in a sheet that another one imports. The browser view asks for a file only when it needs that.
 - **Text size.** Android would have the browser view enlarge text by the person's own size, on top of what the engine does, so
   `textZoom` is 100. The core gets the person's size as `systemTextSize` instead, and with `books.setSystemTextSize` when it
   changes while a book is open. It counts until they choose a size for books.
@@ -678,7 +704,7 @@ What the project has already comes from there and has no second copy here:
 
 - **Colors, text sizes and measures** are in `ui/design-tokens/build/android/Theme.kt`, which the module compiles from
   that folder. Run `node build.mjs` in `ui/design-tokens` after a change of the tokens.
-- **Fonts** are the variable `Geist.woff2` and `GeistMono.woff2` of `ui/qt/fonts`. Android loads no WOFF2, so the build
+- **Fonts** of the app itself are the variable `Geist.woff2` and `GeistMono.woff2` of `ui/qt/fonts`. Android loads no WOFF2, so the build
   turns them into TrueType with `buildSrc/src/main/java/app/baander/fonts/Woff2.java`. Other scripts use the fonts of
   the device.
 - **Icons** are Lucide's. `node ui/android/scripts/generate-lucide-icons.mjs` writes `Lucide.kt` from the web client's

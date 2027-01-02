@@ -24,7 +24,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -88,8 +88,8 @@ class ReaderWordsTest {
     /** Where the pages of the open issue are now, and what is on them. */
     private val density get() = Density(compose.density.density)
     private val reader get() = app.grethe.reader(Page.Reader("harbour-53"), left = null).reader
-    private fun placeOf(box: Reader.Box): Rect = box.on(density.placeOf(12, reader)!!)
-    private val handles get() = density.handlesIn(reader, Rect(0f, 80f, 618f, 1200f))
+    private fun placeOf(box: Reader.Box): Rect = box.on(density.placeOf(12, reader, Offset.Zero)!!)
+    private val handles get() = density.handlesIn(reader, Offset.Zero, Rect(0f, 80f, 618f, 1200f))
 
     @Test
     fun theFirstSelectedWordTicksAndTheBarWaitsForTheFinger() {

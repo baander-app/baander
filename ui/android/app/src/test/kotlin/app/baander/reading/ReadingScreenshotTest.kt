@@ -1,6 +1,7 @@
 package app.baander.reading
 
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +25,7 @@ import app.baander.checkAccessibility
 import app.baander.hold
 import app.baander.openSearch
 import app.baander.press
+import app.baander.pressKey
 import app.baander.pressTab
 import app.baander.putCameraAtTheLeft
 import app.baander.readOn
@@ -44,6 +46,8 @@ private fun ComposeTestRule.find(words: String) {
     onNodeWithContentDescription("Words on the pages").performTextInput(words)
     press("Search the pages")
 }
+
+private fun ComposeTestRule.leaveTheSheet() = pressKey(KeyEvent.KEYCODE_ESCAPE)
 
 /** One in each color, over the headline and over lines that touch each other. */
 private fun SampleReading.highlightSome() {
@@ -114,13 +118,20 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         }),
         ReaderBookmarks("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }),
         ReaderBookmarksNone("No bookmarks yet", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { bookmarks.clear() }),
-        ReaderNotice("Page 12 is bookmarked", { press("Harbour Weekly"); press("Bookmark page 12") }),
+        ReaderNotice("Undo", { press("Harbour Weekly"); press("Remove the bookmark of page 12") }, { bookmarks.getValue("harbour-53")[12] = "" }),
+        ReaderNoteOffered("Add a note", { press("Harbour Weekly"); press("Bookmark page 12") }),
         ReaderNote("Save", {
             press("Harbour Weekly")
             press("Bookmark page 12")
             press("Add a note")
             onNodeWithContentDescription("Note").performTextInput(NOTE)
         }),
+        ReaderNoteOfAHighlight("Cancel", { press("Harbour Weekly"); press("Note") }, { select(12, 0..4) }),
+        ReaderPlaceNotSaved("Your place could not be saved yet.", { press("Harbour Weekly") }, { placeProblem = "Your place could not be saved yet." }),
+        ReaderAtTheEnd("This is the newest issue.", { press("Harbour Weekly") }, {
+            pages.remove("harbour-53")
+            pages["harbour-1"] = 64
+        }, Page.Reader("harbour-1")),
         ReaderSelection("of 64", { press("Harbour Weekly") }, { select(12, 1..3) }),
         ReaderSelectionAtTheEdge("of 64", { press("Harbour Weekly") }, {
             zoomTo(2.5)
@@ -144,6 +155,13 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             onNodeWithContentDescription("Page 12 of 64").performKeyInput { pressKey(Key.Enter) }
         }),
         ReaderFinds("of 64", { find("harbour library"); press("Page 12") }, opened = Page.Reader("harbour-53", 12, "harbour library")),
+        ReaderFindChosen("3 of 8 pages", { press("Harbour Weekly"); openSearch(); find("harbour"); press("Page 13") }),
+        ReaderAsText("${SampleReading.headlineOf(12)}.", { press("Harbour Weekly"); press("View"); press("Read as text"); leaveTheSheet() }),
+        ReaderAsTextInverted("${SampleReading.headlineOf(12)}.", { press("Harbour Weekly"); press("View"); press("Read as text"); leaveTheSheet() }, { view["paper"] = "inverted" }),
+        ReaderScrolled("of 64", { press("Harbour Weekly") }, {
+            view["layout"] = "scroll"
+            bookmarks.getValue("harbour-53")[12] = ""
+        }),
         ReaderHighlightRows("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { highlightSome() }),
         ReaderView("Two where they fit", { press("Harbour Weekly"); press("View") }, { view["paper"] = "warm" }),
         ReaderViewOfAnEnlargedPage("Size, 250\u00a0%", { press("Harbour Weekly"); press("View") }, { zoomTo(2.5) }),
@@ -160,6 +178,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             pages["tales-0"] = 40
         }),
         Comics("4 issues, 4 unread", { pressTab("All titles"); press("Sample Tales") }, { addTales() }),
+        ReaderSearchBefore("Last searches", { press("Harbour Weekly"); openSearch() }),
         ReaderSearch("8 pages", { press("Harbour Weekly"); openSearch(); find("harbour") }),
         ReaderSearchWithoutText("No words of this issue can be searched so far.", { press("Harbour Weekly"); openSearch() }, { hasText = false }),
         Highlights("Page 48", { pressTab("Bookmarks") }, { highlightSome() }),
@@ -221,13 +240,14 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
                 Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
                 Sample.ReaderSelection, Sample.ReaderHighlights, Sample.ReaderHighlightOpen, Sample.ReaderHighlightRows, Sample.Highlights,
                 Sample.PublicationReadAll, Sample.ReaderComic, Sample.ReaderComicPages, Sample.ReaderPairFailed, Sample.ReaderSmallPicture,
-                Sample.ReaderAfterAJump, Sample.ReaderWithAScreenReader,
+                Sample.ReaderAfterAJump, Sample.ReaderWithAScreenReader, Sample.ReaderNoteOffered, Sample.ReaderFindChosen, Sample.ReaderAsText, Sample.ReaderScrolled,
             )
         private val inLargeText =
             listOf(
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderAfterAJumpToTheEnd, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView,
                 Sample.ReaderSelection, Sample.ReaderSelectionTooLong, Sample.ReaderHighlightRows, Sample.Highlights,
+                Sample.ReaderAsText, Sample.ReaderFindChosen, Sample.ReaderSearchBefore, Sample.ReaderAtTheEnd, Sample.ReaderNoteOffered,
                 Sample.PublicationReadAll, Sample.PublicationUnread, Sample.ReaderComic, Sample.ReaderComicView, Sample.Comics,
             )
 

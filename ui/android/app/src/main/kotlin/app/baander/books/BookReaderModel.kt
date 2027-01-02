@@ -16,8 +16,11 @@ import app.baander.core.parametersOf
 import app.baander.core.perform
 import app.baander.core.shown
 import app.baander.core.watch
+import app.baander.reading.LastSearches
 import app.baander.reading.MouseOverPages
 import app.baander.reading.PagesModel
+import app.baander.reading.stepped
+import app.baander.reading.textOrNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
@@ -49,6 +52,8 @@ class BookReaderModel(
         "place" to parametersOf("section" to page.section, "character" to page.character).takeIf { page.section > 0 && !hasReadOn },
         "q" to page.words.ifEmpty { null },
         "simpleFont" to BookFiles.SIMPLE_FONT,
+        "typefaces" to BookFiles.typefaces,
+        "enlarges" to true,
         "systemTextSize" to textSize,
     )
 
@@ -56,6 +61,7 @@ class BookReaderModel(
         private set
     override val pages get() = book
     override val mouse = MouseOverPages(core, scope)
+    override val searches = LastSearches(core, scope)
     var contents by mutableStateOf(Contents())
         private set
 
@@ -186,11 +192,22 @@ class BookReaderModel(
         marks.switchBookmark()
     }
 
-    override suspend fun selectedText(): Item? = try {
-        core.call<Item>("books.selectedText")
-    } catch (_: ClientFailure) {
-        null
+    override fun toggleBookmarkOf(page: Int) {
+        marks.switchBookmark(page)
     }
+
+    override fun writeOfferedNote() {
+        val offer = book.noteOffer ?: return
+        endNoteOffer()
+        marks.write(offer.mark)
+    }
+
+    override fun endNoteOffer() = act("endNoteOffer")
+    override suspend fun selectedText() = core.textOrNull("books.selectedText")
+    override suspend fun marksText() = core.textOrNull("books.marksText")
+
+    /** Back from an enlarged picture or table to its page. */
+    fun shrink() = act("shrink")
 
     override fun highlight(color: String) {
         val selection = book.selection ?: return
@@ -199,7 +216,7 @@ class BookReaderModel(
 
     override fun writeNote() {
         val selection = book.selection ?: return
-        if (selection.isHighlight) marks.write(selection.which, selection.title, selection.note) else marks.writeForSelected(selection.title)
+        if (selection.isHighlight) marks.write(selection.which, selection.title, selection.note, selection.text) else marks.writeForSelected(id, selection.title, selection.text)
     }
 
     override fun removeHighlight() {
@@ -213,7 +230,11 @@ class BookReaderModel(
     fun retrySections() = act("retrySections")
 
     /** Looks for the [words] in this book, also again after a failure. Without words the search ends. */
-    fun find(words: String) = act("find", "q" to words)
+    override fun find(words: String) = act("find", "q" to words)
+    override suspend fun enterSearch(words: String) = core.stepped("books.enterSearch", "q" to words)
+    override fun findSelected() = act("findSelected")
+    override fun stepFind(step: Int) = act("stepFind", "step" to step)
+    fun goToFind(index: Int) = act("goToFind", "index" to index)
 
     /** Opens a book again that has failed. */
     fun retry() {

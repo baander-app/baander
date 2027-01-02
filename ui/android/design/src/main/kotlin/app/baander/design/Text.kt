@@ -72,6 +72,20 @@ fun Text(
     )
 }
 
+/** A paragraph to read at length, in type of the [size] that somebody has chosen for that, and not in a role. */
+@Composable
+fun ReadingText(text: String, size: Dp, color: Color, modifier: Modifier = Modifier, heading: Boolean = false) {
+    val rules = remember(text) { scriptRules(text) }
+    val high = with(LocalDensity.current) { size.toSp() }
+    BasicText(
+        text,
+        if (heading) modifier.semantics { heading() } else modifier,
+        TextRole.Body.style(rules).copy(color = color, fontSize = high, lineHeight = high * maxOf(READING_LINE, rules.lineHeight)),
+    )
+}
+
+private const val READING_LINE = 1.6f
+
 /** A text in pieces, of which those that match are bold and stand out of the quiet [color]. */
 @Composable
 internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) {

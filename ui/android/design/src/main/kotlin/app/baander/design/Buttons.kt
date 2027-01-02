@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
@@ -119,13 +120,13 @@ fun Button(
 
 /**
  * A button among the words of a bar. Where the bar has no room for all of it, its [label] ends in an ellipsis and what
- * follows that, the [end], stays whole.
+ * follows that, the [end], stays whole. The [name] of what it leads to stands in a line below.
  */
 @Composable
-fun BarButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, end: String = "") {
+fun BarButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, end: String = "", name: String = "") {
     val reach = LocalReach.current
     ButtonFrame(
-        label, onClick, modifier, ButtonKind.Link, null, true, TextRole.BodySm, height = ControlHeight - reach.both, sides = 12.dp, reach, end, isCut = true,
+        label, onClick, modifier, ButtonKind.Link, null, true, TextRole.BodySm, height = ControlHeight - reach.both, sides = 12.dp, reach, end, name, isCut = true,
     )
 }
 
@@ -161,6 +162,7 @@ private fun ButtonFrame(
     sides: Dp,
     reach: Reach,
     end: String = "",
+    name: String = "",
     isCut: Boolean = false,
 ) {
     val colors = BaanderTheme.colors
@@ -188,12 +190,19 @@ private fun ButtonFrame(
             .within(reach)
             .defaultMinSize(TouchSize, height)
             .states(interactions, look)
-            .padding(horizontal = sides, vertical = 8.dp),
+            .padding(horizontal = sides, vertical = if (name.isEmpty()) 8.dp else 0.dp),
         horizontalArrangement = if (isCut) Arrangement.Start else Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, size = 18.dp, color = content, solid = icon.isSolid)
         val weight = if (kind == ButtonKind.Link) role.weight else 600
+        if (name.isNotEmpty()) {
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(label, role, color = content, weight = weight, cut = true)
+                Text(name, TextRole.Caption, color = if (filled) colors.stateMutedForeground else colors.mutedForeground, cut = true)
+            }
+            return@Row
+        }
         Text(label, role, if (isCut) Modifier.weight(1f, fill = false) else Modifier, content, weight, if (isCut) TextAlign.Start else TextAlign.Center, cut = isCut)
         if (end.isNotEmpty()) Text(end, role, color = content, weight = weight)
     }

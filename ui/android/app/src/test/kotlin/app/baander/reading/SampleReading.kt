@@ -113,6 +113,24 @@ class SampleReading(private val core: FakeCore) {
     /** How long the controls stay, in milliseconds. */
     var controlsRest = 3_000
 
+    /** The page with finds that somebody has stepped to, and how often the controls had a reason to come back. */
+    private var chosenFind: Int? = null
+    private var wakes = 0
+
+    /** The page whose new bookmark offers a note. */
+    private var offeredPage: Int? = null
+
+    /** Whether the words are read in the place of the pages, in which size, and the pages that have none. */
+    private var isAsText = false
+    private var textSize = 100
+    val wordless = mutableSetOf<Int>()
+
+    /** The window over the strip of pages that scroll, and how often the core has moved it. */
+    private var scrollTop = 0f
+    private var timesMoved = 1
+    var placeProblem = ""
+    val searchedBefore = mutableListOf("harbour", "the ferry quay")
+
     /** How wide each page is by its height. */
     var aspect = A4
 
@@ -205,6 +223,10 @@ class SampleReading(private val core: FakeCore) {
             val message = if (own.isNotEmpty()) "" else if (unread) "You have read all issues of this title." else "This title has no issues."
             """{"rows":[${rows.joinToString()}],"total":${own.size},"value":{"message":"$message"}}"""
         }
+        serve("reading.begunIssue") { asked ->
+            val begun = issues.firstOrNull { publicationOf(it) == asked.text("publicationId") && it.id in pages && it.id !in read }?.takeIf { asked.text("startedCount") != "0" }
+            SampleLibrary.value("""{"offer":${begun?.let { """{"issueId":"${it.id}","text":"Continue ${it.name}, page ${pages[it.id]}"}""" }}}""")
+        }
         serve("reading.issue") { asked -> SampleLibrary.value(row(issues.first { it.id == asked.text("issueId") })) }
         answer("reading.setRead") { asked ->
             val id = asked.text("issueId")
@@ -235,8 +257,11 @@ class SampleReading(private val core: FakeCore) {
             val issue = issues.first { it.id == asked.text("issueId") }
             if (asked != open) {
                 open = asked
-                page = asked["page"]?.jsonPrimitive?.int ?: pages[issue.id] ?: 1
+                showPage(asked["page"]?.jsonPrimitive?.int ?: pages[issue.id] ?: 1)
                 words = asked["q"]?.jsonPrimitive?.content.orEmpty()
+                chosenFind = null
+                offeredPage = null
+                isAsText = false
                 turned = false
                 jumps.clear()
             }
@@ -251,6 +276,7 @@ class SampleReading(private val core: FakeCore) {
             width = it.text("width").toFloat()
             height = it.text("height").toFloat()
             settles = false
+            showPage(page)
         }
         act("turn") { turn(it.text("step").toInt()) }
         serveWords()
@@ -263,42 +289,117 @@ class SampleReading(private val core: FakeCore) {
                 turned = false
             }
             if (wanted !in inSight()) endSelecting()
-            page = wanted
+            showPage(wanted)
             settles = false
         }
         act("goBack") {
-            page = jumps.removeLastOrNull() ?: page
+            showPage(jumps.removeLastOrNull() ?: page)
             turned = false
         }
-        act("setView") { for ((name, value) in it) view[name] = value.jsonPrimitive.content }
+        act("setView") {
+            for ((name, value) in it) view[name] = value.jsonPrimitive.content
+            if ("layout" in it) showPage(page)
+        }
+        act("scrolled") { scrollTo(it.text("top").toFloat()) }
+        act("readAsText") { isAsText = it.text("on") == "true" }
+        answer("books.setView") {
+            textSize = it.text("size").toInt()
+            changed()
+            "null"
+        }
+        act("endNoteOffer") { offeredPage = null }
+        act("goToFind") { goToFind(it.text("page").toInt()) }
+        answer("reading.stepFind") { """{"stepped":${stepFind(it.text("step").toInt())}}""" }
+        answer("reading.enterSearch") { asked ->
+            val isStep = words.isNotEmpty() && asked.text("q") == words && stepFind(1)
+            if (!isStep) find(asked.text("q"))
+            """{"stepped":$isStep}"""
+        }
+        act("findSelected") {
+            find(selected?.let { now -> textOf(now.page, now.words) }.orEmpty())
+            endSelecting()
+        }
+        answer("reading.marksText") { """{"text":"Harbour Weekly, 31 December 2026\n\nPage 9","message":"Copied"}""" }
         act("setDirection") { asked ->
             val title = publicationOf(issues.first { it.id == open?.text("issueId") })
             directions[title] = asked.text("direction")
             settles = false
         }
         act("overviewSight") {}
-        act("press") {
-            if (openIssue.isComic || !pressWords(it.text("key"), extends = "extends" in it)) {
-                when (it.text("key")) {
-                    "right" -> turn(if (isMirrored) -1 else 1)
-                    "left" -> turn(if (isMirrored) 1 else -1)
-                    "pageDown" -> turn(1)
-                    "pageUp" -> turn(-1)
-                    "zoomReset" -> zoom = 1.0
-                }
-            }
+        answer("reading.press") {
+            val by = if (isAsText) pressText(it) else 0f.also { _ -> press(it) }
+            changed()
+            """{"taken":true,"textBy":$by}"""
         }
         act("shiftPairs") { shifted = !shifted }
         act("retryPage") { failed -= it.text("page").toInt() }
         act("retryShown") { failed -= inSight().toSet() }
         act("touch") {
             if (it.text("phase") != "up") return@act
+            if (isAsText) return@act Unit.also { taps++ }
             selected = null
             openHighlight = null
         }
-        act("find") { words = it.text("q") }
+        act("find") { find(it.text("q")) }
         answerMouse()
     }
+
+    private fun press(key: JsonObject) {
+        if (key.text("key") == "escape" && selected == null && openHighlight == null && cursor == null) {
+            if (isAsText) isAsText = false else zoom = 1.0
+            return
+        }
+        if (!openIssue.isComic && pressWords(key.text("key"), extends = "extends" in key)) return
+        when (key.text("key")) {
+            "right" -> turn(if (isMirrored) -1 else 1)
+            "left" -> turn(if (isMirrored) 1 else -1)
+            "pageDown" -> turn(1)
+            "pageUp" -> turn(-1)
+            "zoomReset" -> zoom = 1.0
+        }
+    }
+
+    /** By which share of its window the text moves. At its ends the page turns instead. */
+    private fun pressText(key: JsonObject): Float = when (key.text("key")) {
+        "pageDown" -> if (key.text("atEnd") == "true") 0f.also { turn(1) } else 0.85f
+        "escape" -> 0f.also { press(key) }
+        "pageUp" -> if (key.text("atStart") == "true") 0f.also { turn(-1) } else -0.85f
+        else -> 0f
+    }
+
+    private fun find(sought: String) {
+        words = sought
+        chosenFind = null
+        if (words.isNotEmpty() && words !in searchedBefore) searchedBefore.add(0, words)
+        core.changed()
+    }
+
+    private val foundPages get() = if (hasText && !isSearchBroken && "harbour" in words) listOf(3, 12, 13, 22, 40, 41, 50, 63) else emptyList()
+
+    private fun goToFind(wanted: Int) {
+        if (wanted !in inSight()) {
+            if (chosenFind == null) jumps += page
+            showPage(wanted)
+        }
+        chosenFind = wanted
+        wakes++
+    }
+
+    /** All steps of one search are one jump. */
+    private fun stepFind(step: Int): Boolean {
+        val at = chosenFind?.let { foundPages.indexOf(it) } ?: (foundPages.indexOfFirst { it >= page } - if (step > 0) 1 else 0)
+        goToFind(foundPages.getOrNull(at + step) ?: return false)
+        core.changed()
+        return true
+    }
+
+    private val findStrip: String
+        get() {
+            if (foundPages.isEmpty()) return "null"
+            val at = chosenFind?.let { foundPages.indexOf(it) }
+            val count = "${foundPages.size} pages"
+            return """{"text":"${if (at == null) count else "${at + 1} of $count"}","hasPrevious":${at != 0},"hasNext":${at != foundPages.lastIndex}}"""
+        }
 
     /** What the core does with the words of a headline. */
     private fun FakeCore.serveWords() {
@@ -397,9 +498,10 @@ class SampleReading(private val core: FakeCore) {
             .joinToString { (at, _) -> """{"key":"$page-$at","boxes":[${boxOf(places[at])}]}""" }
         val now = selected?.takeIf { it.page == page }?.let { boxOf(places.slice(it.words).around()) }.orEmpty()
         val cursor = cursor?.takeIf { page == this.page }?.let { boxOf(places[it]) }
-        return """"highlights":[$own],"finds":[$finds],"selected":[$now],"cursor":$cursor"""
+        return """"highlights":[$own],"finds":[$finds],"findsChosen":${chosenFind == page},"selected":[$now],"cursor":$cursor"""
     }
 
+    private fun labelOf(page: Int, isMarked: Boolean) = if (isMarked) "Remove the bookmark of page $page" else "Bookmark page $page"
     private fun labelOf(mark: Highlight) = "${mark.color.replaceFirstChar(Char::uppercase)} highlight, page ${mark.page}, ${textOf(mark.page, mark.words)}"
 
     private fun selection(): String {
@@ -463,6 +565,7 @@ class SampleReading(private val core: FakeCore) {
                 else -> "The note was saved"
             }
             own[page] = note ?: own[page].orEmpty()
+            if (note == null) offeredPage = page
             """{"page":$page,"message":"$message"}"""
         }
         change("restoreMark") { id, page, note ->
@@ -506,8 +609,16 @@ class SampleReading(private val core: FakeCore) {
             val rows = found.joinToString { (issue, pages) -> """{"issue":${row(issue)},"pages":[${pages.joinToString { foundPage(it) }}]}""" }
             SampleLibrary.value("""{"message":"4 pages in 2 issues","issues":[$rows]}""")
         }
+        serve("reader.lastSearches") {
+            """{"title":"Last searches","words":[${searchedBefore.joinToString { "\"$it\"" }}],"forgetText":"Forget these searches"}"""
+        }
+        answer("reader.forgetSearches") {
+            searchedBefore.clear()
+            changed()
+            "null"
+        }
         serve("reading.readerSearch") {
-            val shown = if (hasText && !isSearchBroken && "harbour" in words) listOf(3, 12, 13, 22, 40, 41, 50, 63) else emptyList()
+            val shown = foundPages
             val message = when {
                 !hasText -> "No words of this issue can be searched so far."
                 isSearchBroken && words.isNotEmpty() -> "The pages could not be searched."
@@ -543,6 +654,13 @@ class SampleReading(private val core: FakeCore) {
         core.changed()
     }
 
+    /** The core goes to another page by itself, with a movement or without. */
+    fun goTo(page: Int, settles: Boolean) {
+        showPage(page)
+        this.settles = settles
+        core.changed()
+    }
+
     fun zoomTo(zoom: Double) {
         this.zoom = zoom
         core.changed()
@@ -550,7 +668,9 @@ class SampleReading(private val core: FakeCore) {
 
     private fun turn(step: Int) {
         val all = spreads()
-        page = all.getOrNull(all.indexOfFirst { page in it } + step)?.first() ?: return
+        showPage(all.getOrNull(all.indexOfFirst { page in it } + step)?.first() ?: return)
+        offeredPage = null
+        chosenFind = null
         endSelecting()
         settles = true
         turned = true
@@ -563,10 +683,33 @@ class SampleReading(private val core: FakeCore) {
         cursor = null
     }
 
+    private val isScrolled get() = view["layout"] == "scroll"
+    private val stripWidth get() = minOf(width, 960f)
+    private fun stripTopOf(page: Int) = (page - 1) * (stripWidth / aspect + STRIP_GAP)
+    private val scrollRoom get() = maxOf(0f, stripTopOf(COUNT + 1) - STRIP_GAP - height)
+
+    private fun showPage(wanted: Int) {
+        page = wanted
+        if (!isScrolled) return
+        scrollTop = stripTopOf(wanted).coerceAtMost(scrollRoom)
+        timesMoved++
+    }
+
+    /** The app has moved the window. The page in its middle is the shown one. */
+    private fun scrollTo(top: Float) {
+        scrollTop = top
+        page = (1..COUNT).last { stripTopOf(it) <= top + height / 2 }
+        turned = true
+    }
+
     private val hasPairs get() = view["layout"] == "two" || view["layout"] == "automatic" && width >= 880
     private fun inSight() = spreads().first { page in it }
 
     private fun spreads(): List<List<Int>> = when {
+        isScrolled && height > 0 -> {
+            val seen = (1..COUNT).filter { stripTopOf(it) < scrollTop + height && stripTopOf(it + 1) - STRIP_GAP > scrollTop }
+            (1..<seen.first()).map { listOf(it) } + listOf(seen) + (seen.last() + 1..COUNT).map { listOf(it) }
+        }
         !hasPairs -> (1..COUNT).map { listOf(it) }
         shifted -> (1..COUNT).chunked(2)
         else -> listOf(listOf(1)) + (2..COUNT).chunked(2)
@@ -579,7 +722,7 @@ class SampleReading(private val core: FakeCore) {
         val all = spreads()
         val at = all.indexOfFirst { page in it }
         val shown = all[at]
-        val text = if (shown.size == 1) "Page ${shown[0]}" else "Pages ${shown[0]} and ${shown[1]}"
+        val text = if (shown.size == 1 || isScrolled) "Page $page" else "Pages ${shown[0]} and ${shown[1]}"
         val marked = bookmarks[issue.id].orEmpty()
         val signs = shown.filter { it in marked }
         val sign = when (signs.size) {
@@ -587,7 +730,7 @@ class SampleReading(private val core: FakeCore) {
             shown.size -> if (shown.size == 1) ", bookmarked" else ", both bookmarked"
             else -> ", page ${signs[0]} bookmarked"
         }
-        val label = if (page in marked) "Remove the bookmark of page $page" else "Bookmark page $page"
+        val label = labelOf(page, page in marked)
         val own = issues.filter { it.title == issue.title }
         val next = own.getOrNull(own.indexOf(issue) - 1).takeIf { at == all.lastIndex }
         val previous = own.getOrNull(own.indexOf(issue) + 1).takeIf { at == 0 }
@@ -595,19 +738,44 @@ class SampleReading(private val core: FakeCore) {
             """{"step":${if (isOn) 1 else -1},"label":"${if (isOn) "Next" else "Previous"} page","possible":${if (isOn) at < all.lastIndex else at > 0}}"""
         val offersDirection = issue.isComic || issue.isMirrored || publicationOf(issue) in rightToLeft
         fun neighbor(issue: Issue?, words: String) = issue?.let { """{"issueId":"${it.id}","name":"${it.name}","label":"$words: ${it.name}"}""" }
-        val sheets = if (width == 0f) emptyList() else (-1..1).mapNotNull { side -> all.getOrNull(at + side)?.let { sheet(it, side, marked.keys) } }
-        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageCount":$COUNT,"shownText":"$text of $COUNT$sign","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
+        val sheets = if (width == 0f) emptyList() else if (isScrolled) {
+            (shown.first() - 4..shown.last() + 4).filter { it in 1..COUNT }.map { stripSheet(it, if (it in shown) 0 else if (it < shown.first()) -1 else 1, marked.keys) }
+        } else (-1..1).mapNotNull { side -> all.getOrNull(at + side)?.let { sheet(it, side, marked.keys) } }
+        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageText":"${if (shown.size == 1 || isScrolled) "$page" else shown.joinToString("–")}","pageCount":$COUNT,"shownText":"$text of $COUNT$sign","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
             "bookmark":{"page":$page,"set":${page in marked},"note":"${marked[page].orEmpty()}","label":"$label","pending":false},
             "returnPage":${jumps.lastOrNull() ?: 0},"returnLabel":"${jumps.lastOrNull()?.let { "Back to page $it" }.orEmpty()}",
             "direction":"${if (issue.isMirrored) "rightToLeft" else "leftToRight"}","rightToLeft":${issue.isMirrored},
             "leftTurn":${turn(isOn = issue.isMirrored)},"rightTurn":${turn(isOn = !issue.isMirrored)},"offersSearch":${offersSearch && !issue.isComic},
+            "titleEnd":${if (at == all.lastIndex && own.first() == issue) """{"text":"This is the newest issue.","label":"All issues","publicationId":"${publicationOf(issue)}"}""" else "null"},
+            "findStrip":$findStrip,"noteOffer":${offeredPage?.let { """{"page":$it,"label":"Add a note","rest":8000}""" }},"placeProblem":"$placeProblem","wakes":${wakes + if (at == all.lastIndex) 1 else 0},
+            "offersText":${hasText && !issue.isComic},"text":${if (isAsText) textOf(shown) else "null"},"scroll":${if (isScrolled) strip() else "null"},
             "nextIssue":${neighbor(next, "Next issue")},"previousIssue":${neighbor(previous, "Previous issue")},
-            ${view.entries.joinToString { (name, value) -> """"$name":"$value"""" }},"viewChoices":{$VIEW_CHOICES${if (offersDirection) DIRECTIONS else ""}},
+            ${view.entries.joinToString { (name, value) -> """"$name":"$value"""" }},"viewChoices":{$VIEW_CHOICES${if (isScrolled || isAsText) "" else FIT_CHOICES}${if (offersDirection) DIRECTIONS else ""}},
             "viewHeadings":{"layout":"Pages","direction":"Reading direction of this title","fit":"${listOf("Size", zoomText).filter { it.isNotEmpty() }.joinToString()}","paper":"Paper"},"noteLimit":2000,
             "twoPages":$hasPairs,"shifted":$shifted,"fitsWidth":${view["fit"] == "width"},"zoom":$zoom,"zoomText":"$zoomText","movable":${zoom > 1},"settles":$settles,"taps":$taps,
             "selection":${selection()},"wordCursor":${cursor != null},"barAsked":$barAsked,"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
             "notice":{"count":${notice.first},"text":"${notice.second}"},"highlightColors":$COLORS,
             "controlsRest":$controlsRest,"sheets":[${sheets.joinToString()}]}"""
+    }
+
+    /** All pages one below the other, and where the window has to be. */
+    private fun strip() = """{"width":$width,"height":${stripTopOf(COUNT + 1) - STRIP_GAP},"top":$scrollTop,"left":0,"orders":$timesMoved}"""
+
+    private fun stripSheet(page: Int, side: Int, marked: Set<Int>): String {
+        val words = if (side == 0 && !openIssue.isComic) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
+        return """{"key":"$page","side":$side,"offset":0,"left":${(width - stripWidth) / 2},"top":${stripTopOf(page)},"width":$stripWidth,"height":${stripWidth / aspect},
+            "pages":[{"page":$page,"left":0,"width":$stripWidth,"picture":1600,"bookmarked":${page in marked},${marksOn(page)}$words}]}"""
+    }
+
+    /** The words of the shown pages as paragraphs. */
+    private fun textOf(shown: List<Int>): String {
+        val pages = shown.joinToString { page ->
+            val paragraphs = if (page in wordless) emptyList() else listOf(headlineOf(page)) + List(12) { WORDS }
+            """{"page":$page,"title":"Page $page","paragraphs":[${paragraphs.joinToString { "\"$it.\"" }}],"message":""}"""
+        }
+        val sizes = """"sizeHeading":"Text size, $textSize\u00a0%","sizeSteps":[{"size":110,"label":"Larger","possible":true},{"size":90,"label":"Smaller","possible":true},
+            {"size":100,"label":"Back to 100 %","possible":${textSize != 100}}]"""
+        return """{$sizes,"size":${18 * textSize / 100f},"pages":[$pages],"message":"${if (wordless.containsAll(shown)) "This page has no words." else ""}"}"""
     }
 
     private fun sheet(pages: List<Int>, side: Int, marked: Set<Int>): String {
@@ -630,7 +798,7 @@ class SampleReading(private val core: FakeCore) {
             }
             val words = if (side == 0 && !openIssue.isComic) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
             val place = if (isMirrored) pages.lastIndex - index else index
-            """{"page":$page,"left":${place * each},"width":$each,"bookmarked":${page in marked},"ribbonAtLeft":${pages.size > 1 && place == 0},${marksOn(page)}$picture$words}"""
+            """{"page":$page,"left":${place * each},"width":$each,"bookmarked":${page in marked},"bookmarkLabel":"${labelOf(page, page in marked)}","ribbonAtLeft":${pages.size > 1 && place == 0},${marksOn(page)}$picture$words}"""
         }
         return """{"key":"${pages.joinToString("-")}","side":$side,"offset":${(if (isMirrored) -side else side) * (width + 16)},"left":${(width - wide) / 2},"top":${maxOf(0f, (height - high) / 2)},
             "width":$wide,"height":$high,"pages":[$drawn]$lost}"""
@@ -646,7 +814,7 @@ class SampleReading(private val core: FakeCore) {
         val unread = own.count { it.id !in read }
         return """{"publicId":"${publicationOf(newest)}","title":"${newest.title}","kind":"${kindOf(newest)}","latestIssue":${row(newest)},"newestLine":"${lineOf(newest)}",
             "countsText":"${if (own.size == 1) "1 issue" else "${own.size} issues"}${if (unread > 0) ", $unread unread" else ""}",
-            "favorite":${publicationOf(newest) in loved},"readAll":${if (unread == 0) null else readAll(unread, own.count { it.id in pages })},
+            "favorite":${publicationOf(newest) in loved},"startedCount":${own.count { it.id in pages }},"readAll":${if (unread == 0) null else readAll(unread, own.count { it.id in pages })},
             "unreadText":"${if (own.size > 1 && unread > 0) "$unread unread" else ""}","isRead":${unread == 0},"opensIssueId":"${if (own.size == 1) newest.id else ""}"}"""
     }
 
@@ -670,13 +838,14 @@ class SampleReading(private val core: FakeCore) {
         return """{"publicId":"${issue.id}","kind":"${kindOf(issue)}","designation":{"name":$story},"publication":{"publicId":"${publicationOf(issue)}","title":"${issue.title}"},"coverUrl":"/fronts/${issue.id}",
             "name":"${issue.name}","caption":"${issue.caption}","issueLine":"${lineOf(issue)}",
             "designationLine":"$designation","storyLine":"${if (issue.isComic) designation else lineOf(issue)}","fullName":"${nameOf(issue)}",
-            "progressText":"$progress","problemText":"${problems[issue.id].orEmpty()}","isRead":$isRead,"openText":"${if (page == null) "Open" else "Continue"}",
+            "progressText":"$progress","problemText":"${problems[issue.id].orEmpty()}","isRead":$isRead,"openText":"${if (page != null) "Continue" else if (isRead) "Read again" else "Read"}",
             "factsLine":"${listOf(issue.caption, "$COUNT pages", progress).filter { it.isNotEmpty() }.joinToString(" · ")}","readMarks":[${marks.joinToString()}],
             "reading":{"page":$page,"updatedAt":"$updatedAt"}}"""
     }
 
     companion object {
         const val COUNT = 64
+        private const val STRIP_GAP = 8f
 
         /** The width of a small picture. */
         private const val SMALL = 240
@@ -693,9 +862,10 @@ class SampleReading(private val core: FakeCore) {
         private const val WIDE = 15
         private const val DIRECTIONS =
             ""","direction":[{"value":"leftToRight","label":"Left to right"},{"value":"rightToLeft","label":"Right to left"}]"""
-        private const val VIEW_CHOICES = """"layout":[{"value":"automatic","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"}],
-            "fit":[{"value":"page","label":"Fit page"},{"value":"width","label":"Fit width"}],
-            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted, photos too"}]"""
+        private const val VIEW_CHOICES = """"layout":[{"value":"automatic","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"},
+            {"value":"scroll","label":"Scroll"}],"paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted, photos too"}]"""
+
+        private const val FIT_CHOICES = ""","fit":[{"value":"page","label":"Fit page"},{"value":"width","label":"Fit width"}]"""
 
         /** The texts around a word that was found, one of them with what would be markup elsewhere. */
         private val PASSAGES = listOf(

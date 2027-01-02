@@ -102,8 +102,9 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
         if (hasEnded) return
         val turn = files.pictures.next() ?: return
         evaluateJavascript(turn.script) { answer ->
-            files.pictures.settle(turn, json.decodeFromString<PictureLine.Turn.Answer?>(answer))
-            postDelayed(askAgain, LOOK_AFTER)
+            val hasNew = files.pictures.settle(turn, json.decodeFromString<PictureLine.Turn.Answer?>(answer))
+            // The engine takes a picture without the mark for a missing one soon.
+            postDelayed(askAgain, if (hasNew) 0 else LOOK_AFTER)
         }
     }
 

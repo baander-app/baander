@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -271,6 +273,8 @@ private fun IssueChoices(model: PublicationModel, publication: Item, ways: Ways)
 fun PublicationPage(model: PublicationModel, ways: Ways, onBack: () -> Unit) = DetailPage(model.publication, onBack) { publication ->
     val kind = publication.text("kind")
     WhileSeen(model to kind) { model.followView(kind) }
+    val started = publication.number("startedCount").toInt()
+    WhileSeen(model to started) { model.followBegun(started) }
     val years = model.years
     val state = rememberLazyGridState()
     if (years != null) FollowingParts(years, state)
@@ -288,6 +292,10 @@ fun PublicationPage(model: PublicationModel, ways: Ways, onBack: () -> Unit) = D
                         IconButton(Lucide.Star, stringResource(R.string.favorite), { onFavorite() }, on = isFavorite, solid = isFavorite)
                     }
                     Quiet(publication.text("countsText"))
+                    val begun = model.begun
+                    val place = Modifier.padding(top = 12.dp)
+                    if (begun != null) Button(begun.text("text"), { ways.open(Page.Reader(begun.text("issueId"))) }, place, ButtonKind.Primary)
+                    else if (started > 0 && model.awaitsBegun) Spacer(place.height(48.dp))
                     IssueChoices(model, publication, ways)
                 }
             }

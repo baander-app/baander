@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -26,10 +27,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
@@ -42,6 +44,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 
+/** Whether the controls lie on a page, which can have any color. Their rings have an edge in the color of the background then. */
+private val LocalIsOnPaper = staticCompositionLocalOf { false }
+
+/** The controls in [content] lie on a page of something that is read. */
+@Composable
+fun OnPaper(content: @Composable () -> Unit) = CompositionLocalProvider(LocalIsOnPaper provides true, content = content)
+
 /** The surface of a control in each of its states. */
 @Immutable
 internal data class Look(
@@ -51,11 +60,12 @@ internal data class Look(
     val selected: Color,
     val isSelected: Boolean,
     val ring: Color,
+    val ringEdge: Color = Color.Transparent,
 ) {
     companion object {
         /** The state fills over [rest]. */
         fun of(colors: Palette, rest: Color = Color.Transparent, isSelected: Boolean = false) =
-            Look(rest, colors.hover, colors.pressed, colors.selected, isSelected, colors.ring)
+            Look(rest, colors.hover, colors.pressed, colors.selected, isSelected, colors.ring, colors.background)
     }
 }
 
@@ -112,17 +122,23 @@ private class StateNode(
         drawContent()
         // An element under an open menu keeps the focus of its own window.
         if (focuses > 0 && currentValueOf(LocalWindowInfo).isWindowFocused) {
-            val line = Ring.Width.toPx()
-            val distance = ringOffset.toPx() + line / 2
-            drawRoundRect(
-                look.ring,
-                topLeft = Offset(-distance, -distance),
-                size = Size(size.width + 2 * distance, size.height + 2 * distance),
-                cornerRadius = CornerRadius(corner + distance),
-                style = Stroke(line),
-            )
+            val edge = if (currentValueOf(LocalIsOnPaper)) look.ringEdge else Color.Transparent
+            drawRing(Rect(Offset.Zero, size), look.ring, edge, ringOffset, corner)
         }
     }
+}
+
+/**
+ * A ring so far [outside] of a [place], or inside where that is negative. It has an [edge] as wide as itself on both sides, unless
+ * that is transparent.
+ */
+fun DrawScope.drawRing(place: Rect, color: Color, edge: Color, outside: Dp = Ring.Offset, corner: Float = 0f) {
+    val line = Ring.Width.toPx()
+    val distance = outside.toPx() + line / 2
+    val around = place.inflate(distance)
+    val corners = CornerRadius(maxOf(0f, corner + distance))
+    if (edge != Color.Transparent) drawRoundRect(edge, around.topLeft, around.size, corners, Stroke(3 * line))
+    drawRoundRect(color, around.topLeft, around.size, corners, Stroke(line))
 }
 
 /** Gives a control its states. The focused one lies above its neighbours, whose fills would cover the ring. */

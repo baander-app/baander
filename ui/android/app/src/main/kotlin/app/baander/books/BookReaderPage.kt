@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -59,6 +60,7 @@ import app.baander.core.WhileSeen
 import app.baander.design.BaanderTheme
 import app.baander.design.BackBar
 import app.baander.design.Button
+import app.baander.design.OnPaper
 import app.baander.design.Question
 import app.baander.design.Radius
 import app.baander.design.Space
@@ -67,14 +69,20 @@ import app.baander.design.TextRole
 import app.baander.library.Cover
 import app.baander.reading.BarPlace
 import app.baander.reading.NoPages
+import app.baander.reading.NoteOffer
+import app.baander.reading.OverPages
+import app.baander.reading.PageCorners
 import app.baander.reading.PanelPlace
 import app.baander.reading.PanelTab
 import app.baander.reading.PanelWidth
+import app.baander.reading.Part
 import app.baander.reading.ReaderBar
 import app.baander.reading.ReaderFrame
 import app.baander.reading.ReaderRoom
 import app.baander.reading.ReaderTitle
+import app.baander.reading.RibbonCorner
 import app.baander.reading.edgeAtEnd
+import app.baander.reading.edges
 import app.baander.reading.edgesOfScreen
 import app.baander.reading.isPanelOver
 import app.baander.reading.readAsPart
@@ -82,11 +90,15 @@ import app.baander.start.ObstaclePage
 import app.baander.start.PageAction
 import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-/** An open book in the whole window. Its controls and Android's bars go away while nobody uses them. */
+/**
+ * An open book in the whole window. Its controls and Android's bars go away while nobody uses them. [onBook] opens another one in
+ * its place, and [onBooks] leads to all of them.
+ */
 @Composable
-fun BookReaderPage(page: Page.BookReader, personal: Personal, onBack: () -> Unit) {
+fun BookReaderPage(page: Page.BookReader, personal: Personal, onBook: (Page.BookReader) -> Unit, onBooks: () -> Unit, onBack: () -> Unit) {
     val drawing = LocalBookDrawing.current
     val context = LocalContext.current
     var problem by remember { mutableStateOf(drawing.problemOn(context)) }
@@ -108,14 +120,15 @@ fun BookReaderPage(page: Page.BookReader, personal: Personal, onBack: () -> Unit
     LaunchedEffect(book.turned) { if (book.turned) hasReadOn = true }
     // Android may have ended the app, and the core with the words. The core knows those that the place was found by.
     var words by rememberSaveable { mutableStateOf(page.words) }
-    if (book.isReading) LaunchedEffect(model) { if (words != page.words) model.find(words) }
+    if (book.isReading) LaunchedEffect(model) {
+        if (words != page.words) model.find(words)
+        // A search can begin and end outside of its field, too.
+        snapshotFlow { model.search.words }.drop(1).collect { words = it }
+    }
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background)) {
         when {
             model.hasGivenUp -> NoPages(book.book?.title.orEmpty(), stringResource(R.string.book_engine_lost), stringResource(R.string.try_again), false, model::retry, onBack)
-            book.isOpening || book.isReading -> OpenedBook(model, page, personal, onBack) {
-                words = it
-                model.find(it)
-            }
+            book.isOpening || book.isReading -> OpenedBook(model, page, personal, { if (it.isEmpty()) onBooks() else onBook(Page.BookReader(it)) }, onBack)
             else -> {
                 val again = stringResource(if (book.busy) R.string.book_opening else R.string.try_again).takeIf { book.mayRetry }
                 NoPages(book.book?.title.orEmpty(), book.message, again, book.busy, model::retry, onBack)
@@ -125,7 +138,7 @@ fun BookReaderPage(page: Page.BookReader, personal: Personal, onBack: () -> Unit
 }
 
 @Composable
-private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: Personal, onBack: () -> Unit, onFind: (String) -> Unit) {
+private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: Personal, onBook: (String) -> Unit, onBack: () -> Unit) {
     val book = model.book
     val pixels = LocalDensity.current.density
     var window by remember { mutableStateOf(IntSize.Zero) }
@@ -146,7 +159,7 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
     val expectedBar = expectedBarHeight(room)
     var bar by remember(expectedBar) { mutableStateOf(expectedBar) }
     val pagesWidth = width - beside - inset.left - inset.right
-    val roomBelow = if (room.isNarrow) edgesOfScreen.asPaddingValues().calculateBottomPadding() - inset.bottom + bar + AboveBar else 0.dp
+    val roomBelow = edgesOfScreen.asPaddingValues().calculateBottomPadding() - inset.bottom + bar + AboveBar
     LaunchedEffect(model, pagesWidth, roomBelow) { if (pagesWidth > 0.dp) model.resize(pagesWidth.value, roomBelow.value) }
     Box(Modifier.fillMaxSize().onSizeChanged { window = it }) {
         ReaderFrame(
@@ -157,8 +170,8 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
             ReaderBar(book.bookmark.label, book.bookmark.set, R.string.book_search, R.string.book_panel, onView = { isChoosingView = true }).takeUnless { isWaiting },
             onBack,
             staysFor = isChoosingView || isWaiting || book.note != null || book.failedText.isNotEmpty(),
-            wakes = book.wakes,
             isTyped = panel.tab == PanelTab.Search && model.search.words.isEmpty(),
+            corners = cornersOf(book, inset),
             title = { ReaderTitle(book.book?.title.orEmpty(), book.book?.text("authorsText").orEmpty()) },
             pages = {
                 BookStage(model, inset, it)
@@ -166,27 +179,35 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
             },
             barPlace = { _, free -> book.selection?.let { BarPlace(it.box.inStage(this, inset, below = if (it.isHighlight) 0f else KNOB), emptyList(), free) } },
             waysOn = { _, _ -> },
-            bottomBar = { _, modifier -> if (!isWaiting) PlaceBar(model, room, modifier) { if (it > bar + 1.dp) bar = it } },
+            bottomBar = { _, modifier -> if (!isWaiting) PlaceBar(model, room, onBook, modifier) { if (it > bar + 1.dp) bar = it } },
             over = { free, onDone ->
                 if (book.failedText.isNotEmpty()) FailedPart(book.failedText, model::retrySections)
                 BackHandler(book.note != null, model::closeNote)
+                BackHandler(book.enlarged != null, model::shrink)
+                book.enlarged?.let { BackToPage(it.label, model::shrink) }
                 book.note?.let { NoteOver(it, book.book?.text("language").orEmpty(), width < NoteBesideFrom, inset, free, model, onDone) }
             },
+            isAlone = book.enlarged != null,
         ) { tab, onChosen, first, end ->
             val choose = { place: Item? ->
                 model.goTo(place)
                 onChosen()
             }
             when (tab) {
-                PanelTab.Bookmarks -> MarksOfBook(model.bookmarks, personal.books.marks, bookmarks, choose, first, end)
+                PanelTab.Bookmarks -> MarksOfBook(model, personal.news, model.bookmarks, personal.books.marks, bookmarks, choose, first, end)
                 PanelTab.Search -> FindsInBook(
-                    model.search,
+                    model,
                     finds,
                     onFind = {
-                        onFind(it)
-                        scope.launch { finds.scrollToItem(0) }
+                        scope.launch {
+                            // The same words again lead to the next find, which a panel over the pages would hide.
+                            if (model.enterSearch(it)) onChosen() else finds.scrollToItem(0)
+                        }
                     },
-                    choose,
+                    onChoose = {
+                        model.goToFind(it)
+                        onChosen()
+                    },
                     first,
                     end,
                 )
@@ -205,8 +226,22 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
     }
 }
 
+/** Two pages beside each other have a ribbon each. What is offered for a new bookmark hangs at its page in every layout. */
+private fun cornersOf(book: OpenBook, inset: StageInset): PageCorners {
+    val corners = book.pages.mapIndexed { index, page -> RibbonCorner(index, page.bookmarked, page.bookmarkLabel, page.ribbonAtLeft) { page.sheetIn(this, inset) } }
+    val offer = book.noteOffer
+    val offered = corners.getOrNull(offer?.page ?: -1)
+    return PageCorners(corners.takeIf { it.size == 2 }.orEmpty(), if (offer == null || offered == null) null else NoteOffer(offered, offer.label, offer.rest))
+}
+
+/** Leads back from what is enlarged, at the lower edge where a thumb is. */
+@Composable
+private fun BoxScope.BackToPage(label: String, onBack: () -> Unit) = OnPaper {
+    OverPages(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(edges).padding(bottom = 16.dp).readAsPart(Part.OverPages).semantics { paneTitle = label }) { Button(label, onBack) }
+}
+
 /** Between the last line of a page and the bar below it. */
-private val AboveBar = 12.dp
+private val AboveBar = 8.dp
 
 /** An engine puts the knobs of its handles below the last line of selected words, in dp. */
 private const val KNOB = 16f
@@ -257,7 +292,7 @@ private fun BoxScope.FailedPart(message: String, onRetry: () -> Unit) = Column(
         .background(BaanderTheme.colors.card, RoundedCornerShape(Radius.Lg))
         .pointerInput(Unit) {}
         .padding(16.dp)
-        .readAsPart(3),
+        .readAsPart(Part.OverPages),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterHorizontally,
 ) {

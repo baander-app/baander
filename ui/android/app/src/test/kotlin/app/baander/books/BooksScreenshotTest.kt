@@ -95,6 +95,11 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
         ReaderContents("Part Two", { openKeeper(); press("Contents and bookmarks") }),
         ReaderBookmarks("Read this to Ove", { openKeeper(); press("Contents and bookmarks"); press("Bookmarks") }),
         ReaderSearch("4 finds", { openKeeper(); openSearch("Contents and bookmarks"); find("the lamp") }),
+        ReaderSearchBefore("Last searches", { openKeeper(); openSearch("Contents and bookmarks") }),
+        ReaderFindChosen("3 of 4", { openKeeper(); openSearch("Contents and bookmarks"); find("the lamp"); press("The Bridge, 55\u00a0%") }),
+        ReaderAtTheEnd("Winter Ferries", { openKeeper() }, prepare = { pages["keeper"] = 39 }),
+        ReaderEnlarged("Back to the page", { openKeeper() }, then = { enlarge("picture") }),
+        ReaderTypefaces("Easy to read", { openKeeper(); press("View") }, prepare = { view["typeface"] = "readable" }),
         ReaderAfterAJump("50\u00a0%", { openKeeper(); press("Contents and bookmarks"); press("The Bridge") }),
         ReaderSlider("12 minutes left in this chapter", {
             openKeeper()
@@ -153,9 +158,10 @@ class BooksScreenshotTest(private val page: Sample, private val screen: Screen, 
         private val onTablet = listOf(
             Sample.Home, Sample.Books, Sample.AllBooks, Sample.Book, Sample.BookDetails, Sample.Reader, Sample.ReaderBookmarked, Sample.ReaderPreparing, Sample.ReaderContents,
             Sample.ReaderSearch, Sample.ReaderSlider, Sample.ReaderSelection, Sample.ReaderNote, Sample.ReaderLink, Sample.ReaderView, Sample.Search, Sample.Bookmarks,
-            Sample.ReaderAfterAJump,
+            Sample.ReaderAfterAJump, Sample.ReaderFindChosen, Sample.ReaderAtTheEnd,
         )
         private val inLargeText = listOf(
+            Sample.ReaderFindChosen, Sample.ReaderAtTheEnd,
             Sample.Home, Sample.Books, Sample.AllBooks, Sample.Book, Sample.BookDetails, Sample.Reader, Sample.ReaderPreparing, Sample.ReaderContents, Sample.ReaderBookmarks,
             Sample.ReaderAfterAJump, Sample.ReaderSlider, Sample.ReaderSelection, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderOldBrowser, Sample.Search,
         )

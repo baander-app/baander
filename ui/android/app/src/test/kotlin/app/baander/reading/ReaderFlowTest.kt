@@ -154,7 +154,7 @@ class ReaderFlowTest {
         reading.zoomTo(2.5)
         compose.waitForIdle()
         back()
-        assertEquals("""{"key":"zoomReset"}""", core.last("reading.press"))
+        assertEquals("""{"key":"escape"}""", core.last("reading.press"))
         pages("Page 12 of 64").assertIsDisplayed()
         back()
         compose.await("Continue reading")

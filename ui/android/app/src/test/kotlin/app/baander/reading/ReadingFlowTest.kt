@@ -102,7 +102,7 @@ class ReadingFlowTest {
         compose.press("Mark as unread")
         assertEquals("""{"issueId":"harbour-52","read":false}""", core.last("reading.setRead"))
         compose.awaitGone("Mark as unread")
-        compose.press("Open")
+        compose.press("Read")
         compose.waitUntil(10_000) { openIssue() == "harbour-52" }
         back()
         compose.press("All issues of this title")

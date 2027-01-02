@@ -281,6 +281,7 @@ private fun LowBar(isAtTop: Boolean) = InLowBar(isAtTop) {
             WordButton("View", "View", {})
         } else {
             BarButton("Back to What the Ferryman Said about the Lamp", {}, Modifier.weight(1f), end = ", 38 %")
+            BarButton("Next book", {}, name = "Winter Ferries")
             StepSlider(rememberStepChoice(12, 64, {}), "Page", "Page 12 of 64", Modifier.weight(1f))
         }
     }
@@ -305,9 +306,12 @@ private fun ReadingSample() = Stack {
     }
     StepSlider(rememberStepChoice(12, 64, {}), "Page", "Page 12 of 64")
     for (isAtTop in listOf(true, false)) LowBar(isAtTop)
-    Row(Modifier.background(Color.White).padding(8.dp), Arrangement.spacedBy(12.dp)) {
-        QuietButton(Lucide.ChevronLeft, "Previous page", {}, isAsked = true)
-        NotFocused { QuietButton(Lucide.ChevronRight, "Next page", {}, isAsked = true, enabled = false) }
+    for (paper in listOf(Color.White, Color.Black)) OnPaper {
+        Row(Modifier.background(paper).padding(8.dp), Arrangement.spacedBy(16.dp)) {
+            QuietButton(Lucide.ChevronLeft, "Previous page", {}, isAsked = true)
+            NotFocused { QuietButton(Lucide.ChevronRight, "Next page", {}, isAsked = true, enabled = false) }
+            RibbonButton("Bookmark page 13", isSet = false, {})
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val passage = listOf(

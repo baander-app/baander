@@ -19,6 +19,7 @@ import app.baander.R
 import app.baander.core.Following
 import app.baander.core.Item
 import app.baander.core.LongList
+import app.baander.core.News
 import app.baander.core.Shown
 import app.baander.design.ArtworkShape
 import app.baander.design.Button
@@ -36,6 +37,8 @@ import app.baander.library.Readable
 import app.baander.library.Ways
 import app.baander.reading.FoundCard
 import app.baander.reading.FoundMessage
+import app.baander.reading.MarksAsText
+import app.baander.reading.PagesModel
 import app.baander.reading.isHighlight
 import app.baander.reading.named
 import app.baander.reading.swatch
@@ -48,11 +51,14 @@ private fun markMenu(marks: BookMarks, mark: Item) = listOf(
 
 /** The [bookmarks] and highlights of the open book, in its order. Those in sight are marked. */
 @Composable
-internal fun MarksOfBook(bookmarks: Shown, marks: BookMarks, list: LazyListState, onChoose: (place: Item?) -> Unit, first: FocusRequester, end: PaddingValues) {
+internal fun MarksOfBook(
+    model: PagesModel, news: News, bookmarks: Shown, marks: BookMarks, list: LazyListState, onChoose: (place: Item?) -> Unit, first: FocusRequester, end: PaddingValues,
+) {
     Following(bookmarks)
     Readable(bookmarks) {
         val message = bookmarks.value?.text("message").orEmpty()
         if (message.isNotEmpty()) return@Readable Nothing(message)
+        MarksAsText(model, news)
         LazyColumn(Modifier.fillMaxSize().focusRequester(first).focusGroup(), list, end, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(bookmarks.rows, { it.text("key") }) { mark ->
                 val note = mark.text("note")

@@ -86,7 +86,6 @@ class ReaderPanelTest {
         compose.press("Bookmark page 12")
         assertEquals("""{"issueId":"harbour-53","page":12}""", core.last("reading.setBookmark"))
         awaitPages("Page 12 of 64, bookmarked")
-        compose.await("Page 12 is bookmarked")
 
         compose.press("Remove the bookmark of page 12")
         assertEquals("""{"issueId":"harbour-53","page":12,"note":""}""", core.last("reading.removeMark"))
@@ -106,7 +105,7 @@ class ReaderPanelTest {
     }
 
     @Test
-    fun theNoticeLeadsToANoteThatStaysTypedUntilTheServerHasIt() {
+    fun theOfferLeadsToANoteThatStaysTypedUntilTheServerHasIt() {
         open()
         compose.press("Bookmark page 12")
         compose.press("Add a note")

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.baander.Page
 import app.baander.core.ClientCore
 import app.baander.core.GroupedList
 import app.baander.core.Item
@@ -43,8 +44,7 @@ class ReadingModel(private val core: ClientCore, private val news: News, notes: 
     val marks = Marks(core, news, notes)
     val bookmarks by lazy { Browsed(core, "reading.allMarks", dates = dates) }
 
-    fun reader(id: String, page: Int, words: String, scope: CoroutineScope, left: LeftPage?) =
-        ReaderModel(core, scope, id, page, words, dates, left, marks)
+    fun reader(page: Page.Reader, scope: CoroutineScope, left: LeftPage?) = ReaderModel(core, scope, page, dates, left, marks)
 
     fun setRead(issue: String, read: Boolean) = news.work { core.perform("reading.setRead", "issueId" to issue, "read" to read) }
 
@@ -95,6 +95,19 @@ class PublicationModel(private val core: ClientCore, private val news: News, pri
         if (years == null || next.order != view.order || next.unread != view.unread) years = issues(next)
         view = next
     }
+
+    /** The way on in the issue that the member read last, or nothing. It [awaitsBegun] until the server has said which. */
+    var begun by mutableStateOf<Item?>(null)
+        private set
+    var awaitsBegun by mutableStateOf(true)
+        private set
+
+    /** Keeps [begun] current for as long as the caller runs. The core asks the server only where some were [started]. */
+    suspend fun followBegun(started: Int) =
+        core.watch<Item>("reading.begunIssue", "publicationId" to id, "startedCount" to started, "dates" to dates).failing { Item() }.collect {
+            begun = it.item("value")?.item("offer")
+            awaitsBegun = it.isTrue("loading") && it.item("value") == null
+        }
 
     private fun issues(view: IssueView) = GroupedList(
         core, "reading.issuesByYear", "publicationId" to id, "order" to view.order, "unread" to view.unread, "dates" to dates, members = "issues",

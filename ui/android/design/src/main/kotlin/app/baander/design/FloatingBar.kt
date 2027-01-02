@@ -30,8 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * The [buttons] for something that is chosen on a page, over the page and beside that place. Seven of them stand in one row
- * on a phone that is 360 dp wide. A [problem] below them says why some of them are off.
+ * The [buttons] for something that is chosen on a page, over the page and beside that place. Eight of them stand in one row
+ * on a phone that is 404 dp wide, and seven on one of 360. A [problem] below them says why some of them are off.
  */
 @Composable
 fun FloatingBar(modifier: Modifier = Modifier, problem: String = "", buttons: @Composable () -> Unit) = Column(
@@ -40,7 +40,7 @@ fun FloatingBar(modifier: Modifier = Modifier, problem: String = "", buttons: @C
         .pointerInput(Unit) { detectTapGestures {} }
         .overlaySurface(RoundedCornerShape(Radius.Lg))
         .padding(2.dp)
-        .widthIn(max = TouchSize * 7),
+        .widthIn(max = TouchSize * 8),
 ) {
     FlowRow { buttons() }
     if (problem.isNotEmpty()) {

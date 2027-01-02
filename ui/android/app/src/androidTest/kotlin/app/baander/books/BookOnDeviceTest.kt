@@ -16,12 +16,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
@@ -212,9 +213,14 @@ class BookOnDeviceTest {
         }
         for (number in 1..9) files["r/$number.png"] = { MockResponse.Builder().addHeader("Content-Type", "image/png").headersDelay(3, TimeUnit.SECONDS).body(Buffer().write(picture)).build() }
         open { scenario ->
-            val shown = """[...document.querySelector('iframe[src$="/1.xhtml"]')?.contentDocument.images ?? []]
-                .filter(one => one.naturalWidth > 0 && !one.style.visibility).length"""
-            compose.waitUntil("all pictures", 40_000) { evaluate(scenario, shown) == "8" }
+            val pictures = "[...document.querySelector('iframe[src$=\"/1.xhtml\"]')?.contentDocument.querySelectorAll('img, image') ?? []]"
+            val missing = "$pictures.filter(one => one.matches('[data-baander-failed]')).length"
+            val saidMissing = mutableSetOf<String>()
+            compose.waitUntil("all pictures", 40_000) {
+                saidMissing += evaluate(scenario, missing)
+                evaluate(scenario, "$pictures.filter(one => one.naturalWidth > 0 && !one.matches('[data-baander-waiting]')).length") == "8"
+            }
+            assertEquals("A picture in line is not missing.", setOf("0"), saidMissing)
             val asked = server.requests.map { it.url.encodedPath }.filter { "/r/" in it }.toSet()
             assertEquals("The one in the drawing too: $asked", 9, asked.size)
         }
@@ -265,6 +271,44 @@ class BookOnDeviceTest {
         Thread.sleep(3_000)
         awaitWords(word)
         assertEquals("The engine was made once.", 1, server.count("/api/books/files/fyr/r1/2.xhtml"))
+    }
+
+    /** It is the first thing on the page, 200 dp wide and high. */
+    private fun TouchInjectionScope.enlargeThePicture() {
+        val picture = Offset(width * 0.3f, height * 0.25f)
+        pinch(picture - Offset(40f, 0f), picture - Offset(200f, 0f), picture + Offset(40f, 0f), picture + Offset(200f, 0f))
+    }
+
+    @Test
+    fun twoFingersEnlargeAPictureAndTheButtonLeadsBack() {
+        files["2.xhtml"] = { page("""<p><img src="r/1.png" width="200" height="200"/></p><p>$LONG</p>""") }
+        open { scenario ->
+            compose.waitUntil("the color of the page", 20_000) { shareOf(PAPER) > 0.2f }
+            touch { enlargeThePicture() }
+            compose.waitUntil("the way back", 10_000) { words("Back to the page") }
+            assertFalse("The bars stay away.", isThere("Contents and bookmarks"))
+            compose.onNode(hasText("Back to the page") and hasClickAction()).performClick()
+            compose.waitUntil("the page", 10_000) { !words("Back to the page") }
+            // Back does the same, and the book stays open.
+            touch { enlargeThePicture() }
+            compose.waitUntil("the way back", 10_000) { words("Back to the page") }
+            back(scenario)
+            compose.waitUntil("the page", 10_000) { !words("Back to the page") }
+            assertTrue(place().isNotEmpty())
+        }
+    }
+
+    /** The files of the other typefaces are there, and the engine sets the text in the one that is chosen. */
+    @Test
+    fun theTextIsSetInTheTypefaceThatIsChosen() {
+        runBlocking { app.core.perform("books.setView", "typeface" to "serif") }
+        try {
+            open { scenario ->
+                compose.waitUntil("the files of the typeface", 20_000) { "Literata Variable" in evaluate(scenario, LOADED_IN_SECTIONS) }
+            }
+        } finally {
+            runBlocking { app.core.perform("books.setView", "typeface" to "printed") }
+        }
     }
 
     private fun answer(request: RecordedRequest): MockResponse? {
@@ -318,6 +362,10 @@ class BookOnDeviceTest {
     private companion object {
         /** The color that the style sheet of the book gives its pages. */
         val PAPER = Color.rgb(0xFF, 0xEE, 0xCC)
+
+        /** The loaded typefaces of the frames that the sections stand in. */
+        const val LOADED_IN_SECTIONS = """[...document.querySelectorAll('iframe')].flatMap(frame => [...frame.contentDocument.fonts])
+            .filter(face => face.status === 'loaded').map(face => face.family.replaceAll('"', '')).join()"""
 
         /** A link that fills a page, so that a finger anywhere on it is on the link. */
         val LINK = List(60) { "havnens tavle" }.joinToString(" ")

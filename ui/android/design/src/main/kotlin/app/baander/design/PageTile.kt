@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,10 +39,9 @@ object Ribbon {
     val Inset = 12.dp
 }
 
-/** Draws a ribbon with [topLeft] as its corner. It is [scale] times as large as on a page of the reader. */
-fun DrawScope.drawRibbon(topLeft: Offset, fill: Color, edge: Color, scale: Float = 1f) {
+private fun DrawScope.ribbonAt(topLeft: Offset, scale: Float): Path {
     val size = Size(Ribbon.Size.width.toPx(), Ribbon.Size.height.toPx()) * scale
-    val ribbon = Path().apply {
+    return Path().apply {
         moveTo(topLeft.x, topLeft.y)
         lineTo(topLeft.x + size.width, topLeft.y)
         lineTo(topLeft.x + size.width, topLeft.y + size.height)
@@ -49,8 +49,41 @@ fun DrawScope.drawRibbon(topLeft: Offset, fill: Color, edge: Color, scale: Float
         lineTo(topLeft.x, topLeft.y + size.height)
         close()
     }
+}
+
+/** Draws a ribbon with [topLeft] as its corner. It is [scale] times as large as on a page of the reader. */
+fun DrawScope.drawRibbon(topLeft: Offset, fill: Color, edge: Color, scale: Float = 1f) {
+    val ribbon = ribbonAt(topLeft, scale)
     drawPath(ribbon, edge, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
     drawPath(ribbon, fill)
+}
+
+/** The place of one that is not there yet. It shows on white and on black paper, and the page through it. */
+private fun DrawScope.drawFaintRibbon(topLeft: Offset, fill: Color, line: Color) {
+    val ribbon = ribbonAt(topLeft, scale = 1f)
+    drawPath(ribbon, fill, alpha = 0.45f)
+    drawPath(ribbon, fill, style = Stroke(4.dp.toPx(), join = StrokeJoin.Round))
+    drawPath(ribbon, line, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+}
+
+/**
+ * Sets or removes the bookmark of a page at the corner where its ribbon hangs, which the page draws below this while the
+ * bookmark [isSet]. Without one a faint ribbon says where it would be.
+ */
+@Composable
+fun RibbonButton(label: String, isSet: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    Box(
+        modifier
+            .size(TouchSize)
+            .returnsHere()
+            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            // The page shows through in every state.
+            .states(interactions, Look.of(colors).copy(hover = Color.Transparent, pressed = Color.Transparent), ringOffset = -Ring.Width)
+            .drawBehind { if (!isSet) drawFaintRibbon(Offset((size.width - Ribbon.Size.width.toPx()) / 2, 0f), colors.background, colors.foreground) },
+    )
 }
 
 /**

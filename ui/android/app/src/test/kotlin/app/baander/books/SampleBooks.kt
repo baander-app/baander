@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -81,10 +82,21 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     var isMirrored = false
     var failedText = ""
     val view = mutableMapOf(
-        "pages" to "fitting", "size" to "100", "margins" to "normal", "lines" to "printed", "simple" to "false", "paper" to "printed", "panel" to "contents",
+        "pages" to "fitting", "size" to "100", "margins" to "normal", "lines" to "printed", "typeface" to "printed", "paper" to "printed",
+        "panel" to "contents",
     )
     private var selected: String? = null
     private var opened: String? = null
+
+    /** The find that somebody has stepped to, by its place in the list, and how often the controls had a reason to come back. */
+    private var chosenFind: Int? = null
+    private var wakes = 0
+    val searchedBefore = mutableListOf("the lamp", "ferry")
+
+    /** The new bookmark that offers a note, and the part of a page that is enlarged. */
+    private var offered: Mark? = null
+    private var enlarged = ""
+    var placeProblem = ""
 
     /** Why the selected words cannot be highlighted. */
     var problem = ""
@@ -135,7 +147,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             "numberText":"${if (series.isEmpty()) "" else "Book ${book.number}"}","seriesText":"${if (series.isEmpty()) "" else "$SERIES, book ${book.number}"}",
             "language":"en","coverUrl":"/books/${book.id}","isReadable":${book.problem.isEmpty()},"problemText":"${book.problem}","isRead":$isRead,"isBegun":${at != null},
             "stateText":"${book.problem.ifEmpty { if (isFinished) "Read" else progress }}","factsText":"2019 · Strandforlaget",
-            "openText":"${if (at == null) "Start reading" else "Continue reading"}","readMarks":[${marks.joinToString()}],"favorite":${book.id in loved},
+            "openText":"${if (at != null) "Continue" else if (isRead) "Read again" else "Read"}","readMarks":[${marks.joinToString()}],"favorite":${book.id in loved},
             "reading":{"updatedAt":"2026-12-31T10:00:00+00:00"}$more}"""
     }
 
@@ -208,8 +220,8 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     private fun titleAt(page: Int) = CHAPTERS.getOrNull(chapterAt(page))?.title.orEmpty()
     private fun nameOf(page: Int) = listOf(titleAt(page), percent(page)).filter { it.isNotEmpty() }.joinToString()
 
-    private fun find(page: Int) =
-        """{"key":"1-${page * 1000}","title":"${nameOf(page)}","place":${placeAt(page)},"shown":${asked != null && page in inSight()},
+    private fun find(page: Int, index: Int = 0) =
+        """{"index":$index,"chosen":${index == chosenFind},"key":"1-${page * 1000}","title":"${nameOf(page)}","place":${placeAt(page)},"shown":${asked != null && page in inSight()},
             "line":[{"text":"…and said that ","match":false},{"text":"the lamp","match":true},{"text":" had burned <i>all</i> night, whatever the harbour office wrote…","match":false}]}"""
 
     private val hasPair get() = view["pages"] == "two" || view["pages"] == "fitting" && size.first >= 880
@@ -234,6 +246,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
 
     fun select(words: String) = change { selected = words }
     fun pressMark(key: String) = change { opened = key }
+    fun enlarge(part: String) = change { enlarged = part }
     fun pressNote() = change { hasNote = true }
 
     /** Another page comes into sight whose place has the same words. */
@@ -250,6 +263,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
                 this@SampleBooks.asked = asked
                 page = asked["place"]?.let { pageAt(it.jsonObject) } ?: pages[open.id] ?: 0
                 words = asked.words("q")
+                chosenFind = null
+                offered = null
+                enlarged = ""
                 turned = false
                 jumps.clear()
             }
@@ -259,9 +275,12 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             """{"loading":false,"message":"","current":${chapterAt(page).takeIf { it >= 0 }},"rows":[${chapters(page).joinToString()}]}"""
         }
         serve("books.readerSearch") {
-            val finds = if ("lamp" in words) LAMPS else emptyList()
+            val finds = found
             val message = if (words.isEmpty()) "" else if (finds.isEmpty()) "The book does not have these words." else "${finds.size} finds"
-            """{"words":"$words","message":"$message","finds":[${finds.joinToString { find(it) }}]}"""
+            """{"words":"$words","message":"$message","finds":[${finds.withIndex().joinToString { (index, page) -> find(page, index) }}]}"""
+        }
+        serve("reader.lastSearches") {
+            """{"title":"Last searches","words":[${searchedBefore.joinToString { "\"$it\"" }}],"forgetText":"Forget these searches"}"""
         }
         answer("books.takeCommands") { "[${waiting.joinToString()}]".also { waiting.clear() } }
         answer("books.nameShare") { """{"text":"${nameOf((it.words("share").toFloat() * COUNT).roundToInt())}"}""" }
@@ -295,12 +314,69 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         }
         act("setSystemTextSize") {}
         act("press") { press(it.words("key")) }
-        act("find") { words = it.words("q") }
+        act("find") { search(it.words("q")) }
+        act("goToFind") { goToFind(it.words("index").toInt()) }
+        answer("books.stepFind") { """{"stepped":${stepFind(it.words("step").toInt())}}""" }
+        answer("books.enterSearch") { asked ->
+            val isStep = words.isNotEmpty() && asked.words("q") == words && stepFind(1)
+            if (!isStep) search(asked.words("q"))
+            """{"stepped":$isStep}"""
+        }
+        act("findSelected") {
+            search(selected.orEmpty())
+            selected = null
+        }
+        act("endNoteOffer") { offered = null }
+        act("shrink") { enlarged = "" }
+        answer("books.marksText") { """{"text":"The Lighthouse Keeper\\n\\nThe Road North, 22 %","message":"Copied"}""" }
         act("closeNote") { hasNote = false }
         act("goToNote") { goTo(NOTES, isJump = true) }
         act("closeLink") { link = null }
         act("retrySections") { failedText = "" }
     }
+
+    private val found get() = if ("lamp" in words) LAMPS else emptyList()
+
+    private fun search(sought: String) {
+        words = sought
+        chosenFind = null
+        if (words.isNotEmpty() && words !in searchedBefore) searchedBefore.add(0, words)
+        core.changed()
+    }
+
+    /** All steps of one search are one jump. */
+    private fun goToFind(index: Int) {
+        if (found[index] !in inSight()) {
+            val before = jumps.size
+            goTo(found[index], isJump = true)
+            if (chosenFind != null) while (jumps.size > before) jumps.removeAt(jumps.lastIndex)
+        }
+        chosenFind = index
+        wakes++
+    }
+
+    private fun stepFind(step: Int): Boolean {
+        val at = chosenFind ?: (found.indexOfFirst { it >= page } - if (step > 0) 1 else 0)
+        if (at + step !in found.indices) return false
+        goToFind(at + step)
+        core.changed()
+        return true
+    }
+
+    private val findStrip: String
+        get() {
+            if (found.isEmpty()) return "null"
+            val at = chosenFind
+            return """{"text":"${if (at == null) "${found.size} finds" else "${at + 1} of ${found.size}"}","hasPrevious":${at != 0},"hasNext":${at != found.lastIndex}}"""
+        }
+
+    /** Once the text is over, in front of the notes: the next book of the series that can be read, or all of them. */
+    private val wayOn: String
+        get() {
+            if (inSight().last < NOTES) return "null"
+            val next = books.filter { it.number.isNotEmpty() && it.number > open.number }.takeIf { open.number.isNotEmpty() }?.firstOrNull()
+            return if (next == null) """{"label":"All books","bookId":"","name":""}""" else """{"label":"Next book","bookId":"${next.id}","name":"${next.title}","language":"en"}"""
+        }
 
     private fun press(key: String) = when (key) {
         "right", "pageDown" -> goTo(page + 1, isJump = false)
@@ -336,10 +412,13 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             for (mark in gone) removed[mark.key] = mark
             return """{"message":"$message","restore":{"bookId":"${gone.first().book}","marks":[${gone.joinToString { "\"${it.key}\"" }}]}}"""
         }
-        change("switchBookmark") {
-            val inSight = marks.filter { it.book == open.id && !it.isHighlight && it.page in inSight() }
+        change("switchBookmark") { asked ->
+            val meant = asked["page"]?.jsonPrimitive?.int?.let { index -> inSight().elementAt(index) }
+            val inSight = marks.filter { it.book == open.id && !it.isHighlight && if (meant == null) it.page in inSight() else it.page == meant }
             if (inSight.isNotEmpty()) return@change remove(inSight, "The bookmark was removed")
-            val made = Mark(open.id, "bookmark-$page", page, "").also { marks += it }
+            val at = meant ?: page
+            val made = Mark(open.id, "bookmark-$at", at, "").also { marks += it }
+            offered = made
             """{"message":"The page is bookmarked","mark":${row(made)}}"""
         }
         change("removeMark") { asked ->
@@ -390,7 +469,8 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         val sheets = seen.joinToString { at ->
             val isRight = hasPair && (at % 2 == 1) != isMirrored
             """{"left":${if (isRight) wide else 0},"top":0,"width":$wide,"height":$height,"text":"${textOf(at)}",
-                "bookmarked":${isBookmarked(at)},"ribbonAtLeft":${hasPair && !isRight}}"""
+                "bookmarked":${isBookmarked(at)},
+                "bookmarkLabel":"${if (isBookmarked(at)) "Remove the bookmark" else if (hasPair) "Bookmark the ${if (isRight) "right" else "left"} page" else "Bookmark this page"}","ribbonAtLeft":${hasPair && !isRight}}"""
         }
         val isMarked = seen.any(::isBookmarked)
         fun turn(goesOn: Boolean) =
@@ -402,13 +482,15 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             "pages":[${if (width > 0) sheets else ""}],"rightToLeft":$isMirrored,"leftTurn":${turn(goesOn = isMirrored)},"rightTurn":${turn(goesOn = !isMirrored)},
             "bookmark":{"set":$isMarked,"label":"${if (isMarked) "Remove the bookmark" else "Bookmark this page"}"},
             ${returnName()},"controlsRest":$controlsRest,"turned":$turned,"fixed":$isFixed,"failedText":"$failedText",
-            "wordCursor":$hasCursor,"viewChoices":$CHOICES,
+            "wordCursor":$hasCursor,"viewChoices":{$CHOICES},
             "view":{${view.entries.joinToString { (name, value) -> "\"$name\":\"$value\"" }}},
-            "viewHeadings":{"pages":"Pages","size":"Text size, ${view["size"]} %","margins":"Margins","lines":"Lines","simple":"Simple text","paper":"Paper"},
+            "viewHeadings":{"pages":"Pages","size":"Text size, ${view["size"]} %","margins":"Margins","lines":"Lines","paper":"Paper","typeface":"Typeface"},
             "sizeSteps":[{"size":110,"label":"Larger","possible":true},{"size":90,"label":"Smaller","possible":true},
                 {"size":100,"label":"Back to 100 %","possible":${view["size"] != "100"}}],
             "selection":${selection(box)},"note":${if (hasNote) """{"title":"Note 1","goText":"Go to the note","box":$box,"paragraphs":$NOTE}""" else "null"},
-            "link":$question,"taps":$taps,"wakes":${if (seen.last >= COUNT) 1 else 0},"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
+            "link":$question,"taps":$taps,"wakes":${wakes + if (seen.last >= NOTES) 1 else 0},
+            "findStrip":$findStrip,"wayOn":$wayOn,"placeProblem":"$placeProblem","enlarged":${if (enlarged.isEmpty()) "null" else """{"part":"$enlarged","label":"Back to the page"}"""},
+            "noteOffer":${offered?.takeIf { it in marks && it.page in seen }?.let { """{"page":${seen.indexOf(it.page)},"label":"Add a note","rest":8000,"mark":${row(it)}}""" }},"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
             "highlightColors":[{"value":"yellow","label":"Yellow highlight"},{"value":"green","label":"Green highlight"},{"value":"blue","label":"Blue highlight"},
                 {"value":"pink","label":"Pink highlight"}]}"""
     }
@@ -424,9 +506,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     private fun selection(box: String): String {
         val mark = marks.firstOrNull { it.key == opened }
         return when {
-            selected != null -> """{"kind":"words","bookId":"${open.id}","title":"${nameOf(page)}","box":$box,"noteLabel":"Note","problemText":"$problem"}"""
+            selected != null -> """{"kind":"words","bookId":"${open.id}","title":"${nameOf(page)}","text":"$selected","box":$box,"noteLabel":"Note","problemText":"$problem"}"""
             mark != null -> """{"kind":"highlight","bookId":"${open.id}","key":"${mark.key}","markId":"${mark.id}","title":"${nameOf(mark.page)}","color":"${mark.color}",
-                "note":"${mark.note}","box":$box,"noteLabel":"${noteText(mark)}","removable":true}"""
+                "note":"${mark.note}","text":"${mark.text}","box":$box,"noteLabel":"${noteText(mark)}","removable":true}"""
             else -> "null"
         }
     }
@@ -486,10 +568,11 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             "He put the kettle back on the stove and looked at the road, where the snow lay in long ridges from the north.",
             "There were nine letters on the table. Eight of them were about the lamp, and the ninth was older than the lighthouse.",
         )
-        private const val CHOICES = """{"pages":[{"value":"fitting","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"},
+        private const val CHOICES = """"pages":[{"value":"fitting","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"},
             {"value":"scroll","label":"Scroll"}],"margins":[{"value":"narrow","label":"Narrow"},{"value":"normal","label":"Normal"},{"value":"wide","label":"Wide"}],
+            "typeface":[{"value":"printed","label":"As printed"},{"value":"sans","label":"Sans-serif"},{"value":"serif","label":"Serif"},{"value":"readable","label":"Easy to read"}],
             "lines":[{"value":"printed","label":"As printed"},{"value":"wide","label":"Wide"},{"value":"wider","label":"Wider"}],
-            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted"}]}"""
+            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted"}]"""
         private const val NOTE = """[[{"text":"The account was first printed in "},{"text":"The Harbour Almanac","italic":true},{"text":" for 1911, and "},
             {"text":"not","bold":true},{"text":" in the year that the title page names."}],
             [{"text":"See also the letter of the 4"},{"text":"th","raised":true},{"text":" of March."}]]"""

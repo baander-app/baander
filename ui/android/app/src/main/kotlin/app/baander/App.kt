@@ -27,11 +27,13 @@ import app.baander.library.AlbumPage
 import app.baander.library.ArtistPage
 import app.baander.library.CountriesPage
 import app.baander.library.GenrePage
+import app.baander.library.Kind
 import app.baander.library.LibraryPage
 import app.baander.library.MovieCard
 import app.baander.library.MoviePage
 import app.baander.library.Place
 import app.baander.library.PlaylistPage
+import app.baander.library.Section
 import app.baander.library.SeriesPage
 import app.baander.library.Ways
 import app.baander.listening.AudiobookPage
@@ -105,9 +107,9 @@ sealed interface Page : NavKey {
 
     /**
      * The pages of an issue, which have the whole window. It opens at a [page] that was found by its [words], or that a
-     * bookmark names, or with 0 where the member stopped.
+     * bookmark names, or with 0 where the member stopped. The highlight with the id of a [mark] comes into sight.
      */
-    @Serializable data class Reader(val id: String, val page: Int = 0, val words: String = "") : Page
+    @Serializable data class Reader(val id: String, val page: Int = 0, val words: String = "", val mark: String = "") : Page
     @Serializable data object Countries : Page
 
     /** The notifications of the member, and the choice of their kinds. */
@@ -164,7 +166,19 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                             PersonalPage(
                                 page, place, personal, start, appearance, account, filmPicture,
                                 onOpen = { next -> turn { pages.add(next) } },
-                                onIssue = { next -> turn { pages[pages.lastIndex] = next } },
+                                onInstead = { next -> turn { pages[pages.lastIndex] = next } },
+                                onBackTo = { next ->
+                                    turn {
+                                        pages.removeLastOrNull()
+                                        if (pages.last() != next) pages.add(next)
+                                    }
+                                },
+                                onSection = { kind, section ->
+                                    turn {
+                                        while (pages.size > 1) pages.removeLastOrNull()
+                                        place.open(kind, section)
+                                    }
+                                },
                                 onBack = { turn { pages.removeLastOrNull() } },
                             )
                         }
@@ -195,7 +209,9 @@ private fun PersonalPage(
     account: Account,
     filmPicture: FilmPicture,
     onOpen: (Page) -> Unit,
-    onIssue: (Page.Reader) -> Unit,
+    onInstead: (Page) -> Unit,
+    onBackTo: (Page) -> Unit,
+    onSection: (Kind, Section) -> Unit,
     onBack: () -> Unit,
 ) {
     val onAnotherServer = start::chooseServer
@@ -218,13 +234,13 @@ private fun PersonalPage(
         is Page.PodcastShow -> Inside { PodcastShowPage(remember(page) { personal.podcastShow(page) }, ways, onBack) }
         is Page.PodcastEpisode -> Inside { PodcastEpisodePage(remember(page) { personal.podcastEpisode(page) }, ways, onBack) }
         is Page.PageSearch -> Inside { PageSearchPage(page, remember(page) { personal.pageSearch(page) }, ways, onBack) }
-        is Page.Reader -> ReaderPage(page, personal, onIssue, onBack)
+        is Page.Reader -> ReaderPage(page, personal, onInstead, onBackTo, onBack)
         is Page.Book -> Inside { BookPage(remember(page) { personal.book(page) }, ways, onBack) }
         is Page.BookAuthor -> Inside { BooksOfPage(remember(page) { personal.booksOfAuthor(page) }, page.name, isSeries = false, ways, onBack) }
         is Page.SeriesOfBooks -> Inside { BooksOfPage(remember(page) { personal.booksOfSeries(page) }, page.name, isSeries = true, ways, onBack) }
         Page.BookAuthors -> Inside { BookAuthorsPage(ways, onBack) }
         Page.AllSeriesOfBooks -> Inside { BookSeriesPage(ways, onBack) }
-        is Page.BookReader -> BookReaderPage(page, personal, onBack)
+        is Page.BookReader -> BookReaderPage(page, personal, onInstead, { onSection(Kind.Reading, Section.Books) }, onBack)
         Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }
         Page.Notifications -> Inside { NotificationsPage(ways, onBack) }
         Page.NotificationKinds -> Inside { NotificationKindsPage(personal.notifications, onBack) }

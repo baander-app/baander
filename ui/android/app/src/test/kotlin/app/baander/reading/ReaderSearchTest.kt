@@ -14,8 +14,10 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -78,11 +80,11 @@ class ReaderSearchTest {
         assertEquals("""{"width":412.0,"height":892.0,"pixelRatio":1.5}""", core.last("reading.resize"))
         find("harbour")
         compose.await("8 pages")
-        assertEquals("""{"q":"harbour"}""", core.last("reading.find"))
+        assertEquals("""{"q":"harbour"}""", core.last("reading.enterSearch"))
         compose.onNode(hasText("Page 12") and hasClickAction()).assertIsSelected()
         compose.press("Page 22")
         awaitPages("Page 22 of 64")
-        assertEquals("""{"page":22}""", core.last("reading.goTo"))
+        assertEquals("""{"page":22}""", core.last("reading.goToFind"))
         compose.awaitGone("8 pages")
 
         // The words and the place in the list stay, and nobody's keyboard covers it.
@@ -101,7 +103,7 @@ class ReaderSearchTest {
         assertFalse(isThere("Words on the pages"))
         assertEquals(null, core.last("reading.press"))
         back()
-        assertEquals("""{"key":"zoomReset"}""", core.last("reading.press"))
+        assertEquals("""{"key":"escape"}""", core.last("reading.press"))
         back()
         compose.await("Continue reading")
     }
@@ -118,7 +120,7 @@ class ReaderSearchTest {
         field.performTextClearance()
         find("the harbour")
         compose.waitForIdle()
-        compose.onNodeWithText("8 pages").assertIsDisplayed()
+        compose.onAllNodesWithText("8 pages").onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -166,6 +168,6 @@ class ReaderSearchTest {
         reading.isSearchBroken = false
         compose.press("Try again")
         compose.await("8 pages")
-        assertEquals(2, core.calls.count { it == """reading.find {"q":"harbour"}""" })
+        assertEquals(2, core.calls.count { it == """reading.enterSearch {"q":"harbour"}""" })
     }
 }

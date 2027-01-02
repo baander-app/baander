@@ -165,11 +165,11 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
         }
     }
 
-    /** The words beside a picture say what it shows. One without words, such as a code for a phone, has a name. */
+    /** The words beside a picture say what it shows. One without words, such as a code for a phone, has a name. Who tells news is none. */
     private fun checkPictures() {
         val texts = read.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
         for (node in read) {
-            if (node.isControl || SemanticsProperties.ContentDescription !in node.config) continue
+            if (node.isControl || SemanticsProperties.ContentDescription !in node.config || SemanticsProperties.LiveRegion in node.config) continue
             if (node.spoken.length < 2 || node.spoken in texts) problems += "a picture is read: ${node.told}"
         }
     }

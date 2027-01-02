@@ -85,7 +85,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
@@ -101,7 +103,9 @@ import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import app.baander.core.Item
 import app.baander.core.call
+import app.baander.core.failing
 import app.baander.core.perform
+import app.baander.core.watch
 import app.baander.design.BaanderTheme
 import app.baander.design.BackBar
 import app.baander.design.BarButton
@@ -111,12 +115,14 @@ import app.baander.design.IconButton
 import app.baander.design.InLowBar
 import app.baander.design.LowBarHeight
 import app.baander.design.Lucide
+import app.baander.design.OnPaper
 import app.baander.design.QuietButton
 import app.baander.design.Radius
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.WordButton
 import app.baander.design.below
+import app.baander.design.drawRing
 import app.baander.viewing.Controls
 import app.baander.viewing.SystemBars
 import app.baander.viewing.heightOf
@@ -127,6 +133,7 @@ import app.baander.viewing.rememberControlsTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 /** What the client core tells of every open reader, that of an issue as well as that of a book. */
 interface OpenPages {
@@ -149,6 +156,15 @@ interface OpenPages {
     val spoken: Reader.Told
     val notice: Reader.Told
     val highlightColors: List<Reader.ViewChoice>
+
+    /** What leads through the finds of a search, while there are some. */
+    val findStrip: Reader.FindStrip?
+
+    /** "Your place could not be saved yet." */
+    val placeProblem: String
+
+    /** Counts the reasons for the controls to come back by themselves, such as the last page and a step to a find. */
+    val wakes: Int
 }
 
 /** The words that somebody has selected, or a highlight whose bar is open. */
@@ -174,6 +190,7 @@ interface Marked {
 interface PagesModel {
     val pages: OpenPages
     val mouse: MouseOverPages
+    val searches: LastSearches
 
     /** Whether something lies over all of the pages. The core counts no time that somebody looks at them meanwhile. */
     fun cover(isCovered: Boolean)
@@ -185,6 +202,26 @@ interface PagesModel {
     /** Back to where the last jump began. */
     fun goBack()
     fun toggleBookmark()
+
+    /** The same for the page with this number among those in sight. */
+    fun toggleBookmarkOf(page: Int)
+
+    /** Writes the note that is offered beside a new bookmark, or lets the offer go. */
+    fun writeOfferedNote()
+    fun endNoteOffer()
+
+    /** Looks for these words. Without any the search and its strip end. */
+    fun find(words: String)
+
+    /** The same for words that somebody sends from the field. The same ones as before lead to the next find, which this answers with true. */
+    suspend fun enterSearch(words: String): Boolean
+    fun findSelected()
+
+    /** To the next find, or with -1 to the one before. */
+    fun stepFind(step: Int)
+
+    /** All bookmarks and highlights as one text, with the sentence about its copy. */
+    suspend fun marksText(): Item?
 
     /** Which part of the panel comes first the next time, on this device. */
     fun keepTab(key: String)
@@ -234,6 +271,42 @@ class MouseOverPages(private val core: ClientCore, private val scope: CoroutineS
     }
 }
 
+/** What somebody searched for in open issues and books on this device, the state `reader.lastSearches`. */
+@Serializable
+data class SearchesBefore(val title: String = "", val words: List<String> = emptyList(), val forgetText: String = "")
+
+@Stable
+class LastSearches(private val core: ClientCore, private val scope: CoroutineScope) {
+    var before by mutableStateOf(SearchesBefore())
+        private set
+
+    suspend fun follow() = core.watch<SearchesBefore>("reader.lastSearches").failing { SearchesBefore() }.collect { before = it }
+
+    fun forget() {
+        scope.launch {
+            try {
+                core.perform("reader.forgetSearches")
+            } catch (_: ClientFailure) {
+                // They stay in the list, which says so.
+            }
+        }
+    }
+}
+
+/** Asks the core for a text that it has at hand. Null when there is none any more. */
+internal suspend fun ClientCore.textOrNull(name: String): Item? = try {
+    call<Item>(name)
+} catch (_: ClientFailure) {
+    null
+}
+
+/** Whether a search has gone on to another find. */
+internal suspend fun ClientCore.stepped(name: String, vararg parameters: Pair<String, Any?>): Boolean = try {
+    call<Item>(name, *parameters).isTrue("stepped")
+} catch (_: ClientFailure) {
+    false
+}
+
 /** Tells the [mouse] of every movement with its button up. */
 private fun Modifier.followedBy(mouse: MouseOverPages) = pointerInput(mouse) {
     awaitPointerEventScope {
@@ -272,11 +345,21 @@ internal class PanelPlace(
 /** What is in the upper bar beside the title and the way back: the names of its buttons. Before the pages are there it is nothing. */
 internal class ReaderBar(val bookmark: String, val isBookmarked: Boolean, @param:StringRes val search: Int, @param:StringRes val panel: Int, val onView: () -> Unit)
 
+/**
+ * What belongs to the corners of the pages in sight: the ribbons of two pages beside each other, each of which has its own
+ * [button][corners], and what is [offered] beside a new bookmark.
+ */
+internal class PageCorners(val corners: List<RibbonCorner>, val offered: NoteOffer?)
+
 /** The place of the pages below everything else, and what they tell the frame around them. */
 internal class PagesPlace(
     val modifier: Modifier,
     /** The bar over the upper edge lies over so much of them. */
     val covered: () -> Dp,
+    /** What both bars take while they are there. */
+    val above: () -> Dp,
+    val below: () -> Dp,
+    val hasBars: () -> Boolean,
     /** What the bars and the edges of the screen leave free of a window. */
     val free: Density.(IntSize) -> Rect,
     /** A finger has begun something on the pages. */
@@ -287,8 +370,8 @@ internal class PagesPlace(
 
 /**
  * An open reader in the whole window: its [pages], the bars and buttons over them that go away while nobody uses them, the
- * panel, and what is told. The controls stay while [staysFor] is true, and come back when [wakes] has counted on. Something
- * that is [over] the pages for a while gives the focus back to them.
+ * panel, and what is told. The controls stay while [staysFor] is true, and are away while the pages have the window to
+ * [themselves][isAlone]. Something that is [over] the pages for a while gives the focus back to them.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -300,14 +383,16 @@ internal fun ReaderFrame(
     bar: ReaderBar?,
     onBack: () -> Unit,
     staysFor: Boolean,
-    wakes: Int,
     isTyped: Boolean,
+    corners: PageCorners,
     title: @Composable () -> Unit,
     pages: @Composable (PagesPlace) -> Unit,
     barPlace: Density.(window: IntSize, free: Rect) -> BarPlace?,
     waysOn: @Composable (Controls, Modifier) -> Unit,
     bottomBar: @Composable (onDone: () -> Unit, Modifier) -> Unit,
     over: @Composable BoxScope.(free: Density.(IntSize) -> Rect, onDone: () -> Unit) -> Unit = { _, _ -> },
+    isAlone: Boolean = false,
+    isText: Boolean = false,
     panelContent: @Composable ColumnScope.(tab: PanelTab, onChosen: () -> Unit, first: FocusRequester, end: PaddingValues) -> Unit,
 ) {
     val shown = model.pages
@@ -320,17 +405,22 @@ internal fun ReaderFrame(
     var isUsingControls by remember { mutableStateOf(false) }
     val controls = rememberControls(staysFor = isUsingControls || staysFor, rememberControlsTime(shown.controlsRest))
     val place = remember { FocusRequester() }
-    SystemBars(areGone = !controls.isShown && !isCovered)
+    val showsControls = controls.isShown && !isAlone
+    SystemBars(areGone = !showsControls && !isCovered)
     // A swipe from an edge of the screen brings Android's bars back, and they go away again with the controls.
     val areBarsThere = WindowInsets.areStatusBarsVisible
     LaunchedEffect(areBarsThere) { if (areBarsThere) controls.touch() }
     LaunchedEffect(model) { snapshotFlow { model.pages.taps }.drop(1).collect { controls.toggle() } }
-    LaunchedEffect(wakes) { if (wakes > 0) controls.touch() }
+    LaunchedEffect(shown.wakes) { if (shown.wakes > 0) controls.touch() }
     LaunchedEffect(model) { snapshotFlow { model.mouse.wakes }.drop(1).collect { controls.touch() } }
     var isUsingBar by remember { mutableStateOf(false) }
     var isOnPages by remember { mutableStateOf(false) }
+    // Somebody uses the Tab key, and has pressed nothing since.
+    var isByTab by remember { mutableStateOf(false) }
     // The keys belong to the pages while neither a control nor the panel has them, and once the panel is closed.
-    LaunchedEffect(controls.isShown) { if (tab == null && !isUsingControls && !isUsingBar) place.requestFocus() }
+    var isUsingOffer by remember { mutableStateOf(false) }
+    // Pages and their text are different nodes, and the focus goes with the one that had it.
+    LaunchedEffect(showsControls, isText) { if (tab == null && !isUsingControls && !isUsingBar && !isUsingOffer) place.requestFocus() }
     LaunchedEffect(tab == null) { if (tab == null) place.requestFocus() }
     // Somebody has opened the panel, and nothing in it has the focus yet.
     var takesFocus by remember { mutableStateOf(false) }
@@ -341,6 +431,7 @@ internal fun ReaderFrame(
     val openPanel = { open(if (tab == null || tab == PanelTab.Search) panel.tabs.lastShown(panel.last) else null) }
     val openSearch = { open(if (tab == PanelTab.Search) null else PanelTab.Search) }
     val close = { open(null) }
+    val offersSearch = PanelTab.Search in panel.tabs && bar != null
     BackHandler(tab != null, close)
     val selection = shown.selection
     BackHandler((selection != null || shown.wordCursor) && !isCovered) { model.press("escape") }
@@ -356,6 +447,12 @@ internal fun ReaderFrame(
     }
     val buttons = remember { FocusRequester() }
     val input = LocalInputModeManager.current
+    // Nobody types what they have selected.
+    val searchSelected = {
+        model.findSelected()
+        takesFocus = input.inputMode == InputMode.Keyboard
+        panel.onTab(PanelTab.Search)
+    }
     // A key or a screen reader has asked for the bar, which comes once the selection is at rest. A finger has not, and what
     // somebody hears goes on.
     var isBarAsked by remember { mutableStateOf(false) }
@@ -371,11 +468,16 @@ internal fun ReaderFrame(
     }
     Box(
         Modifier.fillMaxSize().onKeyEvent { event ->
+            val strip = shown.findStrip
+            val isFree = tab == null && selection == null && !shown.wordCursor && !isAlone
             val act = when (event.plainKey) {
                 Key.B -> model::toggleBookmark
                 Key.O -> openPanel
                 Key.Backspace -> model::goBack
-                else -> return@onKeyEvent false
+                Key.F3 -> if (strip == null) return@onKeyEvent false else ({ model.stepFind(if (event.isShiftPressed) -1 else 1) })
+                // Otherwise it is Android's for the way back.
+                Key.Escape -> if (strip == null || !isFree) return@onKeyEvent false else ({ model.find("") })
+                else -> if (offersSearch && event.key == Key.F && event.isCtrlPressed) ({ open(PanelTab.Search) }) else return@onKeyEvent false
             }
             if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0 && bar != null) act()
             true
@@ -388,7 +490,8 @@ internal fun ReaderFrame(
                 .followedBy(model.mouse)
                 .below(isCovered)
                 .onPreviewKeyEvent { event ->
-                    val bringsControls = event.key == Key.Tab && !controls.isShown
+                    if (event.key == Key.Tab) isByTab = true
+                    val bringsControls = event.key == Key.Tab && !showsControls && !isAlone
                     if (bringsControls && event.type == KeyEventType.KeyDown) controls.touch()
                     bringsControls
                 }
@@ -402,7 +505,7 @@ internal fun ReaderFrame(
         ) {
             var above by remember { mutableStateOf(0.dp) }
             var below by remember { mutableStateOf(0.dp) }
-            val covered by animateDpAsState(if (controls.isShown) above else 0.dp, tween(120, easing = EaseOut))
+            val covered by animateDpAsState(if (showsControls) above else 0.dp, tween(120, easing = EaseOut))
             // The bars count as if they were always there, so that nothing moves when they come and go.
             val sides = edges.only(WindowInsetsSides.Horizontal)
             val direction = LocalLayoutDirection.current
@@ -411,32 +514,55 @@ internal fun ReaderFrame(
             }
             pages(
                 PagesPlace(
-                    Modifier.fillMaxSize().readAsPart(4).onFocusChanged { isOnPages = it.hasFocus }.focusRequester(place).focusable(),
+                    Modifier.fillMaxSize().readAsPart(Part.Pages).onFocusChanged { isOnPages = it.hasFocus }.focusRequester(place).focusable(),
                     { covered },
+                    { above },
+                    { below },
+                    { showsControls },
                     free,
                     onTouch = {
                         isBarAsked = false
+                        isByTab = false
                         place.requestFocus()
                     },
                     onAskBar = { isBarAsked = true },
                 ),
             )
-            AnimatedVisibility(controls.isShown, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
+            corners.offered?.let { offer ->
+                val write = {
+                    // The button goes with its press, and the focus would go with it.
+                    place.requestFocus()
+                    model.writeOfferedNote()
+                }
+                OnPaper { NoteOfferButton(offer, above, write, model::endNoteOffer, Modifier.readAsPart(Part.Offer).onFocusChanged { isUsingOffer = it.hasFocus }) }
+                // A key has turned the page away from it.
+                DisposableEffect(Unit) {
+                    onDispose {
+                        if (isUsingOffer) place.requestFocus()
+                        isUsingOffer = false
+                    }
+                }
+            }
+            AnimatedVisibility(showsControls, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
                 Box(Modifier.onFocusChanged { isUsingControls = it.hasFocus }) {
                     TopBar(
                         model, room, panel, bar, openPanel, openSearch, onBack,
-                        Modifier.align(Alignment.TopCenter).readAsPart(0).heightOf { above = it }.keepsThere(controls),
+                        Modifier.align(Alignment.TopCenter).readAsPart(Part.UpperBar).heightOf { above = it }.keepsThere(controls),
                         title,
                     )
                     // They would lie over the handles, which a finger needs now, and beside the bar.
-                    if (selection == null && bar != null) {
+                    if (selection == null && bar != null) OnPaper {
                         val isHeard = isScreenReaderOn()
-                        TurnButton(shown.leftTurn, model::turn, controls, isLeft = true, isAsked = isHeard || model.mouse.near == "left")
-                        TurnButton(shown.rightTurn, model::turn, controls, isLeft = false, isAsked = isHeard || model.mouse.near == "right")
+                        if (!isText) {
+                            TurnButton(shown.leftTurn, model::turn, controls, isLeft = true, isAsked = isHeard || model.mouse.near == "left")
+                            TurnButton(shown.rightTurn, model::turn, controls, isLeft = false, isAsked = isHeard || model.mouse.near == "right")
+                        }
+                        RibbonButtons(corners.corners, { covered }, model::toggleBookmarkOf, Modifier.readAsPart(Part.Ribbons))
                     }
                     Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
-                        waysOn(controls, Modifier.readAsPart(6))
-                        bottomBar(place::requestFocus, Modifier.readAsPart(7).keepsThere(controls))
+                        OnPaper { waysOn(controls, Modifier.readAsPart(Part.WaysOn)) }
+                        if (shown.placeProblem.isNotEmpty()) PlaceNotSaved(shown.placeProblem, Modifier.readAsPart(Part.Problem))
+                        bottomBar(place::requestFocus, Modifier.readAsPart(Part.LowerBar).keepsThere(controls))
                     }
                 }
             }
@@ -449,10 +575,14 @@ internal fun ReaderFrame(
                     }
                 }
                 val using = Modifier.onFocusChanged { if (it.hasFocus || model.pages.selection?.moving == false) isUsingBar = it.hasFocus }
-                SelectionBar(model, personal.news, selection, buttons, using.readAsPart(3)) { window -> barPlace(window, free(window)) }
+                SelectionBar(model, personal.news, selection, stringResource(bar?.search ?: R.string.reader_search), searchSelected, buttons, using.readAsPart(Part.OverPages)) { window ->
+                    barPlace(window, free(window))
+                }
             }
+            // Nothing else tells that the keys belong to the pages.
+            if (isByTab && isOnPages && showsControls) PagesRing()
             over(free, place::requestFocus)
-            if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (controls.isShown) below else 0.dp).readAsPart(5))
+            if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (showsControls) below else 0.dp).readAsPart(Part.Notice))
         }
         if (tab != null) {
             ReaderPanel(
@@ -476,7 +606,7 @@ internal fun ReaderFrame(
                 panelContent(tab, { if (panel.isOver) close() }, first, end)
             }
         }
-        Spoken(shown.spoken, Modifier.align(Alignment.BottomStart).readAsPart(8))
+        Spoken(shown.spoken, Modifier.align(Alignment.BottomStart).readAsPart(Part.Spoken))
         if (isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(edges.asPaddingValues().calculateBottomPadding()))
     }
 }
@@ -502,9 +632,13 @@ private val fading = tween<Float>(120, easing = EaseOut)
 private fun Modifier.noticePlace(above: Dp) = padding(8.dp).padding(bottom = above).widthIn(max = 480.dp)
 
 /**
- * The pages lie below the bars, so their place on the screen does not say when a screen reader comes to them. What stands over
- * the middle of them comes first, because the highlights of a page follow it.
+ * The parts of an open reader as a screen reader goes through them. The pages lie below the others, so their place on the
+ * screen does not say when it comes to them. What stands over them comes first, because the highlights of a page follow it.
  */
+internal enum class Part { UpperBar, Ribbons, Offer, LeftTurn, RightTurn, OverPages, Pages, Notice, WaysOn, Problem, LowerBar, Spoken }
+
+internal fun Modifier.readAsPart(part: Part) = readAsPart(part.ordinal)
+
 internal fun Modifier.readAsPart(number: Int) = semantics {
     isTraversalGroup = true
     traversalIndex = number.toFloat()
@@ -588,21 +722,37 @@ internal fun ReaderTitle(title: String, line: String) {
     if (line.isNotEmpty()) Text(line, TextRole.Caption, color = BaanderTheme.colors.mutedForeground, cut = true)
 }
 
-/** Above the lower bar: the way [back] after a jump at its start, and at its end the ways to the issues beside this one. */
+/**
+ * Above the lower bar: the way [back] after a jump at its start, and at its end the ways to the issues beside this one, or that
+ * none [follows][end]. What leads through the [finds] of a search stands below that, on the bar.
+ */
 @Composable
 internal fun WaysOn(
-    back: String, onReturn: () -> Unit, controls: Controls, modifier: Modifier, neighbors: List<Reader.Neighbor> = emptyList(), onIssue: (String) -> Unit = {},
+    back: String, onReturn: () -> Unit, controls: Controls, modifier: Modifier, neighbors: List<Reader.Neighbor>, onIssue: (String) -> Unit,
+    end: Reader.TitleEnd?, onTitle: (String) -> Unit, finds: (@Composable () -> Unit)?,
+) = Column(
+    modifier.fillMaxWidth().windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp),
+    horizontalAlignment = Alignment.End,
 ) {
-    if (back.isEmpty() && neighbors.isEmpty()) return
+    val hasOffers = neighbors.isNotEmpty() || end != null
+    if (back.isNotEmpty() || hasOffers) {
+        BackAndOffers({ if (back.isNotEmpty()) WayOn(back, controls, onReturn) }) {
+            for (neighbor in neighbors) WayOn(neighbor.label, controls) { onIssue(neighbor.issueId) }
+            if (end != null) EndOfTitle(end, controls, onTitle)
+        }
+    }
+    if (finds != null) OverPages(Modifier.padding(bottom = 8.dp).keepsThere(controls)) { finds() }
+}
+
+@Composable
+private fun BackAndOffers(back: @Composable () -> Unit, offers: @Composable () -> Unit) {
     val gap = Arrangement.spacedBy(8.dp)
     Layout(
         content = {
-            Box { if (back.isNotEmpty()) WayOn(back, controls, onReturn) }
-            Column(verticalArrangement = gap, horizontalAlignment = Alignment.End) {
-                for (neighbor in neighbors) WayOn(neighbor.label, controls) { onIssue(neighbor.issueId) }
-            }
+            Box { back() }
+            Column(verticalArrangement = gap, horizontalAlignment = Alignment.End) { offers() }
         },
-        modifier.fillMaxWidth().windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal)).padding(8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) { ways, window ->
         val (first, on) = ways.map { it.measure(Constraints(maxWidth = window.maxWidth)) }
         // In a narrow window they stand below each other.
@@ -616,13 +766,51 @@ internal fun WaysOn(
     }
 }
 
+/** What the last page of the newest issue says, with the way to all others. */
+@Composable
+private fun EndOfTitle(end: Reader.TitleEnd, controls: Controls, onTitle: (String) -> Unit) = OverPages(Modifier.keepsThere(controls)) {
+    val way = @Composable { Button(end.label, { onTitle(end.publicationId) }, kind = ButtonKind.Link) }
+    // The button has room of its own at both sides.
+    if (BaanderTheme.hasLargeText) Column {
+        Text(end.text, TextRole.BodySm, Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp))
+        way()
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(end.text, TextRole.BodySm, Modifier.weight(1f, fill = false).padding(start = 20.dp, top = 8.dp, bottom = 8.dp))
+        way()
+    }
+}
+
 @Composable
 private fun WayOn(label: String, controls: Controls, onClick: () -> Unit) =
     OverPages(Modifier.keepsThere(controls)) { Button(label, onClick, kind = ButtonKind.Link) }
 
+/** Says at the edge of the lower bar that the server has not taken where the member reads. */
+@Composable
+private fun PlaceNotSaved(problem: String, modifier: Modifier) {
+    val colors = BaanderTheme.colors
+    val shape = RoundedCornerShape(topEnd = Radius.Md)
+    Text(
+        problem,
+        TextRole.Caption,
+        modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .background(colors.card, shape)
+            .border(1.dp, colors.border, shape)
+            .windowInsetsPadding(edges.only(WindowInsetsSides.Start))
+            .padding(start = 16.dp, top = 4.dp, end = 12.dp, bottom = 4.dp),
+    )
+}
+
+/** Inside the edge of the window, which the pages fill. */
+@Composable
+private fun PagesRing() {
+    val colors = BaanderTheme.colors
+    Box(Modifier.fillMaxSize().drawBehind { drawRing(Rect(Offset.Zero, size), colors.ring, colors.background, outside = -4.dp) })
+}
+
 /** The surface of a button that lies over the pages. */
 @Composable
-private fun OverPages(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun OverPages(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(Radius.Md)
     Box(modifier.background(BaanderTheme.colors.card, shape).border(1.dp, BaanderTheme.colors.border, shape), content = content)
 }
@@ -641,7 +829,7 @@ private fun BoxScope.TurnButton(turn: Reader.Turn, onTurn: (Int) -> Unit, contro
         .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
         .windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))
         .padding(horizontal = 8.dp)
-        .readAsPart(if (isLeft) 1 else 2),
+        .readAsPart(if (isLeft) Part.LeftTurn else Part.RightTurn),
     enabled = turn.possible,
     whenShown = Modifier.keepsThere(controls),
 )

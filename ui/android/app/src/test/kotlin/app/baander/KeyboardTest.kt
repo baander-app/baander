@@ -444,7 +444,7 @@ class KeyboardTest {
         enter()
         giveFocusTo("Search")
         enter()
-        val inPanel = listOf("Words on the pages", "Search the pages", "Pages", "Bookmarks", "Search", "Close")
+        val inPanel = listOf("Words on the pages", "Search the pages", "harbour", "the ferry quay", "Forget these searches", "Pages", "Bookmarks", "Search", "Close")
         assertEquals(inPanel, round().map { it.substringBefore(" | ") })
         keys.back()
         assertEquals("Page 15 of 64", focused)
@@ -561,6 +561,36 @@ class KeyboardTest {
 
     @Test
     @Config(qualifiers = PHONE)
+    fun theNoteOfANewBookmarkWaitsWhileItHasTheFocus() {
+        openIssue()
+        press(KeyEvent.KEYCODE_B)
+        compose.await("Add a note")
+        giveFocusTo("Add a note")
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.waitForIdle()
+        assertEquals("The bars have gone without it.", "Add a note", focused)
+        assertEquals(null, core.last("reading.endNoteOffer"))
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        assertEquals("The offer ends with its page.", "Page 13 of 64", focused)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theKeysReachTheTextOfThePages() {
+        openIssue()
+        tab()
+        giveFocusTo("View")
+        enter()
+        giveFocusTo("Read as text")
+        enter()
+        press(KeyEvent.KEYCODE_ESCAPE)
+        assertEquals("The button that has opened the sheet.", "View", focused)
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        assertEquals("""{"key":"pageDown","atStart":true,"atEnd":false}""", core.last("reading.press"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
     fun theMenuOfABookmarkOpensWithoutAFinger() {
         openPanel()
         giveFocusTo("Bookmarks")
@@ -596,6 +626,8 @@ class KeyboardTest {
         press(KeyEvent.KEYCODE_ENTER)
         assertEquals("Copy", focused)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Search this issue", focused)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("Yellow highlight", focused)
         repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         assertEquals("The arrows stay in the bar.", "Note", focused)
@@ -620,7 +652,7 @@ class KeyboardTest {
         assertEquals("Blue highlight, page 12, library opens its", focused)
         enter()
         assertEquals("Copy", focused)
-        repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        repeat(7) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         assertEquals("Remove", focused)
         enter()
         compose.await("The highlight on page 12 was removed")

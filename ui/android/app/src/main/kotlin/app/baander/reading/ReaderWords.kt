@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.baander.R
+import app.baander.core.Item
 import app.baander.core.News
 import app.baander.design.BaanderTheme
 import app.baander.design.ColorButton
@@ -58,6 +59,7 @@ import app.baander.design.HighlightColors
 import app.baander.design.IconButton
 import app.baander.design.Lucide
 import app.baander.design.ReaderMarks
+import app.baander.design.drawRing
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -89,6 +91,10 @@ private val HighlightLine = 2.dp
 private val OutlineWidth = 2.dp
 private val OutlineEdge = 1.dp
 
+/** The finds that somebody has stepped to have a thicker outline, and so much of its color within. */
+private val ChosenWidth = 3.dp
+private const val CHOSEN = 0.28f
+
 /** What lies over the picture of a page: highlights, found words, and what somebody selects now. */
 internal fun DrawScope.drawMarks(page: Reader.Page, colors: ReaderMarks) {
     val whole = Rect(Offset.Zero, size)
@@ -101,17 +107,21 @@ internal fun DrawScope.drawMarks(page: Reader.Page, colors: ReaderMarks) {
         for (box in highlight.boxes) box.on(whole).let { drawRect(color.line, Offset(it.left, it.bottom - line), Size(it.width, line)) }
         if (highlight.chosen) drawOutline(highlight.boxes.around(whole), color.line, colors.edge)
     }
-    for (find in page.finds) for (box in find.boxes) drawOutline(box.on(whole), colors.find, colors.edge)
+    for (find in page.finds) for (box in find.boxes) {
+        val place = box.on(whole)
+        if (page.findsChosen) drawRect(colors.find, place.topLeft, place.size, alpha = CHOSEN)
+        drawOutline(place, colors.find, colors.edge, if (page.findsChosen) ChosenWidth else OutlineWidth)
+    }
     if (page.selected.isNotEmpty()) drawPath(page.selected.shapeOn(whole), colors.selection)
     page.cursor?.let { drawOutline(it.on(whole), colors.cursor, colors.edge) }
 }
 
 /** A line around a [place], with an [edge] that shows it on every photo. */
-private fun DrawScope.drawOutline(place: Rect, color: Color, edge: Color) {
-    val width = OutlineWidth.toPx()
-    val outside = place.inflate(width)
-    drawRect(edge, outside.topLeft, outside.size, style = Stroke(width + 2 * OutlineEdge.toPx()))
-    drawRect(color, outside.topLeft, outside.size, style = Stroke(width))
+private fun DrawScope.drawOutline(place: Rect, color: Color, edge: Color, width: Dp = OutlineWidth) {
+    val line = width.toPx()
+    val outside = place.inflate(line)
+    drawRect(edge, outside.topLeft, outside.size, style = Stroke(line + 2 * OutlineEdge.toPx()))
+    drawRect(color, outside.topLeft, outside.size, style = Stroke(line))
 }
 
 /** Which end of the selected words a handle moves, as the client core names it. */
@@ -188,7 +198,7 @@ private fun Rect.inflate(sides: Float, ends: Float) = Rect(left - sides, top - e
 private fun OpenableHighlight(highlight: Reader.Highlight, onOpen: (key: String) -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val isFocused by interactions.collectIsFocusedAsState()
-    val ring = BaanderTheme.colors.ring
+    val colors = BaanderTheme.colors
     Box(
         Modifier
             .semantics {
@@ -205,7 +215,7 @@ private fun OpenableHighlight(highlight: Reader.Highlight, onOpen: (key: String)
                 isPress
             }
             .focusable(interactionSource = interactions)
-            .drawBehind { if (isFocused) drawRect(ring, style = Stroke(2.dp.toPx())) },
+            .drawBehind { if (isFocused) drawRing(Rect(Offset.Zero, size), colors.ring, colors.background, outside = -4.dp) },
     )
 }
 
@@ -241,13 +251,15 @@ internal fun Density.placeBar(size: IntSize, about: BarPlace, distance: Dp = Bar
 
 /**
  * The bar over the selected words or over a highlight that is open, with what can be done with them, where [placed] tells. The
- * [first] button gets the focus when a key has asked for it.
+ * [search] for them is in what is open. The [first] button gets the focus when a key has asked for it.
  */
 @Composable
 internal fun SelectionBar(
     model: PagesModel,
     news: News,
     selection: Marked,
+    search: String,
+    onSearch: () -> Unit,
     first: FocusRequester,
     modifier: Modifier,
     placed: Density.(window: IntSize) -> BarPlace?,
@@ -269,7 +281,7 @@ internal fun SelectionBar(
                     if (direction != null && event.type == KeyEventType.KeyDown) focus.moveFocus(direction)
                     true
                 }
-            FloatingBar(inside, selection.problemText) { BarButtons(model, news, selection, first) }
+            FloatingBar(inside, selection.problemText) { BarButtons(model, news, selection, search, onSearch, first) }
         },
         modifier.fillMaxSize(),
     ) { bars, window ->
@@ -282,25 +294,31 @@ internal fun SelectionBar(
     }
 }
 
-private val Sideways = listOf(FocusDirection.Left, FocusDirection.Right, FocusDirection.Up, FocusDirection.Down)
-
+/** Puts a text of the client core into the clipboard, if there is one, and is [done][onDone]. */
 @Composable
-private fun BarButtons(model: PagesModel, news: News, selection: Marked, first: FocusRequester) {
+internal fun rememberCopying(news: News, text: suspend () -> Item?, onDone: () -> Unit = {}): () -> Unit {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val copy = {
+    return {
         scope.launch {
-            val copied = model.selectedText() ?: return@launch
+            val copied = text() ?: return@launch
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, copied.text("text"))))
             // Later versions of Android show themselves what was copied.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) news.tell(copied.text("message"))
-            // The word cursor of a keyboard stays.
-            model.press("escape")
+            onDone()
         }
-        Unit
     }
+}
+
+private val Sideways = listOf(FocusDirection.Left, FocusDirection.Right, FocusDirection.Up, FocusDirection.Down)
+
+@Composable
+private fun BarButtons(model: PagesModel, news: News, selection: Marked, search: String, onSearch: () -> Unit, first: FocusRequester) {
+    // The word cursor of a keyboard stays.
+    val copy = rememberCopying(news, model::selectedText) { model.press("escape") }
     val mayHighlight = selection.problemText.isEmpty()
     IconButton(Lucide.Copy, stringResource(R.string.selection_copy), copy, Modifier.focusRequester(first))
+    IconButton(Lucide.Search, search, onSearch)
     for ((value, label) in model.pages.highlightColors) {
         ColorButton(swatchOf(value), label, isChosen = selection.isHighlight && value == selection.color, { model.highlight(value) }, enabled = mayHighlight)
     }

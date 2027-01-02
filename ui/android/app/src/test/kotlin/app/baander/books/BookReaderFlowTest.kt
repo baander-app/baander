@@ -34,7 +34,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -116,7 +116,11 @@ class BookReaderFlowTest {
     @Test
     fun aBookOpensWhereItWasLeftAndTheEngineGetsWhatTheCoreAsksOfIt() {
         open()
-        assertEquals("""books.reader {"bookId":"keeper","address":"https://book.invalid/files/","simpleFont":"Geist, sans-serif","systemTextSize":100}""", opened())
+        assertEquals(
+            """books.reader {"bookId":"keeper","address":"https://book.invalid/files/","simpleFont":"Geist, sans-serif",""" +
+                """"typefaces":{"serif":"\"Literata Variable\"","readable":"\"Atkinson Hyperlegible Next Variable\""},"enlarges":true,"systemTextSize":100}""",
+            opened(),
+        )
         assertEquals("""{"event":{"type":"ready"}}""", core.last("books.hear"))
         assertEquals(listOf("""{"type":"open","title":"The Lighthouse Keeper"}"""), books.sent)
         compose.onNodeWithText("The Road North").assertIsDisplayed()
@@ -232,6 +236,7 @@ class BookReaderFlowTest {
     fun aTabletShowsTwoPagesAndThePanelBesideThem() {
         open("The Road North, 30\u00a0%")
         assertEquals(2, compose.onAllNodes(pageText).fetchSemanticsNodes().size)
+        assertEquals("Here the words end above the lower bar too.", """{"width":1100.0,"roomBelow":69.0}""", rooms().single())
         compose.press("Contents and bookmarks")
         compose.press("The Bridge")
         awaitPages("The Bridge, 50\u00a0%")
@@ -245,8 +250,8 @@ class BookReaderFlowTest {
     @Test
     fun onAPhoneTheWordsEndAboveTheLowerBarWhateverThatSays() {
         open()
-        // Two rows of 48 dp, the line above them and 12 dp of air.
-        assertEquals(listOf("""{"width":412.0,"roomBelow":109.0}"""), rooms())
+        // Two rows of 48 dp, the line above them and 8 dp of air.
+        assertEquals(listOf("""{"width":412.0,"roomBelow":105.0}"""), rooms())
         compose.press("Contents and bookmarks")
         compose.press("What the Ferryman Said about the Lamp on the Outer Mole")
         compose.press("Contents and bookmarks")
@@ -283,7 +288,7 @@ class BookReaderFlowTest {
         assertEquals(88f, bars(), 0.01f)
         compose.press("Contents and bookmarks")
         assertEquals(88f, bars(), 0.01f)
-        assertEquals("""{"width":612.0,"roomBelow":56.0}""", rooms().last())
+        assertEquals("""{"width":612.0,"roomBelow":52.0}""", rooms().last())
     }
 
     @Test
@@ -313,7 +318,7 @@ class BookReaderFlowTest {
         open()
         compose.press("Bookmark this page")
         awaitPages("$HERE, bookmarked")
-        compose.await("The page is bookmarked")
+        compose.onNodeWithText("The page is bookmarked").assertDoesNotExist()
         compose.press("Add a note")
         compose.onNode(isDialog()).assertExists()
         val field = compose.onNodeWithContentDescription("Note")
@@ -355,6 +360,7 @@ class BookReaderFlowTest {
         books.select("Nobody on the quay")
         compose.press("Note")
         compose.onNode(hasText(HERE) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
+        compose.onNodeWithText("Nobody on the quay").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("Who was there?")
         compose.press("Save")
         assertEquals("""{"color":"yellow","note":"Who was there?"}""", core.last("books.highlight"))
@@ -496,6 +502,8 @@ class BookReaderFlowTest {
     fun enginesThatEndWhileNobodySeesThePagesSayNothingOfTheBook() {
         open()
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        // The model hears that from a coroutine.
+        compose.waitForIdle()
         repeat(4) { compose.runOnUiThread { model().lose(books.engine) } }
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         awaitPages(HERE)
@@ -557,8 +565,6 @@ class BookReaderFlowTest {
         assertEquals("""{"size":110}""", core.last("books.setView"))
         compose.await("Text size, 110 %")
         compose.onNodeWithText("Back to 100 %").assertIsEnabled()
-        compose.onNodeWithText("Simple text").performScrollTo().performClick()
-        assertEquals("""{"simple":true}""", core.last("books.setView"))
         compose.onNodeWithText("Warm").performScrollTo().performClick()
         assertEquals("""{"paper":"warm"}""", core.last("books.setView"))
     }
@@ -569,7 +575,7 @@ class BookReaderFlowTest {
         open()
         compose.press("View")
         compose.await("Two where they fit")
-        for (gone in listOf("Text size, 100 %", "Larger", "Margins", "Lines", "Simple text")) compose.onNodeWithText(gone).assertDoesNotExist()
+        for (gone in listOf("Text size, 100 %", "Larger", "Margins", "Lines", "Typeface")) compose.onNodeWithText(gone).assertDoesNotExist()
         compose.onNodeWithText("Paper").assertExists()
     }
 
@@ -581,11 +587,80 @@ class BookReaderFlowTest {
         compose.onNodeWithContentDescription("Words on the pages").performTextInput("the lamp")
         compose.press("Search the pages")
         compose.await("4 finds")
-        assertEquals("""{"q":"the lamp"}""", core.last("books.find"))
+        assertEquals("""{"q":"the lamp"}""", core.last("books.enterSearch"))
         // What looks like markup in the text of a book is text.
         compose.onNodeWithText("The Bridge, 67\u00a0%").assertTextContains("…and said that the lamp had burned <i>all</i> night, whatever the harbour office wrote…")
         compose.press("The Bridge, 67\u00a0%")
         awaitPages("The Bridge, 67\u00a0%")
+        assertEquals("""{"index":3}""", core.last("books.goToFind"))
+        // The strip has the place of the chapter, and the share stays.
+        compose.onNodeWithText("4 of 4").assertIsDisplayed()
+        compose.onNodeWithText("67\u00a0%").assertIsDisplayed()
+        compose.onNodeWithText("The Bridge").assertDoesNotExist()
+        compose.press("Previous find")
+        awaitPages("The Bridge, 55\u00a0%")
+        compose.press("End the search")
+        compose.awaitGone("3 of 4")
+        compose.press("Back to $HERE")
+        awaitPages(HERE)
+    }
+
+    @Test
+    fun theEndOfABookOpensTheNextOneInItsPlace() {
+        books.pages["keeper"] = 38
+        open("The Bridge, 95\u00a0%".replace("The Bridge", "A Letter from the Office"))
+        compose.readOn()
+        awaitPages("Notes, 97\u00a0%")
+        compose.onNodeWithText("Winter Ferries").assertIsDisplayed()
+        compose.press("Next book")
+        compose.waitUntil("the next book", 10_000) { """"bookId":"ferries"""" in opened() }
+        awaitPages("0\u00a0%")
+        back()
+        compose.await("Continue reading")
+    }
+
+    @Test
+    fun theEndOfABookWithoutANextOneLeadsToAllBooks() {
+        books.pages["letters"] = 39
+        open("Notes, 97\u00a0%", title = "Letters from the Harbour Office, with a Map of the Quays")
+        compose.press("All books")
+        compose.onNode(hasText("Books") and isSelectable()).assertIsSelected()
+        compose.await("Authors")
+    }
+
+    @Test
+    fun anEnlargedPictureHasTheWindowUntilSomebodyGoesBack() {
+        open(withControls = false)
+        books.enlarge("picture")
+        compose.await("Back to the page")
+        assertFalse("The bars stay away.", isThere("Contents and bookmarks"))
+        back()
+        assertEquals("{}", core.last("books.shrink"))
+        compose.awaitGone("Back to the page")
+        books.enlarge("table")
+        compose.press("Back to the page")
+        compose.awaitGone("Back to the page")
+        awaitPages(HERE)
+    }
+
+    @Test
+    @Config(qualifiers = "w1100dp-h800dp-land-mdpi")
+    fun eachOfTwoPagesOfABookHasItsOwnRibbon() {
+        open("The Road North, 30\u00a0%")
+        compose.press("Bookmark the right page")
+        assertEquals("""{"page":1}""", core.last("books.switchBookmark"))
+        awaitPages("The Road North, 30\u00a0%, bookmarked")
+        val offer = compose.onNodeWithText("Add a note").getUnclippedBoundsInRoot()
+        assertTrue("at the right page: $offer", offer.left > 550.dp)
+    }
+
+    @Test
+    fun theTypefaceIsThatOfThePublisherOrOneOfTheApp() {
+        open()
+        compose.press("View")
+        compose.onNodeWithText("Easy to read").performScrollTo().performClick()
+        assertEquals("""{"typeface":"readable"}""", core.last("books.setView"))
+        compose.onNodeWithText("Easy to read").assertIsSelected()
     }
 
     @Test

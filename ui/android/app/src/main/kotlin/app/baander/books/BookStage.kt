@@ -35,10 +35,11 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.baander.BaanderApplication
@@ -48,7 +49,6 @@ import app.baander.reading.PagesPlace
 import app.baander.reading.asNews
 import app.baander.reading.readAsPart
 import app.baander.reading.ribbonOf
-import kotlin.math.roundToInt
 
 /** What the camera of a device takes of the window at its edges, where no words should stand. */
 internal data class StageInset(val left: Dp, val top: Dp, val right: Dp, val bottom: Dp)
@@ -62,6 +62,9 @@ internal fun stageInset(hasPanel: Boolean): StageInset {
         if (hasPanel) 0.dp else cutout.calculateEndPadding(LayoutDirection.Ltr), cutout.calculateBottomPadding(),
     )
 }
+
+/** Where a page stands in the window. */
+internal fun OpenBook.Page.sheetIn(density: Density, inset: StageInset) = OpenBook.Box(left, top, width, height).inStage(density, inset).roundToIntRect()
 
 /** The pages of the open book, with the ribbons of the bookmarks over them, and what is in sight for a screen reader. */
 @Composable
@@ -87,9 +90,7 @@ internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPl
                 drawContent()
                 for (page in book.pages) {
                     if (!page.bookmarked) continue
-                    val at = OpenBook.Box(page.left, page.top, page.width, page.height).inStage(this, inset)
-                    val sheet = IntRect(at.left.roundToInt(), at.top.roundToInt(), at.right.roundToInt(), at.bottom.roundToInt())
-                    ribbonOf(sheet, size.width, page.ribbonAtLeft, covered())?.let { drawRibbon(it, colors.primary, colors.background) }
+                    ribbonOf(page.sheetIn(this, inset), size.width, page.ribbonAtLeft, covered())?.let { drawRibbon(it, colors.primary, colors.background) }
                 }
             },
     ) {

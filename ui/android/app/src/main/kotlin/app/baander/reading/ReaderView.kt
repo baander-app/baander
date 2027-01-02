@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.design.BaanderTheme
+import app.baander.design.Button
 import app.baander.design.OptionButton
 import app.baander.design.ReaderMarks
 import app.baander.design.ReaderPaper
@@ -49,8 +50,11 @@ internal fun ViewSheet(model: ReaderModel, onDismiss: () -> Unit) {
     Sheet(stringResource(R.string.reader_view), onDismiss, showsPage = true) {
         Options(headings.layout, choices.layout, reader.layout, { model.setView("layout", it) })
         if (reader.twoPages) ViewSwitch(stringResource(R.string.reader_shift_pairs), reader.shifted) { model.shiftPairs() }
+        if (reader.offersText) ViewSwitch(stringResource(R.string.reader_as_text), reader.text != null, model::readAsText)
+        if (reader.text != null) TextSizes(reader.text.sizeHeading, reader.text.sizeSteps, model::setTextSize)
         if (choices.direction.isNotEmpty()) Options(headings.direction, choices.direction, reader.direction, model::setDirection)
-        Options(headings.fit, choices.fit, reader.fit.takeIf { reader.zoomText.isEmpty() }, { model.setView("fit", it) })
+        // Pages that scroll have one size, and the text has one of its own.
+        if (choices.fit.isNotEmpty()) Options(headings.fit, choices.fit, reader.fit.takeIf { reader.zoomText.isEmpty() }, { model.setView("fit", it) })
         Options(headings.paper, choices.paper, reader.paper, { model.setView("paper", it) }) { Paper.of(it).swatch }
     }
 }
@@ -61,6 +65,11 @@ internal fun ViewGroup(title: String, modifier: Modifier = Modifier, buttons: @C
     val quiet = BaanderTheme.colors.mutedForeground
     Text(title, TextRole.BodySm, Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 4.dp), quiet, weight = 600, heading = true)
     FlowRow(modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { buttons() }
+}
+
+@Composable
+internal fun TextSizes(title: String, steps: List<Reader.SizeStep>, onChoose: (Int) -> Unit) = ViewGroup(title) {
+    for (step in steps) Button(step.label, { onChoose(step.size) }, enabled = step.possible)
 }
 
 /** One of the [choices] is the [chosen] one, unless something else says how the page looks now. */
