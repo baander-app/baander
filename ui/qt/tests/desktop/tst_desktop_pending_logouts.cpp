@@ -2,11 +2,12 @@
 
 #include "core/dpop_proof.h"
 
+#include "../private_file.h"
+
 #include <QFile>
 #include <QSignalSpy>
 #include <QTest>
 
-#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -80,12 +81,6 @@ struct Device : Fixture {
     bool settled() const { return pending().isEmpty() && fileKeyCount() == 0; }
 };
 
-mode_t fileMode(const QString &path)
-{
-    struct stat st {};
-    return ::stat(QFile::encodeName(path).constData(), &st) == 0 ? st.st_mode & 07777 : 0;
-}
-
 } // namespace
 
 class DesktopPendingLogoutsTest : public QObject
@@ -114,7 +109,7 @@ private slots:
             QVERIFY(auth->apiClient()->tokens().accessToken.isEmpty());
             QVERIFY(!device.sessionFileExists());
             QCOMPARE(device.pending().size(), 1);
-            QCOMPARE(fileMode(device.pending().first().filePath()), mode_t(0600));
+            QVERIFY(baander::tests::isPrivateFile(device.pending().first().filePath()));
             QTest::qWait(100);
             QCOMPARE(device.pending().size(), 1);
             QCOMPARE(device.fileKeyCount(), 1);

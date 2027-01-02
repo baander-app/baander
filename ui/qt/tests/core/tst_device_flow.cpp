@@ -7,6 +7,8 @@
 
 #include "local_http_server.h"
 
+#include "../private_file.h"
+
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,8 +16,6 @@
 #include <QTcpServer>
 #include <QTemporaryDir>
 #include <QTest>
-
-#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -135,9 +135,7 @@ private slots:
         QVERIFY(member.keyBackend == KeyBackend::File);
         QVERIFY(fixture.fileStore.contains(member.keyId));
         QCOMPARE(fixture.memberStore.loadTokens(member.id)->refreshToken, u"refresh-alex"_s);
-        struct stat tokenStat {};
-        QCOMPARE(::stat(QFile::encodeName(fixture.memberStore.tokenFilePath(member.id)).constData(), &tokenStat), 0);
-        QCOMPARE(tokenStat.st_mode & 07777, 0600);
+        QVERIFY(baander::tests::isPrivateFile(fixture.memberStore.tokenFilePath(member.id)));
     }
 
     void theApprovalOfAnotherAccountIsNamed()

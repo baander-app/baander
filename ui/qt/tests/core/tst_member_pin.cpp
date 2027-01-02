@@ -11,6 +11,8 @@
 
 #include "local_http_server.h"
 
+#include "../private_file.h"
+
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -21,8 +23,6 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
-
-#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -128,9 +128,7 @@ private slots:
         QVERIFY(fixture.pins.hasPin(u"member-a"_s));
 
         const QString path = fixture.pins.pinFilePath(u"member-a"_s);
-        struct stat pinStat {};
-        QCOMPARE(::stat(QFile::encodeName(path).constData(), &pinStat), 0);
-        QCOMPARE(pinStat.st_mode & 07777, 0600);
+        QVERIFY(baander::tests::isPrivateFile(path));
 
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -180,7 +178,7 @@ private slots:
         // The hash is that of `openssl kdf` for 2468.
         file.write(R"({"failedAttempts":3,"hash":"vSdHQQQF+jv/cr4HmJdJDivzBYR1IeFEQnDy7/Sixb8=","iterations":2,"lanes":1,"lockedUntilMs":0,"memoryKiB":19456,"salt":"AAECAwQFBgcICQoLDA0ODw==","version":1})");
         file.close();
-        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(baander::tests::keepToOwner(path));
 
         QSignalSpy changed(&fixture.pins, &PinStore::pinChanged);
         QCOMPARE(fixture.pins.remainingAttempts(u"member-a"_s), 2);
@@ -202,7 +200,7 @@ private slots:
     {
         Fixture fixture;
         QVERIFY(QDir().mkpath(fixture.pins.directory()));
-        QVERIFY(QFile::link(u"/nowhere/at/all"_s, fixture.pins.pinFilePath(u"member-a"_s)));
+        QVERIFY(baander::tests::makeSymbolicLink(u"/nowhere/at/all"_s, fixture.pins.pinFilePath(u"member-a"_s)));
         QVERIFY(fixture.pins.hasPin(u"member-a"_s));
         QCOMPARE(fixture.pins.verifyPin(u"member-a"_s, u"2468"_s).status, PinStore::Status::Error);
         QCOMPARE(fixture.pins.setPin(u"member-a"_s, u"2468"_s).status, PinStore::Status::Error);

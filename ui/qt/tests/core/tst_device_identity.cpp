@@ -1,5 +1,7 @@
 #include "core/device_identity.h"
 
+#include "../private_file.h"
+
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -23,8 +25,7 @@ private slots:
         QCOMPARE(id.size(), 36);
         QCOMPARE(DeviceIdentity(directory).id(), id);
         QVERIFY(DeviceIdentity(root.filePath(u"other"_s)).id() != id);
-        QVERIFY(!(QFileInfo(directory + u"/device-id"_s).permissions()
-                  & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther | QFileDevice::WriteOther)));
+        QVERIFY(baander::tests::isPrivateFile(directory + u"/device-id"_s));
     }
 
     void damagedFileIsReplaced()
@@ -32,10 +33,10 @@ private slots:
         QTemporaryDir root;
         QFile file(root.filePath(u"device-id"_s));
         QVERIFY(file.open(QIODevice::WriteOnly));
-        // Others can read a file with the default permissions, and such a file is refused before its content is read.
-        QVERIFY(file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
         file.write("not an id");
         file.close();
+        // Others can read a file with the default permissions, and such a file is refused before its content is read.
+        QVERIFY(baander::tests::keepToOwner(file.fileName()));
         const QString id = DeviceIdentity(root.path()).id();
         QVERIFY(!QUuid::fromString(id).isNull());
         QCOMPARE(DeviceIdentity(root.path()).id(), id);

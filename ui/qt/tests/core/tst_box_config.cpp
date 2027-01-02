@@ -1,13 +1,13 @@
 #include "core/box_config.h"
 
+#include "../private_file.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
-#include <sys/stat.h>
-#include <unistd.h>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -30,11 +30,15 @@ QByteArray readAll(const QString &path)
     return file.readAll();
 }
 
-mode_t modeOf(const QString &path)
+/** Windows has no modes: a file there takes the access of its folder. */
+bool hasMode([[maybe_unused]] const QString &path, [[maybe_unused]] unsigned mode)
 {
+#ifdef Q_OS_WIN
+    return true;
+#else
     struct stat info {};
-    if (::stat(QFile::encodeName(path).constData(), &info) != 0) return 0;
-    return info.st_mode & 0777;
+    return ::stat(QFile::encodeName(path).constData(), &info) == 0 && (info.st_mode & 0777) == mode;
+#endif
 }
 
 } // namespace
@@ -46,6 +50,9 @@ class BoxConfigTest : public QObject
 private slots:
     void defaultPathUsesXdgConfigHome()
     {
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        QSKIP("Only Linux takes the folder of the settings from the environment.");
+#endif
         const QByteArray previous = qgetenv("XDG_CONFIG_HOME");
         const bool hadValue = qEnvironmentVariableIsSet("XDG_CONFIG_HOME");
         QTemporaryDir directory;
@@ -230,7 +237,7 @@ private slots:
                                          "custom_key = keep me\n");
         QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner
                                         | QFileDevice::ReadGroup | QFileDevice::ReadOther);
-        QCOMPARE(modeOf(path), 0644u);
+        QVERIFY(hasMode(path, 0644));
 
         BoxConfig config = BoxConfig::load(path);
         QVERIFY(config.isValid());
@@ -245,7 +252,7 @@ private slots:
         QVERIFY(written.contains("device_name = \"Living room\""));
         QVERIFY(written.contains("custom_key = keep me"));
         QVERIFY(written.contains("refresh_rate_matching = off"));
-        QCOMPARE(modeOf(path), 0644u);
+        QVERIFY(hasMode(path, 0644));
         const QStringList entries = QDir(directory.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
         QCOMPARE(entries.size(), 1);
 
@@ -264,7 +271,7 @@ private slots:
         QString error;
         QVERIFY2(BoxConfig::persistRefreshRateMatching(path, false, &error), qPrintable(error));
         QVERIFY(QFileInfo::exists(path));
-        QCOMPARE(modeOf(path), 0644u);
+        QVERIFY(hasMode(path, 0644));
         QCOMPARE(readAll(path), QByteArrayLiteral("refresh_rate_matching=off\n"));
         QVERIFY2(BoxConfig::persistRefreshRateMatching(path, true, &error), qPrintable(error));
         QCOMPARE(readAll(path), QByteArrayLiteral("refresh_rate_matching=on\n"));
@@ -277,10 +284,10 @@ private slots:
         const QString path = writeConfig(directory,
                                          "server_url=https://baander.app\nrefresh_rate_matching=on\n");
         QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
-        QCOMPARE(modeOf(path), 0600u);
+        QVERIFY(hasMode(path, 0600));
         QString error;
         QVERIFY2(BoxConfig::persistRefreshRateMatching(path, false, &error), qPrintable(error));
-        QCOMPARE(modeOf(path), 0600u);
+        QVERIFY(hasMode(path, 0600));
         const BoxConfig reloaded = BoxConfig::load(path);
         QVERIFY(reloaded.isValid());
         QVERIFY(!reloaded.refreshRateMatching());
@@ -310,7 +317,7 @@ private slots:
         file.write("server_url=https://baander.app\nrefresh_rate_matching=on\n");
         file.close();
         const QString link = directory.filePath(u"link.conf"_s);
-        QCOMPARE(::symlink(QFile::encodeName(target).constData(), QFile::encodeName(link).constData()), 0);
+        QVERIFY(baander::tests::makeSymbolicLink(target, link));
         QString error;
         QVERIFY(!BoxConfig::persistRefreshRateMatching(link, false, &error));
         QVERIFY(error.contains(u"symbolic link"_s));

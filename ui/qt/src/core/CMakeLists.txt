@@ -11,7 +11,7 @@ qt_add_library(core STATIC
     bridge/qt_loop_host.cpp bridge/qt_loop_host.h
     bridge/openssl_pin_hasher.cpp bridge/openssl_pin_hasher.h
     bridge/qt_web_socket.cpp bridge/qt_web_socket.h
-    secure_file.cpp secure_file.h
+    secure_file.h
     key_store.cpp key_store.h
     ed25519_key.cpp ed25519_key.h
     file_key_store.cpp file_key_store.h
@@ -68,6 +68,9 @@ if(APPLE)
     target_link_libraries(core PRIVATE "-framework Security" "-framework CoreFoundation")
 endif()
 if(WIN32)
-    target_sources(core PRIVATE wincred_key_storage.cpp wincred_key_storage.h)
+    target_sources(core PRIVATE secure_file_win.cpp win_error.cpp win_error.h
+        wincred_key_storage.cpp wincred_key_storage.h)
     target_link_libraries(core PRIVATE Advapi32 Crypt32)
+else()
+    target_sources(core PRIVATE secure_file.cpp)
 endif()
