@@ -248,6 +248,8 @@ for (const delivery of ['original', 'encoded'] as const) {
       unchangedSecondMember(completed)
       await closePlayer(dialog, member)
       await reloadWithReleasedRunner(member)
+      // The series opens at the season of the next episode, which is another one now.
+      await member.getByRole('tab', { name: `Season ${manifest.season.number}`, exact: true }).click()
       for (const episode of [manifest.episodes.first, manifest.episodes.second]) {
         const row = episodeRow(member, episode.name)
         await expect(row.getByText('Watched', { exact: true })).toBeVisible()
@@ -275,6 +277,7 @@ for (const delivery of ['original', 'encoded'] as const) {
       ])
       expect(mark.status()).toBe(200)
       await member.reload()
+      await member.getByRole('tab', { name: 'Specials', exact: true }).click()
       await expect(episodeRow(member, manifest.episodes.special.name).getByText('Watched', { exact: true })).toBeVisible()
       unchangedSecondMember(await scope.inspect())
       await spaNavigate(secondMember)(`/tv/series/${manifest.series.publicId}`)
