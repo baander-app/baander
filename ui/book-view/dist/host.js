@@ -895,16 +895,19 @@
     tries = 0;
     /** A drawing does not say what became of its pictures, so their files are asked for beside it too. The cache answers that. */
     beside = null;
+    onAnswer;
     begun = performance.now();
-    constructor(element2, address) {
+    constructor(element2, address, onAnswer) {
       this.element = element2;
       this.address = address;
+      this.onAnswer = onAnswer;
       this.name = nameOf(isImage(element2) ? element2 : element2.ownerSVGElement ?? element2);
       this.askBeside();
     }
     askBeside() {
       if (isImage(this.element)) return;
       this.beside = new Image();
+      this.beside.onload = this.onAnswer;
       this.beside.src = this.address;
     }
     /** Finds out what became of it, and says whether that is news. A frame without scripts reports nothing in WebKit. */
@@ -947,12 +950,13 @@
   };
   var SectionPictures = class {
     pictures;
-    constructor(document2) {
+    /** @param onAnswer hears at once of a picture that has come beside the frame */
+    constructor(document2, onAnswer) {
       const files = new URL(".", document2.URL).href;
       const drawn = [...document2.querySelectorAll("svg image")].filter((image) => !image.closest("defs, mask, pattern, clipPath"));
       this.pictures = [...document2.images, ...drawn].flatMap((element2) => {
         const address = isImage(element2) ? element2.src : new URL(element2.href.baseVal, document2.URL).href;
-        return address.startsWith(files) && address !== document2.URL ? [new SectionPicture(element2, address)] : [];
+        return address.startsWith(files) && address !== document2.URL ? [new SectionPicture(element2, address, onAnswer)] : [];
       });
     }
     /** Finds out what became of them, and says whether that is news. */
@@ -2662,7 +2666,7 @@
     /** What the publisher sets for the text, before the engine sets it for the pages. */
     writing;
     fitting;
-    constructor(document2, section, language, rightToLeft) {
+    constructor(document2, section, language, rightToLeft, onPicture) {
       this.document = document2;
       this.section = section;
       this.view = document2.defaultView;
@@ -2671,7 +2675,7 @@
       this.text = new SectionText(this.body);
       this.words = new SectionWords(this.text, this.body.closest("[lang]")?.getAttribute("lang") || language);
       this.links = new SectionLinks(document2, section.number);
-      this.pictures = new SectionPictures(document2);
+      this.pictures = new SectionPictures(document2, onPicture);
       this.reach = document2.createElementNS(XHTML2, "div");
       this.style = document2.createElementNS(XHTML2, "style");
       const { writingMode, direction } = this.view.getComputedStyle(this.body);
@@ -3154,6 +3158,7 @@
     }
     /** Each picture that comes later moves the text below it. */
     lookAtPictures() {
+      if (this.state !== "ready") return;
       const pictures = this.content?.pictures;
       if (pictures?.look()) this.change();
       else this.sayWhatIsMissing();
@@ -3168,7 +3173,8 @@
       const { page } = this;
       if (!page) return this.fail();
       if (!this.content) {
-        this.content = new SectionDocument(page, this.section, this.book.language, this.book.rightToLeft);
+        const { language, rightToLeft } = this.book;
+        this.content = new SectionDocument(page, this.section, language, rightToLeft, () => this.lookAtPictures());
         if (_Sheet.hearsFrames(page)) this.content.listen((link) => this.events.onPress(this, link));
       }
       this.state = "ready";
@@ -3273,7 +3279,7 @@
       const isLong = performance.now() - this.begun > WAIT_IS_NAMED_AFTER_MS;
       const text = this.section.length === 1 ? this.book.wording.loadingPicture : this.book.wording.loadingPage;
       const notices = isComing ? isLong && !hasCover ? [{ of: null, box: place, hasEdge: false, text, isName: false, retry: null }] : [] : missing.flatMap((one) => this.noticeOf(one, isLong, hasCover) ?? []);
-      this.notices.draw(notices, look, this.content?.lightPaper ?? "#fff");
+      this.notices.draw(notices, look, notices.length > 0 && this.content ? this.content.lightPaper : "#fff");
       this.notices.move(this.scrolled, this.size);
     }
     /** A page that is one picture says what became of it. Within the text the name of the picture does, in its place. */

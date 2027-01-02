@@ -27,11 +27,13 @@ export class SectionPicture {
   tries = 0
   /** A drawing does not say what became of its pictures, so their files are asked for beside it too. The cache answers that. */
   private beside: HTMLImageElement | null = null
+  private readonly onAnswer: () => void
   private begun = performance.now()
 
-  constructor(element: Shown, address: string) {
+  constructor(element: Shown, address: string, onAnswer: () => void) {
     this.element = element
     this.address = address
+    this.onAnswer = onAnswer
     this.name = nameOf(isImage(element) ? element : element.ownerSVGElement ?? element)
     this.askBeside()
   }
@@ -39,6 +41,8 @@ export class SectionPicture {
   private askBeside(): void {
     if (isImage(this.element)) return
     this.beside = new Image()
+    // A failure waits for the next look, so that somebody who has asked again sees that something happens.
+    this.beside.onload = this.onAnswer
     this.beside.src = this.address
   }
 
@@ -91,7 +95,8 @@ export class SectionPicture {
 export class SectionPictures {
   private readonly pictures: readonly SectionPicture[]
 
-  constructor(document: Document) {
+  /** @param onAnswer hears at once of a picture that has come beside the frame */
+  constructor(document: Document, onAnswer: () => void) {
     const files = new URL('.', document.URL).href
     const drawn = [...document.querySelectorAll<SVGImageElement>('svg image')]
       .filter(image => !image.closest('defs, mask, pattern, clipPath'))
@@ -99,7 +104,7 @@ export class SectionPictures {
     this.pictures = [...document.images, ...drawn].flatMap(element => {
       const address = isImage(element) ? element.src : new URL(element.href.baseVal, document.URL).href
 
-      return address.startsWith(files) && address !== document.URL ? [new SectionPicture(element, address)] : []
+      return address.startsWith(files) && address !== document.URL ? [new SectionPicture(element, address, onAnswer)] : []
     })
   }
 

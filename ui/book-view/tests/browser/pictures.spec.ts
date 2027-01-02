@@ -42,10 +42,15 @@ test.describe('a page that is one picture', () => {
       const reader = new Reader(page)
       const release = await reader.hold('r/2.svg')
       await page.goto('/')
-      await reader.send(book([section, STORY]))
-      await page.waitForTimeout(500)
-      await expect(page.getByText(LOADING)).toHaveCount(0)
-      await expect(page.getByText(LOADING)).toBeVisible({ timeout: 3000 })
+      const waited = await page.evaluate(async ({ command, text }) => {
+        const begun = performance.now()
+        window.send(command)
+        while (!document.body.textContent.includes(text)) await new Promise(requestAnimationFrame)
+
+        return performance.now() - begun
+      }, { command: book([section, STORY]), text: LOADING })
+      expect(waited).toBeGreaterThan(1000)
+      await expect(page.getByText(LOADING)).toBeVisible()
       expect(await reader.next('pictures')).toEqual({ type: 'pictures', loading: 1, failed: 0 })
 
       release()

@@ -126,6 +126,7 @@ export class Sheet {
 
   /** Each picture that comes later moves the text below it. */
   private lookAtPictures(): void {
+    if (this.state !== 'ready') return
     const pictures = this.content?.pictures
     if (pictures?.look()) this.change()
     else this.sayWhatIsMissing()
@@ -142,7 +143,8 @@ export class Sheet {
     const { page } = this
     if (!page) return this.fail()
     if (!this.content) {
-      this.content = new SectionDocument(page, this.section, this.book.language, this.book.rightToLeft)
+      const { language, rightToLeft } = this.book
+      this.content = new SectionDocument(page, this.section, language, rightToLeft, () => this.lookAtPictures())
       if (Sheet.hearsFrames(page)) this.content.listen(link => this.events.onPress(this, link))
     }
     this.state = 'ready'
@@ -267,7 +269,7 @@ export class Sheet {
     const notices: Notice[] = isComing
       ? isLong && !hasCover ? [{ of: null, box: place, hasEdge: false, text, isName: false, retry: null }] : []
       : missing.flatMap(one => this.noticeOf(one, isLong, hasCover) ?? [])
-    this.notices.draw(notices, look, this.content?.lightPaper ?? '#fff')
+    this.notices.draw(notices, look, notices.length > 0 && this.content ? this.content.lightPaper : '#fff')
     this.notices.move(this.scrolled, this.size)
   }
 

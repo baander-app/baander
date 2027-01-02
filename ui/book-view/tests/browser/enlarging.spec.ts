@@ -203,7 +203,7 @@ test.describe('on a phone', () => {
   })
 })
 
-test('a picture is enlarged no further than the window is high, and then by a double click or the wheel', async ({ page }) => {
+test('a picture is enlarged no further than the window is high, and then by a double tap or the wheel', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 })
   const reader = new Reader(page)
   await reader.open(book([STORY], { enlarges: true }))
@@ -232,8 +232,7 @@ test('a picture is enlarged no further than the window is high, and then by a do
   await reader.forget()
   await page.mouse.click(middle(low).x, middle(low).y)
   expect(await reader.next('tap')).toMatchObject({ zone: 'middle' })
-  await page.waitForTimeout(500)
-  await page.mouse.dblclick(middle(low).x, middle(low).y)
+  await doubleTap(reader, middle(low))
   expect(await reader.next('enlarged')).toMatchObject({ part: 'picture' })
   await expect.poll(async () => (await seen(page, 2, 'figure img')).width / low.width).toBeCloseTo(2.5, 1)
 })

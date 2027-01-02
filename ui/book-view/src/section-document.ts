@@ -99,7 +99,7 @@ export class SectionDocument {
   private readonly writing: { mode: string; direction: string }
   private readonly fitting: Fitting
 
-  constructor(document: Document, section: BookSection, language: string | null, rightToLeft: boolean) {
+  constructor(document: Document, section: BookSection, language: string | null, rightToLeft: boolean, onPicture: () => void) {
     this.document = document
     this.section = section
     this.view = document.defaultView as Window
@@ -108,7 +108,7 @@ export class SectionDocument {
     this.text = new SectionText(this.body)
     this.words = new SectionWords(this.text, this.body.closest('[lang]')?.getAttribute('lang') || language)
     this.links = new SectionLinks(document, section.number)
-    this.pictures = new SectionPictures(document)
+    this.pictures = new SectionPictures(document, onPicture)
     this.reach = document.createElementNS(XHTML, 'div') as HTMLElement
     this.style = document.createElementNS(XHTML, 'style') as HTMLStyleElement
     const { writingMode, direction } = this.view.getComputedStyle(this.body)
