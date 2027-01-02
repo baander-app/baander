@@ -1116,8 +1116,9 @@ as well, except where this section says something else.
   in the chapter: "The Road North", "38 %", "12 minutes left in this chapter". The share is that of the last word in
   sight, so the last page shows 100 %. The chapter has up to 28 rem, and no more than 30 % of the bar.
 - **Narrow pages:** below 720px the lower bar has two rows, the slider above and the words below, each 44px high for a
-  finger. The words of the page end above it, whatever the margins, so no control lies on them and nothing moves when
-  the bars come.
+  finger.
+- **Above the lower bar:** the words of a page end above it in every window, whatever the margins, so it lies on none of
+  them and nothing moves when the bars come.
 - **Way back:** it stands before the chapter, and takes the place of the chapter and the minutes where the bar has two
   rows. A long name ends with an ellipsis, and the share is never cut. In one row that leaves the words less than 280 dp
   the way back takes the place of the chapter on Android. Where the pages scroll it goes after five

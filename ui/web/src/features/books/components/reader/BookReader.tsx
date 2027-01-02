@@ -69,7 +69,7 @@ import { useMissingPictures } from './use-missing-pictures'
 /** The most characters of a highlight that the server takes. */
 const MAX_PASSAGE_LENGTH = 4000
 
-/** Between the words and the lower bar of narrow pages, in px. */
+/** Between the words and the lower bar, in px. */
 const ABOVE_BAR = 8
 
 /** The turn buttons stand in the margins of the text, and the lower bar has two rows in narrow pages. */
@@ -232,7 +232,7 @@ export function BookReader({
     files,
     cover,
     look,
-    roomBelow: isNarrow ? barHeight + ABOVE_BAR : 0,
+    roomBelow: barHeight + ABOVE_BAR,
     marks: marks.marks,
     finds: found.finds,
     chosenFind: steps.chosen,

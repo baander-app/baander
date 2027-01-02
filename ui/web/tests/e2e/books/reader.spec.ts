@@ -3,6 +3,7 @@ import {
   box,
   coveredWords,
   doubleTap,
+  lastLineInSight,
   leaveFixture,
   openBook,
   pages,
@@ -263,6 +264,37 @@ for (const { name, viewport, hasTouch } of [
 
       expect(await coveredWords(page)).toEqual([])
     })
+  })
+}
+
+for (const { name, viewport, margins } of [
+  { name: 'in the low window of a telephone on its side', viewport: { width: 844, height: 390 }, margins: 'Normal' },
+  { name: 'in a wide window with narrow margins', viewport: { width: 1440, height: 900 }, margins: 'Narrow' },
+]) {
+  test(`ends the page above the lower bar ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openBook(page, { place: { section: 3, character: 0 } })
+    await press(page, page.getByRole('button', { name: 'View', exact: true }))
+    const choice = page.getByRole('radio', { name: margins })
+    await choice.scrollIntoViewIfNeeded()
+    await choice.click()
+    await page.keyboard.press('Escape')
+    await expect(choice).toHaveCount(0)
+    await expect(pages(page)).toBeFocused()
+    await page.keyboard.press('PageDown')
+    await wordsOutOfSight(page, 'The Harbour')
+    await wake(page)
+    const bar = await slider(page).evaluate(control => {
+      let holder = control.parentElement!
+      while (getComputedStyle(holder).position !== 'absolute' || getComputedStyle(holder).bottom !== '0px') holder = holder.parentElement!
+
+      return holder.getBoundingClientRect().top
+    })
+    const last = await lastLineInSight(page)
+    expect(last).toBeLessThanOrEqual(bar)
+    // The page is no shorter than it has to be: another line would not fit.
+    expect(bar - last).toBeLessThan(60)
   })
 }
 

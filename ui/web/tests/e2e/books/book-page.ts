@@ -101,6 +101,25 @@ export function coveredWords(page: Page): Promise<string[]> {
   })
 }
 
+/** Where the last line of text in sight ends, in the window. */
+export function lastLineInSight(page: Page): Promise<number> {
+  return pages(page).evaluate(engine => {
+    let last = 0
+    for (const frame of engine.querySelectorAll('iframe')) {
+      const inside = frame.contentDocument
+      if (!inside?.body || getComputedStyle(frame).visibility === 'hidden') continue
+      const outer = frame.getBoundingClientRect()
+      const range = inside.createRange()
+      range.selectNodeContents(inside.body)
+      for (const { left, right, bottom, width } of range.getClientRects()) {
+        if (width > 0 && left >= 0 && right <= outer.width && bottom <= outer.height) last = Math.max(last, outer.top + bottom)
+      }
+    }
+
+    return last
+  })
+}
+
 /** Drags with the mouse from the start of some words to their end. */
 export async function selectWords(page: Page, words: string) {
   const { x, y, width, height } = await wordsInSight(page, words)
