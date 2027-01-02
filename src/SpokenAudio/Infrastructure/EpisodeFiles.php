@@ -41,13 +41,18 @@ final readonly class EpisodeFiles implements EpisodeFilesInterface
     #[\Override]
     public function drop(Uuid $library, array $episodes): void
     {
-        if ($this->libraries->folder($library) === null) {
+        $folder = $this->libraries->folder($library);
+        if ($folder === null) {
             return;
         }
-        $dropped = array_fill_keys($episodes, true);
-        foreach ($this->files($library) as $file) {
-            if (isset($dropped[self::episodeOf($file)])) {
-                @unlink($file->getPathname());
+        // By their possible names, because the folder holds the files of all episodes of the library.
+        $extensions = [self::PART, ...array_merge(...array_map(static fn (MediaContainer $container): array => $container->extensions(), MediaContainer::cases()))];
+        foreach ($episodes as $episode) {
+            foreach ($extensions as $extension) {
+                $path = "{$folder}/{$episode}.{$extension}";
+                if (is_file($path) && !is_link($path)) {
+                    @unlink($path);
+                }
             }
         }
     }

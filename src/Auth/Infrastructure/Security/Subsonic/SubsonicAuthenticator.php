@@ -258,7 +258,7 @@ final class SubsonicAuthenticator implements SubsonicAuthenticationInterface, Su
                 $user = null;
             }
         }
-        if ($user === null) {
+        if ($user === null || $user->isBeingDeleted()) {
             throw new NotFoundException('No account matches ' . $identifier . '.');
         }
 

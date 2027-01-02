@@ -9,6 +9,7 @@ use App\Auth\Application\Exception\LastSuperAdminException;
 use App\Auth\Application\Exception\LiveConnectionsNotClosedException;
 use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Service\CredentialChangeRevoker;
+use App\Auth\Application\Service\DepartureFollowUps;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
@@ -16,7 +17,6 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\LockWaitFault;
 use App\Shared\Application\Exception\QueryTimeFault;
 use App\Shared\Application\Exception\TransactionDeadlockException;
-use App\Shared\Application\Port\AccountDepartureFollowUpInterface;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
@@ -57,7 +57,6 @@ final readonly class DisableUserHandler
 {
     /**
      * @param iterable<AccountDepartureParticipantInterface> $departureParticipants
-     * @param iterable<AccountDepartureFollowUpInterface>    $departureFollowUps
      */
     public function __construct(
         private UserLookup $userLookup,
@@ -69,8 +68,7 @@ final readonly class DisableUserHandler
         private LoggerInterface $logger,
         #[AutowireIterator(AccountDepartureParticipantInterface::class)]
         private iterable $departureParticipants,
-        #[AutowireIterator(AccountDepartureFollowUpInterface::class)]
-        private iterable $departureFollowUps,
+        private DepartureFollowUps $followUps,
     ) {
     }
 
@@ -94,7 +92,7 @@ final readonly class DisableUserHandler
             $user = $disabled;
         }
 
-        $this->followUpDeparture($user, $command->getIdentifier());
+        $this->followUps->run($user);
         $this->closeLiveConnections($user, $command->getIdentifier());
 
         return $user;
@@ -125,20 +123,6 @@ final readonly class DisableUserHandler
         });
 
         return $user;
-    }
-
-    private function followUpDeparture(User $user, string $identifier): void
-    {
-        foreach ($this->departureFollowUps as $followUp) {
-            try {
-                $followUp->departed($user->getId());
-            } catch (\Throwable $failure) {
-                $this->logger->warning(
-                    'An account departure follow-up failed after user "{user}" was disabled; the disable stands.',
-                    ['user' => $identifier, 'exception' => $failure],
-                );
-            }
-        }
     }
 
     private function closeLiveConnections(User $user, string $identifier): void

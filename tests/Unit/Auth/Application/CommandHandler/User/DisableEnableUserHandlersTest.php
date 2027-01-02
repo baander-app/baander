@@ -11,6 +11,7 @@ use App\Auth\Application\CommandHandler\User\EnableUserHandler;
 use App\Auth\Application\Exception\LiveConnectionsNotClosedException;
 use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
+use App\Auth\Application\Service\DepartureFollowUps;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Service\UserLookup;
@@ -300,7 +301,7 @@ final class DisableEnableUserHandlersTest extends TestCase
             $liveConnections,
             $logger,
             [$this->departureParticipant()],
-            $followUps ?? [$this->departureFollowUp()],
+            new DepartureFollowUps($followUps ?? [$this->departureFollowUp()], $logger),
         );
     }
 

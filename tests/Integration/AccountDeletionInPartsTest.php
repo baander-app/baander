@@ -134,6 +134,26 @@ final class AccountDeletionInPartsTest extends TestCase
         $this->assertGone($this->leaving['id']);
     }
 
+    public function testOthersSeeTheMemberLeaveThePartyAtOnce(): void
+    {
+        $party = $this->insert('party_sessions', ['host_user_id' => $this->staying['id'], 'kind' => 'jam', 'play_state' => 'stopped', 'max_members' => 10]);
+        foreach ([$this->staying, $this->leaving] as $member) {
+            $this->insert('party_participants', ['session_id' => $party['id'], 'user_id' => $member['id'], 'member_state' => 'following']);
+        }
+        $seen = null;
+        $this->inFirst(static fn () => null, function () use (&$seen, $party): void {
+            $seen = $this->observer()->fetchAllAssociative('SELECT user_id, left_reason FROM party_participants WHERE session_id = ? ORDER BY user_id', [$party['id']]);
+        });
+
+        $this->delete($this->leaving);
+
+        self::assertSame(
+            [['user_id' => $this->leaving['id'], 'left_reason' => 'account_deleted'], ['user_id' => $this->staying['id'], 'left_reason' => null]],
+            $seen,
+        );
+        self::assertSame([$this->staying['id']], $this->observer()->fetchFirstColumn('SELECT user_id FROM party_participants WHERE session_id = ?', [$party['id']]));
+    }
+
     /** A request that began before the deletion still stores a play while a part is open, and another changes one of the rows. */
     public function testAPlayThatIsBeingStoredHoldsUpNobodyAndGoesToo(): void
     {

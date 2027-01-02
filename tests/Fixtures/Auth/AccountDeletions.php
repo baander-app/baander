@@ -8,6 +8,7 @@ use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
 use App\Auth\Application\Service\AccountDeletion;
 use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
+use App\Auth\Application\Service\DepartureFollowUps;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
@@ -61,10 +62,11 @@ final class AccountDeletions
         array $parts = [],
         ?LiveConnectionsPortInterface $liveConnections = null,
         LoggerInterface $logger = new NullLogger(),
+        DepartureFollowUps $followUps = new DepartureFollowUps([], new NullLogger()),
     ): DeleteUserHandler {
         return new DeleteUserHandler(
             new UserLookup($users),
-            new AccountDeletion($users, $credentials, new SuperAdminContinuity($users), $deletions, Deletions::inParts(), new NativeClock(), $participants, $parts),
+            new AccountDeletion($users, $credentials, new SuperAdminContinuity($users), $deletions, Deletions::inParts(), new NativeClock(), $participants, $parts, $followUps),
             $liveConnections ?? self::noLiveConnections(),
             $logger,
         );

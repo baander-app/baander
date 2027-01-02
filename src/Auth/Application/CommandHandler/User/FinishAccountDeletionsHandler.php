@@ -6,8 +6,11 @@ namespace App\Auth\Application\CommandHandler\User;
 
 use App\Auth\Application\Command\User\FinishAccountDeletionsCommand;
 use App\Auth\Application\Service\AccountDeletion;
+use App\Auth\Application\Service\DepartureFollowUps;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\ServiceUnavailableException;
+use App\Shared\Application\JobCancelledException;
+use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Throwable;
@@ -30,6 +33,8 @@ final readonly class FinishAccountDeletionsHandler
     public function __construct(
         private UserRepositoryInterface $users,
         private AccountDeletion $deletion,
+        private DepartureFollowUps $followUps,
+        private JobCancellationCheckpointInterface $cancellation,
         private LoggerInterface $logger,
     ) {
     }
@@ -37,6 +42,7 @@ final readonly class FinishAccountDeletionsHandler
     /**
      * @return int how many accounts are gone
      *
+     * @throws JobCancelledException       when an operator cancelled the run; the account at hand is finished by then
      * @throws ServiceUnavailableException when one or more deletions failed; its details count the finished ones and list the public IDs of the others
      */
     #[AsMessageHandler]
@@ -44,7 +50,13 @@ final readonly class FinishAccountDeletionsHandler
     {
         $finished = 0;
         $failures = [];
-        while ($finished + count($failures) < self::AT_ONCE && ($user = $this->users->takeUpDeletion(AccountDeletion::IDLE_SECONDS)) !== null) {
+        while ($finished + count($failures) < self::AT_ONCE) {
+            $this->cancellation->check();
+            $user = $this->users->takeUpDeletion(AccountDeletion::IDLE_SECONDS);
+            if ($user === null) {
+                break;
+            }
+            $this->followUps->run($user);
             try {
                 $this->deletion->finish($user->getId());
                 ++$finished;

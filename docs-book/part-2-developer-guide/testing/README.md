@@ -129,8 +129,10 @@ conflict on both tables. The two do not have to meet in the test run. One messag
 with several statements, as the projector of the live updates sends it, is read statement
 by statement and counts as a transaction.
 
-The run fails on such a pair when one side is the deletion of an account, whose cascades
-reach the rows of nearly every member feature. The report names the method that opened
+The run fails on such a pair when one side is the deletion of an account: its first
+transaction, `AccountDeletion::begin`, which locks rows of the member's party and of their
+sign-ins, or one of the later ones, `AccountDeletion::finish`, whose cascades reach the rows of
+nearly every member feature. The report names the method that opened
 each transaction, the tables, the modes and the statements:
 
 ```text

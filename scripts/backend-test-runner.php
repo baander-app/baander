@@ -385,8 +385,8 @@ final class BackendTestRunner
         if ($complete && $silent !== []) {
             $problems[] = 'These lanes have a database and recorded no transaction: ' . implode(', ', $silent) . '.';
         }
-        if ($complete && !LockOrders::recordAccountDeletion($reports)) {
-            $problems[] = 'No transaction was recorded under the name of the account deletion, ' . LockOrders::ACCOUNT_DELETION . ', so its conflicts were not checked.';
+        foreach ($complete ? LockOrders::unrecordedDeletions($reports) : [] as $deletion) {
+            $problems[] = "No transaction was recorded under the name of the account deletion, {$deletion}, so its conflicts were not checked.";
         }
         if ($reports !== []) {
             $orders = array_merge(...array_column($reports, 'orders'));

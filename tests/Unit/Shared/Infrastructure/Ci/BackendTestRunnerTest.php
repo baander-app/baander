@@ -236,7 +236,7 @@ final class BackendTestRunnerTest extends TestCase
     }
 
     /** Two lanes with a writer and an account deletion that lock an account and a love in opposite orders. */
-    private function writeLockOrders(string $deletion = LockOrders::ACCOUNT_DELETION, bool $complete = false): void
+    private function writeLockOrders(string $deletion = LockOrders::ACCOUNT_DELETION[1], bool $complete = false): void
     {
         \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => ['/first.php' => ['First::test'], '/second.php' => ['Second::test']], 'coverage' => false, 'runId' => 'current', 'complete' => $complete]);
         foreach (['first' => ['App\Writer::run', 'loves', 'users'], 'second' => [$deletion, 'users', 'loves']] as $lane => [$opener, $held, $wanted]) {

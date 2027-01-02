@@ -51,6 +51,7 @@ final readonly class AccountDeletion
         private iterable $participants,
         #[AutowireIterator(AccountDeletionPartInterface::class)]
         private iterable $parts,
+        private DepartureFollowUps $followUps,
     ) {
     }
 
@@ -78,6 +79,7 @@ final readonly class AccountDeletion
                 $this->depart($user->getId(), AccountDepartureReason::DeletionBegan);
             });
         });
+        $this->followUps->run($user);
     }
 
     /** @throws LockWaitFault|QueryTimeFault|TransactionDeadlockException when another writer was in the way all the time; the rest is left for the next time */
@@ -87,7 +89,7 @@ final readonly class AccountDeletion
         foreach ($this->parts as $part) {
             $this->inParts->run(function (int $most) use ($user, $part, &$alive): bool {
                 if ($alive < $this->clock->now()->modify('-' . self::SIGN_OF_LIFE_SECONDS . ' seconds')) {
-                    $this->users->keepDeletion($user);
+                    $this->deletions->ofAccount(fn () => $this->users->keepDeletion($user));
                     $alive = $this->clock->now();
                 }
 

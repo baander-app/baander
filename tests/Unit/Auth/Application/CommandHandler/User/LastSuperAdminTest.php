@@ -13,6 +13,7 @@ use App\Auth\Application\Command\User\SetUserRolesCommand;
 use App\Auth\Application\Exception\LastSuperAdminException;
 use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
+use App\Auth\Application\Service\DepartureFollowUps;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
@@ -231,7 +232,7 @@ final class LastSuperAdminTest extends TestCase
             $this->createStub(LiveConnectionsPortInterface::class),
             $this->createStub(LoggerInterface::class),
             [],
-            [],
+            new DepartureFollowUps([], $this->createStub(LoggerInterface::class)),
         );
     }
 

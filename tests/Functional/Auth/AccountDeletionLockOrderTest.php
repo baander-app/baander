@@ -50,10 +50,12 @@ final class AccountDeletionLockOrderTest extends TestCase
 
         $openers = [];
         foreach ($this->records() as $record) {
-            if (in_array('DELETE FROM users WHERE id = ?', array_column($record['statements'], 0), true)) {
-                $openers[] = $record['opener'];
+            foreach (array_column($record['statements'], 0) as $statement) {
+                if (str_starts_with($statement, 'UPDATE users SET disabled = TRUE, deletion_began_at') || $statement === 'DELETE FROM users WHERE id = ?') {
+                    $openers[] = $record['opener'];
+                }
             }
         }
-        self::assertSame([LockOrders::ACCOUNT_DELETION], $openers);
+        self::assertSame(LockOrders::ACCOUNT_DELETION, $openers);
     }
 }

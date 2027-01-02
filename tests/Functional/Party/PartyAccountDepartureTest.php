@@ -11,6 +11,7 @@ use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Application\Command\User\EnableUserCommand;
 use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
+use App\Auth\Application\Service\DepartureFollowUps;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\GuestAccountExpiry;
@@ -425,7 +426,7 @@ final class PartyAccountDepartureTest extends TestCase
             $liveConnections,
             new NullLogger(),
             [$this->partyDeparture()],
-            [],
+            new DepartureFollowUps([], new NullLogger()),
         );
     }
 

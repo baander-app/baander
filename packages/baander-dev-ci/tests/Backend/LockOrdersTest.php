@@ -11,7 +11,7 @@ use RuntimeException;
 
 final class LockOrdersTest extends TestCase
 {
-    private const string DELETION = LockOrders::ACCOUNT_DELETION;
+    private const string DELETION = LockOrders::ACCOUNT_DELETION[1];
     private const string MOVE = 'App\WatchedMarkMove::move';
 
     /** What the deletion of an account reaches by cascades, and what belongs to an album. */
@@ -39,9 +39,20 @@ final class LockOrdersTest extends TestCase
 
     public function testARunWithoutAnAccountDeletionIsRecognised(): void
     {
-        self::assertTrue(LockOrders::recordAccountDeletion([self::report([]), self::report([self::deletion()])]));
-        self::assertFalse(LockOrders::recordAccountDeletion([self::report([self::order(self::MOVE, ['users' => 'FOR UPDATE'])])]));
-        self::assertFalse(LockOrders::recordAccountDeletion([]));
+        [$first, $later] = LockOrders::ACCOUNT_DELETION;
+        self::assertSame([], LockOrders::unrecordedDeletions([self::report([self::order($first, ['users' => 'FOR UPDATE'])]), self::report([self::deletion()])]));
+        self::assertSame([$first], LockOrders::unrecordedDeletions([self::report([]), self::report([self::deletion()])]));
+        self::assertSame([$first, $later], LockOrders::unrecordedDeletions([self::report([self::order(self::MOVE, ['users' => 'FOR UPDATE'])])]));
+        self::assertSame([$first, $later], LockOrders::unrecordedDeletions([]));
+    }
+
+    public function testTheFirstTransactionOfADeletionFailsARunToo(): void
+    {
+        $join = self::order('App\Party::join', ['party_participants' => 'FOR UPDATE'], ['party_sessions' => 'FOR UPDATE']);
+        $begin = self::order(LockOrders::ACCOUNT_DELETION[0], ['party_sessions' => 'FOR UPDATE'], ['party_participants' => 'FOR UPDATE']);
+
+        self::assertCount(1, LockOrders::problems(self::conflicts([$join, $begin]), []));
+        self::assertSame(['conflicts' => 0, 'tables' => []], LockOrders::others(self::conflicts([$join, $begin])));
     }
 
     public function testOnlyConflictsWithAnAccountDeletionFailTheRun(): void

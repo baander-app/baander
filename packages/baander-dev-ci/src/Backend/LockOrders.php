@@ -24,10 +24,11 @@ use RuntimeException;
 final class LockOrders
 {
     /**
-     * The transaction whose conflicts fail a run. Its cascades reach the rows of nearly every member feature, so any
-     * writer can meet it; the conflicts of other transactions are counted only.
+     * The transactions whose conflicts fail a run: the first one of an account deletion, which takes the member out of
+     * their party and voids what signs them in, and the later ones, whose cascades reach the rows of nearly every member
+     * feature. Any writer can meet them; the conflicts of other transactions are counted only.
      */
-    public const string ACCOUNT_DELETION = 'App\Auth\Application\Service\AccountDeletion::finish';
+    public const array ACCOUNT_DELETION = ['App\Auth\Application\Service\AccountDeletion::begin', 'App\Auth\Application\Service\AccountDeletion::finish'];
 
     /** PostgreSQL's row lock modes; two of them conflict when their numbers add up to more than four. */
     private const array MODES = ['FOR KEY SHARE' => 1, 'FOR SHARE' => 2, 'FOR NO KEY UPDATE' => 3, 'FOR UPDATE' => 4];
@@ -58,7 +59,7 @@ final class LockOrders
                 foreach ($first as $x) {
                     foreach ($sides[$other][$table] ?? [] as $y) {
                         if (self::block($x, $y)) {
-                            $conflict = $x['opener'] === self::ACCOUNT_DELETION ? [$y, $x] : [$x, $y];
+                            $conflict = self::isDeletion($x) ? [$y, $x] : [$x, $y];
                             $conflicts[self::keyOf($conflict)] ??= $conflict;
                         }
                     }
@@ -83,7 +84,7 @@ final class LockOrders
         $entries = self::entries($accepted);
         $open = [];
         foreach ($conflicts as $conflict) {
-            if ($conflict[1]['opener'] === self::ACCOUNT_DELETION && !isset($entries[self::keyOf($conflict)])) {
+            if (self::isDeletion($conflict[1]) && !isset($entries[self::keyOf($conflict)])) {
                 $open[$conflict[0]['opener']][] = $conflict;
             }
         }
@@ -94,10 +95,15 @@ final class LockOrders
         }, array_values($open));
     }
 
-    /** @param list<Report> $reports */
-    public static function recordAccountDeletion(array $reports): bool
+    /**
+     * @param list<Report> $reports
+     * @return list<string> the transactions of an account deletion that no lane recorded
+     */
+    public static function unrecordedDeletions(array $reports): array
     {
-        return array_any($reports, static fn(array $report): bool => in_array(self::ACCOUNT_DELETION, array_column($report['orders'], 'opener'), true));
+        $openers = array_merge(...array_column($reports, 'orders')) |> (static fn(array $orders): array => array_column($orders, 'opener'));
+
+        return array_diff(self::ACCOUNT_DELETION, $openers) |> array_values(...);
     }
 
     /**
@@ -122,7 +128,7 @@ final class LockOrders
     public static function others(array $conflicts): array
     {
         $tables = $conflicts
-            |> (static fn(array $conflicts): array => array_filter($conflicts, static fn(array $conflict): bool => $conflict[1]['opener'] !== self::ACCOUNT_DELETION))
+            |> (static fn(array $conflicts): array => array_filter($conflicts, static fn(array $conflict): bool => !self::isDeletion($conflict[1])))
             |> (static fn(array $conflicts): array => array_map(static fn(array $conflict): string => $conflict[0]['holds'] . ' / ' . $conflict[1]['holds'], $conflicts))
             |> array_count_values(...);
         arsort($tables);
@@ -213,6 +219,12 @@ final class LockOrders
             // The same write takes its locks in the same order everywhere in one installation.
             && ($x['source'] === null || $x['source'] !== $y['source'])
             && !array_any($x['guards'], static fn(int $mode, string $guard): bool => self::conflict($mode, $y['guards'][$guard] ?? 0));
+    }
+
+    /** @param Side $side */
+    private static function isDeletion(array $side): bool
+    {
+        return in_array($side['opener'], self::ACCOUNT_DELETION, true);
     }
 
     private static function conflict(int $a, int $b): bool

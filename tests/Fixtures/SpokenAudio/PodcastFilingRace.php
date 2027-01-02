@@ -9,6 +9,7 @@ use App\Library\Application\Port\KeptLibraryFilesInterface;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
+use App\Media\Infrastructure\Storage\FlysystemStorage;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\DTO\PreparedAudioFile;
@@ -34,6 +35,7 @@ use App\SpokenAudio\Infrastructure\Doctrine\PodcastCoverStore;
 use App\SpokenAudio\Infrastructure\Doctrine\PodcastFeedStore;
 use App\SpokenAudio\Infrastructure\Doctrine\Repository\PodcastRepository;
 use App\SpokenAudio\Infrastructure\EpisodeFiles;
+use App\Tests\Fixtures\Catalog\MatchApplyRace;
 use App\Tests\Fixtures\Party\PartyCreationRace;
 use App\Tests\Fixtures\Shared\Deletions;
 use Doctrine\ORM\EntityManager;
@@ -75,7 +77,10 @@ final class PodcastFilingRace
     {
         $covers = new ReflectionClass(PodcastCovers::class)->newInstanceWithoutConstructor();
         new ReflectionClass(PodcastCovers::class)->getProperty('store')->setValue($covers, new PodcastCoverStore($manager));
-        new ReflectionClass(PodcastCovers::class)->getProperty('covers')->setValue($covers, new ReflectionClass(CoverImages::class)->newInstanceWithoutConstructor());
+        new ReflectionClass(PodcastCovers::class)->getProperty('covers')->setValue(
+            $covers,
+            new CoverImages(new FlysystemStorage(sys_get_temp_dir() . '/no-pictures'), MatchApplyRace::services($manager, null)['images'], new NullLogger()),
+        );
 
         new PodcastRemoval(
             new PodcastRepository($manager),

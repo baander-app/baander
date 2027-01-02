@@ -3628,7 +3628,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "name", "email", "email_verified_at", "pending_email", "created_at", "roles", "disabled", "guest", "guest_expires_at"],
-      "excluded_columns": ["password", "totp_secret_ciphertext", "totp_last_used_step", "updated_at", "credential_epoch"],
+      "excluded_columns": ["password", "totp_secret_ciphertext", "totp_last_used_step", "updated_at", "credential_epoch", "deletion_began_at", "deletion_worked_at"],
       "families": ["account", "admin-users", "activity"],
       "families_on_delete": ["admin-metadata"],
       "scope_routes": ["self", "admin"],

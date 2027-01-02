@@ -252,6 +252,17 @@
     },
     {
         "openers": [
+            "App\\Auth\\Infrastructure\\Doctrine\\UserRepository::delete",
+            "App\\Auth\\Application\\Service\\AccountDeletion::begin"
+        ],
+        "tables": [
+            ["app_keys", "party_sessions"], ["oauth_access_tokens", "party_sessions"],
+            ["oauth_refresh_tokens", "party_sessions"], ["party_participants", "party_sessions"]
+        ],
+        "reason": "Only tests call this alone: AccountDeletion deletes the row in a transaction that runs again after a deadlock."
+    },
+    {
+        "openers": [
             "App\\Auth\\Infrastructure\\Repository\\OAuth\\AuthCodeRepository::save",
             "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
@@ -356,15 +367,15 @@
             "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
-            ["party_bars", "party_room_members"], ["party_bars", "party_rooms"], ["party_bars", "transcode_jobs"],
+            ["party_bars", "party_room_members"], ["party_bars", "transcode_jobs"],
             ["party_bars", "transcode_sessions"], ["party_command_receipts", "transcode_jobs"],
             ["party_command_receipts", "transcode_sessions"], ["party_events", "party_room_members"],
-            ["party_events", "party_rooms"], ["party_events", "transcode_jobs"], ["party_events", "transcode_sessions"],
-            ["party_invitations", "party_room_members"], ["party_invitations", "party_rooms"],
-            ["party_invitations", "transcode_jobs"], ["party_invitations", "transcode_sessions"],
+            ["party_events", "transcode_jobs"], ["party_events", "transcode_sessions"],
+            ["party_invitations", "party_room_members"], ["party_invitations", "transcode_jobs"],
+            ["party_invitations", "transcode_sessions"],
             ["party_items", "transcode_jobs"], ["party_items", "transcode_sessions"],
-            ["party_join_requests", "party_room_members"], ["party_join_requests", "party_rooms"],
-            ["party_join_requests", "transcode_jobs"], ["party_join_requests", "transcode_sessions"],
+            ["party_join_requests", "party_room_members"], ["party_join_requests", "transcode_jobs"],
+            ["party_join_requests", "transcode_sessions"],
             ["party_participants", "party_room_members"], ["party_participants", "transcode_jobs"],
             ["party_participants", "transcode_sessions"], ["party_rooms", "party_bars"],
             ["party_rooms", "party_events"], ["party_rooms", "party_invitations"], ["party_rooms", "party_items"],

@@ -9,6 +9,7 @@ use App\Auth\Application\CommandHandler\User\SetUserRolesHandler;
 use App\Auth\Application\Command\User\DeleteUserCommand;
 use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Application\Command\User\SetUserRolesCommand;
+use App\Auth\Application\Service\DepartureFollowUps;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
@@ -87,7 +88,7 @@ final class SuperAdminRemovalRace
             AccountDeletions::noLiveConnections(),
             new NullLogger(),
             [],
-            [],
+            new DepartureFollowUps([], new NullLogger()),
         );
     }
 

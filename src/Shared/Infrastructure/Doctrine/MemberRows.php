@@ -28,22 +28,23 @@ final readonly class MemberRows
     /** @return (\Closure(): void)|null deletes the next rows, which are locked; null when there are none */
     public function lockSome(Uuid $userId, int $most): ?\Closure
     {
-        $order = $this->order === '' ? $this->key : $this->order;
-        $of = ['user' => $userId->toString()];
-        // The sort stands above the limit, which would otherwise read and sort all rows for each part.
+        // Without a lock, so that a part locks no row of a table in which the account has nothing left.
         $keys = $this->connection->fetchFirstColumn(
-            "SELECT {$this->key} FROM {$this->table} WHERE user_id = :user"
-            . " AND {$this->key} IN (SELECT {$this->key} FROM {$this->table} WHERE user_id = :user LIMIT :most) ORDER BY {$order} FOR UPDATE",
-            [...$of, 'most' => $most],
+            "SELECT {$this->key} FROM {$this->table} WHERE user_id = :user LIMIT :most",
+            ['user' => $userId->toString(), 'most' => $most],
             ['most' => Types::INTEGER],
         );
+        if ($keys === []) {
+            return null;
+        }
+        $order = $this->order === '' ? $this->key : $this->order;
+        $these = "FROM {$this->table} WHERE user_id = :user AND {$this->key} IN (:keys)";
+        $parameters = ['user' => $userId->toString(), 'keys' => $keys];
+        $types = ['keys' => ArrayParameterType::STRING];
+        $this->connection->executeQuery("SELECT 1 {$these} ORDER BY {$order} FOR UPDATE", $parameters, $types)->free();
 
-        return $keys === [] ? null : function () use ($of, $keys): void {
-            $this->connection->executeStatement(
-                "DELETE FROM {$this->table} WHERE user_id = :user AND {$this->key} IN (:keys)",
-                [...$of, 'keys' => $keys],
-                ['keys' => ArrayParameterType::STRING],
-            );
+        return function () use ($these, $parameters, $types): void {
+            $this->connection->executeStatement("DELETE {$these}", $parameters, $types);
         };
     }
 }
