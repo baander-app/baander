@@ -160,7 +160,7 @@ final class ChangePlaylistHandlerTest extends TestCase
     public function testAChangeOvertakenAgainAndAgainIsRefused(): void
     {
         $this->playlists->method('findByPublicId')->willReturnCallback($this->storedPlaylist(...));
-        $this->playlists->expects($this->exactly(3))->method('save')->willThrowException(new PlaylistWriteConflictException());
+        $this->playlists->expects($this->exactly(5))->method('save')->willThrowException(new PlaylistWriteConflictException());
 
         $this->expectException(PlaylistWriteConflictException::class);
         $this->change($this->owner, new PlaylistChange(name: 'Evening'));

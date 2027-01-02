@@ -8,10 +8,10 @@ use App\Playlist\Application\Command\AddCollaboratorCommand;
 use App\Playlist\Application\Exception\PlaylistLimitReachedException;
 use App\Playlist\Application\PlaylistLimits;
 use App\Playlist\Application\Port\PlaylistCollaboratorResolverInterface;
+use App\Playlist\Application\Service\OvertakenChange;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
-use App\Playlist\Application\Exception\PlaylistWriteConflictException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -36,7 +36,7 @@ final class AddCollaboratorHandler
     public function __invoke(AddCollaboratorCommand $command): void
     {
         $userId = null;
-        for ($attempt = 0; $attempt < 3; ++$attempt) {
+        OvertakenChange::repeat(function () use ($command, &$userId): void {
             $playlist = $this->playlistRepository->findByUuid($command->getPlaylistId());
             if ($playlist === null) {
                 throw new NotFoundException('Playlist not found.');
@@ -62,14 +62,7 @@ final class AddCollaboratorHandler
             }
 
             $playlist->addCollaborator($userId);
-            try {
-                $this->playlistRepository->save($playlist);
-                return;
-            } catch (PlaylistWriteConflictException $exception) {
-                if ($attempt === 2) {
-                    throw $exception;
-                }
-            }
-        }
+            $this->playlistRepository->save($playlist);
+        });
     }
 }

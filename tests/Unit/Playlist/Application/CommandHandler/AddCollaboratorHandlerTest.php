@@ -133,8 +133,8 @@ final class AddCollaboratorHandlerTest extends TestCase
     public function testRetryExhaustionReturnsConflict(): void
     {
         $this->users->expects($this->once())->method('userId')->willReturn(Uuid::v4());
-        $this->repository->expects($this->exactly(3))->method('findByUuid')->willReturnCallback(fn (): Playlist => clone $this->playlist);
-        $this->repository->expects($this->exactly(3))->method('save')->willThrowException(new PlaylistWriteConflictException());
+        $this->repository->expects($this->exactly(5))->method('findByUuid')->willReturnCallback(fn (): Playlist => clone $this->playlist);
+        $this->repository->expects($this->exactly(5))->method('save')->willThrowException(new PlaylistWriteConflictException());
         $this->expectException(PlaylistWriteConflictException::class);
 
         ($this->handler)(new AddCollaboratorCommand($this->playlist->getId(), new PublicId(), $this->ownerId));

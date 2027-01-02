@@ -6,8 +6,10 @@ namespace App\Playlist\Application\CommandHandler;
 
 use App\Playlist\Application\Command\AddSongCommand;
 use App\Playlist\Application\Exception\PlaylistLimitReachedException;
+use App\Playlist\Application\Exception\PlaylistWriteConflictException;
 use App\Playlist\Application\PlaylistLimits;
 use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
+use App\Playlist\Application\Service\OvertakenChange;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Shared\Application\Exception\NotFoundException;
@@ -25,9 +27,15 @@ final class AddSongHandler
     /**
      * @throws NotFoundException             when the song does not exist or the acting user cannot see it
      * @throws PlaylistLimitReachedException when the playlist already holds the most songs allowed
+     * @throws PlaylistWriteConflictException when other writers overtook every attempt
      */
     #[AsMessageHandler]
     public function __invoke(AddSongCommand $command): Playlist
+    {
+        return OvertakenChange::repeat(fn (): Playlist => $this->apply($command));
+    }
+
+    private function apply(AddSongCommand $command): Playlist
     {
         $playlist = $this->playlistRepository->findByUuid($command->getPlaylistId());
 
@@ -49,7 +57,7 @@ final class AddSongHandler
         }
 
         // The save compares the entries it read with the rows, so a concurrent addition
-        // conflicts instead of passing the cap.
+        // conflicts instead of passing the cap, and the next attempt counts again.
         if (count($playlist->getSongs()) >= PlaylistLimits::SONGS_PER_PLAYLIST) {
             throw PlaylistLimitReachedException::songs();
         }

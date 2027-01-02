@@ -6,6 +6,7 @@ namespace App\Playlist\Application\CommandHandler;
 
 use App\Playlist\Application\Command\RemoveCollaboratorCommand;
 use App\Playlist\Application\Port\PlaylistCollaboratorResolverInterface;
+use App\Playlist\Application\Service\OvertakenChange;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Shared\Application\Exception\NotFoundException;
 use RuntimeException;
@@ -28,6 +29,11 @@ final class RemoveCollaboratorHandler
      */
     #[AsMessageHandler]
     public function __invoke(RemoveCollaboratorCommand $command): void
+    {
+        OvertakenChange::repeat(fn () => $this->apply($command));
+    }
+
+    private function apply(RemoveCollaboratorCommand $command): void
     {
         $userId = $this->users->userId($command->getUserPublicId());
 

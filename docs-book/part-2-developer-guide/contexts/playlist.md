@@ -97,10 +97,11 @@ handler's returned membership. Adding a visible song already present succeeds
 without a write and reports its existing position.
 
 An addition committed before the handler's refreshed read is retained in the
-append result. A conflicting write after that read still answers `409` through the
-repository's existing compare-and-swap guard; the append handler does not retry it
-automatically. A collaborator whose membership was removed or whose playlist had
-collaboration disabled between those reads is refused, including for a duplicate
+append result. When another writer commits after that read, the repository's
+compare-and-swap guard refuses the save, and the handler appends to the playlist as the
+other writer left it (`OvertakenChange`), for at most five attempts in total. Only then
+does it answer `409`. The removal of a song works the same way. A collaborator whose membership was removed or whose playlist had
+collaboration disabled before the last of those reads is refused, including for a duplicate
 add. A playlist deleted before the mutation read answers `404`.
 
 Reorder requests require `expectedRevision` alongside `songIds`. A missing token or
@@ -115,14 +116,15 @@ apply.
 
 Collaborator addition is idempotent. Naming an existing collaborator succeeds
 without a write. If another writer wins while a new collaborator is being saved,
-the handler reloads the playlist and checks ownership again, for at most three
-attempts in total. Exhaustion answers `409`; unrelated database failures are not
-retried as conflicts.
+the handler reloads the playlist and checks ownership again, in the same number of
+attempts. Exhaustion answers `409`; unrelated database failures are not retried as
+conflicts. A change of the name, the description or the access is not repeated: its
+request carries all of these fields and would undo what the other writer changed.
 
 `ChangePlaylistCommand` carries no revision, because the Subsonic protocol it serves has
 none. Its removals arrive as places among the songs the actor sees. The handler turns
 them into song IDs before its first save, so that a retry after another writer's change
-removes the same songs, and it makes at most three attempts. A replacement keeps the
+removes the same songs, and it makes at most five attempts. A replacement keeps the
 entries the actor cannot see after the new songs. A smart playlist refuses song changes.
 
 `tests/Integration/PlaylistMutationFirewallTest.php` proves this contract for owner, collaborator, collaborator with the flag off, unrelated member, administrator and anonymous on every mutation and both collaborator routes, through the production firewall.

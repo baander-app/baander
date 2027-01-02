@@ -10,6 +10,7 @@ use App\Playlist\Application\Exception\PlaylistLimitReachedException;
 use App\Playlist\Application\Exception\PlaylistWriteConflictException;
 use App\Playlist\Application\PlaylistLimits;
 use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
+use App\Playlist\Application\Service\OvertakenChange;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Shared\Application\Exception\NotFoundException;
@@ -25,8 +26,6 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  */
 final readonly class ChangePlaylistHandler
 {
-    private const int ATTEMPTS = 3;
-
     public function __construct(
         private PlaylistRepositoryInterface $playlists,
         private PlaylistSongVisibilityInterface $visibility,
@@ -44,7 +43,7 @@ final readonly class ChangePlaylistHandler
     public function __invoke(ChangePlaylistCommand $command): void
     {
         $removed = null;
-        for ($attempt = 1; ; ++$attempt) {
+        OvertakenChange::repeat(function () use ($command, &$removed): void {
             $playlist = $this->playlists->findByPublicId($command->playlistId);
             if ($playlist?->belongsTo($command->actorUuid) !== true) {
                 throw new NotFoundException('Playlist not found.');
@@ -56,20 +55,10 @@ final readonly class ChangePlaylistHandler
                 $removed ??= $this->at($command->change->removedPlaces, $playlist, $command->scope);
                 $areSongsNew = $this->changeSongs($playlist, $command, $removed);
             }
-            if (!$areFactsNew && !$areSongsNew) {
-                return;
-            }
-
-            try {
+            if ($areFactsNew || $areSongsNew) {
                 $this->playlists->save($playlist);
-
-                return;
-            } catch (PlaylistWriteConflictException $conflict) {
-                if ($attempt === self::ATTEMPTS) {
-                    throw $conflict;
-                }
             }
-        }
+        });
     }
 
     /** A client may send every fact with each edit, so only a different value counts as a change. */

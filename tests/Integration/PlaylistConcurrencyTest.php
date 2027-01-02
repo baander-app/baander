@@ -30,6 +30,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\FixtureSchema;
 use App\Tests\Fixtures\Playlist\PlaylistWriteRace;
 use App\Playlist\Application\Exception\PlaylistWriteConflictException;
@@ -192,35 +193,37 @@ final class PlaylistConcurrencyTest extends TestCase
         }
     }
 
-    public function testAppendStillConflictsWhenAnotherWriterCommitsAfterTheMutationRead(): void
+    public function testAnAppendThatAnotherWriterOvertookIsAppliedAgain(): void
     {
         $repository = $this->repository($this->manager());
         $requested = $this->additionalSong();
-        $winnerState = null;
+        $hasWinner = false;
         $visibility = $this->createMock(PlaylistSongVisibilityInterface::class);
-        $visibility->expects(self::once())->method('isVisible')->willReturnCallback(function () use (&$winnerState): bool {
+        $visibility->expects(self::exactly(2))->method('isVisible')->willReturnCallback(function () use (&$hasWinner): bool {
+            if ($hasWinner) {
+                return true;
+            }
+            $hasWinner = true;
             $winnerRepository = $this->repository($this->manager());
             $winner = $this->load($winnerRepository);
             $winner->updateMetadata('Committed after mutation read', null, false, true);
             $winner->addSong($this->songIds[1], 1);
             $winnerRepository->save($winner);
-            $winnerState = $this->storedState();
 
             return true;
         });
 
-        try {
-            (new AddSongHandler($repository, $visibility))(new AddSongCommand(
-                $this->playlistId,
-                $requested,
-                $this->ownerId,
-                LibraryReadScope::unrestricted(),
-            ));
-            self::fail('An independent write after the mutation read must remain a conflict.');
-        } catch (PlaylistWriteConflictException) {
-            self::assertIsArray($winnerState);
-            self::assertSame($winnerState, $this->storedState());
-        }
+        $saved = new AddSongHandler($repository, $visibility)(new AddSongCommand(
+            $this->playlistId,
+            $requested,
+            $this->ownerId,
+            LibraryReadScope::unrestricted(),
+        ));
+
+        self::assertSame('Committed after mutation read', $saved->getName());
+        $songs = array_column($this->storedEntries(), 0);
+        self::assertContains($this->songIds[1]->toString(), $songs);
+        self::assertSame($requested->toString(), array_last($songs));
     }
 
     public function testAppendFollowsTheLastPositionAfterACatalogDeletionCascade(): void
@@ -788,7 +791,7 @@ final class PlaylistConcurrencyTest extends TestCase
     private function awaitLockWait(array $child, Connection $blocker): void
     {
         $blockerPid = (int) $blocker->fetchOne('SELECT pg_backend_pid()');
-        $deadline = microtime(true) + 8;
+        $deadline = microtime(true) + BlockedLockWait::LONGEST_SECONDS;
         while (microtime(true) < $deadline) {
             $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
             $waiting = $this->observer->fetchOne(
