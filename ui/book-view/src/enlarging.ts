@@ -20,7 +20,7 @@ const WHOLE: View = { zoom: 1, x: 0, y: 0 }
 interface EnlargingHost {
   readonly stage: HTMLElement
   readonly size: Size
-  /** Moves without a movement. */
+  /** Whether the look or the system asks for no movement. */
   readonly isStill: boolean
 }
 

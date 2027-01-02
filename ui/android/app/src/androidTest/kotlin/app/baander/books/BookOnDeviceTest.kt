@@ -247,7 +247,8 @@ class BookOnDeviceTest {
         awaitWords("Her er intet at se.")
         press("Bookmark this page")
         compose.waitUntil("the bookmark", 10_000) { bookmarks.isNotEmpty() }
-        assertEquals("PUT /api/books/fyr/bookmarks/3/0", bookmarks.single())
+        // It stands at the word that the search led to, and not at the first one of the page.
+        assertEquals("PUT /api/books/fyr/bookmarks/3/${"Her er ".length}", bookmarks.single())
     }
 
     @Test

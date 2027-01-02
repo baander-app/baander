@@ -452,7 +452,7 @@
       if (!this.tasks.beginPinch(at2)) return;
       event.preventDefault();
       this.tasks.pinch(2 ** (-event.deltaY / WHEEL_DOUBLES), at2, at2);
-      this.tasks.endPinch();
+      if (event.deltaY > 0) this.tasks.endPinch();
     }
     dispose() {
       this.listening.abort();
@@ -3531,15 +3531,22 @@
         this.select(null);
         if (hadRange) return;
       }
-      const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? "text").shown);
-      const zone = at2.x < edge ? "left" : at2.x > this.size.width - edge ? "right" : "middle";
-      const turns = hand === "finger" && zone !== "middle" && this.look.flow === "pages";
-      const found = turns ? null : this.enlargeableAt(at2);
+      const found = this.isEdgeTap(at2, hand) ? null : this.enlargeableAt(at2);
       if (found) return this.enlarging.show(found.part, found.box, found.zoom);
-      this.tell({ type: "tap", zone, hand });
+      this.tell({ type: "tap", zone: this.zoneOf(at2), hand });
     }
-    /** Enlarges a page that is one picture, or selects the word. A link or a highlight takes each click for itself. */
+    zoneOf(at2) {
+      const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, this.sheetAt(at2)?.content?.kind ?? "text").shown);
+      if (at2.x < edge) return "left";
+      return at2.x > this.size.width - edge ? "right" : "middle";
+    }
+    /** A tap that turns the pages, which goes before whatever lies below it. */
+    isEdgeTap(at2, hand) {
+      return hand === "finger" && this.look.flow === "pages" && this.zoneOf(at2) !== "middle";
+    }
+    /** Enlarges a page that is one picture or has a fixed layout, or selects the word for a mouse. A link or a highlight takes each click for itself. */
     onDoublePress(at2, hand) {
+      if (!this.enlarging.part && this.isEdgeTap(at2, hand)) return this.onPress(at2, hand);
       const sheet = this.sheetAt(at2);
       const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at2)) || this.markAt(at2);
       const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet);
@@ -3636,9 +3643,9 @@
           this.turn(rightToLeft ? 1 : -1);
           return true;
         case "ArrowDown":
-          return this.flow.nudge(1);
+          return this.nudge(1);
         case "ArrowUp":
-          return this.flow.nudge(-1);
+          return this.nudge(-1);
         case "PageDown":
         case " ":
           this.turn(1);
@@ -3655,6 +3662,10 @@
         default:
           return false;
       }
+    }
+    nudge(step) {
+      this.enlarging.end(true);
+      return this.flow.nudge(step);
     }
     pressForWords(key, isShifted) {
       const { selection } = this;

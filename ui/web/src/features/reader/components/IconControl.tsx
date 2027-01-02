@@ -14,7 +14,6 @@ interface IconControlProps extends ComponentProps<typeof ControlButton> {
   on?: boolean
   /** Puts the button into what opens with it, such as the trigger of a menu. */
   wrap?: (button: ReactNode) => ReactNode
-  /** The icon. */
   children: ReactNode
 }
 
@@ -33,7 +32,7 @@ export function IconControl({
       variant="ghost"
       size={shownWord ? 'sm' : 'icon'}
       aria-label={label}
-      aria-keyshortcuts={shortcut === 'Esc' ? 'Escape' : shortcut}
+      aria-keyshortcuts={shortcut?.replace('Esc', 'Escape').replace('Ctrl', 'Control')}
       data-on={on}
       {...props}
     >

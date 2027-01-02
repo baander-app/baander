@@ -652,16 +652,26 @@ export class BookView implements FlowHost {
       // A press that ends a selection does nothing else.
       if (hadRange) return
     }
-    const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, sheet?.content?.kind ?? 'text').shown)
-    const zone = at.x < edge ? 'left' : at.x > this.size.width - edge ? 'right' : 'middle'
-    const turns = hand === 'finger' && zone !== 'middle' && this.look.flow === 'pages'
-    const found = turns ? null : this.enlargeableAt(at)
+    const found = this.isEdgeTap(at, hand) ? null : this.enlargeableAt(at)
     if (found) return this.enlarging.show(found.part, found.box, found.zoom)
-    this.tell({ type: 'tap', zone, hand })
+    this.tell({ type: 'tap', zone: this.zoneOf(at), hand })
   }
 
-  /** Enlarges a page that is one picture, or selects the word. A link or a highlight takes each click for itself. */
+  private zoneOf(at: Point): 'left' | 'middle' | 'right' {
+    const edge = edgeWidth(this.size.width, pageRoom(this.look, this.size, this.sheetAt(at)?.content?.kind ?? 'text').shown)
+    if (at.x < edge) return 'left'
+
+    return at.x > this.size.width - edge ? 'right' : 'middle'
+  }
+
+  /** A tap that turns the pages, which goes before whatever lies below it. */
+  private isEdgeTap(at: Point, hand: 'mouse' | 'finger'): boolean {
+    return hand === 'finger' && this.look.flow === 'pages' && this.zoneOf(at) !== 'middle'
+  }
+
+  /** Enlarges a page that is one picture or has a fixed layout, or selects the word for a mouse. A link or a highlight takes each click for itself. */
   private onDoublePress(at: Point, hand: 'mouse' | 'finger'): void {
+    if (!this.enlarging.part && this.isEdgeTap(at, hand)) return this.onPress(at, hand)
     const sheet = this.sheetAt(at)
     const isTaken = sheet?.content?.linkAt(this.onSheetAt(sheet, at)) || this.markAt(at)
     const filling = isTaken || this.enlarging.part ? null : this.partOfWhole(sheet)
@@ -772,8 +782,8 @@ export class BookView implements FlowHost {
     switch (key) {
       case 'ArrowRight': this.turn(rightToLeft ? -1 : 1); return true
       case 'ArrowLeft': this.turn(rightToLeft ? 1 : -1); return true
-      case 'ArrowDown': return this.flow.nudge(1)
-      case 'ArrowUp': return this.flow.nudge(-1)
+      case 'ArrowDown': return this.nudge(1)
+      case 'ArrowUp': return this.nudge(-1)
       case 'PageDown':
       case ' ': this.turn(1); return true
       case 'PageUp': this.turn(-1); return true
@@ -781,6 +791,12 @@ export class BookView implements FlowHost {
       case 'End': this.go('end', 'jump'); return true
       default: return false
     }
+  }
+
+  private nudge(step: 1 | -1): boolean {
+    this.enlarging.end(true)
+
+    return this.flow!.nudge(step)
   }
 
   private pressForWords(key: string, isShifted: boolean): boolean {

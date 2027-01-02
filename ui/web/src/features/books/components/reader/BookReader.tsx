@@ -30,7 +30,7 @@ import { useSize } from '@/features/reader/hooks/use-size'
 import { useSpoken } from '@/features/reader/hooks/use-spoken'
 import { useTimeInSight } from '@/features/reader/hooks/use-time-in-sight'
 import { copyWords } from '@/features/reader/lib/copy-text'
-import { ribbonPlace, type Area } from '@/features/reader/lib/geometry'
+import type { Area } from '@/features/reader/lib/geometry'
 import { markRefusal, NOT_HIGHLIGHTED, NOTE_BUTTON, noteLabel } from '@/features/reader/lib/mark-notices'
 import type { HighlightColor } from '@/features/reader/lib/marks'
 import { searchable } from '@/features/reader/lib/search-words'
@@ -44,6 +44,7 @@ import { useBookMarkActions } from '../../hooks/use-book-marks'
 import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '../../lib/book-marks'
 import { isPlaceToRead, isReadAt } from '../../lib/book-end'
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
+import { pagesInSight } from '../../lib/book-pages'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
 import { holds, isBehind, NOTHING_SEEN, readingState, type Sight } from '../../lib/reading-state'
 import { placeOfFind } from '../../lib/book-finds'
@@ -194,7 +195,7 @@ export function BookReader({
   const order = useMemo(() => orderOf(book), [book])
   const { look, chooseLook } = useBookLook()
   const [{ sight, moves, jumps, findRun, isLooking, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
-  const { hidden, near, wake, hide, onControlFocus, pointer } = useRestingControls()
+  const { hidden, near, wake, hide, toggle, onControlFocus, pointer } = useRestingControls()
   const [selected, setSelected] = useState<Selected | null>(null)
   const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
   const [note, setNote] = useState<BookNote | null>(null)
@@ -208,12 +209,11 @@ export function BookReader({
   const marks = useBookMarks(bookId)
   const actions = useBookMarkActions(bookId, { revision: book.revision, onChanged })
   const found = useBookFinds(bookId, searched)
-  const nextInSight = sight ? found.finds.findIndex(find => !isBehind(sight.start, placeOfFind(find))) : 0
   const steps = useFindSteps({
     query: searched,
     count: found.finds.length,
     isStepping: findRun !== null,
-    nextInSight: nextInSight === -1 ? found.finds.length : nextInSight,
+    nextInSight: sight ? found.finds.findIndex(find => !isBehind(sight.start, placeOfFind(find))) : 0,
     onGo: index => {
       read({ type: 'goToFind' })
       go(placeOfFind(found.finds[index]))
@@ -248,11 +248,13 @@ export function BookReader({
   })
 
   const isPlaceLost = useBookPosition({ book, stoodAt, onChanged })
+  useEffect(() => read({ type: 'endFinds' }), [searched])
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (hasTurned) turned() }, [hasTurned])
-  const mayStay = isLooking && sight !== null && isPlaceToRead(book, sight) && !(panel.tab !== null && coversPages)
+  const mayStay = isLooking && enlarged === null && sight !== null && isPlaceToRead(book, sight) && !(panel.tab !== null && coversPages)
   useTimeInSight(mayStay ? moves : null, () => read({ type: 'stay' }))
-  const isAtEnd = sight?.share.end === 1
+  // What only a link leads to has no place in the order of reading, and leads on with a turn.
+  const isAtEnd = sight?.share.end === 1 && book.sections[sight.end.section - 1]?.linear === true
   const hasBeenRead = sight !== null && isReadAt(book, sight.end)
   const next = useNextBook(book, hasBeenRead)
   useEffect(() => { if (isAtEnd || hasBeenRead) wake() }, [isAtEnd, hasBeenRead, wake])
@@ -260,21 +262,10 @@ export function BookReader({
   useEffect(() => focusPages(), [focusPages])
 
   const isShown = (place: BookPlace) => sight?.pages.some(page => holds(page, place)) ?? false
-  /** The pages in sight with their bookmarks. Of two, the button and the key concern the one that a jump led to, or the first. */
-  const pages = (sight?.pages ?? []).map(page => {
-    // Its outer corner is the left one, also where the last page of a chapter stands beside an empty one.
-    const isLeft = page.box.left + page.box.width / 2 < stageSize.width / 2 - 1
-    const isOn = ({ section, start }: BookMark) => holds(page, { section, character: start })
-
-    return {
-      start: page.start,
-      isOn,
-      isLeft,
-      isHeld: sight !== null && holds(page, sight.held),
-      ribbonAt: ribbonPlace(page.box, isLeft),
-      bookmarks: marks.marks.filter(mark => mark.kind === 'bookmark' && isOn(mark)),
-    }
-  })
+  const isOfferOver = offered !== null && !isShown({ section: offered.section, character: offered.start })
+  if (isOfferOver) setOffered(null)
+  const pages = sight ? pagesInSight(sight, marks.marks, stageSize.width) : []
+  /** Of two pages the button and the key concern the one that a jump led to, or the first. */
   const barPage = pages.find(({ isHeld }) => isHeld) ?? pages.at(0)
   const findsInSight = found.finds.filter(({ section, words }) => (
     words.some(([character]) => isShown({ section, character }))
@@ -307,8 +298,7 @@ export function BookReader({
     const isOnward = (zone === 'right') !== rightToLeft
     const hasPageThere = isOnward ? !isAtEnd : sight !== null && sight.share.start > 0
     if (zone === 'middle' || look.pages === 'scroll' || !hasPageThere) {
-      if (hidden) wake()
-      else hide()
+      toggle()
       return
     }
     send({ type: 'turn', by: isOnward ? 1 : -1 })
@@ -354,7 +344,10 @@ export function BookReader({
         return onLink(event)
       case 'enlarged':
         setEnlarged(event.part)
-        if (event.part) speak(`The ${event.part} is enlarged`)
+        if (!event.part) return
+        setPressed(null)
+        setNote(null)
+        speak(`The ${event.part} is enlarged`)
         return
       case 'section': return lost.hear(event)
     }
@@ -376,14 +369,12 @@ export function BookReader({
 
   const chooseInPanel = (place: BookPlace, byPointer: boolean) => {
     go(place)
-    if (coversPages) panel.close()
-    else if (byPointer) focusPages()
+    panel.leadToPages(byPointer)
   }
 
   const chooseFind = (index: number, byPointer: boolean) => {
     steps.choose(index)
-    if (coversPages) panel.close()
-    else if (byPointer) focusPages()
+    panel.leadToPages(byPointer)
   }
   const strip = found.finds.length > 0 && (
     <FindStrip
@@ -575,7 +566,7 @@ export function BookReader({
             near={enlarged ? null : near}
             onTurn={by => send({ type: 'turn', by })}
           />
-          {isPlaceLost && <PlaceNotSaved />}
+          <PlaceNotSaved isLost={isPlaceLost} />
           <BottomBar ref={lowerBar}>
             {sight && shown && (
               <BookPlaceBar
@@ -659,7 +650,7 @@ export function BookReader({
           onChooseFind={chooseFind}
           onNextFind={found.finds.length === 0 ? null : () => {
             steps.step(1)
-            if (coversPages) panel.close()
+            panel.leadToPages(false)
           }}
           onWriteNote={mark => setNoted({ kind: 'mark', mark })}
           onRemoveMark={mark => actions.remove([mark])}
@@ -676,14 +667,10 @@ export function BookReader({
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={text => saveNote(noted, text)}
           onClose={() => setNoted(null)}
-          restoreFocus={() => {
-            const markId = noted.kind === 'mark' ? noted.mark.publicId : null
-            const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark="${markId}"]`)
-            const opener = entry ?? barButtons.current?.querySelector<HTMLElement>(NOTE_BUTTON)
-            if (opener) opener.focus()
-            else if (panel.tab) panel.focus()
-            else focusPages()
-          }}
+          restoreFocus={() => panel.focusBehindNote(
+            noted.kind === 'mark' ? noted.mark.publicId : undefined,
+            barButtons.current?.querySelector(NOTE_BUTTON),
+          )}
         />
       )}
       {outside && <OutsideLinkDialog address={outside} onClose={() => setOutside(null)} restoreFocus={focusPages} />}

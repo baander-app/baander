@@ -17,7 +17,6 @@ export interface Selected {
   readonly cursor: { readonly start: number; readonly end: number } | null
 }
 
-/** Lies on the words of the chosen find, whose line is thicker than that of the others, too. */
 const CHOSEN_FIND_OPACITY = 0.28
 
 function layer(styles: Partial<CSSStyleDeclaration> = {}): HTMLDivElement {

@@ -14,7 +14,6 @@ const Sign = styled.div`
 `
 
 interface BookRibbonsProps {
-  /** Where they hang. */
   places: readonly Point[]
 }
 

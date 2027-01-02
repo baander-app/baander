@@ -14,7 +14,7 @@ export interface PageStrip {
   readonly tops: readonly number[]
 }
 
-/** The strips of the open issue. A stage has one width, and another one while a hand enlarges the pages. */
+/** The last strip of an issue. Its width changes only while the stage does or a hand enlarges the pages. */
 const known = new WeakMap<PageSizes, PageStrip>()
 
 /**

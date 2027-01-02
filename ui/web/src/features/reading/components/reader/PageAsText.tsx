@@ -1,13 +1,10 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, type MouseEvent, type Ref, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react'
 import styled from 'styled-components'
-import { useBookLook } from '@/features/books/stores/book-look-store'
+import { textSizeInPx, useBookLook } from '@/features/books/stores/book-look-store'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
 import type { PageWords } from '../../services/use-reader-queries'
 import { passageText, type PageText } from './word-selection'
-
-/** What 100 % is, in px, as in a book. */
-const ORDINARY_SIZE = 18
 
 /** Over the pages and below the bars, on the paper that the reader says in `data-paper`. */
 const Sheet = styled.div`
@@ -61,11 +58,13 @@ const paragraphsOf = (text: PageText) => text.words.length === 0
   : passageText(text, { first: 0, last: text.words.length - 1 }).split('\n')
 
 interface PageAsTextProps {
-  ref: RefObject<HTMLDivElement | null> & Ref<HTMLDivElement>
+  ref: RefObject<HTMLDivElement | null>
   pages: readonly number[]
   words: ReadonlyMap<number, PageWords>
   /** The direction of the last turn. */
   forward: boolean
+  /** Whether a turn led to the pages, and no jump. */
+  byTurn: boolean
   hasPrevious: boolean
   hasNext: boolean
   onTurn: (step: 1 | -1) => void
@@ -73,18 +72,18 @@ interface PageAsTextProps {
 }
 
 /** The words of the shown pages as paragraphs that flow into the window, for small print on a small screen. */
-export function PageAsText({ ref, pages, words, forward, hasPrevious, hasNext, onTurn, onTap }: PageAsTextProps) {
+export function PageAsText({ ref, pages, words, forward, byTurn, hasPrevious, hasNext, onTurn, onTap }: PageAsTextProps) {
   const { look: { size } } = useBookLook()
   const [first] = pages
-  const openedAt = useRef(first)
+  const openedAt = useRef<number | null>(first)
   const shown = pages.map(page => ({ page, known: words.get(page) }))
   const isEmpty = shown.every(({ known }) => known?.text?.words.length === 0)
 
   useLayoutEffect(() => { if (ref.current) ref.current.scrollTop = 0 }, [ref, first])
   // Pages without words, such as advertisements, are passed over at a turn. The one that was opened stays.
   const passOver = useEffectEvent(() => {
-    if (first === openedAt.current) return
-    openedAt.current = NaN
+    if (first === openedAt.current || !byTurn) return
+    openedAt.current = null
     if (forward ? hasNext : hasPrevious) onTurn(forward ? 1 : -1)
   })
   useEffect(() => { if (isEmpty) passOver() }, [isEmpty, first])
@@ -96,7 +95,7 @@ export function PageAsText({ ref, pages, words, forward, hasPrevious, hasNext, o
 
   return (
     <Sheet ref={ref} data-page-text="" onClick={tap}>
-      <Text style={{ fontSize: `${ORDINARY_SIZE * size / 100}px` }}>
+      <Text style={{ fontSize: textSizeInPx(size) }}>
         {shown.flatMap(({ page, known }) => [
           <PageName key={page}>Page {page}</PageName>,
           ...known?.text

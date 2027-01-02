@@ -102,6 +102,25 @@ describe('reading a page as text', () => {
     expect(announced()).toHaveTextContent('Page 4 of 12')
   })
 
+  it('stays on a page without words that a jump led to, since a turn would call the next one read', async () => {
+    reader.words.set(11, [])
+    await openWords()
+    await switchText()
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Page number' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Page number' }), '11{Enter}')
+    expect(await screen.findByText('This page has no words.')).toBeInTheDocument()
+    await act(async () => { await Promise.resolve() })
+    expect(announced()).toHaveTextContent('Page 11 of 12')
+  })
+
+  it('ends a selection, whose bar belongs to the page', async () => {
+    await openWords()
+    drag(OPENS, HARBOUR)
+    expect(screen.getByRole('toolbar', { name: 'Selected words' })).toBeVisible()
+    await switchText()
+    expect(screen.queryByRole('toolbar', { name: 'Selected words' })).toBeNull()
+  })
+
   it('is not offered for a comic', async () => {
     await openIssue({ kind: 'comic' })
     await userEvent.click(screen.getByRole('button', { name: 'View' }))

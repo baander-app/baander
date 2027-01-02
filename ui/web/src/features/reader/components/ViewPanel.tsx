@@ -7,9 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/shared/components/ui/sheet'
 import { Switch } from '@/shared/components/ui/switch'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
-import { textRole } from '@/shared/theme'
 import { COVERS_APP } from '../lib/thresholds'
 import { IconControl } from './IconControl'
+import { PanelHeading } from './panel-heading'
 
 const groups = css`
   gap: var(--space-md);
@@ -40,13 +40,6 @@ const SheetHead = styled(SheetHeader)`
 const Group = styled.div`
   display: grid;
   gap: var(--space-sm);
-`
-
-const Heading = styled.h3`
-  ${textRole('body-sm')}
-  margin: 0;
-  color: var(--color-muted-foreground);
-  font-weight: 600;
 `
 
 const row = css`
@@ -109,7 +102,7 @@ export function Options<T extends string>({ label, value, choices, onChoose, sam
 
   return (
     <Group>
-      <Heading id={headingId}>{label}</Heading>
+      <PanelHeading id={headingId}>{label}</PanelHeading>
       <OptionRow aria-labelledby={headingId} value={value ?? ''} onValueChange={chosen => onChoose(chosen as T)}>
         {choices.map(choice => (
           <RadioGroup.Item key={choice.value} value={choice.value} asChild>
@@ -136,7 +129,7 @@ export function Steps({ label, steps }: { label: string; steps: readonly Step[] 
 
   return (
     <Group role="group" aria-labelledby={headingId}>
-      <Heading id={headingId}>{label}</Heading>
+      <PanelHeading id={headingId}>{label}</PanelHeading>
       <ButtonRow>
         {steps.map(({ name, disabled, press }) => (
           <Choice key={name} variant="secondary" disabled={disabled} onClick={press}>{name}</Choice>

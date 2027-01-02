@@ -70,7 +70,6 @@ interface HighlightBarProps {
   onCopy: () => void
   onColor: (color: HighlightColor) => void
   onNote: () => void
-  /** Looks for the words elsewhere in what is open. */
   search: { label: string; run: () => void }
   /** Given for a highlight. */
   onRemove?: () => void

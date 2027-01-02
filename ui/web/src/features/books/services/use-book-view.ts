@@ -11,10 +11,7 @@ import type { BookDetail, BookFind, BookMark } from '../api/types'
 import { isBookHighlight } from '../lib/book-marks'
 import { numberedSections } from '../lib/book-order'
 import { simpleType } from '../lib/simple-type'
-import type { BookLook } from '../stores/book-look-store'
-
-/** What 100 % is where the publisher keeps the browser's size, in CSS pixels. */
-const ORDINARY_SIZE = 18
+import { textSizeInPx, type BookLook } from '../stores/book-look-store'
 
 function engineLook(
   { pages, size, margins, lines, simple, typeface, paper }: Omit<BookLook, 'list'>,
@@ -24,7 +21,7 @@ function engineLook(
   return {
     flow: pages === 'scroll' ? 'scroll' : 'pages',
     pages: pages === 'scroll' ? 'fitting' : pages,
-    size: ORDINARY_SIZE * size / 100,
+    size: textSizeInPx(size),
     margins,
     lines,
     paper,

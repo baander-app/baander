@@ -44,7 +44,6 @@ export class PointerWay {
     return true
   }
 
-  /** The pointer has left the pages. */
   leave(): void {
     this.last = null
     this.steps = []

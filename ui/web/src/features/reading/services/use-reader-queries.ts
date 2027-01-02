@@ -86,7 +86,7 @@ export function usePageWords(issueId: string, page: number | null, query: string
     queryFn: ({ signal }) => fetchPageWords(issueId, page!, query, signal),
     enabled: page !== null,
     ...UNTIL_THERE_ARE_WORDS,
-    placeholderData: () => client
+    placeholderData: page === null ? undefined : () => client
       .getQueriesData<PageWord[]>({ queryKey: ['reading-page-words', issueId, page] })
       .find(([, words]) => words?.length)?.[1]
       ?.map(word => ({ ...word, match: null })),

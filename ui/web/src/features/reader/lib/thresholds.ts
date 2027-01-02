@@ -13,7 +13,7 @@ export const WIDE_READER = 880
 /** Below this width of the pages the upper bar leaves the download and full screen to the panel View, in px. */
 export const TOOLBAR_ROOM = 600
 
-/** Below this width of the pages the lower bar has no room for the way back, and that of a book has two rows, in px. */
+/** Below this width of the pages an issue shows the way back above the lower bar, and the lower bar of a book has two rows, in px. */
 export const ONE_ROW_FROM = 720
 
 /** So many turns after a jump nobody wants to go back any more. */

@@ -295,6 +295,8 @@ test('the admin bell\'s outage entry keeps the muted text colour, outside the we
     await page.setViewportSize({ width: 1280, height: 800 })
     await login(page, manifest.observer)
     await navigate(page, '/admin')
+    // The page before stays until the code of the admin area is there, and it has a bell of its own.
+    await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
     const restoreDelivery = await interruptDelivery(page)
     try {
       await listOutageEntry(page)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { isReaderPath } from '@/features/reading/lib/reading-routes'
+import { isReaderPath } from '@/features/reader/lib/reader-paths'
 import { pageHeading } from '@/shared/hooks/use-corrections'
 
 /** The card of a list that has to be read from the server first is waited for this long. */

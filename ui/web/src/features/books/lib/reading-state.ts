@@ -7,13 +7,16 @@ export type Sight = Omit<BookEventOf<'place'>, 'type'>
 /** What is reported of a place: the first character in sight, and where the sight ends. */
 export type StoodAt = BookPlace & { end: BookPlace }
 
+/** What was in sight where a jump began, and whether somebody had only looked at it, as after a jump before. */
+export type LeftPlace = Sight & { isLook: boolean }
+
 export interface ReadingState {
   /** Null until the first pages are there. */
   sight: Sight | null
   /** How often other pages came into sight by a turn or a jump. */
   moves: number
   /** What was in sight where the jumps began, the last one at the end. */
-  jumps: readonly Sight[]
+  jumps: readonly LeftPlace[]
   /** How many turns somebody has read on since the last jump, or heights of the window where the pages scroll. */
   turnsSinceJump: number
   /** What was in sight when the last of these heights was counted. */
@@ -23,8 +26,8 @@ export interface ReadingState {
    * come next are those of a step. All steps together are one jump.
    */
   findRun: { hasWayBack: boolean; isOnItsWay: boolean } | null
-  /** Whether the pages that come next are those before a jump, which is none itself. */
-  isReturning: boolean
+  /** The place before a jump, when the pages that come next are those. That is no jump itself. */
+  returnsTo: LeftPlace | null
   /** Whether a jump or an address led to the pages in sight, and nobody has stayed or read on there yet. */
   isLooking: boolean
   /** Whether the member has read on from where the book opened. */
@@ -39,6 +42,8 @@ export type ReadingAction =
   | { type: 'goBack' }
   /** A step to a find begins. */
   | { type: 'goToFind' }
+  /** Other words are sought, or none any more. */
+  | { type: 'endFinds' }
   /** Somebody has looked at the pages in sight for a while. */
   | { type: 'stay' }
 
@@ -49,7 +54,7 @@ export const NOTHING_SEEN: ReadingState = {
   turnsSinceJump: 0,
   countedAt: null,
   findRun: null,
-  isReturning: false,
+  returnsTo: null,
   isLooking: false,
   hasTurned: false,
   stoodAt: null,
@@ -79,16 +84,17 @@ function hasLeft(sight: Sight, before: Sight | null): boolean {
 
 /**
  * What follows from the pages that are in sight now. A turn, a scroll and a longer stay tell where somebody reads,
- * and so does the way back to where they read before. A look at the last page is no reason to call the book read,
+ * and so does the way back to where they read before, but not to what they had only looked at. A look at the last page is no reason to call the book read,
  * except when the book opens there and has nowhere to turn.
  */
 export function readingState(state: ReadingState, action: ReadingAction): ReadingState {
   if (action.type === 'goBack') {
-    return { ...state, jumps: state.jumps.slice(0, -1), turnsSinceJump: 0, findRun: null, isReturning: true }
+    return { ...state, jumps: state.jumps.slice(0, -1), turnsSinceJump: 0, findRun: null, returnsTo: state.jumps.at(-1) ?? null }
   }
   if (action.type === 'goToFind') {
     return { ...state, findRun: { hasWayBack: state.findRun?.hasWayBack ?? false, isOnItsWay: true } }
   }
+  if (action.type === 'endFinds') return { ...state, findRun: null }
   if (action.type === 'stay') {
     if (!state.sight) return state
 
@@ -101,27 +107,28 @@ export function readingState(state: ReadingState, action: ReadingAction): Readin
   if (by === 'layout') return { ...state, sight }
   const hasRead = by === 'turn' || by === 'scroll'
   const run = state.findRun?.isOnItsWay ? state.findRun : null
-  const hasMoved = by === 'jump' && !state.isReturning && state.sight !== null && !isSamePlace(state.sight.start, start)
+  const hasMoved = by === 'jump' && !state.returnsTo && state.sight !== null && !isSamePlace(state.sight.start, start)
   const isJump = hasMoved && !run?.hasWayBack
   const isWhole = by === 'open' && opensWhereRead && share.end === 1
-  const isBack = by === 'jump' && state.isReturning
+  const back = by === 'jump' ? state.returnsTo : null
   const isTurn = by === 'turn' || (by === 'scroll' && hasLeft(sight, state.countedAt))
   const turnsSinceJump = isJump ? 0 : state.turnsSinceJump + (isTurn ? 1 : 0)
   const jumpsKept = turnsSinceJump < FORGETS_JUMPS_AFTER ? state.jumps : []
-  const isLooking = isJump || (by === 'open' && !opensWhereRead) || (state.isLooking && !hasRead && !isBack)
+  // Each find is a look of its own, also those that share one way back.
+  const isLooking = hasMoved || (by === 'open' && !opensWhereRead) || (back ? back.isLook : state.isLooking && !hasRead)
 
   return {
     sight,
     moves: by === 'scroll' ? state.moves : state.moves + 1,
-    jumps: isJump ? [...jumpsKept, state.sight!] : jumpsKept,
+    jumps: isJump ? [...jumpsKept, { ...state.sight!, isLook: state.isLooking }] : jumpsKept,
     turnsSinceJump,
     countedAt: by === 'scroll' && !isTurn ? state.countedAt : sight,
     findRun: run
       ? { hasWayBack: run.hasWayBack || isJump, isOnItsWay: false }
       : by === 'scroll' && !isTurn ? state.findRun : null,
-    isReturning: false,
+    returnsTo: null,
     isLooking,
     hasTurned: state.hasTurned || hasRead,
-    stoodAt: hasRead || isWhole || (isBack && state.stoodAt) ? standing(sight) : state.stoodAt,
+    stoodAt: hasRead || isWhole || (back && !back.isLook && state.stoodAt) ? standing(sight) : state.stoodAt,
   }
 }

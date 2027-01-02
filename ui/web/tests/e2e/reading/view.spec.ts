@@ -97,7 +97,8 @@ test('says that the place could not be saved after three turns, and no more once
   await openIssue(page, { pageCount: 40, readPage: 2 })
   const isRefused = { now: true }
   await page.route('**/position', route => isRefused.now ? route.abort() : route.fallback())
-  const line = page.getByText('Your place could not be saved yet.')
+  const line = page.locator('p', { hasText: 'Your place could not be saved yet.' })
+  const spoken = page.getByRole('status').filter({ hasText: 'Your place could not be saved yet.' })
   for (let turn = 0; turn < 3; turn++) {
     await expect(line).toHaveCount(0)
     const sent = page.waitForEvent('requestfailed', request => request.url().endsWith('/position'))
@@ -105,9 +106,11 @@ test('says that the place could not be saved after three turns, and no more once
     await sent
   }
   await expect(line).toBeAttached()
+  await expect(spoken).toHaveCount(1)
   isRefused.now = false
   await page.keyboard.press('ArrowRight')
   await expect(line).toHaveCount(0)
+  await expect(spoken).toHaveCount(0)
 })
 
 test.describe('by touch', () => {

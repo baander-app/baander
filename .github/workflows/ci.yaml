@@ -3400,15 +3400,34 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # The readers in Chromium, Firefox and WebKit, each on a runner of its own.
+                # The readers of the web app have a runner for each browser, and the book view has one for all three.
                 include:
                     -   suite: magazines
+                        browsers: chromium
                         directory: ui/web
-                        command: yarn test:reading
+                        command: yarn test:reading --project=chromium
+                    -   suite: magazines
+                        browsers: firefox
+                        directory: ui/web
+                        command: yarn test:reading --project=firefox
+                    -   suite: magazines
+                        browsers: webkit
+                        directory: ui/web
+                        command: yarn test:reading --project=webkit
                     -   suite: books
+                        browsers: chromium
                         directory: ui/web
-                        command: yarn test:books
+                        command: yarn test:books --project=chromium
+                    -   suite: books
+                        browsers: firefox
+                        directory: ui/web
+                        command: yarn test:books --project=firefox
+                    -   suite: books
+                        browsers: webkit
+                        directory: ui/web
+                        command: yarn test:books --project=webkit
                     -   suite: book-view
+                        browsers: chromium firefox webkit
                         directory: ui/book-view
                         command: yarn test:browser
         container:
@@ -3460,8 +3479,8 @@ jobs:
                     done
             -   name: Install browser test runtime
                 working-directory: ${{ matrix.directory }}
-                run: yarn exec playwright install --with-deps chromium firefox webkit
-            -   name: The reader in Chromium, Firefox and WebKit
+                run: yarn exec playwright install --with-deps ${{ matrix.browsers }}
+            -   name: The reader in its browsers
                 working-directory: ${{ matrix.directory }}
                 run: ${{ matrix.command }}
 

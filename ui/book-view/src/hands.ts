@@ -31,7 +31,6 @@ type Gesture =
   | { readonly kind: 'press'; readonly start: Point; readonly hand: 'mouse' | 'finger' }
   | { readonly kind: 'swipe'; readonly start: Point; readonly trail: readonly Moment[] }
   | { readonly kind: 'select' }
-  /** Moves what is enlarged. */
   | { readonly kind: 'pan'; readonly last: Point }
   /** Two fingers, with their distance and their middle when the second one came down. */
   | { readonly kind: 'pinch'; readonly others: ReadonlyMap<number, Point>; readonly distance: number; readonly middle: Point }
@@ -119,7 +118,6 @@ export class Hands {
     if (event.button !== 0) return
     const at = this.pointOf(event)
     const hand = event.pointerType === 'mouse' ? 'mouse' : 'finger'
-    // A second finger ends what the first one began.
     if (this.pointer !== null) return this.addFinger(event.pointerId, at)
     this.pointer = event.pointerId
     this.at = at
@@ -210,7 +208,6 @@ export class Hands {
 
   private up(event: PointerEvent, isDone: boolean): void {
     if (this.gesture.kind === 'pinch' && this.gesture.others.has(event.pointerId)) {
-      // The finger that stays does nothing more.
       this.gesture = { kind: 'none' }
       return this.tasks.endPinch()
     }
@@ -283,7 +280,8 @@ export class Hands {
     if (!this.tasks.beginPinch(at)) return
     event.preventDefault()
     this.tasks.pinch(2 ** (-event.deltaY / WHEEL_DOUBLES), at, at)
-    this.tasks.endPinch()
+    // A touchpad reports many small steps, and the first ones would end at once what they begin.
+    if (event.deltaY > 0) this.tasks.endPinch()
   }
 
   dispose(): void {

@@ -22,7 +22,6 @@ const Count = styled.span`
 interface FindStripProps extends Pick<FindSteps, 'hasPrevious' | 'hasNext' | 'step'> {
   /** Where the search stands, such as "3 of 48". */
   text: string
-  /** Takes the finds from the pages. */
   onEnd: () => void
 }
 

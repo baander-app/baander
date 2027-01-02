@@ -54,7 +54,11 @@ const Page = styled.div`
 /** Over the whole page, so that the ribbon stays in sight as long as the page does. */
 const Hanging = styled.div`
   position: absolute;
-  inset: 0 ${SIGN_INSET}px 0 auto;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-right: ${SIGN_INSET}px;
   pointer-events: none;
 `
 
@@ -62,6 +66,7 @@ const Hanging = styled.div`
 const Sign = styled.div`
   position: sticky;
   top: var(--upper-bar);
+  right: ${SIGN_INSET}px;
   [data-rested] & { top: 0; }
 `
 

@@ -3,6 +3,7 @@ import {
   box,
   leaveFixture,
   openBook,
+  pages,
   press,
   reachFixture,
   reader,
@@ -75,6 +76,8 @@ test('keeps a bookmark in sight that was set beside the open contents', async ({
   for (let turn = 0; turn < 2; turn++) await page.keyboard.press('ArrowRight')
   await page.keyboard.press('o')
   await expect(page.getByRole('complementary')).toBeVisible()
+  // The pages have to be narrower before the key counts.
+  await expect.poll(async () => (await box(pages(page))).width).toBeLessThan(880)
   await page.keyboard.press('b')
   await expect.poll(() => server.marks).toHaveLength(1)
 

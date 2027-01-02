@@ -4,6 +4,8 @@ import {
   chooseDirection,
   chooseFit,
   chooseLayout,
+  dragPage,
+  endFindRun,
   goBack,
   goToFind,
   goToPage,
@@ -30,6 +32,7 @@ import {
   spreadsAround,
   swipePage,
   turnPage,
+  stayHere,
   zoomBy,
   zoomInOrOut,
   zoomTo,
@@ -37,7 +40,8 @@ import {
   type ReaderKey,
   type ReaderState,
 } from '../reader-state'
-import type { PageLayout, PageSizes } from '../page-spreads'
+import type { PageLayout } from '@/features/reader/lib/page-layouts'
+import type { PageSizes } from '../page-spreads'
 import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH } from '@/features/reader/lib/thresholds'
 
 const PHONE = { width: 390, height: 700 }
@@ -181,8 +185,15 @@ describe('the way back after a jump', () => {
     expect(after(found, goBack()).page).toBe(12)
 
     // Who reads on in between has another place to go back to.
+    // Who stays at a find reads there, and the next one is a look again.
+    const stayed = after(found, stayHere())
+    expect(stayed.turned).toBe(true)
+    expect(after(stayed, goToFind(80)).turned).toBe(false)
+
     const readOn = after(found, turnPage(1), goToFind(80))
     expect(readOn.jumps.map(({ page }) => page)).toEqual([12, 61])
+    // Another search has a way back of its own.
+    expect(after(found, endFindRun(), goToFind(80)).jumps.map(({ page }) => page)).toEqual([12, 60])
     // A find on the page in sight leaves no way back, and the next one does.
     const atHome = after(reader(PHONE, 12, 100), goToFind(12))
     expect(atHome.jumps).toEqual([])
@@ -228,6 +239,21 @@ describe('the place that is remembered', () => {
 
   it('does not come about by going back alone', () => {
     expect(after(reader(PHONE, 12, 100), goToPage(60), goBack()).turned).toBe(false)
+  })
+
+  it('is none that was only looked at, also on the way back to it', () => {
+    const lookedAtEnd = after(reader(PHONE, 12, 100), pressKey('End'), goToPage(50), turnPage(1))
+    expect(goBack()(lookedAtEnd)).toMatchObject({ page: 100, turned: false, isLook: true })
+    // From there the way leads on to where somebody read.
+    expect(after(lookedAtEnd, goBack(), goBack())).toMatchObject({ page: 12, isLook: false })
+    const asked = resizeStage(PHONE)(openReader({ pageCount: 100, pageSizes: lookedAtEnd.pageSizes, page: 100, isLook: true }))
+    expect(after(asked, goToPage(50), turnPage(1), goBack())).toMatchObject({ page: 100, turned: false, isLook: true })
+  })
+
+  it('is the page before a search again, when somebody has stayed at a find in between', () => {
+    const found = after(reader(PHONE, 12, 100), goToFind(40), stayHere(), goToFind(100))
+    expect(found).toMatchObject({ page: 100, turned: false, isLook: true })
+    expect(goBack()(found)).toMatchObject({ page: 12, turned: true, isLook: false })
   })
 
   it('is kept when the other page of the pair is chosen', () => {
@@ -656,6 +682,28 @@ describe('pages that follow each other', () => {
   it('keep what stands at the upper edge when the stage gets another width', () => {
     const wider = after(strip(), scrollTo(topOf(12) + 250), resizeStage({ width: 780, height: 800 }))
     expect(placePage(wider, [12], 0, 12).top).toBeCloseTo(-500, 0)
+  })
+
+  it('follow a mouse that drags them, which counts as reading, and have a find after that as a look', () => {
+    const dragged = after(strip(), dragPage({ x: 0, y: -300 }))
+    expect(dragged.scroll).toMatchObject({ top: topOf(12) + 300, isOrdered: true })
+    expect(dragged).toMatchObject({ turned: true, isLook: false })
+    const searched = after(strip(), goToFind(40), scrollTo(topOf(40) + 60), goToFind(100))
+    expect(searched).toMatchObject({ turned: false, isLook: true })
+  })
+
+  it('go to the beginning of the page that is the shown one already', () => {
+    const inside = after(strip(1), scrollTo(90))
+    expect(inside.page).toBe(1)
+    expect(after(inside, pressKey('Home')).scroll).toMatchObject({ top: 0, isOrdered: true })
+  })
+
+  it('count the heights from where a zoom, another stage or a find has led', () => {
+    const found = after(strip(), goToFind(40), zoomTo(2, { x: 100, y: 300 }, { x: 100, y: 300 }))
+    expect(found.scroll.countedAt).toBe(found.scroll.top)
+    const readOn = after(found, scrollTo(found.scroll.top + 200))
+    expect(readOn.findRun).not.toBeNull()
+    expect(readOn.turnsSinceJump).toBe(0)
   })
 
   it('have every ribbon at the right, where the page is in sight', () => {

@@ -97,10 +97,19 @@ final class PublicationWorkflowTest extends TestCase
         ], $publisher['needs']);
         self::assertSame(['release', 'sanitize'], $jobs['registry-quality']['strategy']['matrix']['mode']);
         self::assertSame(
-            ['yarn test:reading', 'yarn test:books', 'yarn test:browser'],
-            array_column($jobs['reader-browsers']['strategy']['matrix']['include'], 'command'),
+            [
+                'yarn test:reading --project=chromium' => 'chromium',
+                'yarn test:reading --project=firefox' => 'firefox',
+                'yarn test:reading --project=webkit' => 'webkit',
+                'yarn test:books --project=chromium' => 'chromium',
+                'yarn test:books --project=firefox' => 'firefox',
+                'yarn test:books --project=webkit' => 'webkit',
+                'yarn test:browser' => 'chromium firefox webkit',
+            ],
+            array_column($jobs['reader-browsers']['strategy']['matrix']['include'], 'browsers', 'command'),
         );
-        self::assertSame('${{ matrix.command }}', $this->step($jobs['reader-browsers'], 'The reader in Chromium, Firefox and WebKit')['run']);
+        self::assertSame('yarn exec playwright install --with-deps ${{ matrix.browsers }}', $this->step($jobs['reader-browsers'], 'Install browser test runtime')['run']);
+        self::assertSame('${{ matrix.command }}', $this->step($jobs['reader-browsers'], 'The reader in its browsers')['run']);
         self::assertArrayNotHasKey('continue-on-error', $publisher);
         self::assertArrayNotHasKey('if', $publisher);
 

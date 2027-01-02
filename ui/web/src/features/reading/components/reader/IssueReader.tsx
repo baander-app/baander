@@ -12,7 +12,6 @@ import { ReaderControls } from '@/features/reader/components/ReaderControls'
 import { RibbonControl } from '@/features/reader/components/RibbonControl'
 import { TurnButtons } from '@/features/reader/components/TurnButtons'
 import { BackPlace } from '@/features/reader/components/way-on-styles'
-import { useFindSteps } from '@/features/reader/hooks/use-find-steps'
 import { useFocusByTab } from '@/features/reader/hooks/use-focus-by-tab'
 import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
 import { usePanel } from '@/features/reader/hooks/use-panel'
@@ -32,7 +31,7 @@ import { bookmarkLabel, bookmarkOf, isHighlight, type Passage } from '../../lib/
 import { PAGE_WIDTHS } from '../../services/reader-api'
 import { useIssuePosition } from '../../services/use-issue-position'
 import { usePagePictures } from '../../services/use-page-pictures'
-import { useHasText, useIssueSearch } from '../../services/use-reader-queries'
+import { useHasText } from '../../services/use-reader-queries'
 import { useReaderView, useReadingDirection, type ReaderView } from '../../stores/reader-view-store'
 import { IssuePanel } from './IssuePanel'
 import { IssueToolbar } from './IssueToolbar'
@@ -45,6 +44,7 @@ import {
   chooseDirection,
   chooseFit,
   chooseLayout,
+  endFindRun,
   goBack,
   goToFind,
   goToPage,
@@ -68,6 +68,7 @@ import {
 } from './reader-state'
 import { ScrollStage } from './ScrollStage'
 import { SelectionHandles } from './SelectionHandles'
+import { useIssueFinds } from './use-issue-finds'
 import { useReaderKeys } from './use-reader-keys'
 import { useShownWords } from './use-shown-words'
 import { useSought, type AskedPlace } from './use-sought'
@@ -165,8 +166,9 @@ export function IssueReader({
     layout: view.layout,
     fit: view.fit,
     rightToLeft: direction.rightToLeft,
+    isLook: asked !== null,
   }))
-  const { hidden, near, wake, hide, onControlFocus, pointer } = useRestingControls()
+  const { hidden, near, wake, hide, toggle, onControlFocus, pointer } = useRestingControls()
   const [noted, setNoted] = useState<Noted | null>(null)
   /** Whether the words of the pages are read in their place. */
   const [asText, setAsText] = useState(false)
@@ -219,29 +221,26 @@ export function IssueReader({
   const seek = useSought(asked, { state, change, finds, highlights })
   const stoodAt = readPage(state)
   // A look at the last page is no reason to call the issue read. One that opens there has nowhere to turn.
-  const opensAtEnd = asked === null && state.jumps.length === 0 && stoodAt === pageCount
+  const opensAtEnd = !state.isLook && state.jumps.length === 0 && stoodAt === pageCount
   const isPlaceLost = useIssuePosition(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
-  // The last page in sight would call the issue read.
   const showsEnd = isAtEnd(state)
-  const isLooking = !state.turned && (asked !== null || state.jumps.length > 0) && !showsEnd
+  const isLooking = state.isLook && !showsEnd
   useTimeInSight(isLooking && !(panel.tab !== null && coversPages) ? state.page : null, () => change(stayHere()))
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (state.turned) turned() }, [state.turned])
 
-  const { data: search } = useIssueSearch(issue.publicId, hasText ? searched : '')
-  const pagesWithFinds = search?.pages.map(({ page }) => page).sort((one, other) => one - other) ?? []
-  const nextInSight = pagesWithFinds.findIndex(page => page >= shown[0])
-  const steps = useFindSteps({
-    query: searched,
-    count: pagesWithFinds.length,
+  const { pages: pagesWithFinds, steps, chosenPage } = useIssueFinds({
+    issueId: issue.publicId,
+    query: hasText ? searched : '',
+    firstShown: shown[0],
     isStepping: state.findRun !== null,
-    nextInSight: nextInSight === -1 ? pagesWithFinds.length : nextInSight,
-    onGo: index => {
-      seek({ page: pagesWithFinds[index], markId: null })
-      change(goToFind(pagesWithFinds[index]))
+    onGo: page => {
+      seek({ page, markId: null })
+      change(goToFind(page))
       wake()
     },
   })
+  useEffect(() => change(endFindRun()), [searched])
   const endSearch = () => {
     onSearch('')
     focusPages()
@@ -254,13 +253,11 @@ export function IssueReader({
   const chooseInPanel = (page: number, byPointer: boolean, markId: string | null = null) => {
     seek({ page, markId })
     change(goToPage(page))
-    if (coversPages) panel.close()
-    else if (byPointer) focusPages()
+    panel.leadToPages(byPointer)
   }
   const chooseFind = (page: number, byPointer: boolean) => {
     steps.choose(pagesWithFinds.indexOf(page))
-    if (coversPages) panel.close()
-    else if (byPointer) focusPages()
+    panel.leadToPages(byPointer)
   }
   const choose = (choice: Partial<ReaderView>) => {
     chooseView(choice)
@@ -311,11 +308,12 @@ export function IssueReader({
   }
   const passageOf = (target: Noted) => target.kind === 'words' ? target.passage.text : markOf(target)?.text ?? null
 
-  /** Two pages have their ribbons at their own corners, where each can be set. */
   const ribbons = isStrip || asText || shown.length < 2
     ? []
     : shown.flatMap(page => ({ page, at: placeSign(state, shown, 0, page) }))
-  const offeredAt = offered && shown.includes(offered.page) && marks.isBookmarked(offered.page)
+  const isOfferOver = offered !== null && !shown.includes(offered.page)
+  if (isOfferOver) setOffered(null)
+  const offeredAt = offered && !isOfferOver && marks.isBookmarked(offered.page)
     ? placeSign(state, shown, 0, offered.page)
     : null
 
@@ -323,7 +321,7 @@ export function IssueReader({
     highlights: highlights.filter(mark => mark.page === page),
     chosen: highlight?.publicId ?? null,
     finds: finds.get(page) ?? [],
-    isChosenFind: steps.chosen !== null && pagesWithFinds[steps.chosen] === page,
+    isChosenFind: chosenPage === page,
     selected: marked && selection?.page === page ? marked.lines : [],
     cursor: selection?.by === 'keys' && selection.page === page
       ? selectedText?.words[selection.head]?.box ?? null
@@ -405,7 +403,7 @@ export function IssueReader({
             isBookmarked={marks.isBookmarked}
             hands={hands}
             marksOn={marksOn}
-            onTap={() => { if (hidden) wake(); else hide() }}
+            onTap={toggle}
           />
         </div>
         {asText && (
@@ -414,10 +412,11 @@ export function IssueReader({
             pages={shown}
             words={words}
             forward={state.forward}
+            byTurn={state.turnsSinceJump > 0}
             hasPrevious={before !== undefined}
             hasNext={after !== undefined}
             onTurn={step => change(turnPage(step))}
-            onTap={() => { if (hidden) wake(); else hide() }}
+            onTap={toggle}
           />
         )}
         <Announcement text={name} />
@@ -459,7 +458,10 @@ export function IssueReader({
               onChooseView={choose}
               onChooseDirection={turnRound}
               onShiftPairs={() => change(shiftPairs())}
-              onReadAsText={setAsText}
+              onReadAsText={on => {
+                hands.close()
+                setAsText(on)
+              }}
               onSwitchFull={onSwitchFull && (() => onSwitchFull(!full))}
               onFocusPages={focusPages}
             />
@@ -474,7 +476,6 @@ export function IssueReader({
               onPress={() => marks.toggleBookmark(page)}
             />
           ))}
-          {/* The text has such buttons at its end. */}
           {!asText && (
             <TurnButtons
               rightToLeft={state.rightToLeft}
@@ -496,7 +497,7 @@ export function IssueReader({
             onOpenIssue={onOpenIssue}
             onOpenTitle={onOpenTitle}
           />
-          {isPlaceLost && <PlaceNotSaved />}
+          <PlaceNotSaved isLost={isPlaceLost} />
           <BottomBar>
             {!isNarrow && pageCount > 1 && (
               <BackPlace>
@@ -567,7 +568,7 @@ export function IssueReader({
           onChooseFind={chooseFind}
           onNextFind={pagesWithFinds.length === 0 ? null : () => {
             steps.step(1)
-            if (coversPages) panel.close()
+            panel.leadToPages(false)
           }}
           onChooseMark={(mark, byPointer) => chooseInPanel(mark.page, byPointer, isHighlight(mark) ? mark.publicId : null)}
           onWriteNote={mark => setNoted(
@@ -586,13 +587,7 @@ export function IssueReader({
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={note => saveNote(noted, note)}
           onClose={() => setNoted(null)}
-          restoreFocus={() => {
-            const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark="${markOf(noted)?.publicId}"]`)
-            const opener = entry ?? barButtons.current?.querySelector<HTMLElement>(NOTE_BUTTON)
-            if (opener) opener.focus()
-            else if (panel.tab) panel.focus()
-            else focusPages()
-          }}
+          restoreFocus={() => panel.focusBehindNote(markOf(noted)?.publicId, barButtons.current?.querySelector(NOTE_BUTTON))}
         />
       )}
     </Reader>

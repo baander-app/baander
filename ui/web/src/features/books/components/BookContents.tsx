@@ -74,10 +74,7 @@ interface BookContentsProps {
   onChoose: (chapter: BookChapter, byPointer: boolean) => void
 }
 
-/**
- * The chapters of a book. The list opens with the current one in the middle. One chapter at a time is in the tab
- * order, and the arrow keys lead to the others.
- */
+/** The chapters of a book, as one stop of the Tab key. */
 export function BookContents({ book, current, onChoose }: BookContentsProps) {
   const { chapters, language } = book
   const scroller = useRef<HTMLDivElement>(null)

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import {
   announced,
   box,
+  doubleTap,
   leaveFixture,
   openIssue,
   PHONE,
@@ -363,6 +364,13 @@ test('turns one page for a notch of the wheel, and moves an enlarged page with i
   await page.mouse.wheel(0, 120)
   await expect.poll(async () => (await box(picture(page, 3))).y).toBeLessThan(enlarged.y - 20)
   for (let notch = 0; notch < 12; notch++) await page.mouse.wheel(0, 120)
+  await expect.poll(async () => {
+    const { y, height } = await box(picture(page, 3))
+
+    return Math.round(y + height)
+  }).toBeLessThanOrEqual(PHONE.height)
+  // The last notches may still be on their way.
+  await page.waitForTimeout(300)
   await expect(announced(page)).toHaveText('Page 3 of 12')
 })
 
@@ -384,8 +392,7 @@ test.describe('by touch', () => {
   test('zooms with a double tap, and shows and hides the controls with a tap', async ({ page }) => {
     await openIssue(page, { readPage: 3 })
     const fitted = await restingBox(picture(page, 3))
-    await page.touchscreen.tap(200, 380)
-    await page.touchscreen.tap(200, 380)
+    await doubleTap(page, 200, 380)
     // As far as the column under the finger allows, or 2.5 times where its words are still on their way.
     await expect.poll(async () => (await box(picture(page, 3))).width / fitted.width).toBeGreaterThan(1.5)
     await expect(announced(page)).toHaveText('Page 3 of 12')
@@ -419,8 +426,7 @@ test.describe('by touch', () => {
 
   test('moves an enlarged page with a tap at its edge before it turns', async ({ page }) => {
     await openIssue(page, { readPage: 3 })
-    await page.touchscreen.tap(200, 380)
-    await page.touchscreen.tap(200, 380)
+    await doubleTap(page, 200, 380)
     const enlarged = await restingBox(picture(page, 3))
     await page.touchscreen.tap(370, 420)
     await expect.poll(async () => (await box(picture(page, 3))).x).toBeLessThan(enlarged.x - 50)

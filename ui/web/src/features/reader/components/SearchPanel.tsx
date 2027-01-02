@@ -3,10 +3,11 @@ import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
-import { textRole, touchSize } from '@/shared/theme'
+import { touchSize } from '@/shared/theme'
 import { MAX_QUERY_LENGTH } from '../lib/search-words'
 import { useLastSearches } from '../stores/last-searches-store'
 import { IconControl } from './IconControl'
+import { PanelHeading } from './panel-heading'
 import { FoundPlaces, PlaceButton } from './place-entry'
 
 const Panel = styled.div`
@@ -35,13 +36,6 @@ const Results = styled.div`
   overflow-y: auto;
 `
 
-const Heading = styled.h3`
-  ${textRole('body-sm')}
-  margin: 0;
-  color: var(--color-muted-foreground);
-  font-weight: 600;
-`
-
 const Words = styled.span`
   overflow: hidden;
   text-overflow: ellipsis;
@@ -53,22 +47,32 @@ const Forget = styled(Button)`
   ${touchSize}
 `
 
-function LastSearches({ onSearch }: { onSearch: (words: string) => void }) {
+interface LastSearchesProps {
+  onSearch: (words: string) => void
+  /** The list goes with the press, and the focus has to be elsewhere by then. */
+  onLeave: () => void
+}
+
+function LastSearches({ onSearch, onLeave }: LastSearchesProps) {
   const { searches, forget } = useLastSearches()
 
   if (searches.length === 0) return null
+  const leave = (run: () => void) => () => {
+    onLeave()
+    run()
+  }
 
   return (
     <>
-      <Heading>Last searches</Heading>
+      <PanelHeading>Last searches</PanelHeading>
       <FoundPlaces aria-label="Last searches">
         {searches.map(words => (
           <li key={words}>
-            <PlaceButton variant="ghost" onClick={() => onSearch(words)}><Words>{words}</Words></PlaceButton>
+            <PlaceButton variant="ghost" onClick={leave(() => onSearch(words))}><Words>{words}</Words></PlaceButton>
           </li>
         ))}
       </FoundPlaces>
-      <Forget variant="ghost" size="sm" onClick={forget}>Forget these searches</Forget>
+      <Forget variant="ghost" size="sm" onClick={leave(forget)}>Forget these searches</Forget>
     </>
   )
 }
@@ -126,7 +130,7 @@ export function SearchPanel({ label, field, query, isOffered = true, onSearch, o
         </Form>
       )}
       <Results>
-        {isOffered && query === '' && <LastSearches onSearch={onSearch} />}
+        {isOffered && query === '' && <LastSearches onSearch={onSearch} onLeave={() => input.current?.focus()} />}
         {children}
       </Results>
     </Panel>

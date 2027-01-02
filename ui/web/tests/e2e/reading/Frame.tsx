@@ -5,7 +5,7 @@ import { useFocusBehindReader } from '@/features/layout/hooks/use-focus-behind-r
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
 import { usePlayerStore } from '@/features/player/stores/player-store'
-import { isReaderPath } from '@/features/reading/lib/reading-routes'
+import { isReaderPath } from '@/features/reader/lib/reader-paths'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
 

@@ -3,6 +3,7 @@ import type { Point } from '@/features/reader/lib/geometry'
 import { WheelTurns } from '../../../../../../book-view/src/index.ts'
 import {
   canMove,
+  dragPage,
   fitColumn,
   isScrolled,
   movePage,
@@ -213,7 +214,7 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
       const zoom = current.begun.view.zoom * distance(first, second) / current.spread
       change(zoomTo(zoom, current.start, middle(first, second), current.begun))
     } else if (current.kind === 'move') {
-      change(movePage({ x: at.x - current.last.x, y: at.y - current.last.y }))
+      change(dragPage({ x: at.x - current.last.x, y: at.y - current.last.y }))
       gesture.current = { kind: 'move', last: at }
     } else if (current.kind === 'swipe') {
       const time = event.timeStamp

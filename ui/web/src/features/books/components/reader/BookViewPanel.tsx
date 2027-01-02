@@ -1,14 +1,8 @@
 import { paperSample } from '@/features/reader/components/PaperSample'
 import { OnOff, Options, Steps, ViewPanel, type PanelEntry } from '@/features/reader/components/ViewPanel'
+import { PAGE_LAYOUTS } from '@/features/reader/lib/page-layouts'
 import { PAPERS } from '@/features/reader/lib/paper'
 import { DEFAULT_LOOK, nextSize, type BookLook } from '../../stores/book-look-store'
-
-const PAGES: { value: BookLook['pages']; name: string }[] = [
-  { value: 'fitting', name: 'Two where they fit' },
-  { value: 'one', name: 'One page' },
-  { value: 'two', name: 'Two pages' },
-  { value: 'scroll', name: 'Scroll' },
-]
 
 const MARGINS: { value: BookLook['margins']; name: string }[] = [
   { value: 'narrow', name: 'Narrow' },
@@ -32,10 +26,8 @@ interface BookViewPanelProps {
   look: BookLook
   /** Whether the publisher laid out every page, which leaves nothing to choose about the text. */
   isFixed: boolean
-  /** What the upper bar has no room for. */
   entries: readonly PanelEntry[]
   onChoose: (choice: Partial<BookLook>) => void
-  /** Gives the focus to the pages after a panel that a pointer opened. */
   onDone: () => void
 }
 
@@ -49,7 +41,7 @@ export function BookViewPanel({ look, isFixed, entries, onChoose, onDone }: Book
 
   return (
     <ViewPanel entries={entries} onDone={onDone}>
-      <Options label="Pages" value={look.pages} choices={PAGES} onChoose={pages => onChoose({ pages })} />
+      <Options label="Pages" value={look.pages} choices={PAGE_LAYOUTS} onChoose={pages => onChoose({ pages })} />
       {!isFixed && (
         <>
           <Steps

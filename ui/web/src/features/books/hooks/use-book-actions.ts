@@ -10,7 +10,7 @@ export interface BookAction {
   disabled?: boolean
 }
 
-/** "Read" alone stands beside a finished book as what it is. */
+/** What a button says that opens a book. */
 export function readLabel(book: Pick<Book, 'reading'>): string {
   if (isBeingRead(book.reading)) return 'Continue'
 

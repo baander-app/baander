@@ -107,6 +107,9 @@ describe('a bookmark', () => {
     expect(offer).toHaveFocus()
     press('ArrowRight')
     expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
+    press('ArrowLeft')
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
   })
 
   it('takes a note at its ribbon, and comes back with it after a removal', async () => {

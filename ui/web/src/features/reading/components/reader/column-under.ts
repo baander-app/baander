@@ -39,9 +39,9 @@ function isWithin([left, , right]: Box, column: Pick<Column, 'left' | 'right'>):
 export function columnUnder(text: PageText, point: Point): Column | null {
   const word = wordAt(text, point, REACH)
   if (word === null) return null
-  const { block, line: number } = text.words[word]
+  const { block } = text.words[word]
   const own = around(text.words.filter(other => other.block === block).map(({ box }) => box))
-  const [, top, , bottom] = around(text.words.filter(other => other.line === number).map(({ box }) => box))
+  const [, top, , bottom] = text.lines.find(({ first, last }) => word >= first && word <= last)!.box
   const all = paragraphs(text)
 
   let column = { left: own[0], right: own[2] }

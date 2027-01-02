@@ -42,7 +42,6 @@ interface ReaderToolbarProps {
   /** What stands below the title. */
   caption: ReactNode
   bookmark: ToggleControl & { press: () => void }
-  /** Offers the note of a bookmark that was just set. */
   noteOffer: ReactNode
   /** Null where there are no words. */
   search: ToggleControl & { press: () => void } | null
@@ -95,7 +94,7 @@ export function ReaderToolbar({
       </IconControl>
       {noteOffer}
       {search && (
-        <IconControl label={search.label} word="Search" on={search.on} aria-expanded={search.on} onClick={search.press}>
+        <IconControl label={search.label} word="Search" shortcut="Ctrl+F" on={search.on} aria-expanded={search.on} onClick={search.press}>
           <Search />
         </IconControl>
       )}

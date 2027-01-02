@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   box,
   coveredWords,
+  doubleTap,
   leaveFixture,
   openBook,
   pages,
@@ -330,6 +331,12 @@ test('leads from find to find without the list, and back to where the search beg
   await expect(page.locator('[data-chosen-find]').first()).toBeAttached()
   for (let step = 0; step < 3; step++) await page.keyboard.press('F3')
   await expect(strip.getByRole('status')).toHaveText(/^4 of \d+$/)
+  // The first finds are on the pages where the search began, which leave no way back.
+  const back = page.getByRole('button', { name: /^Back to/ })
+  await expect(async () => {
+    await page.keyboard.press('F3')
+    await expect(back).toBeAttached({ timeout: 300 })
+  }).toPass()
 
   await page.keyboard.press('Escape')
   await expect(page.getByRole('complementary')).toHaveCount(0)
@@ -338,8 +345,8 @@ test('leads from find to find without the list, and back to where the search beg
   await expect(strip).toHaveCount(0)
   await expect(page.locator('[data-find], [data-chosen-find]')).toHaveCount(0)
   await expect(reader(page)).toBeVisible()
-  const back = page.getByRole('button', { name: /^Back to/ })
-  if (await back.count() > 0) await page.keyboard.press('Backspace')
+  await expect(back).toBeAttached()
+  await page.keyboard.press('Backspace')
   await expect(share(page)).toHaveText(before!)
   await expect(back).toHaveCount(0)
 })
@@ -373,8 +380,7 @@ test.describe('by touch', () => {
     await wordsInSight(page, 'Der var engang')
     const width = () => page.evaluate(() => document.querySelector('iframe')!.getBoundingClientRect().width)
     const whole = await width()
-    await page.touchscreen.tap(195, 420)
-    await page.touchscreen.tap(195, 420)
+    await doubleTap(page, 195, 420)
     const back = page.getByRole('button', { name: 'Back to the page' })
     await expect(back).toBeVisible()
     await expect.poll(async () => await width() / whole).toBeCloseTo(2.5, 1)

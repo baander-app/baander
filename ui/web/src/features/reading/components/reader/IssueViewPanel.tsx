@@ -1,16 +1,9 @@
 import { paperSample } from '@/features/reader/components/PaperSample'
 import { OnOff, Options, ViewPanel, type PanelEntry } from '@/features/reader/components/ViewPanel'
+import { PAGE_LAYOUTS } from '@/features/reader/lib/page-layouts'
 import { PAPERS } from '@/features/reader/lib/paper'
 import type { ReaderView, ReadingDirection } from '../../stores/reader-view-store'
 import type { PageFit } from './page-geometry'
-import type { PageLayout } from './page-spreads'
-
-const LAYOUTS: { value: PageLayout; name: string }[] = [
-  { value: 'fitting', name: 'Two where they fit' },
-  { value: 'one', name: 'One page' },
-  { value: 'two', name: 'Two pages' },
-  { value: 'scroll', name: 'Scroll' },
-]
 
 const FITS: { value: PageFit; name: string }[] = [
   { value: 'page', name: 'Fit page' },
@@ -35,13 +28,11 @@ interface IssueViewPanelProps {
   asText: boolean | null
   /** The direction that the open title is read in, or null where it is no choice. */
   rightToLeft: boolean | null
-  /** What the upper bar has no room for. */
   entries: readonly PanelEntry[]
   onChoose: (choice: Partial<ReaderView>) => void
   onShiftPairs: () => void
   onReadAsText: (asText: boolean) => void
   onChooseDirection: (rightToLeft: boolean) => void
-  /** Gives the focus to the pages after a panel that a pointer opened. */
   onDone: () => void
 }
 
@@ -64,7 +55,7 @@ export function IssueViewPanel({
 
   return (
     <ViewPanel entries={entries} onDone={onDone}>
-      <Options label="Pages" value={view.layout} choices={LAYOUTS} onChoose={layout => onChoose({ layout })} />
+      <Options label="Pages" value={view.layout} choices={PAGE_LAYOUTS} onChoose={layout => onChoose({ layout })} />
       {twoPages && <OnOff label="Shift pairs" on={shifted} onSwitch={onShiftPairs} />}
       {asText !== null && <OnOff label="Read as text" on={asText} onSwitch={onReadAsText} />}
       {rightToLeft !== null && (

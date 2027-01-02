@@ -7,7 +7,7 @@ interface FindStepsOptions {
   count: number
   /** Whether nobody has turned or jumped elsewhere since the last step. */
   isStepping: boolean
-  /** The first find in sight or behind it, or `count` when all of them lie before. */
+  /** The first find in sight or behind it, or -1 when all of them lie before. */
   nextInSight: number
   /** Leads to a find. */
   onGo: (index: number) => void
@@ -20,7 +20,9 @@ export function useFindSteps({ query, count, isStepping, nextInSight, onGo }: Fi
   const neighbour = (step: 1 | -1) => {
     if (chosen !== null) return chosen + step
 
-    return step > 0 ? nextInSight : nextInSight - 1
+    const next = nextInSight === -1 ? count : nextInSight
+
+    return step > 0 ? next : next - 1
   }
   const hasNext = (step: 1 | -1) => neighbour(step) >= 0 && neighbour(step) < count
   const choose = (index: number) => {

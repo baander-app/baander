@@ -112,7 +112,8 @@ describe('the focus behind a closed reader', () => {
 
     cards = ['name']
     await user.click(screen.getByRole('textbox', { name: 'Search' }))
-    act(showList)
+    // The change of the page is heard of a moment later.
+    await act(async () => showList())
     expect(screen.getByRole('link', { name: 'Spring' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus()
   })

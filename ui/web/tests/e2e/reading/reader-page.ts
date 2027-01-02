@@ -42,6 +42,11 @@ export async function pressTurn(page: Page, name: 'Next page' | 'Previous page')
   await button.click()
 }
 
+/** Two taps of a finger, sent together so that a busy computer does not part them. */
+export async function doubleTap(page: Page, x: number, y: number) {
+  await Promise.all([page.touchscreen.tap(x, y), page.touchscreen.tap(x, y)])
+}
+
 export async function openIssue(page: Page, issue: SampleIssue = {}) {
   const server = await serveSampleIssue(page, issue)
   await page.goto(ISSUE_PATH)

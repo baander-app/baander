@@ -2,6 +2,7 @@ import { PageLoadError } from './components/PageLoadError'
 import { PageLoading } from './components/PageLoading'
 import { RouteTitle } from './components/RouteTitle'
 import { PageCodeError } from './page-code-error'
+import { BOOK_READER_PATH, ISSUE_READER_PATH } from '@/features/reader/lib/reader-paths'
 import { createLogger } from '@/shared/lib/logger'
 import { ParamRedirect } from './components/route-elements'
 import type { ComponentType } from 'react'
@@ -197,8 +198,8 @@ export const protectedRoutes: RouteObject[] = [
               { path: '/reading/books/series', handle: { title: 'Series of books' }, lazy: readingArea('BookSeriesListPage') },
               { path: '/reading/books/series/:name', handle: { title: 'Series' }, lazy: readingArea('BooksOfSeriesPage') },
               { path: '/reading/books/:bookId', handle: { title: 'Book' }, lazy: readingArea('BookDetailPage') },
-              { path: '/reading/issues/:issueId', handle: { title: 'Issue' }, lazy: issueReader },
-              { path: '/reading/books/:bookId/read', handle: { title: 'Book' }, lazy: bookReader },
+              { path: ISSUE_READER_PATH, handle: { title: 'Issue' }, lazy: issueReader },
+              { path: BOOK_READER_PATH, handle: { title: 'Book' }, lazy: bookReader },
             ],
           },
 

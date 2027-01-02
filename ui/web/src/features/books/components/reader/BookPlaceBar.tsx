@@ -39,7 +39,6 @@ const Row = styled.div`
   }
 `
 
-/** The way back stands before the chapter. */
 const Words = styled.div`
   display: flex;
   min-width: 0;

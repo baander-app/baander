@@ -8,13 +8,6 @@ export function issueRoute(issueId: string): string {
   return `/reading/issues/${encodeURIComponent(issueId)}`
 }
 
-const READER = /^\/reading\/(?:issues\/[^/]+|books\/[^/]+\/read)$/
-
-/** Whether an issue or a book is open at a path of the application. */
-export function isReaderPath(pathname: string): boolean {
-  return READER.test(pathname)
-}
-
 interface PlaceInIssue {
   page: number
   /** Words whose finds are marked on the pages. */

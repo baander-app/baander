@@ -90,6 +90,11 @@ describe('what follows from the pages in sight', () => {
     const quick = readingState(readingState(opened(), { type: 'goToFind' }), { type: 'goToFind' })
     expect(see(quick, sightAt(4, 0, 400, 'jump')).jumps).toHaveLength(1)
 
+    // Who stays at a find reads there, and the next one is a look again.
+    const stayed = readingState(found, { type: 'stay' })
+    expect(stayed.isLooking).toBe(false)
+    expect(step(stayed, 6).isLooking).toBe(true)
+
     const readOn = see(found, sightAt(5, 400, 800, 'turn'))
     expect(readOn.findRun).toBeNull()
     expect(step(readOn, 6).jumps).toHaveLength(2)
@@ -117,6 +122,23 @@ describe('what follows from the pages in sight', () => {
 
     const onlyLooked = see(readingState(see(opened(), sightAt(3, 0, 400, 'jump')), { type: 'goBack' }), sightAt(2, 0, 500, 'jump'))
     expect(onlyLooked.stoodAt).toBeNull()
+  })
+
+  it('stands nowhere that somebody had only looked at, also on the way back to it', () => {
+    const read = see(opened(), sightAt(2, 500, 900, 'turn'))
+    const index = see(read, sightAt(9, 0, 400, 'jump'))
+    const elsewhere = see(see(index, sightAt(3, 0, 400, 'jump')), sightAt(3, 400, 800, 'turn'))
+    const back = see(readingState(elsewhere, { type: 'goBack' }), sightAt(9, 0, 400, 'jump'))
+    expect(back).toMatchObject({ isLooking: true, stoodAt: { section: 3, character: 400 } })
+    expect(see(readingState(back, { type: 'goBack' }), sightAt(2, 500, 900, 'jump'))).toMatchObject({
+      isLooking: false, stoodAt: { section: 2, character: 500 },
+    })
+  })
+
+  it('leaves a way back of its own for each search', () => {
+    const step = (state: ReadingState, section: number) => see(readingState(state, { type: 'goToFind' }), sightAt(section, 0, 400, 'jump'))
+    const second = step(readingState(step(opened(), 3), { type: 'endFinds' }), 5)
+    expect(second.jumps.map(({ held }) => held.section)).toEqual([2, 3])
   })
 
   it('takes a jump to the pages in sight, a turn and another layout for no jump', () => {

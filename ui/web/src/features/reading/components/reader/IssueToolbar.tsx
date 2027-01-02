@@ -24,9 +24,7 @@ interface IssueToolbarProps {
   asText: boolean | null
   full: boolean
   panel: PanelTab | null
-  /** Whether the download and full screen have to stand in the panel View. */
   short: boolean
-  /** Whether there is room for words in the place of the icons. */
   hasWords: boolean
   noteOffer: ReactNode
   onBack: () => void

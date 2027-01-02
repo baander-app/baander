@@ -1,5 +1,8 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
+import { Announcement } from './Announcement'
+
+const NOT_SAVED = 'Your place could not be saved yet.'
 
 /** Lies on the edge of the lower bar, which has no room of its own for it on a phone. */
 const Line = styled.p`
@@ -16,7 +19,12 @@ const Line = styled.p`
   color: var(--color-card-foreground);
 `
 
-/** Goes with the bars, and goes away for good once a report came through. */
-export function PlaceNotSaved() {
-  return <Line role="status">Your place could not be saved yet.</Line>
+export function PlaceNotSaved({ isLost }: { isLost: boolean }) {
+  return (
+    <>
+      {/* A screen reader tells what changes in a region that it knows already. */}
+      <Announcement text={isLost ? NOT_SAVED : ''} />
+      {isLost && <Line aria-hidden="true">{NOT_SAVED}</Line>}
+    </>
+  )
 }

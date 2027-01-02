@@ -42,6 +42,11 @@ async function tap(reader: Reader, at: { x: number; y: number }) {
   await reader.finger([{ type: 'down', ...at }, { type: 'up', ...at }])
 }
 
+/** Sent together, so that a busy computer does not part the two taps. */
+async function doubleTap(reader: Reader, at: { x: number; y: number }) {
+  await reader.finger([{ type: 'down', ...at }, { type: 'up', ...at }, { type: 'down', ...at }, { type: 'up', ...at }])
+}
+
 /** Two fingers that move apart from a point. */
 async function pinch(page: Page, { x, y }: { x: number; y: number }, from: number, to: number) {
   await page.evaluate(async ([centre, down, above, below]) => {
@@ -113,7 +118,7 @@ test.describe('on a phone', () => {
     }
     expect(await reader.next('enlarged')).toMatchObject({ part: 'table' })
     await expect.poll(async () => (await seen(page, 3, 'table')).width * shrunk).toBeCloseTo(narrow.width, -1)
-    await page.waitForTimeout(200)
+    await reader.rest()
 
     const before = await seen(page, 3, 'table')
     await reader.finger([{ type: 'down', ...MIDDLE }, { type: 'move', x: 155, y: 420 }, { type: 'move', x: 115, y: 420 }, { type: 'up', x: 115, y: 420 }])
@@ -136,15 +141,13 @@ test.describe('on a phone', () => {
 
     await page.waitForTimeout(400)
     const whole = await seen(page, 1, 'img')
-    await tap(reader, MIDDLE)
-    await tap(reader, MIDDLE)
+    await doubleTap(reader, MIDDLE)
     expect(await reader.next('enlarged')).toMatchObject({ part: 'picture' })
     await expect.poll(async () => (await seen(page, 1, 'img')).width / whole.width).toBeCloseTo(2.5, 1)
     // Two quick taps lead back once, and the second one is no press on the page.
     await page.waitForTimeout(400)
     await reader.forget()
-    await tap(reader, MIDDLE)
-    await tap(reader, MIDDLE)
+    await doubleTap(reader, MIDDLE)
     expect((await reader.events('enlarged')).map(({ part }) => part)).toEqual([null])
     expect(await reader.events('tap')).toEqual([])
   })
@@ -169,6 +172,24 @@ test.describe('on a phone', () => {
     expect((await reader.events('enlarged')).at(-1)).toMatchObject({ part: null })
   })
 
+  test('two quick taps at an edge turn twice, also where a double tap enlarges', async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([PLATE, PLATE, PLATE, STORY], { enlarges: true }))
+    await reader.forget()
+    await doubleTap(reader, { x: 380, y: 420 })
+    expect((await reader.events('tap')).map(({ zone }) => zone)).toEqual(['right', 'right'])
+    expect(await reader.events('enlarged')).toEqual([])
+  })
+
+  test('Down leads on from an enlarged picture, which has its own size then', async ({ page }) => {
+    const reader = new Reader(page)
+    await reader.open(book([PLATE, STORY], { enlarges: true }))
+    await doubleTap(reader, MIDDLE)
+    expect(await reader.next('enlarged')).toMatchObject({ part: 'picture' })
+    await reader.send({ type: 'key', key: 'ArrowDown', shift: false })
+    await expect.poll(async () => (await reader.events('enlarged')).at(-1)).toMatchObject({ part: null })
+  })
+
   test('without the field a picture is a part of the page like any other', async ({ page }) => {
     const reader = new Reader(page)
     await reader.open(book([STORY]))
@@ -179,6 +200,18 @@ test.describe('on a phone', () => {
     await pinch(page, MIDDLE, 30, 90)
     expect(await reader.events('enlarged')).toEqual([])
   })
+})
+
+test('a touchpad enlarges in many small steps', async ({ page }) => {
+  const reader = new Reader(page)
+  await reader.open(book([STORY], { enlarges: true }))
+  const small = await reach(reader, page, 2, 'figure img')
+  await page.mouse.move(middle(small).x, middle(small).y)
+  await page.keyboard.down('Control')
+  for (let step = 0; step < 30; step++) await page.mouse.wheel(0, -4)
+  await page.keyboard.up('Control')
+  await expect.poll(async () => (await seen(page, 2, 'figure img')).width / small.width).toBeGreaterThan(1.3)
+  expect((await reader.events('enlarged')).map(({ part }) => part)).toEqual(['picture'])
 })
 
 test('the wheel with Ctrl enlarges a picture under the mouse in scrolling text, too', async ({ page }) => {

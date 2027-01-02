@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import type { Highlight } from '../../api/types'
-import type { PageView } from './page-geometry'
 import { bringIntoSight, spreadsAround, type ReaderChange, type ReaderState } from './reader-state'
 import type { Find } from './word-selection'
 
@@ -25,13 +24,15 @@ interface SoughtOptions {
  * @returns seeks another place, and is called before its page is opened
  */
 export function useSought(asked: AskedPlace | null, { state, change, finds, highlights }: SoughtOptions) {
-  const sought = useRef<(AskedPlace & { view: PageView | null }) | null>(asked && { ...asked, view: null })
+  const sought = useRef<(AskedPlace & { seenAt: string | null }) | null>(asked && { ...asked, seenAt: null })
 
   useEffect(() => {
     const place = sought.current
     if (!place || state.stage.width === 0 || !spreadsAround(state).shown.includes(place.page)) return
-    place.view ??= state.view
-    const isUntouched = place.view === state.view
+    const { view, scroll: { top, left } } = state
+    const now = [view.zoom, view.across, view.down, top, left].join()
+    place.seenAt ??= now
+    const isUntouched = place.seenAt === now
     const lines = place.markId === null
       ? finds.get(place.page)?.[0]?.boxes
       : highlights.find(({ publicId }) => publicId === place.markId)?.lines
@@ -40,5 +41,5 @@ export function useSought(asked: AskedPlace | null, { state, change, finds, high
     if (isUntouched && lines) change(bringIntoSight(place.page, lines[0]))
   })
 
-  return (place: AskedPlace) => { sought.current = { ...place, view: null } }
+  return (place: AskedPlace) => { sought.current = { ...place, seenAt: null } }
 }

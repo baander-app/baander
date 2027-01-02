@@ -173,7 +173,7 @@ function unallowed(findings: readonly CensusFinding[], allowlist: readonly Censu
     .filter((finding) => !allowlist.some((entry) => entry.file === finding.file
       && EXCEPTION_RULE[entry.kind] === finding.rule
       && (entry.kind !== 'subtitle-cue' || /::cue\s*\{\s*font-size:/.test(finding.text))
-      && (entry.kind !== 'reading-size' || finding.text.includes('ORDINARY_SIZE * size'))))
+      && (entry.kind !== 'reading-size' || finding.text.includes('textSizeInPx(size)'))))
     .map((finding) => `${finding.file}:${finding.line} ${finding.rule}: ${finding.text}`)
 }
 
@@ -205,7 +205,7 @@ describe('typography census scanner', () => {
 
   it('allows the size that a member reads at, but no other size beside it', () => {
     const file = 'src/features/reading/components/reader/PageAsText.tsx'
-    expect(census(file, '<Text style={{ fontSize: `${ORDINARY_SIZE * size / 100}px` }}>')).toEqual([])
+    expect(census(file, '<Text style={{ fontSize: textSizeInPx(size) }}>')).toEqual([])
     expect(census(file, 'const Name = styled.h2`font-size: 14px;`')).toHaveLength(1)
   })
 

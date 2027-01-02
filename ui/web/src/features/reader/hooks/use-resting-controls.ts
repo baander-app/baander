@@ -67,5 +67,10 @@ export function useRestingControls() {
     return () => clearTimeout(timer.current)
   }, [waitToRest])
 
-  return { hidden, near: hidden ? null : near, wake, hide, onControlFocus, pointer }
+  const toggle = () => {
+    if (hidden) wake()
+    else hide()
+  }
+
+  return { hidden, near: hidden ? null : near, wake, hide, toggle, onControlFocus, pointer }
 }

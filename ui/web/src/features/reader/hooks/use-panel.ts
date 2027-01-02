@@ -47,6 +47,22 @@ export function usePanel<List extends string>({
     show,
     focus,
     close,
+    /** A choice in the panel leads to the pages, unless a key made it beside them. */
+    leadToPages: (byPointer: boolean) => {
+      if (coversPages) close()
+      else if (byPointer) focusPages()
+    },
+    /**
+     * Gives the focus back from the note of a mark.
+     *
+     * @param button what opened the note, or nothing when that was an entry of the list
+     */
+    focusBehindNote: (markId: string | undefined, button: HTMLElement | null | undefined) => {
+      const opener = button ?? element.current?.querySelector<HTMLElement>(`[data-mark="${markId}"]`)
+      if (opener) opener.focus()
+      else if (tab) focus()
+      else focusPages()
+    },
     switchLists: (byKey: boolean) => {
       if (tab === null || tab === 'search') open(lastList, byKey)
       else close()

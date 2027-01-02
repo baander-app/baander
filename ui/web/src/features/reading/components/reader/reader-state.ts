@@ -1,4 +1,5 @@
-import type { Area, Point, Size } from '@/features/reader/lib/geometry'
+import { ribbonPlace, type Area, type Point, type Size } from '@/features/reader/lib/geometry'
+import type { PageLayout } from '@/features/reader/lib/page-layouts'
 import { FORGETS_JUMPS_AFTER, SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH, WIDE_READER } from '@/features/reader/lib/thresholds'
 import { edgeWidth } from '../../../../../../book-view/src/index.ts'
 import {
@@ -13,7 +14,7 @@ import {
   type PageView,
   type SheetRoom,
 } from './page-geometry'
-import { pageAspect, pageShares, pageSpreads, type PageLayout, type PageSizes } from './page-spreads'
+import { pageAspect, pageShares, pageSpreads, type PageSizes } from './page-spreads'
 import { heightInStrip, pageAtHeight, pageStrip, STRIP_GAP, type PageStrip } from './page-strip'
 import type { Column } from './column-under'
 import {
@@ -33,6 +34,8 @@ import type { Box } from './word-selection'
 interface LeftPage {
   readonly page: number
   readonly turned: boolean
+  /** Whether it was only looked at, as after a jump before it. */
+  readonly isLook: boolean
 }
 
 export interface ReaderState {
@@ -54,6 +57,8 @@ export interface ReaderState {
   readonly forward: boolean
   /** Whether the member turned to the shown page. One that a link or a jump opened is only looked at, and is no place to remember. */
   readonly turned: boolean
+  /** Whether a link, a jump or a find led to the shown page, and nobody has stayed or read on there yet. */
+  readonly isLook: boolean
   /** The way back through the jumps, with the last one at the end. */
   readonly jumps: readonly LeftPage[]
   readonly turnsSinceJump: number
@@ -81,6 +86,8 @@ export interface OpenedIssue {
   layout?: PageLayout
   fit?: PageFit
   rightToLeft?: boolean
+  /** Whether a link asked for the page, which is no place to remember yet. */
+  isLook?: boolean
 }
 
 export function openReader({
@@ -90,6 +97,7 @@ export function openReader({
   layout = 'fitting',
   fit = 'page',
   rightToLeft = false,
+  isLook = false,
 }: OpenedIssue): ReaderState {
   const state: ReaderState = {
     pageCount,
@@ -105,6 +113,7 @@ export function openReader({
     settles: false,
     forward: true,
     turned: false,
+    isLook,
     jumps: [],
     turnsSinceJump: 0,
     findRun: null,
@@ -158,7 +167,7 @@ function scrolledTo(state: ReaderState, { x, y }: Point, page?: number): ReaderS
     ...state,
     page: page ?? pageAtHeight(stripOf(state), top + state.stage.height / 2),
     forward: top === state.scroll.top ? state.forward : top > state.scroll.top,
-    scroll: { ...state.scroll, top, left, isOrdered: true },
+    scroll: { top, left, isOrdered: true, countedAt: top },
   }
 }
 
@@ -179,8 +188,18 @@ export function isAtEnd(state: ReaderState): boolean {
   return state.stage.height > 0 && state.scroll.top >= scrollRoom(state).y - 1
 }
 
+/** The spreads of the open issue. A finger that moves asks for them many times, and they change with a choice alone. */
+const known = new WeakMap<PageSizes, { layout: string; spreads: number[][] }>()
+
 function spreadsOf(state: ReaderState): number[][] {
-  return pageSpreads({ ...state, twoPages: showsTwoPages(state) })
+  const twoPages = showsTwoPages(state)
+  const layout = `${state.pageCount} ${twoPages} ${state.shifted}`
+  const last = known.get(state.pageSizes)
+  if (last?.layout === layout) return last.spreads
+  const spreads = pageSpreads({ ...state, twoPages })
+  known.set(state.pageSizes, { layout, spreads })
+
+  return spreads
 }
 
 /** The shown spread, with the one before and the one after it where there is one. */
@@ -340,7 +359,7 @@ export function placeSign(state: ReaderState, spread: readonly number[], step: -
   const right = Math.min(state.stage.width, place.left + place.width)
   if (right - left < SIGN_WIDTH + 2 * SIGN_INSET) return null
 
-  return { x: hangsAtLeft(state, spread, page) ? left + SIGN_INSET : right - SIGN_INSET - SIGN_WIDTH, y: Math.max(0, place.top) }
+  return ribbonPlace({ ...place, left, width: right - left }, hangsAtLeft(state, spread, page))
 }
 
 export function roomToMove(state: ReaderState): SheetRoom {
@@ -409,35 +428,59 @@ export function resizeStage(stage: Size): ReaderChange {
   }
 }
 
-/** A hand has scrolled the stage, which tells where somebody reads. */
-export function scrollStage({ top, left }: { top: number; left: number }): ReaderChange {
-  return state => {
-    if (!isScrolled(state) || (Math.abs(top - state.scroll.top) < 1 && Math.abs(left - state.scroll.left) < 1)) return state
-    const isFar = Math.abs(top - state.scroll.countedAt) >= state.stage.height
-    const turns = state.turnsSinceJump + (isFar ? 1 : 0)
-    const moved = scrolledTo(state, { x: left, y: top })
+/** Who reads has come to another place of the strip. A new height of the stage counts as a turn. */
+function readTo(state: ReaderState, { top, left }: { top: number; left: number }): ReaderState {
+  const moved = scrolledTo(state, { x: left, y: top })
+  if (Math.abs(moved.scroll.top - state.scroll.top) < 1 && Math.abs(moved.scroll.left - state.scroll.left) < 1) return state
+  const isFar = Math.abs(moved.scroll.top - state.scroll.countedAt) >= state.stage.height
 
-    return {
-      ...moved,
-      scroll: { ...moved.scroll, isOrdered: false, countedAt: isFar ? top : state.scroll.countedAt },
-      settles: false,
-      turned: true,
-      turnsSinceJump: turns,
-      jumps: turns < FORGETS_JUMPS_AFTER ? state.jumps : [],
-      findRun: isFar ? null : state.findRun,
-    }
+  return {
+    ...moved,
+    scroll: { ...moved.scroll, countedAt: isFar ? moved.scroll.top : state.scroll.countedAt },
+    ...READ,
+    ...afterTurns(state, state.turnsSinceJump + (isFar ? 1 : 0)),
+    findRun: isFar ? null : state.findRun,
   }
+}
+
+/** The browser has scrolled the stage for a hand, and the reader follows. */
+export function scrollStage(to: { top: number; left: number }): ReaderChange {
+  return state => {
+    const read = isScrolled(state) ? readTo(state, to) : state
+
+    return read === state ? state : { ...read, scroll: { ...read.scroll, isOrdered: false }, settles: false }
+  }
+}
+
+/** A mouse drags the page, or the strip, which tells where somebody reads. */
+export function dragPage(by: Point): ReaderChange {
+  return state => {
+    if (!isScrolled(state)) return movePage(by)(state)
+    const read = readTo(state, { top: state.scroll.top - by.y, left: state.scroll.left - by.x })
+
+    return read === state ? state : { ...read, settles: false }
+  }
+}
+
+/** Goes on in the strip by a share of the stage. */
+function scrollOn(state: ReaderState, share: number): ReaderState {
+  const read = readTo(state, { top: state.scroll.top + share * state.stage.height, left: state.scroll.left })
+
+  return read === state ? state : { ...read, settles: true }
+}
+
+/** Somebody reads at the shown page. */
+const READ = { turned: true, isLook: false } as const
+
+/** What a number of turns since the last jump leaves of the way back. */
+function afterTurns(state: ReaderState, turns: number): Pick<ReaderState, 'turnsSinceJump' | 'jumps'> {
+  return { turnsSinceJump: turns, jumps: turns < FORGETS_JUMPS_AFTER ? state.jumps : [] }
 }
 
 /** Turns to the spread before or after. At the ends of the issue nothing turns. The zoom stays. */
 export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
   return state => {
-    if (isScrolled(state)) {
-      const top = state.scroll.top + step * state.stage.height * PAGE_STEP
-      const moved = scrollStage({ top: Math.min(scrollRoom(state).y, Math.max(0, top)), left: state.scroll.left })(state)
-
-      return moved === state ? state : { ...moved, scroll: { ...moved.scroll, isOrdered: true }, settles: true }
-    }
+    if (isScrolled(state)) return scrollOn(state, step * PAGE_STEP)
     const { before, after } = spreadsAround(state)
     const next = step > 0 ? after : before
     if (!next) return { ...state, swipe: 0, settles: true }
@@ -449,9 +492,8 @@ export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
       swipe: 0,
       settles: true,
       forward: step > 0,
-      turned: true,
-      jumps: state.turnsSinceJump + 1 < FORGETS_JUMPS_AFTER ? state.jumps : [],
-      turnsSinceJump: state.turnsSinceJump + 1,
+      ...READ,
+      ...afterTurns(state, state.turnsSinceJump + 1),
       findRun: null,
     }
   }
@@ -480,24 +522,41 @@ function openAt(state: ReaderState, page: number): ReaderState {
 export function goToPage(wanted: number): ReaderChange {
   return state => {
     const page = Math.min(state.pageCount, Math.max(1, wanted))
-    if (page === state.page) return state
+    // Of pages that scroll the shown one can have gone on past its beginning.
+    if (page === state.page && !isScrolled(state)) return state
     if (spreadsAround(state).shown.includes(page)) return openAt(state, page)
 
     return {
       ...openAt(state, page),
       turned: false,
-      jumps: [...state.jumps, { page: state.page, turned: state.turned }],
+      isLook: true,
+      jumps: [...state.jumps, { page: state.page, turned: state.turned, isLook: state.isLook }],
       turnsSinceJump: 0,
       findRun: null,
     }
   }
 }
 
+/** Each find is a look of its own, also those that share one way back. That one remembers whether somebody has read at a find. */
+function nextFind(state: ReaderState, page: number): ReaderState {
+  const next = openAt(state, page)
+  if (spreadsAround(state).shown.includes(page)) return next
+  const left = state.jumps.at(-1)
+  const jumps = left && state.turned ? [...state.jumps.slice(0, -1), { ...left, turned: true }] : state.jumps
+
+  return { ...next, turned: false, isLook: true, jumps }
+}
+
+/** Ends the steps through the finds of a search, so that those of the next one have a way back of their own. */
+export function endFindRun(): ReaderChange {
+  return state => state.findRun === null ? state : { ...state, findRun: null }
+}
+
 /** Goes to a page with a find. The steps that follow replace this one, so that one way back leads to where the search began. */
 export function goToFind(page: number): ReaderChange {
   return state => {
     const hasWayBack = state.findRun?.hasWayBack ?? false
-    const next = hasWayBack ? openAt(state, page) : goToPage(page)(state)
+    const next = hasWayBack ? nextFind(state, page) : goToPage(page)(state)
 
     return { ...next, findRun: { hasWayBack: hasWayBack || next.jumps.length > state.jumps.length } }
   }
@@ -508,7 +567,7 @@ export function returnPage({ jumps }: ReaderState): number | null {
   return jumps.at(-1)?.page ?? null
 }
 
-/** Goes back to the page before the last jump. A place that was reported since then gives way to that page. */
+/** Goes back to the page before the last jump. A place that was reported since then gives way to that page, unless that was only looked at. */
 export function goBack(): ReaderChange {
   return state => {
     const left = state.jumps.at(-1)
@@ -516,7 +575,8 @@ export function goBack(): ReaderChange {
 
     return {
       ...openAt(state, left.page),
-      turned: state.turned || left.turned,
+      turned: !left.isLook && (state.turned || left.turned),
+      isLook: left.isLook,
       jumps: state.jumps.slice(0, -1),
       turnsSinceJump: 0,
       findRun: null,
@@ -526,7 +586,7 @@ export function goBack(): ReaderChange {
 
 /** Somebody who has looked at the pages for a while reads there, also without a turn. */
 export function stayHere(): ReaderChange {
-  return state => ({ ...state, turned: true })
+  return state => ({ ...state, ...READ })
 }
 
 export function chooseFit(fit: PageFit): ReaderChange {
@@ -680,13 +740,8 @@ export function pressKey(key: ReaderKey): ReaderChange {
     }
 
     if (isScrolled(state)) {
-      const along = { ArrowDown: ARROW_STEP, ArrowUp: -ARROW_STEP }[key as string]
-      if (along !== undefined) {
-        const top = state.scroll.top + along * height
-        const moved = scrollStage({ top: Math.min(scrollRoom(state).y, Math.max(0, top)), left: state.scroll.left })(state)
-
-        return moved === state ? state : { ...moved, scroll: { ...moved.scroll, isOrdered: true }, settles: true }
-      }
+      if (key === 'ArrowDown') return scrollOn(state, ARROW_STEP)
+      if (key === 'ArrowUp') return scrollOn(state, -ARROW_STEP)
       if (key === 'PageDown' || key === ' ') return turnPage(1)(state)
       if (key === 'PageUp') return turnPage(-1)(state)
       if (key === 'ArrowRight' && !room.right) return turnPage(onward)(state)

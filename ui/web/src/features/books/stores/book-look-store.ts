@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
+import type { PageLayout } from '@/features/reader/lib/page-layouts'
 import type { PagePaper } from '@/features/reader/lib/paper'
 import { withStoreDebug } from '@/shared/stores/debug'
 import { createSelectiveJSONStorage } from '@/shared/stores/persistence'
@@ -14,7 +15,7 @@ export type TextSize = (typeof TEXT_SIZES)[number]
 
 /** How a member reads on this device, in every book. */
 export interface BookLook {
-  pages: 'fitting' | 'one' | 'two' | 'scroll'
+  pages: PageLayout
   size: TextSize
   margins: 'narrow' | 'normal' | 'wide'
   lines: 'printed' | 'wide' | 'wider'
@@ -25,6 +26,13 @@ export interface BookLook {
   paper: PagePaper
   /** The list that the panel showed last. */
   list: 'contents' | 'bookmarks'
+}
+
+/** What 100 % is where the publisher keeps the browser's size, in CSS pixels. */
+const ORDINARY_SIZE = 18
+
+export function textSizeInPx(size: TextSize): number {
+  return ORDINARY_SIZE * size / 100
 }
 
 export const DEFAULT_LOOK: BookLook = {
