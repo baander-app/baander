@@ -63,7 +63,8 @@ $server->on('request', static function (Request $request, Response $response) us
             while (true) {
             }
         })(),
-        '/fatal' => ini_set('memory_limit', '8M') . str_repeat('x', 16 * 1024 * 1024),
+        // PHP refuses a limit below what it has reserved.
+        '/fatal' => ini_set('memory_limit', (string) memory_get_usage(true)) . str_repeat('x', 16 * 1024 * 1024),
         '/reload' => $server->reload() && $response->end('reloads'),
         default => $response->status(404) && $response->end(),
     };
