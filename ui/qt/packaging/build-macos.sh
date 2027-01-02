@@ -186,6 +186,10 @@ ditto "$book_source" "$book_module"
 "$macdeployqt_tool" "$app" -always-overwrite -executable="$book_module" -libpath="$media_lib_dir" \
     -qmldir="$repo_root/ui/qt/qml" -qmldir="$repo_root/ui/qt/src/books"
 
+# macdeployqt takes along every plugin of the modules that Qt WebEngine links. The app has no database and no position, and
+# some of these want libraries that only a server for databases brings.
+rm -rf "$app/Contents/PlugIns/sqldrivers" "$app/Contents/PlugIns/position"
+
 web_engine="$app/Contents/Frameworks/QtWebEngineCore.framework"
 web_process=$(find "$web_engine" -type d -name 'QtWebEngineProcess.app' -print -quit 2>/dev/null || true)
 [ -n "$web_process" ] || fail "macdeployqt did not copy QtWebEngineProcess"
@@ -234,6 +238,10 @@ app_executable="$app/Contents/MacOS/baander"
 [ -f "$app_executable" ] || fail "no executable inside $app/Contents/MacOS"
 while IFS= read -r binary; do
     remove_build_rpaths "$binary"
+    # A library from Homebrew or MacPorts names itself by its place there.
+    case "$binary" in
+        "$frameworks"/*.dylib) install_name_tool -id "@rpath/${binary#"$frameworks"/}" "$binary" ;;
+    esac
 done < <(bundle_binaries)
 add_rpath_if_missing "$app_executable" "@executable_path/../Frameworks"
 add_rpath_if_missing "$book_module" "@executable_path/../Frameworks"

@@ -47,6 +47,13 @@ using baander::platform::ApplicationMenu;
 
 namespace {
 
+#ifdef Q_OS_MACOS
+constexpr bool kOwnTitleBar = false;
+#else
+constexpr bool kOwnTitleBar = true;
+#endif
+constexpr int kTitleBarHeight = kOwnTitleBar ? 32 : 0;
+
 class OverlayStub : public QObject
 {
     Q_OBJECT
@@ -378,7 +385,7 @@ private slots:
         QVERIFY(desktopWindow != nullptr);
         QCOMPARE(desktopWindow->minimumWidth(), 800);
         QCOMPARE(desktopWindow->minimumHeight(), 480);
-        QVERIFY(desktopWindow->flags().testFlag(Qt::FramelessWindowHint));
+        QCOMPARE(desktopWindow->flags().testFlag(Qt::FramelessWindowHint), kOwnTitleBar);
         QVERIFY(!desktopWindow->flags().testFlag(Qt::WindowTitleHint));
         QTest::qWait(50);
         QVERIFY(desktopWindow->isVisible());
@@ -387,17 +394,17 @@ private slots:
 
         QObject *titleBar = root->findChild<QObject *>(u"desktopTitleBar"_s);
         QVERIFY(titleBar != nullptr);
-        QVERIFY(titleBar->property("visible").toBool());
-        QCOMPARE(titleBar->property("height").toInt(), 32);
+        QCOMPARE(titleBar->property("visible").toBool(), kOwnTitleBar);
+        QCOMPARE(titleBar->property("height").toInt(), kTitleBarHeight);
         QObject *resizeHandles = root->findChild<QObject *>(u"desktopResizeHandles"_s);
         QVERIFY(resizeHandles != nullptr);
-        QVERIFY(resizeHandles->property("visible").toBool());
+        QCOMPARE(resizeHandles->property("visible").toBool(), kOwnTitleBar);
         QObject *desktopRoot = root->findChild<QObject *>(u"desktopRoot"_s);
         QVERIFY(desktopRoot != nullptr);
         auto *desktopRootItem = qobject_cast<QQuickItem *>(desktopRoot);
         QVERIFY(desktopRootItem != nullptr);
         const auto top = [&] { return desktopRootItem->mapToScene(QPointF()).y(); };
-        QCOMPARE(top(), 32.0);
+        QCOMPARE(top(), double(kTitleBarHeight));
         QObject *shell = desktopRoot->property("shell").value<QObject *>();
         QVERIFY(shell != nullptr);
         QVERIFY(isVisible(shell));
@@ -413,9 +420,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!resizeHandles->property("visible").toBool(), 2000);
         QVERIFY(QMetaObject::invokeMethod(shell, "toggleFullScreen"));
         QTRY_COMPARE_WITH_TIMEOUT(desktopWindow->visibility(), QWindow::Windowed, 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(titleBar->property("visible").toBool(), 2000);
-        QCOMPARE(titleBar->property("height").toInt(), 32);
-        QTRY_COMPARE_WITH_TIMEOUT(top(), 32.0, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(titleBar->property("visible").toBool(), kOwnTitleBar, 2000);
+        QCOMPARE(titleBar->property("height").toInt(), kTitleBarHeight);
+        QTRY_COMPARE_WITH_TIMEOUT(top(), double(kTitleBarHeight), 2000);
 
         const QString memberBefore = controller.activeMemberId();
         const QVariantList queueBefore = controller.playbackQueue().queue();
@@ -491,7 +498,7 @@ private slots:
         QVERIFY(surface != nullptr);
         QVERIFY(surface->isVisible());
         QObject *titleBar = client.root->findChild<QObject *>(u"desktopTitleBar"_s);
-        QVERIFY(titleBar->property("visible").toBool());
+        QCOMPARE(titleBar->property("visible").toBool(), kOwnTitleBar);
 
         // The shell below takes neither the pointer nor the keys, but goes on with what it does.
         QVERIFY(!client.root->findChild<QQuickItem *>(u"desktopRoot"_s)->isEnabled());
@@ -563,6 +570,7 @@ private slots:
 
     void theWindowMenuTakesTheKeysOverAFilm()
     {
+        if (!kOwnTitleBar) QSKIP("macOS has a title bar and a window menu of its own.");
         EngineStub engine;
         ShutdownControllerStub controller;
         controller.engine = &engine;
@@ -670,7 +678,7 @@ private slots:
         controller.engine = &engine;
         ClientWindows client(&controller);
         // The title bar has a Tab stop of its own.
-        QVERIFY(client.desktop->findChild<QQuickItem *>(u"desktopTitleBarMenu"_s)->isVisible());
+        QCOMPARE(client.desktop->findChild<QQuickItem *>(u"desktopTitleBarMenu"_s)->isVisible(), kOwnTitleBar);
         // The first page of the shell takes the focus once it has loaded, also below a player, which takes it back.
         const auto *pages = client.shell()->property("routeView").value<QObject *>();
         QTRY_VERIFY(pages->property("currentScreen").value<QObject *>() != nullptr);
