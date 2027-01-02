@@ -37,7 +37,7 @@ outside. The frame and the engine therefore have to come from the same origin.
 
 A frame without scripts has a cost that is easy to miss. WebKit runs no listener in such a
 document, not even one that the page around it has put there, so a click, a key or a load inside
-the frame goes unheard. The engine deals with that in three ways:
+the frame goes unheard. The engine deals with that in four ways:
 
 - A transparent layer lies over the frames and takes every press and swipe. The engine asks the
   frame's document what stands at that point.
@@ -46,6 +46,23 @@ the frame goes unheard. The engine deals with that in three ways:
   click. For WebKit the engine looks at the frame's address four times a second.
 - A screen reader also scrolls the frame to what it reads. The engine notices that in the same
   look and shows the whole page around it.
+- Nothing tells what became of a picture. `SectionPictures` looks at each of them: one that is
+  complete without a size has failed, and so has one that is on its way for 45 seconds.
+
+## Pictures that are missing
+
+The frame loads its pictures straight from the server. `notices.ts` draws on the page what the
+reader has to know about them, in the colors of the paper: the small cover, or "Loading the
+picture…" after one second, and for a failure the reason with Retry. The app is told how many
+are on their way or have failed with the event `pictures`. It can ask for the address of the
+files again, which may have run out, and then send `retry`. The words come from the app with
+`wording`, and are English without it.
+
+## Notes
+
+`notes.ts` opens a note beside its number when the book marks the link as one. Many free books
+do not. There a raised number, one in brackets or a sign behind words is a note as well, if its
+target is a short paragraph that leads back to it. A chapter is never one.
 
 ## From a file to pages
 
