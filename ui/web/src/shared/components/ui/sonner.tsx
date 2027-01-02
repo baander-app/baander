@@ -1,3 +1,4 @@
+import { useEffect, useRef, type FocusEvent, type ReactNode } from 'react'
 import { Toaster as Sonner } from 'sonner'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
@@ -21,6 +22,37 @@ const ThemedToaster = styled(Sonner)`
   }
 `
 
+/**
+ * Gives the focus back to what had it before somebody went to a notice, once that has gone with it. Sonner would do so
+ * as well, but also take it from another field where somebody writes by then, so its own handler never hears of a focus.
+ */
+function FocusKeeper({ children }: { children: ReactNode }) {
+  const region = useRef<HTMLDivElement>(null)
+  const before = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      if (!before.current || document.activeElement !== document.body) return
+      before.current.focus({ preventScroll: true })
+      before.current = null
+    })
+    observer.observe(region.current!, { childList: true, subtree: true })
+
+    return () => observer.disconnect()
+  }, [])
+
+  const isWithin = (target: EventTarget | null) => target instanceof Node && region.current?.contains(target) === true
+  const enter = (event: FocusEvent) => {
+    event.stopPropagation()
+    if (!isWithin(event.relatedTarget)) before.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null
+  }
+  const leave = ({ relatedTarget }: FocusEvent) => {
+    if (relatedTarget && !isWithin(relatedTarget)) before.current = null
+  }
+
+  return <div ref={region} style={{ display: 'contents' }} onFocusCapture={enter} onBlurCapture={leave}>{children}</div>
+}
+
 /** The sentence says what happened. A toast that waits keeps its spinner. */
 const NO_ICONS = {
   success: null,
@@ -31,23 +63,25 @@ const NO_ICONS = {
 
 export function Toaster() {
   return (
-    <ThemedToaster
-      position="bottom-right"
-      icons={NO_ICONS}
-      toastOptions={{
-        style: {
-          background: 'var(--color-card)',
-          color: 'var(--color-card-foreground)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-xl)',
-          boxShadow: '0 4px 24px rgba(0,0,0,0.4)',
-        },
-      }}
-      style={{
-        '--normal-bg': 'var(--color-card)',
-        '--normal-text': 'var(--color-card-foreground)',
-        '--normal-border': 'var(--color-border)',
-      } as React.CSSProperties}
-    />
+    <FocusKeeper>
+      <ThemedToaster
+        position="bottom-right"
+        icons={NO_ICONS}
+        toastOptions={{
+          style: {
+            background: 'var(--color-card)',
+            color: 'var(--color-card-foreground)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-xl)',
+            boxShadow: '0 4px 24px rgba(0,0,0,0.4)',
+          },
+        }}
+        style={{
+          '--normal-bg': 'var(--color-card)',
+          '--normal-text': 'var(--color-card-foreground)',
+          '--normal-border': 'var(--color-border)',
+        } as React.CSSProperties}
+      />
+    </FocusKeeper>
   )
 }
