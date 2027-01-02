@@ -32,11 +32,16 @@ endif()
 # The app compares the version before it loads the library.
 configure_file(book_view_module.json.in "${CMAKE_CURRENT_BINARY_DIR}/book_view_module.json" @ONLY)
 target_include_directories(book_view_module PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+# The app looks for it in its own folder, which is the one of all programs where Windows needs the media libraries beside them.
+set(_baander_app_dir "${CMAKE_BINARY_DIR}/src/app")
+if(WIN32 AND CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(_baander_app_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+endif()
 set_target_properties(book_view_module PROPERTIES
     AUTOMOC ON
     PREFIX ""
     OUTPUT_NAME "baander-book-view"
-    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/src/app")
+    LIBRARY_OUTPUT_DIRECTORY "${_baander_app_dir}")
 if(APPLE)
     set_target_properties(book_view_module PROPERTIES SUFFIX ".dylib")
 endif()

@@ -1,6 +1,7 @@
 #include "platform/single_instance.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QLocalSocket>
 #include <QProcess>
@@ -29,6 +30,7 @@ private slots:
 
     void theFirstInstanceIsAskedToShowItsWindow()
     {
+        if (!startsTheClient()) QSKIP(kNoClient);
         SingleInstance first(directory_->path());
         QCOMPARE(first.start(), Outcome::First);
         QSignalSpy requests(&first, &SingleInstance::showRequested);
@@ -49,6 +51,7 @@ private slots:
 
     void aTvBoxSessionStartsBesideTheDesktop()
     {
+        if (!startsTheClient()) QSKIP(kNoClient);
         SingleInstance desktop(directory_->path());
         QCOMPARE(desktop.start(), Outcome::First);
         QSignalSpy requests(&desktop, &SingleInstance::showRequested);
@@ -77,13 +80,16 @@ private slots:
         crashed.kill();
         QVERIFY(crashed.waitForFinished());
         QVERIFY(QFile::exists(directory_->filePath(u"app.baander.lock"_s)));
-        QVERIFY(QFile::exists(directory_->filePath(u"app.baander.socket"_s)));
+#ifndef Q_OS_WIN
+        // A pipe goes with its process.
+        QVERIFY(QFile::exists(serverName()));
+#endif
 
         SingleInstance next(directory_->path());
         QCOMPARE(next.start({}, 0), Outcome::First);
         QSignalSpy requests(&next, &SingleInstance::showRequested);
         QLocalSocket socket;
-        socket.connectToServer(directory_->filePath(u"app.baander.socket"_s));
+        socket.connectToServer(serverName());
         socket.write("\n");
         QTRY_COMPARE(requests.size(), 1);
     }
@@ -120,7 +126,7 @@ private slots:
         QCOMPARE(first.start(), Outcome::First);
         QSignalSpy shows(&first, &SingleInstance::showRequested);
         QLocalSocket socket;
-        socket.connectToServer(directory_->filePath(u"app.baander.socket"_s));
+        socket.connectToServer(serverName());
         socket.write(message);
         QTRY_COMPARE(socket.state(), QLocalSocket::UnconnectedState);
         QCOMPARE(shows.size(), requests);
@@ -128,6 +134,28 @@ private slots:
     }
 
 private:
+    static constexpr auto kNoClient = "Only Linux takes the folder for the client's lock from the environment.";
+
+    static bool startsTheClient()
+    {
+#ifdef Q_OS_LINUX
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    /** What an instance in the test's directory listens on. Pipes of Windows take no path. */
+    QString serverName() const
+    {
+#ifdef Q_OS_WIN
+        return u"app.baander-"_s
+            + QString::fromLatin1(QCryptographicHash::hash(directory_->path().toUtf8(), QCryptographicHash::Sha256).toHex());
+#else
+        return directory_->filePath(u"app.baander.socket"_s);
+#endif
+    }
+
     /** Gives the real program the test's directory as the user's home and runtime directory. */
     QProcessEnvironment applicationEnvironment() const
     {
