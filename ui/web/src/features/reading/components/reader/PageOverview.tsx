@@ -1,9 +1,8 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import styled from 'styled-components'
 import { BookmarkSign } from '@/features/reader/components/BookmarkSign'
-import type { Size } from '@/features/reader/lib/geometry'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
 import type { SmallPictures } from '../../services/small-pictures'
@@ -21,9 +20,9 @@ import {
   rowOf,
   rowStart,
 } from './overview-grid'
-import { invertedPaper, PaperTint } from './page-paper'
 import type { PageSizes } from './page-spreads'
 import { sideOfNext } from './reader-state'
+import { SmallPage } from './SmallPage'
 
 /** Rows drawn above and below those in sight, whose pictures are loaded too. */
 const ROWS_NEAR = 3
@@ -67,22 +66,6 @@ const Entry = styled(Button)`
   &[aria-current] { background-color: var(--color-selected); }
 `
 
-/** The place keeps the page's proportions whether the picture is there or not. */
-const Place = styled.span`
-  position: relative;
-  isolation: isolate;
-  display: block;
-  outline: 1px solid var(--color-border);
-  background-color: var(--color-muted);
-`
-
-const Picture = styled.img`
-  display: block;
-  width: 100%;
-  height: 100%;
-  ${invertedPaper}
-`
-
 const Number = styled.span`
   ${textRole('mono-sm')}
 
@@ -95,24 +78,13 @@ const Sign = styled.span`
   right: 6px;
 `
 
-interface SmallPageProps {
+interface PageOfOverviewProps extends Omit<ComponentProps<typeof SmallPage>, 'src'> {
   pictures: SmallPictures
   page: number
-  size: Size
-  bookmarked: boolean
-  hasNote: boolean
 }
 
-function SmallPage({ pictures, page, size, bookmarked, hasNote }: SmallPageProps) {
-  const src = useSmallPicture(pictures, page)
-
-  return (
-    <Place style={size}>
-      {src && <Picture src={src} alt="" draggable={false} />}
-      {src && <PaperTint />}
-      {bookmarked && <Sign><BookmarkSign scale={0.6} hasNote={hasNote} /></Sign>}
-    </Place>
-  )
+function PageOfOverview({ pictures, page, ...place }: PageOfOverviewProps) {
+  return <SmallPage src={useSmallPicture(pictures, page)} {...place} />
 }
 
 interface PageOverviewProps {
@@ -262,13 +234,9 @@ export function PageOverview({
                   onChoose(page, detail > 0)
                 }}
               >
-                <SmallPage
-                  pictures={pictures}
-                  page={page}
-                  size={pictureSize(page, grid, pageSizes)}
-                  bookmarked={bookmarked}
-                  hasNote={hasNote(page)}
-                />
+                <PageOfOverview pictures={pictures} page={page} size={pictureSize(page, grid, pageSizes)}>
+                  {bookmarked && <Sign><BookmarkSign scale={0.6} hasNote={hasNote(page)} /></Sign>}
+                </PageOfOverview>
                 <Number>{page}</Number>
               </Entry>
             </Cell>

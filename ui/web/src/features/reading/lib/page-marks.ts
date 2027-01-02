@@ -1,4 +1,5 @@
 import { highlightName, type HighlightColor } from '@/features/reader/lib/marks'
+import { noMarksYet } from '@/features/reader/lib/no-marks-yet'
 import type { Highlight, PageMark } from '../api/types'
 import type { Box } from '../components/reader/word-selection'
 
@@ -19,6 +20,11 @@ export type MarkChange =
 
 export function isHighlight(mark: PageMark): mark is Highlight {
   return mark.kind === 'highlight' && mark.text !== null && mark.color !== null && mark.lines !== null
+}
+
+/** Whether only the number of its page tells a bookmark from others. */
+export function saysNothing({ kind, note }: PageMark): boolean {
+  return kind === 'bookmark' && !note
 }
 
 export function bookmarkOf(marks: readonly PageMark[], page: number): PageMark | undefined {
@@ -102,6 +108,6 @@ export function removes(change: MarkChange, mark: PageMark): boolean {
   return change.action === 'remove' && mark.publicId === change.markId
 }
 
-export const NO_BOOKMARKS_YET = 'No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them.'
+export const NO_BOOKMARKS_YET = noMarksYet(true)
 /** For an issue without words. */
-export const NO_PAGES_BOOKMARKED_YET = 'No bookmarks yet. While you read, press the ribbon in the upper bar or the key B.'
+export const NO_PAGES_BOOKMARKED_YET = noMarksYet(false)

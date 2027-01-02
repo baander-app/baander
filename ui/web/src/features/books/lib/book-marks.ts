@@ -1,4 +1,5 @@
 import { highlightName, type HighlightColor } from '@/features/reader/lib/marks'
+import { noMarksYet } from '@/features/reader/lib/no-marks-yet'
 import type { BookHighlight, BookMark, BookPlace } from '../api/types'
 import { percent } from './book-state'
 
@@ -122,4 +123,4 @@ export function restoring(mark: BookMark): AddedMark {
   }
 }
 
-export const NO_BOOK_MARKS_YET = 'No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them.'
+export const NO_BOOK_MARKS_YET = noMarksYet(true)

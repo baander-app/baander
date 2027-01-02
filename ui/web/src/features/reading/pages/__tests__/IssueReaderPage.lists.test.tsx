@@ -283,6 +283,36 @@ describe('the list of bookmarks', () => {
     expect(screen.getByRole('region', { name: /Sample Weekly/ })).toHaveFocus()
   })
 
+  it('shows the small picture of a page whose bookmark has no note, and asks for no other', async () => {
+    reader.marks = [aBookmark(4, 'The harbour library'), aBookmark(9), aBookmark(11)]
+    useReaderViewStore.getState().choose('', { list: 'bookmarks' })
+    await openIssue()
+    press('o')
+    const entry = (page: number) => panel().getByRole('button', { name: page === 4 ? /^Page 4/ : `Page ${page}` })
+    await panel().findByRole('button', { name: 'Page 9' })
+    await waitFor(() => expect(entry(9).querySelector('img')).not.toBeNull())
+    await waitFor(() => expect(entry(11).querySelector('img')).not.toBeNull())
+    expect(entry(4).querySelector('img')).toBeNull()
+    const small = reader.api.history.get.filter(({ params }) => (params as { width?: number } | undefined)?.width === 240)
+    expect(small.map(({ url }) => url).filter(url => /\/pages\/(?:4|9|11)$/.test(url!))).toEqual([
+      '/api/reading/issues/issue-1/pages/9',
+      '/api/reading/issues/issue-1/pages/11',
+    ])
+  })
+
+  it('names no key to a finger while it is empty', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    await openIssue()
+    press('o')
+    await userEvent.click(panel().getByRole('tab', { name: 'Bookmarks' }))
+    expect(await panel().findByText('No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them.')).toBeVisible()
+  })
+
   it('opens the last page for a mark that a shorter file left past the end, and removes it by its own number', async () => {
     reader.marks = [aBookmark(40)]
     await openIssue()

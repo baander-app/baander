@@ -70,6 +70,22 @@ describe('the bookmarks of all issues', () => {
     expect(router.state.location).toMatchObject({ pathname: '/reading/issues/2026-12-17', search: '?page=40' })
   })
 
+  it('shows the page in the place of the cover where a bookmark has no note', async () => {
+    const get = vi.mocked(AXIOS_INSTANCE.get)
+    get.mockClear()
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:page')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    read.mockResolvedValue(pageOf([aMarkIn('2026-12-17', 40, 'The harbour library'), aMarkIn('2026-12-10', 3)]))
+    openPage()
+    const [noted, bare] = await screen.findAllByRole('link')
+    await waitFor(() => expect(bare.querySelector('img')).not.toBeNull())
+    expect(noted.querySelector('img')).toBeNull()
+    const pictures = get.mock.calls.filter(([url]) => url.startsWith('/api/reading/issues/'))
+    expect(pictures.map(([url, options]) => [url, options?.params as object])).toEqual([
+      ['/api/reading/issues/2026-12-10/pages/3', { width: 240 }],
+    ])
+  })
+
   it('names a comic by its number, and by its story only where it has none', async () => {
     const night = aComic('night', { number: 12, year: 2019, name: 'The Long Night' })
     const tower = aComic('tower', { name: 'The Tower at the End of the World' })

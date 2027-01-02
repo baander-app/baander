@@ -934,11 +934,12 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 - While the reader shows two pages, the two of a pair stand beside each other there, too. A cover that stands alone has an
   empty place before it, and any other page that stands alone one after it. "Shift pairs" and the direction move them along.
 - **Bookmarks** lists the bookmarks and highlights of the issue in the order of its pages, each with a More
-  button. A bookmark has the first two lines of its note. A highlight has the first two lines of its passage
+  button. A bookmark has the first two lines of its note, and without one the small picture of its page, 32px wide. A highlight has the first two lines of its passage
   beside a bar in its color, and its note below. The page Bookmarks in the navigation lists those of all issues
-  with the same menu, the last changed first. After a removed one the focus is on the next.
+  with the same menu, the last changed first. There the picture of the page takes the place of the cover. After a removed one the focus is on the next.
 - **Search** has the page number and one line of the text for each result, with the found words in bold.
   Emptying the field ends the marks on the pages.
+- An empty list names a key only where there is a mouse.
 
 #### Bookmarks
 

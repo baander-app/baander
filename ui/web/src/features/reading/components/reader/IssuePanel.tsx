@@ -1,12 +1,8 @@
 import type { Ref } from 'react'
-import { MarkList } from '@/features/reader/components/MarkList'
 import { PanelFrame } from '@/features/reader/components/PanelFrame'
-import { PlaceName } from '@/features/reader/components/place-entry'
-import { marksAsText } from '@/features/reader/lib/marks-as-text'
 import type { IssueDetail, PageMark } from '../../api/types'
 import type { PageMarks } from '../../hooks/use-page-marks'
-import { issueFullName } from '../../lib/issue-label'
-import { isHighlight, markLabel, markName, NO_BOOKMARKS_YET, NO_PAGES_BOOKMARKED_YET } from '../../lib/page-marks'
+import { IssueMarkList } from './IssueMarkList'
 import { IssueSearch } from './IssueSearch'
 import { PageOverview } from './PageOverview'
 
@@ -61,7 +57,6 @@ export function IssuePanel({
   onClose,
 }: IssuePanelProps) {
   const { publicId: issueId, kind, pageSizes } = issue
-  const title = issueFullName(issue)
   const isComic = kind === 'comic'
   const pages = (
     <PageOverview
@@ -77,16 +72,10 @@ export function IssuePanel({
     />
   )
   const bookmarks = (
-    <MarkList
-      {...marks}
-      emptyText={isComic ? NO_PAGES_BOOKMARKED_YET : NO_BOOKMARKS_YET}
-      asText={() => marksAsText(title, marks.marks.map(mark => ({ ...mark, place: `Page ${mark.page}` })))}
-      namesOf={mark => ({
-        place: <PlaceName>Page {mark.page}</PlaceName>,
-        name: markName(mark),
-        label: isHighlight(mark) ? markLabel(mark) : undefined,
-      })}
-      isShown={({ page }) => shown.includes(page)}
+    <IssueMarkList
+      issue={issue}
+      marks={marks}
+      shown={shown}
       onChoose={onChooseMark}
       onWriteNote={onWriteNote}
       onLoseFocus={onLoseFocus}

@@ -2,12 +2,13 @@ import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import styled from 'styled-components'
 import type { PageResponse } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
-import { PageMessage } from '@/shared/components/page-layout'
 import { Pager } from '@/shared/components/pager'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useFocusAfterRemoval } from '../hooks/use-focus-after-removal'
 import type { MemberMark } from '../lib/marks'
+import type { WordsByPointer } from '../lib/no-marks-yet'
 import { NoteDrafts } from '../lib/note-drafts'
+import { NoMarksYet } from './NoMarksYet'
 
 const Marks = styled.ul`
   display: grid;
@@ -87,7 +88,7 @@ interface MarksOfMemberProps<Mark extends MemberMark> extends MarkRowsProps<Mark
   isLoadingError: boolean
   refetch: () => unknown
   /** Stands in the place of the list while it is empty. */
-  emptyText: string
+  emptyText: string | WordsByPointer
   onPage: (page: number) => void
 }
 
@@ -112,7 +113,7 @@ export function MarksOfMember<Mark extends MemberMark>({
 
   return (
     <Results>
-      {rows.marks.length === 0 && <PageMessage role="status">{emptyText}</PageMessage>}
+      {rows.marks.length === 0 && <NoMarksYet words={emptyText} />}
       <MarkRows {...rows} />
       {meta && <Pager label="Pages of bookmarks" meta={meta} onPage={onPage} />}
     </Results>

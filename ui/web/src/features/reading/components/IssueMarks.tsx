@@ -10,13 +10,19 @@ import { useReadingMarks } from '../api/marks'
 import type { MarkInIssue } from '../api/types'
 import { useMarkActions } from '../hooks/use-page-marks'
 import { issueFullName, issueLabel } from '../lib/issue-label'
-import { isHighlight, markLabel, markName, NO_BOOKMARKS_YET } from '../lib/page-marks'
+import { isHighlight, markLabel, markName, NO_BOOKMARKS_YET, saysNothing } from '../lib/page-marks'
 import { issuePageRoute } from '../lib/reading-routes'
 import { IssueName } from './IssueName'
+import { PageCover } from './PageCover'
 
 const MARKS_PER_PAGE = 50
 
 const Cover = styled(PrintedCover)`
+  border-radius: var(--radius-sm);
+`
+
+/** Tells a bookmark without a note from the others of its issue. */
+const PageAsCover = styled(PageCover)`
   border-radius: var(--radius-sm);
 `
 
@@ -40,7 +46,7 @@ function IssueMarkRow({ mark, onWriteNote }: { mark: MarkInIssue; onWriteNote: (
       name={`${markName(mark)} in ${fullName}`}
       route={issuePageRoute(issue.publicId, { page, markId: isHighlight(mark) ? publicId : undefined })}
       label={isHighlight(mark) ? `${fullName}, ${markLabel(mark)}` : undefined}
-      cover={<Cover source={issue.coverUrl} />}
+      cover={saysNothing(mark) ? <PageAsCover issueId={issue.publicId} page={page} /> : <Cover source={issue.coverUrl} />}
       title={issue.publication.title}
       place={<PlaceInIssue mark={mark} />}
       onWriteNote={onWriteNote}

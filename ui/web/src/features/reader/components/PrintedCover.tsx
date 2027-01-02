@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { BookOpen } from 'lucide-react'
 import styled from 'styled-components'
 import { useVisibleImageBlob } from '@/shared/hooks/use-visible-image-blob'
@@ -20,6 +21,21 @@ const Cell = styled.span`
   }
 `
 
+interface PrintedPictureProps {
+  ref: Ref<HTMLSpanElement>
+  /** Null while there is no picture. */
+  src: string | null
+  className?: string
+}
+
+export function PrintedPicture({ ref, src, className }: PrintedPictureProps) {
+  return (
+    <Cell ref={ref} className={className} aria-hidden="true">
+      {src ? <img src={src} loading="lazy" alt="" /> : <BookOpen size={28} strokeWidth={1.5} />}
+    </Cell>
+  )
+}
+
 interface PrintedCoverProps {
   source: string | null
   className?: string
@@ -28,9 +44,5 @@ interface PrintedCoverProps {
 export function PrintedCover({ source, className }: PrintedCoverProps) {
   const { element, src } = useVisibleImageBlob<HTMLSpanElement>(source)
 
-  return (
-    <Cell ref={element} className={className} aria-hidden="true">
-      {src ? <img src={src} loading="lazy" alt="" /> : <BookOpen size={28} strokeWidth={1.5} />}
-    </Cell>
-  )
+  return <PrintedPicture ref={element} src={src} className={className} />
 }
