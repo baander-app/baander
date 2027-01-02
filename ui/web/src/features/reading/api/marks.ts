@@ -8,6 +8,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import { readAgain } from '@/features/reader/lib/read-again'
 import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-client/answers'
 import {
   getReadingMarks,
@@ -139,8 +140,7 @@ export function useChangeMarks(issueId: string) {
           return mark.publicId === answer?.publicId ? { ...mark, ...answer } : mark
         }),
       })
-      client.invalidateQueries({ queryKey: readingKeys.marks(issueId) }).catch(() => undefined)
-      client.invalidateQueries({ queryKey: ['/api/user/reading-marks'] }).catch(() => undefined)
+      for (const key of [readingKeys.marks(issueId), ['/api/user/reading-marks']]) readAgain(client, key).catch(() => undefined)
     },
   })
 }
