@@ -52,7 +52,7 @@ final class BookMarkResource extends AbstractResource
             'end' => $source->end,
             'text' => $source->text,
             'color' => $source->mark->highlight?->color->value,
-            'words' => $source->mark->highlight === null ? $source->mark->anchor->firstWords($source->chapter) : null,
+            'words' => $source->words,
             'note' => $source->mark->note,
             'chapter' => $source->chapter,
             'progress' => $source->share,

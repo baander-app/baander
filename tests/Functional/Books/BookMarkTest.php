@@ -45,9 +45,9 @@ final class BookMarkTest extends TestCase
         $mark = $this->bookmark(2, 6);
 
         self::assertSame(['publicId', 'kind', 'section', 'start', 'end', 'text', 'color', 'words', 'note', 'chapter', 'progress', 'createdAt', 'updatedAt'], array_keys($mark));
-        $words = mb_substr(self::SECOND, 6);
+        $words = 'blinkede to gange. Så var der stille på øen, til vinden kom fra vest.';
         self::assertSame(['bookmark', 2, 6, null, null, null, $words, null, 'Anden aften'], array_slice($mark, 1, 9) |> array_values(...));
-        self::assertSame(round((mb_strlen(self::FIRST) + 6) / mb_strlen(self::FIRST . self::SECOND), 4), $mark['progress']);
+        self::assertSame(floor(10_000 * (mb_strlen(self::FIRST) + 6) / mb_strlen(self::FIRST . self::SECOND)) / 10_000, $mark['progress']);
         self::assertSame([$mark], $this->marks());
         $administrator = $this->createAdminUser();
         self::assertSame([], $this->read($this->path() . '/marks', $administrator));

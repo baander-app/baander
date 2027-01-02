@@ -71,9 +71,10 @@ final readonly class BookLayout
         return self::shareOf($this->charactersBefore($place), $this->characterCount());
     }
 
+    /** Cut off and not rounded, so that no list shows a percent that the reader has not reached. */
     public static function shareOf(int $charactersBefore, int $characterCount): float
     {
-        return $characterCount === 0 ? 0.0 : round(min(1, $charactersBefore / $characterCount), 4);
+        return $characterCount === 0 ? 0.0 : intdiv(10_000 * min($charactersBefore, $characterCount), $characterCount) / 10_000;
     }
 
     /** The place in a count of all characters, also of the sections that only a link reaches. */

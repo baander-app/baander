@@ -37,7 +37,7 @@ final class BookPositionTest extends TestCase
         $state = $this->report(2, 7, [2, 40]);
 
         self::assertSame(['section' => 2, 'character' => 7], $state['place']);
-        self::assertSame(round((mb_strlen(self::FIRST) + 40) / (mb_strlen(self::FIRST . self::SECOND) + 15), 4), $state['progress'], 'What was in sight counts as read.');
+        self::assertSame(floor(10_000 * (mb_strlen(self::FIRST) + 40) / (mb_strlen(self::FIRST . self::SECOND) + 15)) / 10_000, $state['progress'], 'What was in sight counts as read.');
         self::assertNull($state['readAt']);
         self::assertSame($state, $this->reading());
         self::assertSame($state['progress'], $this->read('/api/books', $this->member)[0]['reading']['progress']);
@@ -49,7 +49,7 @@ final class BookPositionTest extends TestCase
         $this->report(2, 7, [2, 40]);
         $this->connection()->executeStatement('UPDATE book_positions SET characters_in_sight = NULL');
 
-        $expected = round((mb_strlen(self::FIRST) + 7) / (mb_strlen(self::FIRST . self::SECOND) + 15), 4);
+        $expected = floor(10_000 * (mb_strlen(self::FIRST) + 7) / (mb_strlen(self::FIRST . self::SECOND) + 15)) / 10_000;
         self::assertSame($expected, $this->reading()['progress']);
         self::assertSame($expected, $this->read('/api/user/continue-reading/books', $this->member)[0]['reading']['progress']);
     }
@@ -141,7 +141,7 @@ final class BookPositionTest extends TestCase
         $state = $this->reading();
         self::assertSame(['section' => 2, 'character' => mb_strlen(self::FIRST) + 1 + mb_strpos(self::SECOND, 'stille')], $state['place']);
         $foreword = mb_strlen('Et nyt forord til den nye udgave.');
-        self::assertSame(round(($foreword + mb_strlen(self::FIRST) + 71) / ($foreword + mb_strlen(self::FIRST . ' ' . self::SECOND)), 4), $state['progress'], 'As much is in sight as before.');
+        self::assertSame(floor(10_000 * ($foreword + mb_strlen(self::FIRST) + 71) / ($foreword + mb_strlen(self::FIRST . ' ' . self::SECOND))) / 10_000, $state['progress'], 'As much is in sight as before.');
         $this->replaceText([self::FIRST, self::SECOND, 'Noter til bogen']);
         self::assertSame(['section' => 2, 'character' => mb_strpos(self::SECOND, 'stille')], $this->reading()['place']);
     }

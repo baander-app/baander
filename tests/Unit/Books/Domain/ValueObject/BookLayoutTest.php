@@ -38,6 +38,7 @@ final class BookLayoutTest extends TestCase
         self::assertSame(0.25, $layout->share(new Place(2, 700)));
         self::assertSame(1.0, $layout->share(new Place(3, 300)));
         self::assertSame(0.0, new BookLayout()->share(new Place(1, 0)));
+        self::assertSame(0.2899, BookLayout::shareOf(28_996, 100_000), 'The reader says 28 % there.');
     }
 
     public function testAPlaceStandsBeforeACharacterOrBehindTheLastOne(): void

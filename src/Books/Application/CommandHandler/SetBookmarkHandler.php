@@ -38,16 +38,15 @@ final readonly class SetBookmarkHandler
             }
             $marks = $this->marks->inBook($command->member, $book);
             $bookmarks = array_filter($marks, static fn (BookMark $mark): bool => $mark->highlight === null) |> array_values(...);
-            // One that was set in a former text stands at the same words, whatever number it has there.
-            $stored = array_find($this->places->marks($file, $bookmarks), static fn (PlacedMark $mark): bool => $mark->place == $place);
+            $stored = $this->places->bookmarkAt($file, $place, $bookmarks);
             // The devices of one member share the lock on the account, so together they can pass the limit by a few.
             if ($stored === null && count($marks) >= MarkText::MAX_MARKS) {
                 throw new TooManyMarksException();
             }
             $mark = match (true) {
                 $stored === null => $this->marks->addBookmark($command->member, $book, $this->places->anchor($file, $place), (string) $command->note, $this->clock->now()),
-                $command->note === null => $stored->mark,
-                default => $this->marks->change($command->member, $stored->mark->publicId, $command->note, null, $this->clock->now()) ?? $stored->mark,
+                $command->note === null => $stored,
+                default => $this->marks->change($command->member, $stored->publicId, $command->note, null, $this->clock->now()) ?? $stored,
             };
 
             return $this->places->marks($file, [$mark])[0];

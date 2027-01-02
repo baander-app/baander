@@ -12,6 +12,7 @@ use App\Books\Domain\Service\PlaceFinder;
 use App\Books\Domain\ValueObject\Anchor;
 use App\Books\Domain\ValueObject\Place;
 use App\Books\Domain\ValueObject\SectionText;
+use Closure;
 
 /**
  * Turns the stored places of members into those of the text that is shown now. The two differ after a file was
@@ -41,14 +42,33 @@ final readonly class BookPlaces
     }
 
     /**
+     * @param list<BookMark> $bookmarks of the book of the file
+     *
+     * @return ?BookMark the one at the place; one that was set in a former text stands at the same words, whatever
+     *                   number it has there
+     */
+    public function bookmarkAt(ResolvedBookFile $file, Place $place, array $bookmarks): ?BookMark
+    {
+        $finder = array_any($bookmarks, self::isMoved($file)) ? new PlaceFinder($file->layout, $this->texts->of($file->id)) : null;
+
+        return array_find($bookmarks, static fn (BookMark $mark): bool => $place == (self::isMoved($file)($mark) ? $finder?->place($mark->anchor) : $mark->anchor->place));
+    }
+
+    /** @return Closure(BookMark): bool whether a mark was set in another text than that of the file */
+    private static function isMoved(ResolvedBookFile $file): Closure
+    {
+        return static fn (BookMark $mark): bool => $mark->anchor->numbering !== $file->numbering;
+    }
+
+    /**
      * @param list<BookMark> $marks of the book of the file
      *
      * @return list<PlacedMark> in the same order
      */
     public function marks(ResolvedBookFile $file, array $marks): array
     {
-        $isMoved = static fn (BookMark $mark): bool => $mark->anchor->numbering !== $file->numbering;
-        $sections = array_any($marks, $isMoved) ? $this->texts->of($file->id) : [];
+        $isMoved = self::isMoved($file);
+        $sections = $this->sectionsFor($file, $marks);
         $finder = new PlaceFinder($file->layout, $sections);
 
         return array_map(static function (BookMark $mark) use ($file, $sections, $finder, $isMoved): PlacedMark {
@@ -65,14 +85,35 @@ final readonly class BookPlaces
                 }
             }
 
+            $chapter = $file->layout->chapterAt($place);
+
             return new PlacedMark(
                 $mark,
                 $place,
                 $length === null ? null : $place->character + $length,
                 $text,
-                $file->layout->chapterAt($place),
+                $mark->highlight === null ? ($sections[$place->section] ?? null)?->firstWords($place->character, $chapter) : null,
+                $chapter,
                 $file->layout->share($place),
             );
         }, $marks);
+    }
+
+    /**
+     * @param list<BookMark> $marks
+     *
+     * @return array<int, SectionText> all sections when a place has to be found again, otherwise those with a bookmark
+     */
+    private function sectionsFor(ResolvedBookFile $file, array $marks): array
+    {
+        if (array_any($marks, self::isMoved($file))) {
+            return $this->texts->of($file->id);
+        }
+        $sections = array_filter($marks, static fn (BookMark $mark): bool => $mark->highlight === null)
+            |> (static fn (array $bookmarks): array => array_map(static fn (BookMark $mark): int => $mark->anchor->place->section, $bookmarks))
+            |> array_unique(...)
+            |> array_values(...);
+
+        return $sections === [] ? [] : $this->texts->of($file->id, $sections);
     }
 }
