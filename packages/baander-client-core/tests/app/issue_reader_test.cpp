@@ -1,0 +1,553 @@
+#include "app/reading_fixture.h"
+
+using namespace baander::client;
+using namespace std::chrono_literals;
+
+namespace {
+
+struct Fixture : test::ReadingFixture
+{
+    /** An issue of 64 upright pages with these finds in this order of the server, open at page 12. */
+    std::unique_ptr<Watch> openWithFinds(const char *pages = R"([{"page": 40, "line": []}, {"page": 9, "line": []}, {"page": 21, "line": []}])",
+                                         const char *stage = test::kNarrow)
+    {
+        hasText = "true";
+        auto reader = open(64, "12", stage);
+        find("harbour", pages);
+        return reader;
+    }
+    void find(const std::string &words, const char *pages)
+    {
+        call("reading.find", (R"({"q": ")" + words + R"("})").c_str());
+        answer("GET /api/reading/issues/winter/search?q=" + words, (R"({"total": 3, "pages": )" + std::string(pages) + "}").c_str());
+    }
+    bool step(int by) { return call("reading.stepFind", (R"({"step": )" + std::to_string(by) + "}").c_str())->value["stepped"].boolean(); }
+    void scrollTo(double top) { call("reading.scrolled", (R"({"left": 0, "top": )" + std::to_string(top) + "}").c_str()); }
+    /** The words of a page that has no picture yet are asked for while it is read as text. */
+    void giveWords(int page, const char *words, const std::string &query = {})
+    {
+        answer("GET /api/reading/issues/winter/pages/" + std::to_string(page) + "/words" + query, words);
+    }
+};
+
+constexpr const char *kScrolls = R"({"issueId": "winter", "scrolls": true})";
+
+Json strip(const char *text, bool hasPrevious, bool hasNext)
+{
+    return Json::object({{"text", text}, {"hasPrevious", hasPrevious}, {"hasNext", hasNext}});
+}
+
+} // namespace
+
+TEST_CASE_FIXTURE(Fixture, "a search leads from page to page with finds, in the order of the issue, and one way back leads to where it began")
+{
+    const auto reader = openWithFinds();
+    const auto search = watch("reading.readerSearch");
+    CHECK(reader->value()["findStrip"] == strip("3 pages", true, true));
+    CHECK(step(1));
+    CHECK(reader->value()["page"] == Json(21));
+    CHECK(reader->value()["findStrip"] == strip("2 of 3 pages", true, true));
+    CHECK(search->value()["pages"].at(2)["chosen"] == Json(true));
+    CHECK(search->value()["pages"].at(0)["chosen"] == Json(false));
+    CHECK(reader->value()["sheets"].at(1)["pages"].at(0)["findsChosen"] == Json(true));
+    CHECK(reader->value()["wakes"] == Json(1));
+    CHECK(step(1));
+    CHECK(reader->value()["findStrip"] == strip("3 of 3 pages", true, false));
+    CHECK_FALSE(step(1));
+    CHECK(reader->value()["returnPage"] == Json(12));
+
+    // Whoever reads on goes from there.
+    call("reading.turn", R"({"step": -1})");
+    CHECK(reader->value()["findStrip"] == strip("3 pages", true, true));
+    CHECK(search->value()["pages"].at(0)["chosen"] == Json(false));
+    CHECK(step(-1));
+    CHECK(reader->value()["page"] == Json(21));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page in the list of the finds is a step too, and other words begin without a chosen one")
+{
+    const auto reader = openWithFinds();
+    call("reading.goToFind", R"({"page": 9})");
+    CHECK(reader->value()["findStrip"] == strip("1 of 3 pages", false, true));
+    CHECK(reader->value()["returnPage"] == Json(12));
+    find("library", R"([{"page": 9, "line": []}])");
+    CHECK(reader->value()["findStrip"] == strip("1 page", false, true));
+    call("reading.find", R"({"q": ""})");
+    CHECK(reader->value()["findStrip"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the same words once more lead to the next find, and others are searched and remembered")
+{
+    const auto reader = openWithFinds();
+    const auto last = watch("reader.lastSearches");
+    CHECK(call("reading.enterSearch", R"({"q": " harbour "})")->value["stepped"] == Json(true));
+    CHECK(reader->value()["page"] == Json(21));
+    CHECK(call("reading.enterSearch", R"({"q": "library"})")->value["stepped"] == Json(false));
+    CHECK(asked("GET /api/reading/issues/winter/search?q=library").isOpen());
+    CHECK(last->value()["words"] == Json::array({"library", "harbour"}));
+    call("reader.forgetSearches");
+    CHECK(last->value()["words"] == Json::array());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the selected words are searched in one line, and their bar closes")
+{
+    const auto reader = openWithWords();
+    hand("down", point(3400, 1100), true);
+    hand("move", point(1400, 2300), true);
+    hand("up", point(1400, 2300), true);
+    CHECK(selectedText() == "library opens again\nGhita");
+    call("reading.findSelected");
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(asked("GET /api/reading/issues/winter/search?q=library%20opens%20again%20Ghita").isOpen());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a find on an enlarged page comes into sight with its words, unless somebody has moved the page by then")
+{
+    const auto reader = openWithFinds(R"([{"page": 12, "line": []}, {"page": 13, "line": []}])");
+    call("reading.zoom", R"({"factor": 4, "x": 0, "y": 800})");
+    const auto top = [&] { return reader->value()["sheets"].at(1)["top"].number(); };
+    call("reading.goToFind", R"({"page": 12})");
+    const double before = top();
+    SUBCASE("it stays where it was")
+    {
+        givePicture(12);
+        giveWords(12, test::kWords, "?q=harbour");
+        // The line begins at a tenth of 3200 points, and has 64 above it.
+        CHECK(top() == doctest::Approx(-(320 - 64)));
+    }
+    SUBCASE("a hand was faster")
+    {
+        hand("down", R"("x": 300, "y": 300)", true);
+        hand("move", R"("x": 300, "y": 320)", true);
+        const double moved = top();
+        CHECK(moved != before);
+        givePicture(12);
+        giveWords(12, test::kWords, "?q=harbour");
+        CHECK(top() == moved);
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a highlight that a list leads to comes into sight on an enlarged page")
+{
+    marks = R"([{"publicId": "h1", "kind": "highlight", "page": 30, "note": null, "text": "harbour library", "color": "yellow", "lines": [[2000, 9000, 3900, 9200]]}])";
+    const auto reader = open(64, "12");
+    call("reading.zoom", R"({"factor": 2, "x": 0, "y": 0})");
+    call("reading.goTo", R"({"page": 30, "markId": "h1"})");
+    CHECK(reader->value()["page"] == Json(30));
+    CHECK(reader->value()["sheets"].at(1)["top"].number() == doctest::Approx(-(0.92 * 1600 - 736)));
+}
+
+TEST_CASE_FIXTURE(Fixture, "an enlarged page says so, and the size that is chosen already leads back")
+{
+    const auto reader = open(64, "12");
+    CHECK(reader->value()["zoomText"] == Json(""));
+    CHECK(reader->value()["viewHeadings"]["fit"] == Json("Size"));
+    call("reading.zoom", R"({"factor": 1.5625, "x": 300, "y": 400})");
+    CHECK(reader->value()["zoomText"] == Json("156\u00a0%"));
+    CHECK(reader->value()["viewHeadings"]["fit"] == Json("Size, 156\u00a0%"));
+    call("reading.setView", R"({"paper": "warm"})");
+    CHECK(reader->value()["zoom"] == Json(1.5625));
+    call("reading.setView", R"({"fit": "page"})");
+    CHECK(reader->value()["zoom"] == Json(1));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the photos of an issue are inverted with its paper, which the choice says")
+{
+    const auto reader = open(64, "12");
+    CHECK(reader->value()["viewChoices"]["paper"].at(3) == *Json::parse(R"({"value": "inverted", "label": "Inverted, photos too"})"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "pages that scroll stand in one strip, whose place the app tells")
+{
+    pageSizes = "[[400, 800], [400, 800], [400, 800], [400, 800], [400, 800], [400, 800], [400, 800], [400, 800], [400, 800], [400, 800], [400, 800], [400, 800]]";
+    const auto reader = open(12, "6", test::kNarrow, kScrolls);
+    call("reading.setView", R"({"layout": "scroll"})");
+    CHECK(reader->value()["scroll"] == *Json::parse(R"({"width": 600, "height": 14488, "top": 6040, "left": 0, "orders": 1})"));
+    CHECK(reader->value()["viewChoices"]["fit"].isNull());
+    CHECK(reader->value()["twoPages"] == Json(false));
+    // Four on each side of the one in sight are drawn, each at its place in the strip.
+    CHECK(reader->value()["sheets"].size() == 9);
+    const Json &shown = reader->value()["sheets"].at(4);
+    CHECK(shown["key"] == Json("6"));
+    CHECK(shown["side"] == Json(0));
+    CHECK(shown["top"] == Json(6040));
+    CHECK(shown["width"] == Json(600));
+    CHECK(shown["height"] == Json(1200));
+
+    scrollTo(6740);
+    CHECK(reader->value()["page"] == Json(6));
+    CHECK(reader->value()["sheets"].size() == 10);
+    CHECK(reader->value()["shownText"] == Json("Page 6 of 12"));
+    CHECK(reader->value()["scroll"]["orders"] == Json(1));
+    scrollTo(7000);
+    CHECK(reader->value()["shownText"] == Json("Page 7 of 12"));
+    pass(1s);
+    CHECK(position()["page"] == Json(7));
+    call("reading.press", R"({"key": "pageDown"})");
+    CHECK(reader->value()["scroll"]["top"] == Json(7680));
+    CHECK(reader->value()["scroll"]["orders"] == Json(2));
+}
+
+TEST_CASE_FIXTURE(Fixture, "an app that cannot scroll the pages offers no such layout, and turns them for a member who chose it elsewhere")
+{
+    call("reading.setView", R"({"layout": "scroll"})");
+    const auto reader = open(64, "12", test::kWide);
+    CHECK(reader->value()["layout"] == Json("automatic"));
+    CHECK(reader->value()["scroll"].isNull());
+    CHECK(reader->value()["twoPages"] == Json(true));
+    CHECK(reader->value()["viewChoices"]["layout"].size() == 3);
+    CHECK(reader->value()["viewChoices"]["fit"].size() == 2);
+}
+
+TEST_CASE_FIXTURE(Fixture, "words are selected where they stand in the strip")
+{
+    hasText = "true";
+    pageSizes = "[]";
+    const auto reader = open(64, "12", test::kNarrow, kScrolls);
+    call("reading.setView", R"({"layout": "scroll"})");
+    givePicture(12);
+    giveWords(12, test::kWords);
+    const double top = reader->value()["scroll"]["top"].number();
+    scrollTo(top + 50);
+    // The second line of the page: its middle lies at 1400 of 849 points.
+    const std::string down = std::to_string(0.14 * 849 - 50);
+    hand("down", R"("x": 90, "y": )" + down, true);
+    hand("move", R"("x": 150, "y": )" + down, true);
+    hand("up", R"("x": 150, "y": )" + down, true);
+    CHECK(selectedText() == "opens again");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a double tap on words fits their column, and zooms to 250 % while they are on their way")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    const auto tapTwice = [this](double x, double y) {
+        for (int tap = 0; tap < 2; ++tap) {
+            hand("down", point(x, y), false);
+            hand("up", point(x, y), false);
+        }
+    };
+    tapTwice(2400, 1100);
+    CHECK(reader->value()["zoom"] == Json(2.5));
+    call("reading.setView", R"({"fit": "page"})");
+    givePicture(12);
+    giveWords(12, test::kWords);
+    pass(1s);
+    tapTwice(2400, 1100);
+    // Both paragraphs reach from a tenth to 39 hundredths of a page that is 566 points wide.
+    CHECK(reader->value()["zoom"].number() == doctest::Approx(552 / (0.29 * 800 * 210 / 297)));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the words of a page are read as text in its place, without its picture")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    CHECK(reader->value()["offersText"] == Json(true));
+    CHECK(reader->value()["text"].isNull());
+    call("reading.readAsText", R"({"on": true})");
+    CHECK(reader->value()["text"]["pages"].at(0) == *Json::parse(R"({"page": 12, "title": "Page 12", "paragraphs": [], "message": "Loading the words…"})"));
+    giveWords(12, test::kWords);
+    CHECK(reader->value()["text"]["pages"].at(0)["paragraphs"] == Json::array({"The harbour library opens again", "Ghita was there"}));
+    CHECK(reader->value()["text"]["size"] == Json(18));
+    CHECK(reader->value()["text"]["message"] == Json(""));
+    call("reading.readAsText", R"({"on": false})");
+    CHECK(reader->value()["text"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a key moves the text, and turns at its ends")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    call("reading.readAsText");
+    const auto by = [this](const char *parameters) { return call("reading.press", parameters)->value["textBy"]; };
+    CHECK(by(R"({"key": "down"})") == Json(0.25));
+    CHECK(by(R"({"key": "up"})") == Json(-0.25));
+    CHECK(by(R"({"key": "pageDown"})") == Json(0.85));
+    CHECK(by(R"({"key": "pageUp"})") == Json(-0.85));
+    CHECK(reader->value()["page"] == Json(12));
+    CHECK(by(R"({"key": "pageDown", "atEnd": true})") == Json(0));
+    CHECK(reader->value()["page"] == Json(13));
+    by(R"({"key": "pageUp", "atStart": true})");
+    by(R"({"key": "left"})");
+    CHECK(reader->value()["page"] == Json(11));
+    by(R"({"key": "end"})");
+    CHECK(reader->value()["page"] == Json(64));
+    // Words are selected on a picture alone.
+    CHECK(call("reading.press", R"({"key": "enter"})")->value["taken"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the text passes over a page without words that a turn has come to, and stays at one that it was opened at or led to")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    call("reading.readAsText");
+    giveWords(12, test::kNoWords);
+    CHECK(reader->value()["page"] == Json(12));
+    CHECK(reader->value()["text"]["message"] == Json("This page has no words."));
+    call("reading.turn");
+    giveWords(13, test::kNoWords);
+    CHECK(reader->value()["page"] == Json(14));
+    giveWords(14, test::kWords);
+    CHECK(reader->value()["page"] == Json(14));
+    call("reading.turn", R"({"step": -1})");
+    giveWords(13, test::kNoWords);
+    giveWords(12, test::kNoWords);
+    CHECK(reader->value()["page"] == Json(11));
+    call("reading.goTo", R"({"page": 30})");
+    giveWords(30, test::kNoWords);
+    CHECK(reader->value()["page"] == Json(30));
+    CHECK(reader->value()["text"]["message"] == Json("This page has no words."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a turn before the text was opened does not pass over its page")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    call("reading.turn");
+    call("reading.readAsText");
+    giveWords(13, test::kNoWords);
+    CHECK(reader->value()["page"] == Json(13));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a find is a look of its own, and the way back restores the place that a stay at the one before has replaced")
+{
+    const auto reader = openWithFinds();
+    const char *const report = "PUT /api/reading/issues/winter/position";
+    step(1);
+    pass(20s);
+    pass(1s);
+    CHECK(position()["page"] == Json(21));
+    answer(report, R"({"page": 21, "readAt": null})");
+    step(1);
+    pass(2s);
+    for (const std::string &request : asking()) CHECK(request != report);
+    call("reading.goBack");
+    CHECK(reader->value()["page"] == Json(12));
+    pass(1s);
+    CHECK(position()["page"] == Json(12));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the way back to a page that was only looked at is a look again, and never calls the issue read")
+{
+    const auto reader = open(64, "12");
+    const char *const report = "PUT /api/reading/issues/winter/position";
+    call("reading.press", R"({"key": "end"})");
+    call("reading.goTo", R"({"page": 30})");
+    call("reading.turn");
+    pass(1s);
+    CHECK(position()["page"] == Json(31));
+    answer(report, R"({"page": 31, "readAt": null})");
+    call("reading.goBack");
+    CHECK(reader->value()["page"] == Json(64));
+    CHECK(reader->value()["turned"] == Json(false));
+    pass(30s);
+    for (const std::string &request : asking()) CHECK(request != report);
+    // The page before both jumps was the place of the member.
+    call("reading.goBack");
+    pass(1s);
+    CHECK(position()["page"] == Json(12));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a look that the way back leads to becomes the place after twenty seconds")
+{
+    const auto reader = open(64, "12");
+    call("reading.goTo", R"({"page": 30})");
+    call("reading.goTo", R"({"page": 50})");
+    call("reading.goBack");
+    pass(19s);
+    CHECK(reader->value()["turned"] == Json(false));
+    pass(1s);
+    CHECK(reader->value()["turned"] == Json(true));
+}
+
+TEST_CASE_FIXTURE(Fixture, "other words have a way back of their own")
+{
+    const auto reader = openWithFinds();
+    step(1);
+    find("library", R"([{"page": 30, "line": []}])");
+    step(1);
+    CHECK(reader->value()["returnPage"] == Json(21));
+    call("reading.goBack");
+    CHECK(reader->value()["returnPage"] == Json(12));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a find of pages that scroll comes into sight with its words, unless somebody has scrolled on")
+{
+    hasText = "true";
+    const auto reader = open(64, "12", R"({"width": 600, "height": 400})", kScrolls);
+    call("reading.setView", R"({"layout": "scroll"})");
+    find("harbour", R"([{"page": 20, "line": []}])");
+    step(1);
+    const double top = reader->value()["scroll"]["top"].number();
+    const char *const low = R"({"page": 20, "matches": 1, "words": [{"text": "harbour", "box": [1000, 9000, 2000, 9200], "line": 0, "block": 0, "continues": false, "match": 1}]})";
+    double expected = 0;
+    SUBCASE("it comes into sight") { expected = top + 0.92 * 849 - (400 - 64); }
+    SUBCASE("somebody has scrolled on")
+    {
+        scrollTo(top + 40);
+        expected = top + 40;
+    }
+    givePicture(20);
+    giveWords(20, low, "?q=harbour");
+    CHECK(reader->value()["scroll"]["top"].number() == doctest::Approx(expected));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the text takes the place of one page where the pages scroll")
+{
+    hasText = "true";
+    const auto reader = open(64, "12", test::kNarrow, kScrolls);
+    call("reading.setView", R"({"layout": "scroll"})");
+    call("reading.readAsText");
+    CHECK(reader->value()["scroll"].isNull());
+    CHECK(reader->value()["layout"] == Json("scroll"));
+    CHECK(reader->value()["page"] == Json(12));
+    call("reading.readAsText", R"({"on": false})");
+    CHECK(reader->value()["scroll"]["top"].number() > 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a comic and an issue without words offer no text")
+{
+    SUBCASE("a comic")
+    {
+        hasText = "true";
+        kind = "comic";
+    }
+    SUBCASE("a magazine") { hasText = "false"; }
+    const auto reader = open(64, "12");
+    CHECK(reader->value()["offersText"] == Json(false));
+    call("reading.readAsText");
+    CHECK(reader->value()["text"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a new bookmark offers its note beside it, until its page is turned")
+{
+    const auto reader = open(64, "12");
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 12})");
+    CHECK(reader->value()["noteOffer"].isNull());
+    const char *const made = R"({"publicId": "m12", "kind": "bookmark", "page": 12, "note": null})";
+    answer("PUT /api/reading/issues/winter/bookmarks/12", made);
+    CHECK(reader->value()["noteOffer"] == *Json::parse(R"({"page": 12, "label": "Add a note", "rest": 8000})"));
+    SUBCASE("a turn") { call("reading.turn"); }
+    SUBCASE("the app says that its time is over") { call("reading.endNoteOffer"); }
+    SUBCASE("the bookmark goes") { call("reading.removeMark", R"({"issueId": "winter", "page": 12})"); }
+    CHECK(reader->value()["noteOffer"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a bookmark that is brought back or gets a note offers none")
+{
+    const auto reader = open(64, "12");
+    const char *parameters = R"({"issueId": "winter", "page": 12, "note": "A recipe"})";
+    SUBCASE("with a note") {}
+    SUBCASE("brought back") { parameters = R"({"issueId": "winter", "page": 12, "restores": true})"; }
+    call("reading.setBookmark", parameters);
+    answer("PUT /api/reading/issues/winter/bookmarks/12", test::kMark12);
+    CHECK(reader->value()["noteOffer"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "each page of a pair says what its own button for the bookmark does")
+{
+    marks = R"([{"publicId": "m13", "kind": "bookmark", "page": 13, "note": null}])";
+    const auto reader = open(64, "12", test::kWide);
+    const Json &pair = reader->value()["sheets"].at(1)["pages"];
+    CHECK(pair.at(0)["bookmarkLabel"] == Json("Bookmark page 12"));
+    CHECK(pair.at(1)["bookmarkLabel"] == Json("Remove the bookmark of page 13"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the marks of an issue leave as one text, each with its place, its passage and its note")
+{
+    marks = R"([{"publicId": "m2", "kind": "bookmark", "page": 2, "note": null},
+        {"publicId": "h4", "kind": "highlight", "page": 4, "text": "The harbour library\nopens again", "color": "yellow", "lines": [], "note": "Ask Ghita Nørby"},
+        {"publicId": "m9", "kind": "bookmark", "page": 9, "note": "A recipe"},
+        {"publicId": "h9", "kind": "highlight", "page": 9, "text": "two eggs", "color": "blue", "lines": [], "note": null}])";
+    const auto reader = open(64, "12");
+    CHECK(call("reading.marksText")->value["text"] == Json("Harbour Weekly, 31 December 2026\n\n"
+                                                           "Page 2, bookmark\n\n"
+                                                           "Page 4\n“The harbour library\nopens again”\nNote: Ask Ghita Nørby\n\n"
+                                                           "Page 9, bookmark\nNote: A recipe\n\n"
+                                                           "Page 9\n“two eggs”"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the last page of the newest issue says so, and offers all issues of its title")
+{
+    previous = R"({"publicId": "autumn", "kind": "magazine", "designation": {"date": "2026-10-01"}})";
+    SUBCASE("the newest")
+    {
+        const auto reader = open(64, "63");
+        CHECK(reader->value()["titleEnd"].isNull());
+        call("reading.turn");
+        CHECK(reader->value()["titleEnd"] == *Json::parse(R"({"text": "This is the newest issue.", "label": "All issues", "publicationId": "harbour"})"));
+        CHECK(reader->value()["wakes"] == Json(1));
+    }
+    SUBCASE("one with a next one")
+    {
+        next = previous;
+        const auto reader = open(64, "64");
+        CHECK(reader->value()["titleEnd"].isNull());
+        CHECK(reader->value()["nextIssue"]["issueId"] == Json("autumn"));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a place that the server did not take is told after three reports in a row, until one comes through")
+{
+    const auto reader = open(64, "12");
+    const char *const report = "PUT /api/reading/issues/winter/position";
+    call("reading.turn");
+    for (int failure = 1; failure <= 3; ++failure) {
+        CHECK(reader->value()["placeProblem"] == Json(""));
+        pass(30s);
+        asked(report).fail(HttpError::Unreachable);
+        clock.settle();
+    }
+    CHECK(reader->value()["placeProblem"] == Json("Your place could not be saved yet."));
+    pass(30s);
+    answer(report, R"({"page": 13, "readAt": null})");
+    CHECK(reader->value()["placeProblem"] == Json(""));
+    call("reading.turn");
+    pass(1s);
+    asked(report).fail(HttpError::Unreachable);
+    clock.settle();
+    CHECK(reader->value()["placeProblem"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a title goes on with the issue that was read last, and asks for it only where one was begun")
+{
+    const char *const last = "GET /api/user/continue-reading?limit=100&page=1";
+    SUBCASE("nothing was begun")
+    {
+        const auto title = watch("reading.begunIssue", R"({"publicationId": "harbour", "startedCount": 0})");
+        CHECK(asking().empty());
+        CHECK(title->value()["value"]["offer"].isNull());
+        CHECK(title->value()["loading"] == Json(false));
+    }
+    SUBCASE("an issue was begun")
+    {
+        const auto title = watch("reading.begunIssue", R"({"publicationId": "harbour", "startedCount": 2})");
+        answer(last, (R"([{"publicId": "one", "publication": {"publicId": "tales", "title": "Sample Tales"}, "reading": {"page": 3, "readAt": null}}, )"
+                      + std::string(test::kIssue) + "]").c_str());
+        CHECK(title->value()["value"]["offer"] == *Json::parse(R"({"issueId": "winter", "text": "Continue 31 December 2026, page 12"})"));
+    }
+    SUBCASE("one without a name of its own")
+    {
+        const auto title = watch("reading.begunIssue", R"({"publicationId": "tales", "startedCount": 1})");
+        answer(last, R"([{"publicId": "one", "publication": {"publicId": "tales", "title": "Sample Tales"}, "designation": {}, "reading": {"page": 3, "readAt": null}}])");
+        CHECK(title->value()["value"]["offer"]["text"] == Json("Continue, page 3"));
+    }
+    SUBCASE("it lies behind the last ones")
+    {
+        const auto title = watch("reading.begunIssue", R"({"publicationId": "tales", "startedCount": 1})");
+        answer(last, (std::string("[") + test::kIssue + "]").c_str());
+        CHECK(title->value()["value"]["offer"].isNull());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a pointer is told apart from a resting hand, and the side of its turn button is named")
+{
+    const auto pointer = [this](double x, double y, int time) {
+        return call("reader.pointer", (R"({"width": 1200, "height": 800, "x": )" + std::to_string(x) + R"(, "y": )" + std::to_string(y) + R"(, "time": )"
+                                       + std::to_string(time) + "}").c_str())->value;
+    };
+    CHECK(pointer(600, 400, 0) == *Json::parse(R"({"wakes": false, "near": ""})"));
+    CHECK(pointer(1100, 400, 100) == *Json::parse(R"({"wakes": true, "near": "right"})"));
+    call("reader.pointerLeft");
+    CHECK(pointer(20, 400, 200) == *Json::parse(R"({"wakes": false, "near": "left"})"));
+}

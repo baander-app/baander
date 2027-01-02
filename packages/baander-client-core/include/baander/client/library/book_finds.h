@@ -30,12 +30,20 @@ public:
     void find(std::string_view entered);
     /** What was looked for last, as the server takes it. */
     const std::string &words() const { return words_; }
-    /** The characters of each found word, as the engine draws them. */
-    Json drawn() const;
+    /** How many are here, which is at most what somebody goes through. */
+    int count() const { return static_cast<int>(finds_.size()); }
+    /** How many the book has. */
+    std::int64_t total() const { return total_; }
+    /** Where the first word of a find stands. */
+    BookPlace placeOf(int find) const;
+    /** The first find that does not lie before the place, or count() when all of them do. */
+    int firstFrom(const BookPlace &place) const;
+    /** The characters of each found word, as the engine draws them, with those of the `chosen` find marked. */
+    Json drawn(std::optional<int> chosen) const;
     /** How many finds begin at a place that is in sight. */
     int countIn(const std::function<bool(const BookPlace &place)> &isShown) const;
     /** What there is to draw; the package's README describes it. */
-    Json state(const std::function<bool(const BookPlace &place)> &isShown) const;
+    Json state(const std::function<bool(const BookPlace &place)> &isShown, std::optional<int> chosen) const;
     Signal<> changed;
 
 private:

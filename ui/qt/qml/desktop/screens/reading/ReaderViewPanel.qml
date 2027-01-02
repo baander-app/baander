@@ -1,0 +1,71 @@
+import QtQuick
+
+/**
+ * How the pages of an issue stand, how large they are and on which paper, and for some titles the direction that they are read
+ * in. The client core has the choices with their words.
+ */
+ViewPanel {
+    id: root
+    /** The state of the reader. */
+    property var reader: ({})
+    readonly property var viewChoices: root.reader.viewChoices || ({})
+    readonly property var headings: root.reader.viewHeadings || ({})
+
+    readonly property alias layoutOptions: layoutOptions
+    readonly property alias shiftSwitch: shiftSwitch
+    readonly property alias directionOptions: directionOptions
+    readonly property alias fitOptions: fitOptions
+    readonly property alias paperOptions: paperOptions
+
+    signal viewChosen(var view)
+    signal directionChosen(string direction)
+    signal shiftRequested()
+
+    ViewOptions {
+        id: layoutOptions
+        width: parent.width
+        heading: root.headings.layout || ""
+        choices: root.viewChoices.layout || []
+        value: root.reader.layout
+        onChosen: value => root.viewChosen({ layout: value })
+    }
+
+    ViewSwitch {
+        id: shiftSwitch
+        width: parent.width
+        visible: root.reader.twoPages === true
+        text: "Shift pairs"
+        on: root.reader.shifted === true
+        onSwitched: root.shiftRequested()
+    }
+
+    ViewOptions {
+        id: directionOptions
+        width: parent.width
+        visible: !!root.viewChoices.direction
+        heading: root.headings.direction || ""
+        choices: root.viewChoices.direction || []
+        value: root.reader.direction
+        onChosen: value => root.directionChosen(value)
+    }
+
+    ViewOptions {
+        id: fitOptions
+        width: parent.width
+        visible: !!root.viewChoices.fit
+        heading: root.headings.fit || ""
+        choices: root.viewChoices.fit || []
+        value: root.reader.zoomText ? null : root.reader.fit
+        onChosen: value => root.viewChosen({ fit: value })
+    }
+
+    ViewOptions {
+        id: paperOptions
+        width: parent.width
+        heading: root.headings.paper || ""
+        choices: root.viewChoices.paper || []
+        value: root.reader.paper
+        swatches: PagePaper.whites
+        onChosen: value => root.viewChosen({ paper: value })
+    }
+}

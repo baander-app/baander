@@ -6,6 +6,8 @@
 #include "baander/client/base/loop.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
+#include "baander/client/library/book_view.h"
+#include "baander/client/library/find_steps.h"
 #include "baander/client/library/issue_label.h"
 #include "baander/client/library/page_marks.h"
 #include "baander/client/library/page_pictures.h"
@@ -40,7 +42,8 @@ namespace baander::client {
  * that was asked for, or that the member jumped to, is reported once it has been in sight for a while, or after another one
  * was turned to. The last page is not, because a look at it does not mean that the issue is read.
  *
- * A comic never has words, so nothing of it is searched, selected or waited for.
+ * A comic never has words, so nothing of it is searched, selected or waited for. Those of a magazine can be read as text in
+ * the place of its pages, for small print on a small screen.
  */
 class IssueReader
 {
@@ -52,12 +55,16 @@ public:
         std::optional<int> page{};
         /** What was searched to find it. */
         std::string searched{};
+        /** The highlight on that page that a link leads to, by its key or id. */
+        std::string mark{};
+        /** Whether the app can show all pages one below the other. */
+        bool scrolls = false;
         DateWords words{};
     };
 
-    /** The first five have to outlive it. The marks are those of the issue that it opens. */
-    IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks,
-                Opening opening);
+    /** The first six have to outlive it. `bookViews` have the size of text that the member reads. The marks are those of the issue that it opens. */
+    IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingPositions &positions, ReaderViews &views, BookViews &bookViews,
+                std::shared_ptr<PageMarks> marks, Opening opening);
     /** Reports the page that it was left at. */
     ~IssueReader();
     IssueReader(const IssueReader &) = delete;
@@ -75,13 +82,38 @@ public:
     void select(const std::function<void(ReaderSelection &selection)> &change);
     /** The selection on the pages, or null before they are there. */
     const ReaderSelection *selection() const { return selection_ ? &*selection_ : nullptr; }
-    /** A key by its name, for the words where they take it and for the pages otherwise. Tells whether it meant anything. */
-    bool press(std::string_view key, bool selects);
+    struct Pressed
+    {
+        /** Whether the key meant anything. */
+        bool isTaken = false;
+        /** How far the app moves the text that is read in the place of the pages, as a share of its window. */
+        double textBy = 0;
+    };
+    /** Whether that text stands at its start or its end, where a key turns. */
+    struct TextEdges
+    {
+        bool atStart = false;
+        bool atEnd = false;
+    };
+    /** A key by its name, for the words where they take it and for the pages or their text otherwise. */
+    Pressed press(std::string_view key, bool selects, const TextEdges &edges);
+    /** Jumps to a page, and brings a highlight on it into sight. */
+    void goTo(int page, std::string mark);
     void retryPage(int page);
     /** Asks again for each shown page that has failed. */
     void retryShown();
     /** Looks for words on the pages of the issue, with the same words once more. */
     void find(std::string_view words);
+    /** What is looked for, as the server takes it. */
+    const std::string &searched() const { return search_.words(); }
+    /** Goes to the page with finds after the last one, or with -1 to the one before. Tells whether there is one. */
+    bool stepFind(int step);
+    /** Goes to a page with finds as a step does. */
+    void goToFind(int page);
+    /** Shows the words of the pages in the place of the pages. */
+    void readAsText(bool on);
+    /** Offers the note of a bookmark that was just set, until its page goes out of sight. */
+    void offerNote(int page);
     /** The overview shows the pages from `first` to `last`, or none of them for 0. */
     void overlook(int first, int last);
     /** Turns the title round, for the account on this device. Nothing happens before the issue is known. */
@@ -98,6 +130,8 @@ public:
     int pageCount() const { return pages_ ? pages_->pageCount() : 0; }
     /** The sentence for an issue without marks, empty before the pages are there. */
     std::string noMarksText() const;
+    /** All marks as one text to copy. */
+    std::string marksText() const;
     const PagePictures::Picture *picture(int page, int width) const { return pictures_.picture(page, width); }
 
     /** What there is to draw; the package's README describes it. */
@@ -121,6 +155,7 @@ private:
     IssueKind kind() const { return issueKindOf(issue_["kind"].string()); }
     /** Whether the issue has words or may get them. */
     bool isForWords() const { return kind() != IssueKind::Comic; }
+    bool offersText() const { return hasText() && isForWords(); }
     ReadingDirection direction() const;
     /** Whether the member can choose the direction of the title. */
     bool offersDirection() const;
@@ -138,14 +173,33 @@ private:
     void readWords();
     /** The shown pages that a larger picture would show more of. */
     std::vector<int> pagesToSharpen(const Spread &shown) const;
+    /** That of the member, as far as the app can show it. */
+    PageLayout layout() const;
     /** Takes over the choices of the member. */
     void followView();
+    /** Turns on from pages without words, such as advertisements, when a turn of the text has come to them. */
+    void passOver();
+    Pressed pressInText(std::string_view key, const TextEdges &edges);
+    FoundPlaces foundPages(const std::vector<int> &pages) const;
+    /** The page with finds that somebody has stepped to, or 0. */
+    int chosenPage() const;
+    Json findStripState() const;
+    /** Brings what a result or a list has led to into sight, on pages that are larger than the stage. */
+    void showSought();
     Json sheet(const Spread &spread, int side) const;
+    Json sheets(const ReaderPages::Around &around) const;
+    /** The words of the shown pages in the place of the pages. */
+    Json textPages(const Spread &shown) const;
     /** What the button at one side of the pages does, and a tap at that edge. */
     Json turnState(bool atRight, const ReaderPages::Around &around) const;
     /** The name of the shown pages, which also says what is bookmarked. */
     std::string shownText(const Spread &shown) const;
     Json bookmarkState() const;
+    Json noteOffer() const;
+    /** What the last page of the newest issue says and leads to, or null. */
+    Json titleEnd() const;
+    /** The strip of pages that scroll, or null. */
+    Json scrollState() const;
     /** The issue `which`, `next` or `previous`, as the end of this one offers it, or null. */
     Json neighbour(const char *which, const char *words) const;
 
@@ -153,6 +207,7 @@ private:
     ApiClient &api_;
     ReadingPositions &positions_;
     ReaderViews &views_;
+    BookViews &bookViews_;
     std::shared_ptr<PageMarks> marks_;
     bool inSight_ = false;
     bool isCovered_ = false;
@@ -175,6 +230,25 @@ private:
     std::optional<ReaderSelection> selection_;
     ReaderHands hands_;
     int taps_ = 0;
+    /** How often the controls had a reason to come back by themselves, as at the last page. */
+    int wakes_ = 0;
+    bool wasAtEnd_ = false;
+    bool isAsText_ = false;
+    /** The page of the last step to a find, and the words that were looked for then. */
+    int steppedPage_ = 0;
+    std::string steppedWords_;
+    Json toldStrip_;
+    struct Sought
+    {
+        int page = 0;
+        /** A highlight, or nothing for the first find. */
+        std::string mark{};
+        /** Where the pages stood when it was looked for first. Who has moved them since is left alone. */
+        std::optional<ReaderPages::Standing> stood{};
+    };
+    std::optional<Sought> sought_;
+    /** The page whose new bookmark offers a note, or 0. */
+    int offeredPage_ = 0;
     TimeInSight look_;
     /** The page that was reported last, 0 for none. */
     int stood_ = 0;

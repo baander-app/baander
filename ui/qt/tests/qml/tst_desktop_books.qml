@@ -191,7 +191,7 @@ TestCase {
         const begun = page.unfinished.cards.list.itemAtIndex(0);
         // One that is read for the second time goes on like any other.
         compare(screenReader.read(begun).name, "Fyrmesteren, Ghita Nørby, 34\u00a0% read");
-        compare(screenReader.read(begun).description, "Continue reading");
+        compare(screenReader.read(begun).description, "Continue");
         click(begun.cover);
         compare(router.path, "/reading/books/fyr/read");
         page.cards.itemAt(1).forceActiveFocus();
@@ -252,7 +252,7 @@ TestCase {
         const page = create(bookComponent, { client: f.client, router: router, params: { publicId: "fyr" } });
         tryCompare(page.contents.list, "count", 3);
         compare(page.header.subtitle, "30\u00a0% read");
-        compare(page.readButton.text, "Continue reading");
+        compare(page.readButton.text, "Continue");
         const row = index => page.contents.list.itemAtIndex(index);
         tryVerify(() => row(2) !== null);
         compare(screenReader.read(row(1)).name, "Nordvejen, 25\u00a0%");
@@ -628,6 +628,48 @@ TestCase {
         compare([page.note.x, page.note.width, page.note.y + page.note.height], [0, 700, 800]);
     }
 
+    function test_the_way_back_stands_in_the_bar_and_never_loses_its_share() {
+        const page = openReader().page, bar = page.placeSlider, back = page.returnButton;
+        const length = bar.slider.width;
+        verify(!back.visible);
+        see("jump", 2, 1500, 1900);
+        tryCompare(back, "visible", true);
+        compare(screenReader.read(back.button).name, "Back to Nordvejen, 42\u00a0%");
+        const at = page.mapFromItem(back, 0, 0);
+        compare(at.x, 16);
+        verify(at.y > page.bottomBar.y);
+        // The chapter stands behind it, and the slider keeps its length.
+        verify(bar.chapterText.visible && bar.chapterText.x >= back.width);
+        compare(bar.slider.width, length);
+        page.parent.width = 720;
+        waitForPolish(testCase.Window.window);
+        verify(back.startText.width < back.startText.implicitWidth, "the name of the chapter is cut");
+        compare(back.endingText.text, ", 42\u00a0%");
+        verify(back.endingText.width >= back.endingText.implicitWidth);
+        verify(back.mapFromItem(back.endingText, back.endingText.width, 0).x <= back.width);
+
+        // In narrow pages it takes the place of the chapter and the minutes.
+        page.parent.width = 390;
+        waitForPolish(testCase.Window.window);
+        verify(back.visible && !bar.chapterText.visible && !bar.timeText.visible);
+        verify(bar.shareText.visible);
+        verify(page.mapFromItem(back, 0, 0).y > page.mapFromItem(bar.slider, 0, bar.slider.height).y - 1, "below the slider");
+        click(back);
+        tryVerify(() => commands("go").length === 1);
+        compare(commands("go")[0].to, { section: 2, character: 200 });
+        see("jump", 2, 200, 700);
+        tryCompare(back, "visible", false);
+        verify(bar.chapterText.visible && bar.timeText.visible);
+    }
+
+    function test_the_words_of_narrow_pages_end_above_the_bar() {
+        const page = openReader({}, { width: 700, height: 800 }).page;
+        compare(commands("open")[0].look.roomBelow, page.bottomBar.height + 8);
+        page.parent.width = 900;
+        tryVerify(() => commands("look").length > 0);
+        compare(commands("look")[commands("look").length - 1].look.roomBelow, undefined);
+    }
+
     function test_a_link_out_of_the_book_is_asked_about() {
         const page = openReader().page, dialog = page.linkDialog;
         testCase.engine.pages.tell({ type: "link", to: { address: "https://baander.app/fyr?side=2" }, hand: "mouse" });
@@ -641,28 +683,32 @@ TestCase {
         verify(page.activeFocus);
     }
 
-    function test_the_view_menu_changes_the_look_and_stays_open() {
-        const page = openReader().page, menu = page.viewMenu.menu;
-        compare(menu.model.filter(entry => entry.heading).map(entry => entry.label), ["Pages", "Text size, 100\u00a0%", "Margins", "Lines", "Paper"]);
-        verify(menu.model.every(entry => entry.icon === undefined));
-        click(page.viewMenu.button);
-        tryCompare(menu, "opened", true);
-        const index = menu.model.findIndex(entry => entry.id.startsWith("size:110"));
-        tryVerify(() => menu.listView.itemAtIndex(index) !== null);
-        click(menu.listView.itemAtIndex(index));
+    function openView(page) {
+        click(page.viewPanel.button);
+        tryCompare(page.viewPanel.panel, "opened", true);
+        waitForPolish(testCase.Window.window);
+    }
+
+    function test_the_panel_view_changes_the_look_and_stays_open() {
+        const page = openReader(null, { width: 1200, height: 650 }).page, view = page.viewPanel;
+        openView(page);
+        compare(Array.from(view.groups.children).filter(item => item.visible).map(item => item.heading || item.text),
+                ["Pages", "Text size, 100\u00a0%", "Margins", "Lines", "Paper", "Simple text"]);
+        verify(view.scroller.contentItem.contentHeight <= view.panel.height, "a low window has all of it: " + view.scroller.contentItem.contentHeight);
+        mouseClick(view.sizeSteps.buttons.itemAt(0));
         tryVerify(() => commands("look").length === 1);
         verify(Math.abs(commands("look")[0].look.size - 19.8) < 0.01, commands("look")[0].look.size);
-        verify(menu.opened);
+        compare(view.sizeSteps.heading, "Text size, 110\u00a0%");
+        verify(view.panel.opened);
         // The bar that it hangs on stays as long.
         wait(3300);
-        verify(menu.opened && !page.resting);
-        const simple = menu.model.findIndex(entry => entry.id === "simple");
-        page.viewMenu.chosen("simple");
-        tryVerify(() => menu.model[simple].checked === true);
+        verify(view.panel.opened && !page.resting);
+        mouseClick(view.simpleSwitch.control);
+        tryVerify(() => view.simpleSwitch.on);
         const look = commands("look")[1].look;
         compare(look.simple, true);
         verify(look.simpleFont.startsWith("\"Geist\""));
-        menu.close();
+        view.panel.close();
         tryCompare(page, "resting", true, 6000);
     }
 

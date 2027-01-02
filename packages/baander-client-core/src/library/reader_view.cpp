@@ -15,6 +15,7 @@ constexpr auto kLayouts = std::to_array<Choice<PageLayout>>({
     {PageLayout::Automatic, "automatic", "Two where they fit"},
     {PageLayout::One, "one", "One page"},
     {PageLayout::Two, "two", "Two pages"},
+    {PageLayout::Scroll, "scroll", "Scroll"},
 });
 constexpr auto kFits = std::to_array<Choice<PageFit>>({
     {PageFit::Page, "page", "Fit page"},
@@ -74,10 +75,16 @@ Json toJson(const ReaderView &view)
     });
 }
 
-const Json &readerViewChoices()
+Json readerViewChoices(bool scrolls)
 {
-    static const Json choices = Json::object({{"layout", entries(kLayouts)}, {"fit", entries(kFits)}, {"paper", entries(kPapers)}});
-    return choices;
+    Json layouts = entries(kLayouts);
+    if (!scrolls) layouts.mutableItems().pop_back();
+    Json papers = entries(kPapers);
+    for (Json &paper : papers.mutableItems()) {
+        // A page is one picture, and its photos are a part of that.
+        if (paper["value"].string() == nameOf(kPapers, ReaderPaper::Inverted)) paper.set("label", "Inverted, photos too");
+    }
+    return Json::object({{"layout", std::move(layouts)}, {"fit", entries(kFits)}, {"paper", std::move(papers)}});
 }
 
 const Json &readerViewHeadings()

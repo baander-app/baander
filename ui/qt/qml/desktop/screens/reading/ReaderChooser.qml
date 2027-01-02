@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The slider and the page field of the reader. While the slider is dragged, both tell the page that it would open. */
+/** The slider and the page field of the reader, behind the place of the way back. While the slider is dragged, both tell the page that it would open. */
 Row {
     id: root
     property int page: 1
@@ -14,6 +14,9 @@ Row {
     property int dragged: 0
     /** What was typed into the field, until it is taken or given up. */
     property string typed: ""
+
+    /** What stands before the slider. Its place is kept free, so that the slider keeps its length under a pointer. */
+    property real before: 0
 
     readonly property alias slider: slider
     readonly property alias field: field
@@ -31,11 +34,17 @@ Row {
         if (!isNaN(wanted)) root.pageChosen(wanted);
     }
 
+    Item {
+        width: root.before
+        height: 1
+        visible: root.before > 0
+    }
+
     DesktopSlider {
         id: slider
         objectName: "readerSlider"
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(0, root.width - numbers.width - root.spacing)
+        width: Math.max(0, root.width - numbers.width - root.spacing - (root.before > 0 ? root.before + root.spacing : 0))
         visible: root.pageCount > 1
         mirrored: root.rightToLeft
         accessibleName: "Page"

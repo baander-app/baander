@@ -34,7 +34,7 @@ struct BookFixture : NamesFixture
     {
         const auto favorites = std::make_shared<Favorites>(clock.loop, api);
         addFavoriteNames(names, clock.loop, api, live, favorites);
-        addBookNames(names, clock.loop, member, live, storage, log, favorites);
+        addBookNames(names, clock.loop, member, live, storage, log, favorites, addReaderNames(names, clock.loop, member, storage, log));
     }
 
     static Json json(const std::string &text)
@@ -50,10 +50,10 @@ struct BookFixture : NamesFixture
         return R"({"publicId": "fyr", "title": "Fyrmesteren", "authors": ["Ghita Nørby"], "language": "da", "state": ")" + state + R"(", "coverUrl": "/api/images/c/file",
             "loved": false, "rightToLeft": )" + rightToLeft + R"(, "revision": ")" + revision + R"(", "canDownload": true,
             "sections": [{"length": 1000, "linear": true, "size": null, "side": null}, {"length": 2000, "linear": true, "size": null, "side": null},
-                         {"length": 1000, "linear": true, "size": [600, 800], "side": "left"}],
+                         {"length": 1000, "linear": )" + (isLastLinked ? "false" : "true") + R"(, "size": [600, 800], "side": "left"}],
             "chapters": [{"title": "Nordvejen", "depth": 0, "place": {"section": 2, "character": 0}},
                          {"title": "Broen", "depth": 1, "place": {"section": 2, "character": 1000}}],
-            "backMatter": )" + backMatter + R"(,
+            "backMatter": )" + backMatter + R"(, "series": )" + series + R"(, "libraryPublicId": "shelf",
             "reading": {"progress": 0.3, "readAt": null, "updatedAt": )" + updatedAt + R"(, "place": )" + place + "}}";
     }
 
@@ -116,6 +116,15 @@ struct BookFixture : NamesFixture
              + R"(, "pages": [{"start": )" + place(start) + R"(, "end": )" + place(end)
              + R"(, "box": {"left": 100, "top": 0, "width": 600, "height": 800}, "text": "Det blæste."}], "around": {"before": "", "after": ""}})");
     }
+    /** The same with two pages side by side, which meet at a character. */
+    void seePair(const char *by, int section, int start, int middle, int end, std::optional<int> held = std::nullopt)
+    {
+        const auto place = [&](int character) { return R"({"section": )" + std::to_string(section) + R"(, "character": )" + std::to_string(character) + "}"; };
+        hear(R"({"type": "place", "by": ")" + std::string(by) + R"(", "start": )" + place(start) + R"(, "end": )" + place(end) + R"(, "held": )" + place(held.value_or(start))
+             + R"(, "share": {"start": 0.3, "end": 0.4}, "chapter": 0, "pages": [{"start": )" + place(start) + R"(, "end": )" + place(middle)
+             + R"(, "box": {"left": 0, "top": 0, "width": 500, "height": 800}, "text": "Det blæste."}, {"start": )" + place(middle) + R"(, "end": )" + place(end)
+             + R"(, "box": {"left": 500, "top": 0, "width": 500, "height": 800}, "text": "Ghita gik."}], "around": {"before": "", "after": ""}})");
+    }
     void select(int start, int end, const char *text = "Det blæste", const char *more = R"("settled": true, "asked": false)")
     {
         hear(R"({"type": "selection", "selected": {"section": 2, "start": )" + std::to_string(start) + R"(, "end": )" + std::to_string(end) + R"(, "text": ")" + text
@@ -151,6 +160,9 @@ struct BookFixture : NamesFixture
     std::string updatedAt = "null";
     std::string marks = "[]";
     std::string backMatter = "null";
+    std::string series = "null";
+    /** Whether only a link leads to the last section. */
+    bool isLastLinked = false;
     /** The command that has opened the book. */
     Json opened;
     SignedInMember member{api};

@@ -28,6 +28,7 @@ add_executable(baander_client_tests
     app/download_names_test.cpp
     app/household_client_test.cpp
     app/household_playback_names_test.cpp
+    app/issue_reader_test.cpp
     app/library_names_test.cpp
     app/lyrics_names_test.cpp
     app/metadata_names_test.cpp
@@ -80,8 +81,10 @@ add_executable(baander_client_tests
     library/books_test.cpp
     library/duplicates_test.cpp
     library/favorites_test.cpp
+    library/find_steps_test.cpp
     library/images_test.cpp
     library/issue_label_test.cpp
+    library/last_searches_test.cpp
     library/listening_test.cpp
     library/lyrics_test.cpp
     library/media_facts_test.cpp
@@ -94,10 +97,12 @@ add_executable(baander_client_tests
     library/own_changes_test.cpp
     library/page_pictures_test.cpp
     library/page_search_test.cpp
+    library/page_strip_test.cpp
     library/page_words_test.cpp
     library/people_test.cpp
     library/playlists_test.cpp
     library/podcasts_test.cpp
+    library/pointer_way_test.cpp
     library/radio_test.cpp
     library/reader_hands_test.cpp
     library/reader_pages_test.cpp
@@ -106,6 +111,7 @@ add_executable(baander_client_tests
     library/resource_test.cpp
     library/search_test.cpp
     library/series_test.cpp
+    library/text_column_test.cpp
     library/time_in_sight_test.cpp
     library/title_pages_test.cpp
     library/versioned_document_test.cpp

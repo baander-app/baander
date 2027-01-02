@@ -27,7 +27,7 @@ TEST_CASE("a book says who wrote it, where it belongs and how far the member is"
     CHECK(book["numberText"] == Json("Book 2.5"));
     CHECK(book["progressText"] == Json("34\u00a0% read"));
     CHECK(book["factsText"] == Json("2019 · Strandforlaget · 34\u00a0% read"));
-    CHECK(book["openText"] == Json("Continue reading"));
+    CHECK(book["openText"] == Json("Continue"));
     CHECK(book["fileName"] == Json("Ghita Nørby - Fyrmesteren.epub"));
     CHECK(book["readMarks"] == *Json::parse(R"([{"label": "Mark as read", "read": true}, {"label": "Mark as unread", "read": false}])"));
 }
@@ -37,7 +37,7 @@ TEST_CASE("a book that was not begun or is read has no progress")
     const Json fresh = described(R"({"authors": [], "series": null, "seriesNumber": null})");
     CHECK(fresh["fullName"] == Json("Fyrmesteren"));
     CHECK(fresh["seriesText"] == Json(""));
-    CHECK(fresh["openText"] == Json("Start reading"));
+    CHECK(fresh["openText"] == Json("Read"));
     CHECK(fresh["stateText"] == Json(""));
     CHECK(fresh["readMarks"].size() == 1);
     CHECK(fresh["fileName"] == Json("Fyrmesteren.epub"));
@@ -45,11 +45,12 @@ TEST_CASE("a book that was not begun or is read has no progress")
     const Json read = described(R"({"reading": {"progress": null, "readAt": "2026-12-31T12:00:00Z"}})");
     CHECK(read["isRead"] == Json(true));
     CHECK(read["stateText"] == Json("Read"));
+    CHECK(read["openText"] == Json("Read again"));
     CHECK(read["readMarks"].at(0)["label"] == Json("Mark as unread"));
 
     const Json again = described(R"({"reading": {"progress": 0.25, "readAt": "2026-12-01T12:00:00Z"}})");
     CHECK(again["isRead"] == Json(true));
-    CHECK(again["openText"] == Json("Continue reading"));
+    CHECK(again["openText"] == Json("Continue"));
     CHECK(again["stateText"] == Json("25\u00a0% read"));
     CHECK(again["readMarks"].size() == 2);
 }

@@ -36,13 +36,21 @@ public:
     virtual void endSelecting() = 0;
     /** Whether the tap was for the words, so that it does nothing else. */
     virtual bool tapAt(const StagePoint &at) = 0;
+    struct ColumnOnPage
+    {
+        int page = 0;
+        TextColumn column;
+    };
+    /** The column of text here, as far as the words of the page are known. */
+    virtual std::optional<ColumnOnPage> columnAt(const StagePoint &at) const = 0;
 };
 
 /**
  * What a hand does on the pages of the reader: a finger turns or moves the page, and its tap at an edge does what the arrow
- * key of that side does. Two fingers zoom, a mouse moves the page, and a double tap zooms in and out. The wheel moves a page
- * that is larger than the stage, turns one that is not, and zooms with Ctrl. A mouse that is pressed on a word selects, and
- * so does a finger that rests on one. Points are those of the stage, and `time` is the time of the event on any clock.
+ * key of that side does. Two fingers zoom, a mouse moves the page, and a double tap fits the column of text under it to the
+ * stage, zooms into a picture, and leads back. The wheel moves a page that is larger than the stage, turns one that is not, and
+ * zooms with Ctrl. A mouse that is pressed on a word selects, and so does a finger that rests on one. Pages that scroll are
+ * moved by the app under a finger, and by this under a mouse or the wheel. Points are those of the stage, and `time` is the time of the event on any clock.
  */
 class ReaderHands
 {
@@ -91,9 +99,9 @@ private:
         bool hasRested = false;
         /** The latest part of a swipe, which says how fast it is. */
         std::vector<Moment> trail{};
-        /** Between the two fingers of a pinch as it began, and the view then. */
+        /** Between the two fingers of a pinch as it began, and where the pages stood then. */
         double spread = 1;
-        PageView view{};
+        ReaderPages::Standing begun{};
     };
 
     Finger *find(std::int64_t id);

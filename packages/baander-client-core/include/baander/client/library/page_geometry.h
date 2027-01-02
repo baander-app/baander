@@ -29,6 +29,8 @@ struct PageView
     double zoom = 1;
     double across = 0;
     double down = 0;
+
+    friend bool operator==(const PageView &, const PageView &) = default;
 };
 
 struct SheetPlace

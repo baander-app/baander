@@ -5,8 +5,12 @@ import Baander.Desktop.Components
 /** Words in a button that lies on the pages, above the lower bar of a reader. */
 Rectangle {
     id: root
-    property alias button: label
+    readonly property alias button: label
+    readonly property alias startText: start
+    readonly property alias endingText: ending
     property string text: ""
+    /** What follows the text and is never cut, such as a share of a book. */
+    property string ending: ""
     /** The widest that it gets. */
     property real room: 0
 
@@ -26,9 +30,33 @@ Rectangle {
     DesktopButton {
         id: label
         width: parent.width
-        text: root.text
+        text: root.text + root.ending
         size: "lg"
         variant: "ghost"
+        // It would cut the ending.
+        foregroundOverride: root.ending.length > 0 ? "transparent" : null
         onClicked: root.clicked()
+
+        Row {
+            anchors.centerIn: parent
+            visible: root.ending.length > 0
+
+            DesktopText {
+                id: start
+                width: Math.min(implicitWidth, Math.max(0, label.width - 2 * label.horizontalPadding - ending.implicitWidth))
+                text: root.text
+                typeRole: label.typeRole
+                fontWeight: label.labelWeight
+                Accessible.ignored: true
+            }
+
+            DesktopText {
+                id: ending
+                text: root.ending
+                typeRole: label.typeRole
+                fontWeight: label.labelWeight
+                Accessible.ignored: true
+            }
+        }
     }
 }

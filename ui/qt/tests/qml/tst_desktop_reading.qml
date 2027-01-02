@@ -565,7 +565,7 @@ TestCase {
         compare(f.server.last("PUT", "/api/reading/issues/winter/read").body.read, true);
         tryCompare(f.view.markRepeater, "count", 1);
         compare(f.view.markRepeater.itemAt(0).text, "Mark as unread");
-        tryCompare(f.view.openButton, "text", "Open");
+        tryCompare(f.view.openButton, "text", "Read again");
         verify(f.view.downloadButton.visible);
 
         f.view.openButton.activate();
@@ -741,32 +741,50 @@ TestCase {
         compare(left.x + left.width, right.x);
         tryCompare(left, "height", 800);
 
-        compare(viewEntry(page, "Shift pairs").checked, false);
-        chooseView(page, "Shift pairs");
+        openView(page);
+        const shift = page.viewPanel.shiftSwitch;
+        verify(shift.visible && !shift.on);
+        // The whole line takes a press.
+        mouseClick(shift, 20, shift.height / 2);
         compare(page.reader.shownText, "Pages 1 and 2 of 7");
-        compare(viewEntry(page, "Shift pairs").checked, true);
+        verify(shift.on && shift.control.checked);
         page.parent.width = 700;
         tryCompare(page.reader, "shownText", "Page 2 of 7");
-        compare(viewEntry(page, "Shift pairs").enabled, false);
+        verify(!shift.visible);
+        closeView(page);
     }
 
-    function viewEntry(page, label) { return page.viewMenu.menu.model.find(entry => entry.label === label && !entry.heading); }
+    function openView(page) {
+        click(page.viewPanel.button);
+        tryCompare(page.viewPanel.panel, "opened", true);
+        waitForPolish(testCase.Window.window);
+    }
 
-    /** Presses this entry of the menu "View". */
-    function chooseView(page, label) {
-        const menu = page.viewMenu.menu;
-        click(page.viewMenu.button);
-        tryCompare(menu, "opened", true);
-        const index = menu.model.findIndex(entry => entry.label === label && !entry.heading);
-        verify(index > 0, label);
-        menu.listView.positionViewAtIndex(index, ListView.Contain);
-        tryVerify(() => menu.listView.itemAtIndex(index) !== null);
-        click(menu.listView.itemAtIndex(index));
-        // It stays open, so that the pages show the choice before the next one.
-        verify(menu.opened);
+    function closeView(page) {
         keyClick(Qt.Key_Escape);
-        tryCompare(menu, "visible", false);
+        tryCompare(page.viewPanel.panel, "visible", false);
         page.focusInitial();
+    }
+
+    /** The groups of choices side by side in the panel View. */
+    function viewGroups(page) { return Array.from(page.viewPanel.groups.children).filter(item => item.buttons !== undefined && item.model?.length > 0); }
+
+    /** The button of a choice in the panel View. */
+    function viewButton(page, label) {
+        for (const group of viewGroups(page)) {
+            const index = group.model.findIndex(choice => choice.label === label);
+            if (index >= 0) return group.buttons.itemAt(index);
+        }
+        return null;
+    }
+
+    /** Presses a choice of the panel View. */
+    function chooseView(page, label) {
+        openView(page);
+        mouseClick(viewButton(page, label));
+        // It stays open, so that the pages show the choice before the next one.
+        verify(page.viewPanel.panel.opened);
+        closeView(page);
     }
 
     function test_the_keys_turn_move_and_zoom() {
@@ -925,10 +943,21 @@ TestCase {
     function test_the_controls_rest_and_come_back_with_the_pointer_or_the_focus() {
         const page = openReader({}, { width: 1200, height: 800 }).page;
         mouseMove(page.stage, 600, 300);
+        tryCompare(page, "resting", true, 5000);
+        // A hand that rests on the mouse moves it a little.
+        mouseMove(page.stage, 620, 300);
+        mouseMove(page.stage, 612, 300);
+        verify(page.resting);
+        wait(1100);
+        mouseMove(page.stage, 640, 300);
+        verify(page.resting, "the movements of a second count");
+        mouseMove(page.stage, 660, 300);
         verify(!page.resting);
         tryCompare(page, "resting", true, 5000);
-        mouseMove(page.stage, 620, 300);
+        // Near the place of a bar any movement brings it.
+        mouseMove(page.stage, 660, 740);
         verify(!page.resting);
+        mouseMove(page.stage, 660, 400);
         tryCompare(page, "resting", true, 5000);
         keyClick(Qt.Key_Tab);
         verify(page.backButton.activeFocus);
@@ -937,11 +966,47 @@ TestCase {
         verify(!page.resting);
     }
 
+    function test_the_controls_stay_below_a_mouse_that_rests_on_one_of_them() {
+        const page = openReader({}, { width: 1200, height: 800 }).page;
+        mouseMove(page.bookmarkButton, 16, 16);
+        wait(3300);
+        verify(!page.resting);
+        // The time begins when the mouse leaves it.
+        mouseMove(page.stage, 600, 400);
+        wait(1500);
+        verify(!page.resting);
+        tryCompare(page, "resting", true, 3000);
+    }
+
+    function test_a_button_that_turns_the_page_shows_near_the_mouse_alone() {
+        const page = openReader({}, { width: 1200, height: 800 }).page;
+        mouseMove(page.stage, 600, 400);
+        compare(page.leftButton.opacity, 0);
+        compare(page.rightButton.opacity, 0);
+        mouseMove(page.stage, 1055, 500);
+        tryCompare(page.rightButton, "opacity", 1);
+        compare(page.leftButton.opacity, 0);
+        mouseClick(page.rightButton);
+        compare(page.reader.page, 2);
+        // At the end of its way back nothing turns any more.
+        mouseMove(page.stage, 20, 500);
+        tryCompare(page.leftButton, "opacity", 1);
+        tryCompare(page.rightButton, "opacity", 0);
+        mouseClick(page.leftButton);
+        compare(page.reader.page, 1);
+        tryCompare(page.leftButton, "opacity", 0);
+        // The keyboard finds both without a mouse.
+        mouseMove(page.stage, 600, 400);
+        page.rightButton.button.forceActiveFocus();
+        tryCompare(page.rightButton, "opacity", 1);
+        compare(screenReader.read(page.leftButton.button).name, "Previous page");
+    }
+
     function test_every_control_has_a_name_and_says_what_is_on() {
         const page = openReader().page;
         const named = [
             [page.backButton, "Back"], [page.bookmarkButton, "Bookmark page 1"], [page.searchButton, "Search this issue"], [page.panelButton, "Pages and bookmarks"],
-            [page.viewMenu.button, "View"], [page.downloadButton, "Download the file"],
+            [page.viewPanel.button, "View"], [page.downloadButton, "Download the file"],
             [page.fullButton, "Full screen"], [page.previousButton.button, "Previous page"], [page.nextButton.button, "Next page"],
             [page.chooser.slider.control, "Page"], [page.chooser.field.input, "Page number"]
         ];
@@ -1650,13 +1715,17 @@ TestCase {
         const page = f.page;
         compare(page.reader.page, 2);
         verify(!page.returnButton.visible);
+        const length = page.chooser.slider.width;
         keyClick(Qt.Key_End);
         compare(page.reader.shownText, "Pages 6 and 7 of 7");
         verify(page.returnButton.visible);
         compare(page.returnButton.text, "Back to page 2");
         compare(screenReader.read(page.returnButton.button).name, "Back to page 2");
-        compare(page.returnButton.x, 16);
-        verify(page.returnButton.y + page.returnButton.height < page.bottomBar.y);
+        // Its place at the start of the lower bar is kept free.
+        compare(page.mapFromItem(page.returnButton, 0, 0).x, 16);
+        verify(page.mapFromItem(page.returnButton, 0, 0).y > page.bottomBar.y);
+        compare(page.chooser.slider.width, length);
+        verify(page.mapFromItem(page.returnButton, page.returnButton.width, 0).x < page.mapFromItem(page.chooser.slider, 0, 0).x);
         // A turn does not take it away.
         keyClick(Qt.Key_Left);
         verify(page.returnButton.visible);
@@ -1680,6 +1749,18 @@ TestCase {
         verify(page.panel !== null);
         // Nobody has read the last page.
         compare(f.server.calls("PUT", "/api/reading/issues/winter/position").filter(call => call.body.page === 7).length, 0);
+    }
+
+    function test_the_way_back_goes_with_the_fifth_turn_and_stands_above_the_bar_of_narrow_pages() {
+        const page = openMarked({}, { width: 700, height: 800 }).page;
+        keyClick(Qt.Key_End);
+        verify(page.returnButton.visible);
+        compare(page.returnButton.x, 16);
+        verify(page.returnButton.y + page.returnButton.height < page.bottomBar.y);
+        for (let turn = 1; turn <= 4; ++turn) keyClick(Qt.Key_Left);
+        verify(page.returnButton.visible);
+        keyClick(Qt.Key_Left);
+        verify(!page.returnButton.visible);
     }
 
     function test_the_return_button_that_goes_leaves_the_keys_to_the_pages() {
@@ -1758,7 +1839,7 @@ TestCase {
         for (const width of [390, 500, 640, 767, 768, 820, 900, 1200]) {
             page.parent.width = width;
             waitForPolish(testCase.Window.window);
-            const tools = [page.playbackButton, page.bookmarkButton, page.searchButton, page.panelButton, page.viewMenu.button, page.downloadButton, page.fullButton]
+            const tools = [page.playbackButton, page.bookmarkButton, page.searchButton, page.panelButton, page.viewPanel.button, page.downloadButton, page.fullButton]
                 .filter(tool => tool.visible);
             compare(tools.length, width < 768 ? 5 : 7);
             const areas = tools.map(tool => page.mapFromItem(tool, 0, 0, tool.width, tool.height));
@@ -1769,18 +1850,46 @@ TestCase {
                 if (index > 0) verify(areas[index].left >= areas[index - 1].right);
             }
             verify(areas[areas.length - 1].right <= width);
-            // What the toolbar has no room for is in the menu.
-            compare(viewEntry(page, "Full screen") !== undefined, width < 768);
-            compare(viewEntry(page, "Download the file") !== undefined, width < 768);
+            // What the toolbar has no room for is in the panel.
+            openView(page);
+            compare(page.viewPanel.fullButton.visible, width < 768);
+            compare(page.viewPanel.downloadButton.visible, width < 768);
+            closeView(page);
         }
     }
 
-    /** The choices of the menu "View" that are on. */
-    function chosenView(page) { return page.viewMenu.menu.model.filter(entry => entry.checked === true).map(entry => entry.label); }
+    function test_the_upper_bar_has_words_where_there_is_room_for_them() {
+        const page = openMarked({}, { width: 879, height: 800 }).page;
+        const shown = () => [page.searchButton, page.panelButton, page.viewPanel.button, page.downloadButton, page.fullButton]
+            .filter(tool => tool.visible).map(tool => tool.label.visible ? tool.label.text : "");
+        compare(shown(), ["", "", "", "", ""]);
+        page.parent.width = 880;
+        compare(shown(), ["Search", "Pages", "View", "Download", "Full screen"]);
+        compare(page.backButton.label.visible, false);
+        compare(page.bookmarkButton.label.visible, false);
+        // The whole name stays, with the key in the tooltip.
+        compare(screenReader.read(page.panelButton).name, "Pages and bookmarks");
+        compare(page.panelButton.tooltip, "Pages and bookmarks");
+        compare(page.panelButton.shortcut, "O");
+        compare(page.viewPanel.button.tooltip, "");
+        // The panel takes the room of the last two, which go to the panel View.
+        keyClick(Qt.Key_O);
+        tryVerify(() => page.panel !== null);
+        compare(shown(), ["Search", "Pages", "View"]);
+        openView(page);
+        verify(page.viewPanel.fullButton.visible && page.viewPanel.downloadButton.visible);
+        click(page.viewPanel.fullButton);
+        tryCompare(page.viewPanel.panel, "visible", false);
+        verify(page.fillsWindow);
+        page.fillsWindow = false;
+    }
+
+    /** The choices of the panel View that are on. */
+    function chosenView(page) { return viewGroups(page).filter(group => group.current >= 0).map(group => group.model[group.current].label); }
 
     function test_the_view_is_kept_for_all_issues() {
         const f = openMarked({}, null, { "GET /api/reading/issues/spring": detail("spring"), "GET /api/reading/issues/spring/marks": [] }), page = f.page;
-        compare(page.viewMenu.menu.model.filter(entry => entry.heading).map(entry => entry.label), ["Pages", "Size", "Paper"]);
+        compare(viewGroups(page).map(group => group.heading), ["Pages", "Size", "Paper"]);
         compare(chosenView(page), ["Two where they fit", "Fit page", "As printed"]);
         keyClick(Qt.Key_Right);
         compare(page.reader.twoPages, true);
@@ -1800,44 +1909,75 @@ TestCase {
         compare(chosenView(other), ["One page", "Fit width", "Warm"]);
     }
 
-    function test_the_view_menu_by_keyboard_and_screen_reader() {
-        const page = openMarked({}).page, menu = page.viewMenu.menu;
-        page.viewMenu.button.forceActiveFocus();
+    function test_the_panel_view_by_keyboard_and_screen_reader() {
+        const page = openMarked({}).page, panel = page.viewPanel.panel;
+        const one = label => viewButton(page, label);
+        page.viewPanel.button.forceActiveFocus();
         keyClick(Qt.Key_Return);
-        tryCompare(menu, "opened", true);
-        // An entry is made when the list has its size, which can take longer than the opening.
-        const isAt = index => menu.listView.currentIndex === index && menu.listView.itemAtIndex(index)?.activeFocus === true;
-        tryVerify(() => isAt(1), 5000, "past the heading");
-        const first = screenReader.read(menu.listView.itemAtIndex(1));
+        tryCompare(panel, "opened", true);
+        tryVerify(() => one("Two where they fit").activeFocus);
+        const first = screenReader.read(one("Two where they fit"));
         verify(first.states.indexOf("checked") >= 0);
         compare(first.description, "Pages");
         // The controls do not go away below it.
         wait(3200);
         verify(!page.resting);
-        // What else the reader reports leaves the open menu alone.
-        const model = menu.model;
-        keyClick(Qt.Key_Down);
-        page.act("turn", { step: 1 });
+        // What else the reader reports leaves the focus alone.
         page.act("zoom", { factor: 1.5, x: 100, y: 100 });
         wait(50);
-        compare(menu.model, model);
-        tryVerify(() => isAt(2));
-        const index = menu.model.findIndex(entry => entry.label === "Inverted");
-        for (let at = 0; menu.listView.currentIndex !== index && at < 20; ++at) keyClick(Qt.Key_Down);
-        compare(screenReader.read(menu.listView.itemAtIndex(index)).description, "Paper");
-        keyClick(Qt.Key_Return);
-        compare(page.reader.paper, "inverted");
-        // The next key goes on from the choice.
-        verify(menu.opened);
-        compare(menu.listView.currentIndex, index);
-        tryVerify(() => isAt(index));
-        verify(screenReader.read(menu.listView.itemAtIndex(index)).states.indexOf("checked") >= 0);
+        verify(one("Two where they fit").activeFocus);
+        // A group is one stop, and the arrows choose and go round.
+        keyClick(Qt.Key_Right);
+        compare(page.reader.layout, "one");
+        verify(one("One page").activeFocus);
+        keyClick(Qt.Key_Left);
+        keyClick(Qt.Key_Left);
+        compare(page.reader.layout, "two");
+        keyClick(Qt.Key_Tab);
+        verify(page.viewPanel.shiftSwitch.control.activeFocus);
+        keyClick(Qt.Key_Tab);
+        verify(one("Fit page").activeFocus);
+        keyClick(Qt.Key_Tab);
+        verify(one("As printed").activeFocus);
         keyClick(Qt.Key_Up);
-        keyClick(Qt.Key_Space);
-        compare(page.reader.paper, "dimmed");
+        compare(page.reader.paper, "inverted");
+        compare(screenReader.read(one("Inverted, photos too")).description, "Paper");
         keyClick(Qt.Key_Escape);
-        tryCompare(menu, "visible", false);
-        tryVerify(() => page.viewMenu.button.activeFocus);
+        tryCompare(panel, "visible", false);
+        tryVerify(() => page.viewPanel.button.activeFocus);
+        verify(page.reading, "Escape has closed the panel alone");
+    }
+
+    function test_an_enlarged_page_has_its_size_in_the_panel_and_each_choice_leads_back() {
+        const page = openMarked({}, { width: 700, height: 800 }).page;
+        keyClick(Qt.Key_Equal);
+        keyClick(Qt.Key_Equal);
+        openView(page);
+        compare(page.viewPanel.fitOptions.heading, "Size, 156\u00a0%");
+        compare(chosenView(page), ["Two where they fit", "As printed"]);
+        mouseClick(viewButton(page, "Fit page"));
+        compare(page.reader.zoom, 1);
+        compare(page.viewPanel.fitOptions.heading, "Size");
+        closeView(page);
+    }
+
+    function test_a_press_beside_the_panel_view_closes_it_and_turns_nothing() {
+        const page = openMarked({}, { width: 1200, height: 650 }).page, panel = page.viewPanel.panel;
+        openView(page);
+        compare(panel.width, 360);
+        compare(panel.x + panel.width, 1200 - 8);
+        verify(panel.y + panel.height <= 650 - 8);
+        verify(page.viewPanel.scroller.contentItem.contentHeight <= panel.height, "nothing is out of sight");
+        mouseClick(page, 200, 300);
+        tryCompare(panel, "visible", false);
+        compare(page.reader.page, 1);
+        // In a narrow window it is a sheet from below that leaves the page in sight.
+        page.parent.width = 390;
+        openView(page);
+        compare(panel.width, 390);
+        compare(panel.y + panel.height, 650);
+        verify(panel.height <= 650 * 0.7 + 1);
+        closeView(page);
     }
 
     function test_the_paper_colours_the_page_and_moves_nothing() {
@@ -1921,7 +2061,7 @@ TestCase {
         click(f.page.panelButton);
         click(f.page.panel.tabs.itemAt(1));
         const list = f.page.panel.content;
-        tryCompare(list.message, "text", "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.");
+        tryCompare(list.message, "text", "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them.");
         // One from another device comes while the panel is open.
         f.kept.marks = { 4: "Kirsten Walther, back page" };
         f.client.change(["marks"]);
@@ -2695,7 +2835,7 @@ TestCase {
     function test_the_list_of_bookmarks_says_why_it_is_empty() {
         const f = connect({ "GET /api/user/reading-marks": paged([]) });
         const page = create(marksComponent, { client: f.client, router: at("/reading/bookmarks") });
-        tryCompare(page.message, "text", "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.");
+        tryCompare(page.message, "text", "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them.");
         verify(page.message.visible);
         const failing = connect({ "GET /api/user/reading-marks": f.server.refusal(500, "") });
         const failed = create(marksComponent, { client: failing.client, router: at("/reading/bookmarks") });
@@ -2782,6 +2922,14 @@ TestCase {
         return openMarked(marks || {}, size, { "GET /api/reading/issues/winter": detail("winter", Object.assign({}, testCase.comic, { publication: publication }, over || {})) }, page);
     }
 
+    /** Brings a button that turns the page into sight with the mouse, and presses it. */
+    function pressTurn(button) {
+        waitForPolish(testCase.Window.window);
+        mouseMove(button, 20, 20);
+        tryCompare(button, "opacity", 1);
+        mouseClick(button, 20, 20);
+    }
+
     /** The item below `item` that draws these words. */
     function textIn(item, words) {
         for (const child of item.children) {
@@ -2799,9 +2947,9 @@ TestCase {
         compare(screenReader.read(page.leftButton.button).name, "Next page");
         compare(screenReader.read(page.rightButton.button).name, "Previous page");
         verify(page.leftButton.enabled && !page.rightButton.enabled);
-        click(page.leftButton.button);
+        pressTurn(page.leftButton);
         compare(page.reader.shownText, "Pages 2 and 3 of 7");
-        click(page.rightButton.button);
+        pressTurn(page.rightButton);
         compare(page.reader.shownText, "Page 1 of 7");
 
         const usual = openComic(false).page;
@@ -2888,10 +3036,8 @@ TestCase {
 
     function test_a_comic_offers_its_direction_in_the_view_for_its_title_alone() {
         const f = openComic(false), page = f.page;
-        compare(page.viewMenu.menu.model.filter(entry => entry.heading).map(entry => entry.label), ["Pages", "Reading direction of this title", "Size", "Paper"]);
-        const labels = page.viewMenu.menu.model.map(entry => entry.label);
-        compare(labels.indexOf("Reading direction of this title"), labels.indexOf("Shift pairs") + 1);
-        verify(viewEntry(page, "Left to right").checked);
+        compare(viewGroups(page).map(group => group.heading), ["Pages", "Reading direction of this title", "Size", "Paper"]);
+        verify(viewButton(page, "Left to right").checked);
         keyClick(Qt.Key_Right);
         tryCompare(sheet(page, "2-3"), "x", 0);
         chooseView(page, "Right to left");
@@ -2903,17 +3049,11 @@ TestCase {
             compare(findChild(sheet(page, "2-3"), turned ? "readerPage-3" : "readerPage-2").x, 0);
         };
         standsTurned(true);
-        click(page.viewMenu.button);
-        tryCompare(page.viewMenu.menu, "opened", true);
-        const heading = page.viewMenu.menu.listView.itemAtIndex(labels.indexOf("Reading direction of this title"));
-        verify(!textIn(heading, "Reading direction of this title").truncated);
-        keyClick(Qt.Key_Escape);
-        tryCompare(page.viewMenu.menu, "visible", false);
         page.act("setDirection", { direction: "leftToRight" });
         standsTurned(false);
         page.act("setDirection", { direction: "rightToLeft" });
         standsTurned(true);
-        verify(viewEntry(page, "Right to left").checked && !viewEntry(page, "Left to right").checked);
+        verify(viewButton(page, "Right to left").checked && !viewButton(page, "Left to right").checked);
         keyClick(Qt.Key_Left);
         compare(page.reader.shownText, "Pages 4 and 5 of 7");
 
@@ -2922,7 +3062,7 @@ TestCase {
         const other = createTemporaryObject(readerComponent, create(hostComponent, { width: 1200, height: 800 }),
                                             { client: f.client, router: f.router, params: { publicId: "spring" } });
         tryCompare(other, "reading", true);
-        compare(viewEntry(other, "Right to left"), undefined);
+        compare(viewButton(other, "Right to left"), null);
         compare(other.reader.rightToLeft, false);
     }
 
@@ -2951,7 +3091,7 @@ TestCase {
         compare(page.panel.tabs.count, 2);
         compare(screenReader.read(page.panel).name, "Pages and bookmarks");
         click(page.panel.tabs.itemAt(1));
-        tryCompare(page.panel.content.message, "text", "No bookmarks yet. Press Bookmark while you read a page.");
+        tryCompare(page.panel.content.message, "text", "No bookmarks yet. While you read, press the ribbon in the upper bar.");
         compare(f.server.requests.filter(request => /words|text|search/.test(request.path)).length, 0);
     }
 

@@ -1254,7 +1254,7 @@ separate popup surface over the fullscreen shell.
 
 | Component | API |
 |---|---|
-| `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `twoState`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
+| `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `swatch` (a disc of this color in the place of the icon), `alignment`, `checkable`/`checked`, `twoState`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
 | `DesktopIconButton` | icon-only button with `iconName`, `tooltip`, `accessibleName`, optional `size`/`variant` |
 | `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), plain text with `typeRole`, `heading`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
 | `DesktopErrorText`, `DesktopAnnouncement` | an error line that a screen reader speaks, with `failed`; has a reader speak `text` while `item` is in sight, with `urgent`, and once more with each change of `count` |
@@ -1644,29 +1644,37 @@ While the server draws a page, `ReaderPicture` shows the small picture of it enl
 decoded. Without a small one it shows what the core says about the wait. `PageProblem` says why a page is missing. When
 neither page of a pair came, it says so once for both.
 
-Music goes on, and a button in the upper bar pauses it, because the player bar is away. While a control has the focus, or
-the pointer has moved in the last three seconds, the reader shows its two bars. A finger brings them with a tap and not
-with its press, which belongs to the pages.
+Music goes on, and a button in the upper bar pauses it, because the player bar is away. The two bars of the reader go three
+seconds after they were used. They stay while a control has the focus or the mouse, and while the panel "View" is open. Each
+movement of the mouse over the pages goes to `reader.pointer`, which tells a hand that rests from one that wants the bars, and
+near which side the mouse is: a `TurnButton` shows there alone, or while it has the focus. Out of sight it leaves a press to
+the pages. A finger brings the bars with a tap and not with its press, which belongs to the pages.
+
+After a jump the way back (`returnButton`) stands in the place that the lower bar keeps free for it, `returnPlace`, and above
+the bar where the pages are narrower than 720 px. Its `ending`, the share of a book, is never cut.
 
 `ReaderFrame` tells the core with `cover` while the panel lies over the pages, in an issue as in a book. A page that the
 member looks at for 20 seconds becomes their place, and that time does not count then.
 
-The menu "View" (`ReaderViewMenu`) lists the choices that the core gives for the layout, the size and the paper, and the
-core keeps them for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the
+`ViewPanel` is the button "View" with its panel, which hangs at the upper bar and is a sheet from below in a narrow window. It is
+modal without a shade, so that a press beside it only closes it. `ReaderViewPanel` and `BookViewPanel` put the choices of the
+core into it: `ViewOptions` has those of a group side by side, as one Tab stop whose arrows choose, `ViewSteps` the size of the
+text and `ViewSwitch` a line that is on or off. The core keeps the choices for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the
 address of a picture (`PagePaper`). The provider colours the decoded picture with it on its own threads, so the
 paper also shows with the software renderer, and the page before stays until the new one is made.
 
 A title can be read from right to left. The core then places the pages from the right, says in `leftTurn` and `rightTurn`
 what the button at each side does, and in `ribbonAtLeft` which corner of a page has the ribbon. The app adds two things: the
 slider has `mirrored`, and the overview has its `layoutDirection`. `ArrowGroup` knows such a grid, so Home goes to the first
-page at the upper right. For comics, and for magazines from right to left, the menu "View" has the direction too, which the
+page at the upper right. For comics, and for magazines from right to left, the panel "View" has the direction too, which the
 core keeps for that title (`reading.setDirection`).
 
 A comic has no words. `offersSearch` is false for it, so the reader has neither the search button nor the tab "Search".
 
 `ReaderPanel` stands at the right with three tabs, for a comic with two, or over the pages where the reader is less than
 880 px wide, where they would keep less than 560 px. That is the width of the reader itself, without the navigation and the
-panel of the shell. The bars have a limit of their own: below 768 px the download and full screen are in the menu "View".
+panel of the shell. From there on a `ReaderTool` in the upper bar shows a word in the place of its icon. The download and full
+screen are in the panel "View" below 768 px of the reader, and where its own panel leaves the pages less than 600 px.
 
 - `PageOverview` has a small picture of every page (`reading.overview`). It tells the core which pages are in sight, and
   the core loads those and a few around them. It opens at the shown page and follows a turn until the member scrolls it.
@@ -1728,7 +1736,8 @@ page, the bookmarks and the searches show nothing of a kind that is missing. An 
 
 `ReaderFrame` is what the readers of issues and of books have in common: the bars, the buttons beside the pages, the panel,
 the keys and full screen. `IssueReaderPage` and `BookReaderPage` put their pages, their part of the lower bar and their panel
-into it. `PageMarks`, `MarkList`, `ReaderSearch`, `HighlightBar` and `PageNote` serve both.
+into it. `PageMarks`, `MarkList`, `ReaderSearch`, `HighlightBar` and `PageNote` serve both. Where the pages are narrower than
+720 px the lower bar of a book has two rows. `books.resize` tells the engine its height, so that the words end above it.
 
 The pages of a book come from an engine in a browser view. The package [`ui/book-view`](../book-view/README.md) has the
 engine, and `src/books` has the view:

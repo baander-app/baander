@@ -33,6 +33,17 @@ std::string searchedWords(std::string_view entered)
     return std::string(trimmed(words));
 }
 
+std::string searchedPassage(std::string_view passage)
+{
+    std::string line;
+    for (const char character : passage) {
+        const bool isSpace = std::string_view(" \t\r\n\f\v").contains(character);
+        if (!isSpace) line += character;
+        else if (!line.empty() && line.back() != ' ') line += ' ';
+    }
+    return searchedWords(line);
+}
+
 std::string foundPagesText(std::int64_t total, std::int64_t shown, std::optional<std::int64_t> issues)
 {
     if (total > shown) return "The best " + std::to_string(shown) + " of " + std::to_string(total) + " pages. Add a word to find fewer.";
@@ -88,10 +99,21 @@ void IssueSearch::answered(const ApiAnswer &answer)
     changed();
 }
 
-Json IssueSearch::state(bool hasText, const Spread &shown) const
+std::vector<int> IssueSearch::pages() const
+{
+    std::vector<int> pages;
+    for (const Json &page : found_["pages"].items()) pages.push_back(intOf(page["page"]));
+    std::ranges::sort(pages);
+    return pages;
+}
+
+Json IssueSearch::state(bool hasText, const Spread &shown, int chosen) const
 {
     Json pages = found_["pages"].isArray() ? found_["pages"] : Json::array();
-    for (Json &page : pages.mutableItems()) page.set("shown", std::ranges::contains(shown, intOf(page["page"])));
+    for (Json &page : pages.mutableItems()) {
+        const int number = intOf(page["page"]);
+        page.set("shown", std::ranges::contains(shown, number)).set("chosen", number == chosen);
+    }
     return Json::object({
         {"searchable", hasText},
         {"words", words_},

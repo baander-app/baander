@@ -66,6 +66,18 @@ std::expected<std::optional<std::string>, Failure> enteredNote(std::optional<std
     return text;
 }
 
+std::string marksAsText(const std::string &title, const Json::Array &marks, std::string (*placeOf)(const Json &mark))
+{
+    std::string text = title;
+    for (const Json &mark : marks) {
+        const std::string passage = mark["text"].string();
+        const std::string note = mark["note"].string();
+        text += "\n\n" + joinPresent({placeOf(mark) + (isBookmark(mark) ? ", bookmark" : ""), passage.empty() ? "" : "“" + passage + "”",
+                                      note.empty() ? "" : "Note: " + note}, "\n");
+    }
+    return text;
+}
+
 MemberMarks::MemberMarks(Loop &loop, ApiClient &api, LiveUpdates &live, OwnChanges &changes, std::string publicationId, MarkRules rules)
     : loop_(loop)
     , api_(api)

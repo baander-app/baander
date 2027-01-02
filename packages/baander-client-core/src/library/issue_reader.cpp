@@ -1,10 +1,14 @@
 #include "baander/client/library/issue_reader.h"
 
 #include "baander/client/api/fetch.h"
+#include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/media_facts.h"
 #include "baander/client/library/reading.h"
+#include "baander/client/library/word_selection.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace baander::client {
@@ -14,6 +18,13 @@ namespace {
 constexpr const char *kNotLoaded = "The issue could not be loaded.";
 /** The controls of the reader go away after this time without input. */
 constexpr milliseconds kControlsRest{3000};
+/** Of pages that scroll so many on each side of those in sight are drawn. Their pictures come by the rules of the pictures. */
+constexpr int kDrawnBeside = 4;
+/** How far a key moves the text of the pages, as a share of its window. */
+constexpr double kArrowStep = 0.25;
+constexpr double kPageStep = 0.85;
+/** How long a new bookmark offers its note. */
+constexpr milliseconds kNoteOfferRest{8000};
 
 /** What stands in the place of these pages, which have no picture, and what asks for them again. Without a failure it is empty. */
 void tellProblem(Json &place, const std::string &failure, const Spread &pages)
@@ -35,14 +46,21 @@ std::string pageLabel(int page, bool bookmarked)
     return "Page " + std::to_string(page) + (bookmarked ? ", bookmarked" : "");
 }
 
+/** What the button for the bookmark of a page does. */
+std::string bookmarkLabel(int page, bool bookmarked)
+{
+    return (bookmarked ? "Remove the bookmark of page " : "Bookmark page ") + std::to_string(page);
+}
+
 } // namespace
 
-IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks,
-                         Opening opening)
+IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingPositions &positions, ReaderViews &views, BookViews &bookViews,
+                         std::shared_ptr<PageMarks> marks, Opening opening)
     : loop_(loop)
     , api_(api)
     , positions_(positions)
     , views_(views)
+    , bookViews_(bookViews)
     , marks_(std::move(marks))
     , issueId_(marks_->issueId())
     , opening_(std::move(opening))
@@ -77,8 +95,13 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingP
     });
     scope_.connect(search_.changed, [this] {
         readWords();
+        toldStrip_ = findStripState();
         searchChanged();
-        changed();
+        show();
+    });
+    scope_.connect(positions_.lostChanged, [this] { changed(); });
+    scope_.connect(bookViews_.changed, [this] {
+        if (isAsText_) changed();
     });
     scope_.connect(hands_.held, [this] { show(); });
     scope_.connect(hands_.tapped, [this] {
@@ -136,10 +159,12 @@ void IssueReader::opened(const ApiAnswer &answer)
     if (pageCount <= 0) return changed();
     const auto unheard = maybeInt(positions_.unheard(positionPath(), issue_["reading"])["page"]);
     pages_.emplace(pageCount, std::move(sizes), opening_.page ? opening_.page : unheard ? unheard : maybeInt(issue_["reading"]["page"]));
+    if (opening_.page) pages_->beginWithLook();
     selection_.emplace(*pages_, words_, *marks_, hasText());
     scope_.connect(selection_->changed, [this] { show(); });
     followView();
     pages_->resize(stage_);
+    if (opening_.page && !(opening_.mark.empty() && opening_.searched.empty())) sought_ = Sought{.page = pages_->page(), .mark = opening_.mark};
     if (hasText()) search_.find(opening_.searched);
     followText();
     searchChanged();
@@ -174,12 +199,18 @@ void IssueReader::textCame()
     changed();
 }
 
+PageLayout IssueReader::layout() const
+{
+    const PageLayout chosen = views_.chosen().layout;
+    return chosen == PageLayout::Scroll && !opening_.scrolls ? PageLayout::Automatic : chosen;
+}
+
 void IssueReader::followView()
 {
     if (!pages_) return;
-    const ReaderView &view = views_.chosen();
-    pages_->setLayout(view.layout);
-    pages_->setFit(view.fit);
+    // The text stands in the place of one page or a pair, which it follows by turns.
+    pages_->setLayout(isAsText_ && layout() == PageLayout::Scroll ? PageLayout::One : layout());
+    pages_->setFit(views_.chosen().fit);
     pages_->setRightToLeft(direction() == ReadingDirection::RightToLeft);
 }
 
@@ -220,9 +251,118 @@ void IssueReader::setCovered(bool covered)
 
 void IssueReader::followLook()
 {
-    const bool isLook = pages_ && !shown_.pages.empty() && !pages_->hasTurned() && (opening_.page || pages_->returnPage() > 0);
-    const bool mayStay = isLook && !isCovered_ && shown_.pages.back() != pages_->pageCount();
-    look_.watch(mayStay ? std::optional(shown_.pages.front()) : std::nullopt);
+    const bool mayStay = pages_ && !shown_.pages.empty() && pages_->isLook() && !isCovered_ && !pages_->isAtEnd();
+    look_.watch(mayStay ? std::optional(pages_->page()) : std::nullopt);
+}
+
+void IssueReader::goTo(int page, std::string mark)
+{
+    if (!mark.empty()) sought_ = Sought{.page = page, .mark = std::move(mark)};
+    change([page](ReaderPages &pages) { pages.jumpTo(page); });
+}
+
+void IssueReader::showSought()
+{
+    if (!sought_ || stage_.width <= 0 || !std::ranges::contains(shown_.pages, sought_->page)) return;
+    const ReaderPages::Standing now = pages_->standing();
+    if (!sought_->stood) sought_->stood = now;
+    const ReaderPages::Standing &before = *sought_->stood;
+    if (before.view != now.view || before.scroll.top != now.scroll.top || before.scroll.left != now.scroll.left) return sought_.reset();
+    const ShownHighlight *const highlight = sought_->mark.empty() ? nullptr : marks_->highlight(sought_->mark);
+    const auto place = sought_->mark.empty() ? selection_->firstFindOn(sought_->page)
+        : highlight == nullptr || highlight->boxes.empty() ? std::nullopt : std::optional(highlight->boxes.front());
+    if (!place) return;
+    const int page = std::exchange(sought_, std::nullopt)->page;
+    pages_->reveal(page, *place);
+}
+
+int IssueReader::chosenPage() const
+{
+    if (!pages_ || !pages_->isStepping()) return 0;
+    return std::ranges::contains(search_.pages(), steppedPage_) ? steppedPage_ : 0;
+}
+
+FoundPlaces IssueReader::foundPages(const std::vector<int> &pages) const
+{
+    const int firstShown = shown_.pages.empty() ? 1 : shown_.pages.front();
+    FoundPlaces found{.count = static_cast<int>(pages.size()), .chosen = {}, .nextInSight = static_cast<int>(std::ranges::lower_bound(pages, firstShown) - pages.begin())};
+    if (const int chosen = chosenPage(); chosen > 0) found.chosen = static_cast<int>(std::ranges::lower_bound(pages, chosen) - pages.begin());
+    return found;
+}
+
+Json IssueReader::findStripState() const
+{
+    if (!pages_) return {};
+    const FoundPlaces found = foundPages(search_.pages());
+    const std::string count = countText(found.count, "page", "pages");
+    return findStrip(found, found.chosen ? std::to_string(*found.chosen + 1) + " of " + count : count);
+}
+
+bool IssueReader::stepFind(int step)
+{
+    const std::vector<int> pages = search_.pages();
+    const auto next = findAfter(foundPages(pages), step);
+    if (next) goToFind(pages[static_cast<std::size_t>(*next)]);
+    return next.has_value();
+}
+
+void IssueReader::goToFind(int page)
+{
+    steppedPage_ = page;
+    steppedWords_ = search_.words();
+    sought_ = Sought{.page = page};
+    ++wakes_;
+    change([page](ReaderPages &pages) { pages.goToFind(page); });
+}
+
+void IssueReader::readAsText(bool on)
+{
+    if (!pages_ || (on && !offersText()) || isAsText_ == on) return;
+    isAsText_ = on;
+    pages_->forgetTurn();
+    selection_->clear();
+    followView();
+    readWords();
+    show();
+}
+
+void IssueReader::passOver()
+{
+    const Spread shown = pages_->around().shown;
+    if (!isAsText_ || !pages_->cameByTurn() || shown != shown_.pages) return;
+    const bool isEmpty = std::ranges::all_of(shown, [this](int page) { return words_.state(page) == PageWords::State::Ready && words_.text(page).words.empty(); });
+    if (isEmpty) pages_->turn(pages_->isForward() ? 1 : -1);
+}
+
+IssueReader::Pressed IssueReader::pressInText(std::string_view key, const TextEdges &edges)
+{
+    const auto known = readerKeyOf(key);
+    if (!known) return {};
+    const auto turn = [this](int step) {
+        pages_->turn(step);
+        return Pressed{.isTaken = true};
+    };
+    const int toRight = pages_->isRightToLeft() ? -1 : 1;
+    switch (*known) {
+    case ReaderKey::Right: return turn(toRight);
+    case ReaderKey::Left: return turn(-toRight);
+    case ReaderKey::Down: return {.isTaken = true, .textBy = kArrowStep};
+    case ReaderKey::Up: return {.isTaken = true, .textBy = -kArrowStep};
+    case ReaderKey::PageDown: return edges.atEnd ? turn(1) : Pressed{.isTaken = true, .textBy = kPageStep};
+    case ReaderKey::PageUp: return edges.atStart ? turn(-1) : Pressed{.isTaken = true, .textBy = -kPageStep};
+    case ReaderKey::Home:
+    case ReaderKey::End: pages_->press(*known); return {.isTaken = true};
+    case ReaderKey::ZoomIn:
+    case ReaderKey::ZoomOut:
+    case ReaderKey::ZoomReset: return {};
+    }
+    return {};
+}
+
+void IssueReader::offerNote(int page)
+{
+    offeredPage_ = page;
+    show();
 }
 
 void IssueReader::overlook(int first, int last)
@@ -234,6 +374,8 @@ void IssueReader::resize(const StageSize &stage, double pixelRatio)
 {
     stage_ = stage;
     pixelRatio_ = pixelRatio;
+    // Pages in another place by this were not moved by anybody.
+    if (sought_) sought_->stood.reset();
     change([&stage](ReaderPages &pages) { pages.resize(stage); });
 }
 
@@ -257,16 +399,21 @@ void IssueReader::select(const std::function<void(ReaderSelection &selection)> &
     show();
 }
 
-bool IssueReader::press(std::string_view key, bool selects)
+IssueReader::Pressed IssueReader::press(std::string_view key, bool selects, const TextEdges &edges)
 {
-    if (!selection_) return false;
+    if (!selection_) return {};
+    if (isAsText_) {
+        const Pressed pressed = selects ? Pressed() : pressInText(key, edges);
+        show();
+        return pressed;
+    }
     const auto forWords = isForWords() ? wordKeyOf(key) : std::nullopt;
     const auto forPages = readerKeyOf(key);
     const bool isTaken = forWords && selection_->press(*forWords, selects);
     // A key that selects never turns a page.
     if (!isTaken && forPages && !selects) pages_->press(*forPages);
     show();
-    return isTaken || (forPages && !selects);
+    return {.isTaken = isTaken || (forPages && !selects)};
 }
 
 void IssueReader::retryPage(int page)
@@ -283,13 +430,14 @@ void IssueReader::find(std::string_view words)
 {
     if (!isForWords()) return;
     search_.find(words);
+    if (pages_ && search_.words() != steppedWords_) pages_->endFindRun();
     if (selection_ && !search_.words().empty()) selection_->askAgain();
 }
 
 Json IssueReader::searchState() const
 {
     if (!pages_) return Json::object();
-    Json state = search_.state(hasText(), shown_.pages);
+    Json state = search_.state(hasText(), shown_.pages, chosenPage());
     if (!isForWords()) state.set("message", "");
     return state;
 }
@@ -297,7 +445,8 @@ Json IssueReader::searchState() const
 std::vector<int> IssueReader::pagesToSharpen(const Spread &shown) const
 {
     std::vector<int> pages;
-    if (pages_->place(shown, 0).width / static_cast<double>(shown.size()) * pixelRatio_ > kUsualPageWidth) pages = shown;
+    const auto sideBySide = pages_->isScrolled() ? 1.0 : static_cast<double>(shown.size());
+    if (pages_->place(shown, 0).width / sideBySide * pixelRatio_ > kUsualPageWidth) pages = shown;
     // A page of a comic is a picture already, and the server draws it no wider than it is.
     if (kind() == IssueKind::Comic) std::erase_if(pages, [this](int page) { return pages_->widthOf(page) <= kUsualPageWidth; });
     return pages;
@@ -308,6 +457,7 @@ void IssueReader::show()
     if (!pages_) return changed();
     // How many pages stand side by side is known with the size of the stage.
     if (stage_.width > 0 && stage_.height > 0) {
+        passOver();
         const Spread shown = pages_->around().shown;
         PagePictures::Shown wanted{
             .pages = shown, .pageCount = pages_->pageCount(), .forward = pages_->isForward(), .large = pagesToSharpen(shown)};
@@ -321,12 +471,20 @@ void IssueReader::show()
         }
         if (std::exchange(current_, pages_->page()) != pages_->page()) overviewChanged();
         const int page = pages_->readPage();
-        const bool isRead = !opening_.page && pages_->returnPage() == 0 && page == pages_->pageCount();
+        // An issue of one page has nowhere to turn.
+        const bool isRead = !pages_->isLook() && page == pages_->pageCount();
         if (page != stood_ && (pages_->hasTurned() || isRead)) {
             stood_ = page;
             positions_.stand(positionPath(), Json::object({{"page", page}}));
         }
+        if (std::exchange(wasAtEnd_, pages_->isAtEnd()) != pages_->isAtEnd() && pages_->isAtEnd()) ++wakes_;
+        if (offeredPage_ > 0 && (!std::ranges::contains(shown, offeredPage_) || !marks_->isBookmarked(offeredPage_))) offeredPage_ = 0;
         followLook();
+        showSought();
+        if (Json strip = findStripState(); strip != toldStrip_) {
+            toldStrip_ = std::move(strip);
+            searchChanged();
+        }
     }
     changed();
 }
@@ -356,7 +514,8 @@ void IssueReader::readWords()
 {
     if (!selection_) return;
     std::vector<int> pages = shown_.pages;
-    std::erase_if(pages, [this](int page) { return !pictures_.state(page).usual; });
+    // The words of a page follow its picture, which the text does not need.
+    if (!isAsText_) std::erase_if(pages, [this](int page) { return !pictures_.state(page).usual; });
     if (!hasText()) pages.clear();
     words_.show(pages, search_.words());
     selection_->follow(search_.words());
@@ -368,6 +527,7 @@ Json IssueReader::sheet(const Spread &spread, int side) const
     const bool isPairLost = spread.size() > 1 && std::ranges::none_of(spread, [this](int page) { return pictures_.state(page).failure.empty(); });
     Json pages = Json::array();
     std::string key;
+    const int chosen = side == 0 ? chosenPage() : 0;
     for (const int page : spread) {
         const PagePicture picture = pictures_.state(page);
         const double left = place.width * pages_->leftOf(spread, page);
@@ -376,6 +536,8 @@ Json IssueReader::sheet(const Spread &spread, int side) const
             {"page", page},
             {"bookmarked", marks_->isBookmarked(page)},
             {"label", pageLabel(page, marks_->isBookmarked(page))},
+            {"bookmarkLabel", bookmarkLabel(page, marks_->isBookmarked(page))},
+            {"findsChosen", chosen == page},
             {"left", left},
             {"width", place.width * pages_->shareOf(spread, page)},
             {"ribbonAtLeft", spread.size() > 1 && left == 0},
@@ -404,6 +566,45 @@ Json IssueReader::sheet(const Spread &spread, int side) const
     return sheet;
 }
 
+Json IssueReader::sheets(const ReaderPages::Around &around) const
+{
+    Json sheets = Json::array();
+    if (stage_.width <= 0 || stage_.height <= 0) return sheets;
+    if (!pages_->isScrolled()) {
+        if (!around.before.empty()) sheets.append(sheet(around.before, -1));
+        sheets.append(sheet(around.shown, 0));
+        if (!around.after.empty()) sheets.append(sheet(around.after, 1));
+        return sheets;
+    }
+    const int first = std::max(1, around.shown.front() - kDrawnBeside);
+    const int last = std::min(pages_->pageCount(), around.shown.back() + kDrawnBeside);
+    for (int page = first; page <= last; ++page) sheets.append(sheet({page}, page < around.shown.front() ? -1 : page > around.shown.back() ? 1 : 0));
+    return sheets;
+}
+
+Json IssueReader::textPages(const Spread &shown) const
+{
+    Json pages = Json::array();
+    for (const int page : shown) {
+        const PageWords::State state = words_.state(page);
+        const PageText &text = words_.text(page);
+        Json paragraphs = Json::array();
+        if (!text.words.empty()) {
+            const WordRange all{.first = 0, .last = static_cast<int>(text.words.size()) - 1};
+            const std::string passage = passageText(text, all);
+            for (const std::string_view paragraph : split(passage, '\n')) paragraphs.append(paragraph);
+        }
+        const char *const message = state == PageWords::State::Ready ? "" : state == PageWords::State::Failed ? "The words of this page could not be read." : "Loading the words…";
+        pages.append(Json::object({{"page", page}, {"title", "Page " + std::to_string(page)}, {"paragraphs", std::move(paragraphs)}, {"message", message}}));
+    }
+    const bool isEmpty = std::ranges::all_of(shown, [this](int page) { return words_.state(page) == PageWords::State::Ready && words_.text(page).words.empty(); });
+    return Json::object({
+        {"size", textPixels(bookViews_.chosen())},
+        {"pages", std::move(pages)},
+        {"message", !isEmpty ? "" : shown.size() > 1 ? "These pages have no words." : "This page has no words."},
+    });
+}
+
 Json IssueReader::turnState(bool atRight, const ReaderPages::Around &around) const
 {
     const bool goesOn = atRight != pages_->isRightToLeft();
@@ -417,6 +618,11 @@ Json IssueReader::turnState(bool atRight, const ReaderPages::Around &around) con
 std::string IssueReader::noMarksText() const
 {
     return pages_ ? baander::client::noMarksText(kind()) : std::string();
+}
+
+std::string IssueReader::marksText() const
+{
+    return marks_->asText(issue_["fullName"].string());
 }
 
 std::string IssueReader::shownText(const Spread &shown) const
@@ -437,9 +643,30 @@ Json IssueReader::bookmarkState() const
         {"page", page},
         {"set", isSet},
         {"note", marks_->bookmark(page)["note"].string()},
-        {"label", (isSet ? "Remove the bookmark of page " : "Bookmark page ") + std::to_string(page)},
+        {"label", bookmarkLabel(page, isSet)},
         {"pending", marks_->isPending(page)},
     });
+}
+
+Json IssueReader::titleEnd() const
+{
+    if (!pages_->isAtEnd() || !issue_["next"].isNull()) return {};
+    return Json::object({{"text", "This is the newest issue."}, {"label", "All issues"}, {"publicationId", issue_["publication"]["publicId"]}});
+}
+
+Json IssueReader::scrollState() const
+{
+    if (!pages_->isScrolled()) return {};
+    const ReaderPages::ScrollPlace &place = pages_->scroll();
+    return Json::object({{"width", std::max(stage_.width, pages_->strip().width)}, {"height", pages_->strip().height}, {"top", place.top}, {"left", place.left},
+                         {"orders", place.orders}});
+}
+
+Json IssueReader::noteOffer() const
+{
+    if (offeredPage_ == 0) return {};
+    const std::string note = marks_->bookmark(offeredPage_)["note"].string();
+    return Json::object({{"page", offeredPage_}, {"label", note.empty() ? "Add a note" : "Edit the note"}, {"rest", kNoteOfferRest.count()}});
 }
 
 Json IssueReader::neighbour(const char *which, const char *words) const
@@ -487,8 +714,10 @@ Json IssueReader::state() const
         {"taps", taps_},
         {"controlsRest", kControlsRest.count()},
     });
-    state = merged(std::move(state), toJson(views_.chosen()));
-    state.set("viewChoices", readerViewChoices());
+    ReaderView view = views_.chosen();
+    view.layout = layout();
+    state = merged(std::move(state), toJson(view));
+    state.set("viewChoices", readerViewChoices(opening_.scrolls));
     state.set("viewHeadings", readerViewHeadings());
     if (offersDirection()) state.member("viewChoices").set("direction", directionChoices());
     state.set("direction", nameOf(direction()));
@@ -501,7 +730,8 @@ Json IssueReader::state() const
     const ReaderPages::Around around = pages_->around();
     state.set("pageCount", pages_->pageCount());
     state.set("page", pages_->page());
-    state.set("shownText", shownText(around.shown));
+    // Of pages that scroll the one in the middle is named.
+    state.set("shownText", shownText(pages_->isScrolled() ? Spread{pages_->page()} : around.shown));
     state.set("bookmark", bookmarkState());
     const auto message = [](const ReaderSelection::Message &said) { return Json::object({{"count", said.count}, {"text", said.text}}); };
     state.set("selection", selection_->state());
@@ -512,8 +742,10 @@ Json IssueReader::state() const
     const int back = pages_->returnPage();
     state.set("returnPage", back);
     state.set("returnLabel", back > 0 ? "Back to page " + std::to_string(back) : std::string());
-    state.set("nextIssue", around.after.empty() ? neighbour("next", "Next issue") : Json());
+    const bool isAtEnd = pages_->isAtEnd();
+    state.set("nextIssue", isAtEnd ? neighbour("next", "Next issue") : Json());
     state.set("previousIssue", around.before.empty() ? neighbour("previous", "Previous issue") : Json());
+    state.set("titleEnd", titleEnd());
     state.set("before", !around.before.empty());
     state.set("after", !around.after.empty());
     state.set("leftTurn", turnState(false, around));
@@ -523,15 +755,22 @@ Json IssueReader::state() const
     state.set("shifted", pages_->isShifted());
     state.set("twoPages", pages_->showsTwoPages());
     state.set("zoom", pages_->view().zoom);
+    const long percent = std::lround(pages_->view().zoom * 100);
+    const std::string zoomed = percent == 100 ? std::string() : std::to_string(percent) + "\u00a0%";
+    state.set("zoomText", zoomed);
+    if (!zoomed.empty()) state.member("viewHeadings").set("fit", "Size, " + zoomed);
+    // Pages that scroll have one size.
+    if (layout() == PageLayout::Scroll) state.member("viewChoices").remove("fit");
+    state.set("offersText", offersText());
+    state.set("text", isAsText_ ? textPages(around.shown) : Json());
+    state.set("findStrip", findStripState());
+    state.set("noteOffer", noteOffer());
+    state.set("placeProblem", positions_.isLost(positionPath()) ? kPlaceNotSaved : "");
+    state.set("wakes", wakes_);
+    state.set("scroll", scrollState());
     state.set("movable", pages_->room().any());
     state.set("settles", pages_->settles());
-    Json sheets = Json::array();
-    if (stage_.width > 0 && stage_.height > 0) {
-        if (!around.before.empty()) sheets.append(sheet(around.before, -1));
-        sheets.append(sheet(around.shown, 0));
-        if (!around.after.empty()) sheets.append(sheet(around.after, 1));
-    }
-    state.set("sheets", std::move(sheets));
+    state.set("sheets", sheets(around));
     return state;
 }
 

@@ -14,8 +14,8 @@ namespace baander::client {
 
 namespace {
 
-constexpr const char *kNoMarks = "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.";
-constexpr const char *kNoBookmarks = "No bookmarks yet. Press Bookmark while you read a page.";
+constexpr const char *kNoMarks = "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them.";
+constexpr const char *kNoBookmarks = "No bookmarks yet. While you read, press the ribbon in the upper bar.";
 constexpr const char *kNotHighlighted = "The passage could not be highlighted. Try again.";
 
 int pageIn(const Json &mark) { return intOf(mark["page"]); }
@@ -183,6 +183,11 @@ const ShownHighlight *PageMarks::highlight(std::string_view which) const
     const std::vector<ShownHighlight> &onPage = highlights(pageIn(mark));
     const auto shown = std::ranges::find(onPage, issueId() + '/' + mark["key"].string(), &ShownHighlight::key);
     return shown == onPage.end() ? nullptr : &*shown;
+}
+
+std::string PageMarks::asText(const std::string &title) const
+{
+    return marksAsText(title, marks_.all(), [](const Json &mark) { return "Page " + std::to_string(pageIn(mark)); });
 }
 
 Json PageMarks::state(const Spread &shown, int pageCount, const std::string &none) const

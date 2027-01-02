@@ -537,11 +537,11 @@ TEST_CASE_FIXTURE(Fixture, "a tap turns at the edges, and shows the controls in 
     CHECK(reader->value()["taps"] == Json(3));
 }
 
-TEST_CASE_FIXTURE(Fixture, "one press sets a bookmark at the first words, and the next takes all in sight away")
+TEST_CASE_FIXTURE(Fixture, "one press sets a bookmark at the first words, and the next takes those of the page away")
 {
     marks = "[" + std::string(kBookmark) + "]";
     const auto reader = open();
-    CHECK(reader->value()["bookmark"] == json(R"({"set": true, "label": "Remove the bookmark"})"));
+    CHECK(reader->value()["bookmark"] == json(R"({"page": 0, "set": true, "label": "Remove the bookmark"})"));
     CHECK(reader->value()["pages"].at(0)["bookmarked"] == Json(true));
     CHECK(reader->value()["pages"].at(0)["text"] == Json("Det blæste."));
     CHECK(reader->value()["shownText"].string().ends_with(", bookmarked"));
@@ -927,4 +927,427 @@ TEST_CASE_FIXTURE(Fixture, "without an open book its operations fail")
     CHECK(answers.back().error().code == "not_possible");
     call("books.switchBookmark", "{}");
     CHECK(answers.back().error().message == "No book is open.");
+}
+
+namespace {
+
+/** Three finds in the chapter of section 2, and one in section 3. */
+constexpr const char *kFinds = R"([{"section": 2, "words": [[250, 255]], "chapter": "Nordvejen", "progress": 0.31, "line": []},
+    {"section": 2, "words": [[900, 905], [910, 915]], "chapter": "Nordvejen", "progress": 0.47, "line": []},
+    {"section": 2, "words": [[1500, 1505]], "chapter": "Broen", "progress": 0.62, "line": []},
+    {"section": 3, "words": [[20, 25]], "chapter": "Broen", "progress": 0.75, "line": []}])";
+
+struct Searched : Fixture
+{
+    std::unique_ptr<Watch> openWithFinds()
+    {
+        auto reader = open();
+        call("books.find", R"({"q": "storm"})");
+        asked("GET /api/books/fyr/search?limit=100&page=1&q=storm").answer(200, json(R"({"data": )" + std::string(kFinds) + R"(, "meta": {"total": 1204, "last_page": 1}})"));
+        clock.settle();
+        commands();
+        return reader;
+    }
+    /** The start of each find that the engine marks more strongly. */
+    std::vector<std::int64_t> chosen()
+    {
+        std::vector<std::int64_t> starts;
+        for (const Json &find : command("finds")["finds"].items()) {
+            if (find["chosen"].boolean()) starts.push_back(find["start"].integer());
+        }
+        return starts;
+    }
+    bool step(int by) { return act("books.stepFind", (R"({"step": )" + std::to_string(by) + "}").c_str()).value["stepped"].boolean(); }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(Searched, "a search leads from find to find, and one way back leads to where it began")
+{
+    const auto reader = openWithFinds();
+    const auto search = watch("books.readerSearch");
+    CHECK(reader->value()["findStrip"]["text"] == Json("1,204 finds"));
+    // The pages from 200 to 700 have the first one.
+    CHECK(step(1));
+    CHECK(chosen() == std::vector<std::int64_t>{250});
+    see("jump", 2, 200, 700);
+    CHECK(reader->value()["returnLabel"] == Json(""));
+    CHECK(reader->value()["findStrip"] == json(R"({"text": "1 of 1,204", "hasPrevious": false, "hasNext": true})"));
+    CHECK(step(1));
+    CHECK(chosen() == std::vector<std::int64_t>{900, 910});
+    see("jump", 2, 800, 1200);
+    CHECK(step(1));
+    see("jump", 2, 1400, 1900);
+    CHECK(search->value()["finds"].at(2)["chosen"] == Json(true));
+    CHECK(search->value()["finds"].at(1)["chosen"] == Json(false));
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+    act("books.goBack");
+    see("jump", 2, 200, 700);
+    CHECK(reader->value()["returnLabel"] == Json(""));
+    CHECK(reader->value()["findStrip"]["text"] == Json("1,204 finds"));
+    CHECK(chosen().empty());
+}
+
+TEST_CASE_FIXTURE(Searched, "whoever reads on after a find goes on from what is in sight, and a find of the list is a step")
+{
+    const auto reader = openWithFinds();
+    act("books.goToFind", R"({"index": 2})");
+    see("jump", 2, 1400, 1900);
+    CHECK(reader->value()["findStrip"]["text"] == Json("3 of 1,204"));
+    see("turn", 2, 1900, 2000);
+    CHECK(reader->value()["findStrip"]["text"] == Json("1,204 finds"));
+    CHECK(step(1));
+    see("jump", 3, 0, 500);
+    CHECK_FALSE(step(1));
+    CHECK(reader->value()["findStrip"]["hasNext"] == Json(false));
+    // The turn in between was reading, so each of the two has a way back.
+    act("books.goBack");
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+}
+
+TEST_CASE_FIXTURE(Searched, "a find is a look, also after a stay at the one before")
+{
+    const auto reader = openWithFinds();
+    step(1);
+    step(1);
+    see("jump", 2, 800, 1200);
+    clock.advance(20s);
+    CHECK(reports());
+    answer("PUT /api/books/fyr/position", "{}");
+    step(1);
+    see("jump", 2, 1400, 1900);
+    CHECK_FALSE(reports());
+    clock.advance(20s);
+    CHECK(reports());
+}
+
+TEST_CASE_FIXTURE(Searched, "the same words once more lead to the next find, and selected ones are searched in one line")
+{
+    const auto reader = openWithFinds();
+    CHECK(act("books.enterSearch", R"({"q": "storm "})").value["stepped"] == Json(true));
+    CHECK(chosen() == std::vector<std::int64_t>{250});
+    select(220, 260, "Det  blæste\\nfra nord");
+    act("books.findSelected");
+    CHECK(asked("GET /api/books/fyr/search?limit=100&page=1&q=Det%20bl%C3%A6ste%20fra%20nord").isOpen());
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(command("select")["passage"].isNull());
+    CHECK(watch("reader.lastSearches")->value()["words"] == Json::array({"Det blæste fra nord", "storm"}));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the way back names the chapter and the share apart, and is forgotten after five turns")
+{
+    const auto reader = open();
+    see("jump", 2, 1200, 1500);
+    CHECK(reader->value()["returnStart"] == Json("Back to Nordvejen"));
+    CHECK(reader->value()["returnEnd"] == Json(", 42\u00a0%"));
+    for (int turn = 1; turn <= 4; ++turn) see("turn", 2, 1500 + turn * 10, 1510 + turn * 10);
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+    // Another size of the text is no turn.
+    see("layout", 2, 1540, 1545);
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+    see("turn", 2, 1550, 1560);
+    CHECK(reader->value()["returnLabel"] == Json(""));
+    CHECK(reader->value()["returnStart"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "before the first chapter the way back has the share alone")
+{
+    place = R"({"section": 1, "character": 0})";
+    const auto reader = load();
+    giveFiles();
+    hear(R"({"type": "ready"})");
+    command("open");
+    see("open", 1, 0, 200);
+    see("jump", 2, 1200, 1500);
+    CHECK(reader->value()["returnStart"] == Json("Back to 5\u00a0%"));
+    CHECK(reader->value()["returnEnd"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a text that scrolls forgets the way back after five heights of the window")
+{
+    const auto reader = open();
+    see("jump", 2, 1000, 1100);
+    // Each line that comes into sight is told.
+    for (int line = 1; line <= 49; ++line) see("scroll", 2, 1000 + line * 10, 1100 + line * 10);
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+    see("scroll", 2, 1500, 1600);
+    CHECK(reader->value()["returnLabel"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the end of a book offers the next one of its series that can be read")
+{
+    backMatter = R"({"section": 3, "character": 900})";
+    series = R"("Havnen")";
+    const auto reader = open();
+    see("turn", 3, 500, 900);
+    CHECK(asking() == std::vector<std::string>{});
+    CHECK(reader->value()["wayOn"].isNull());
+    see("turn", 3, 850, 950);
+    const char *const request = "GET /api/books?library=shelf&limit=100&series=Havnen&sort=number_asc";
+    CHECK(reader->value()["wayOn"].isNull());
+    CHECK(reader->value()["wakes"] == Json(1));
+    SUBCASE("one follows")
+    {
+        answer(request, R"([{"publicId": "before", "title": "Strandfogeden", "state": "readable"}, {"publicId": "fyr", "title": "Fyrmesteren", "state": "readable"},
+            {"publicId": "broken", "title": "Lodsen", "state": "damaged"}, {"publicId": "ferry", "title": "Færgen", "language": "da", "state": "readable"}])");
+        CHECK(reader->value()["wayOn"] == json(R"({"bookId": "ferry", "label": "Next book", "name": "Færgen", "language": "da"})"));
+        // It is asked for once, and offered at the end alone.
+        see("turn", 3, 500, 900);
+        CHECK(reader->value()["wayOn"].isNull());
+        see("turn", 3, 850, 950);
+        CHECK(reader->value()["wayOn"]["bookId"] == Json("ferry"));
+    }
+    SUBCASE("none follows")
+    {
+        answer(request, R"([{"publicId": "ferry", "title": "Færgen", "state": "readable"}, {"publicId": "fyr", "title": "Fyrmesteren", "state": "readable"}])");
+        CHECK(reader->value()["wayOn"] == json(R"({"bookId": "", "label": "All books", "name": ""})"));
+    }
+    SUBCASE("the series is not told")
+    {
+        asked(request).answer(500);
+        CHECK(reader->value()["wayOn"]["label"] == Json("All books"));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a book without a series leads to all books, without a question to the server")
+{
+    const auto reader = open();
+    see("turn", 3, 600, 1000);
+    CHECK(reader->value()["wayOn"]["label"] == Json("All books"));
+    for (const std::string &request : asking()) CHECK_FALSE(request.starts_with("GET /api/books?"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a part that a hand has enlarged leads back to the page before anything else closes")
+{
+    auto reader = open(R"({"bookId": "fyr", "address": "baander-book://view/", "enlarges": true})");
+    CHECK(opened["enlarges"] == Json(true));
+    CHECK(reader->value()["enlarged"].isNull());
+    hear(R"({"type": "enlarged", "part": "picture"})");
+    CHECK(reader->value()["enlarged"] == json(R"({"part": "picture", "label": "Back to the page"})"));
+    CHECK(reader->value()["spoken"]["text"] == Json("The picture is enlarged"));
+    commands();
+    SUBCASE("the button") { act("books.shrink"); }
+    SUBCASE("Escape") { CHECK(act("books.press", R"({"key": "escape"})").value["taken"] == Json(true)); }
+    CHECK(command("key") == json(R"({"type": "key", "key": "Escape", "shift": false})"));
+    hear(R"({"type": "enlarged", "part": null})");
+    CHECK(reader->value()["enlarged"].isNull());
+    act("books.shrink");
+    CHECK(commands().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "an app that has no way out of an enlarged part does not ask for it")
+{
+    const auto reader = open();
+    CHECK(opened["enlarges"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "each of two pages has its own bookmark, and the button in the bar concerns the one that the engine holds on to")
+{
+    const auto reader = open();
+    act("books.resize", R"({"width": 1000, "roomBelow": 0})");
+    seePair("jump", 2, 200, 400, 600, 450);
+    const auto page = [&](std::size_t index) { return reader->value()["pages"].at(index); };
+    CHECK(page(0)["ribbonAtLeft"] == Json(true));
+    CHECK(page(1)["ribbonAtLeft"] == Json(false));
+    CHECK(page(0)["bookmarkLabel"] == Json("Bookmark the left page"));
+    call("books.switchBookmark", "{}");
+    CHECK(asked("PUT /api/books/fyr/bookmarks/2/450").isOpen());
+    answer("PUT /api/books/fyr/bookmarks/2/450", R"({"publicId": "b9", "kind": "bookmark", "section": 2, "start": 450, "end": null, "text": null, "note": null, "chapter": "Nordvejen", "progress": 0.36})");
+    CHECK(page(1)["bookmarked"] == Json(true));
+    CHECK(page(1)["bookmarkLabel"] == Json("Remove the bookmark of the right page"));
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+    CHECK(reader->value()["bookmark"]["page"] == Json(1));
+
+    call("books.switchBookmark", R"({"page": 0})");
+    CHECK(asked("PUT /api/books/fyr/bookmarks/2/200").isOpen());
+    answer("PUT /api/books/fyr/bookmarks/2/200", R"({"publicId": "b8", "kind": "bookmark", "section": 2, "start": 200, "end": null, "text": null, "note": null, "chapter": "Nordvejen", "progress": 0.3})");
+    call("books.switchBookmark", R"({"page": 1})");
+    CHECK(asking() == std::vector<std::string>{"DELETE /api/books/marks/b9"});
+    CHECK(page(0)["bookmarked"] == Json(true));
+    CHECK(page(1)["bookmarked"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the last page of a chapter that stands alone has its ribbon at the outer corner")
+{
+    const auto reader = open();
+    // It is 600 wide at 100.
+    act("books.resize", R"({"width": 1400})");
+    CHECK(reader->value()["pages"].at(0)["ribbonAtLeft"] == Json(true));
+    act("books.resize", R"({"width": 800})");
+    CHECK(reader->value()["pages"].at(0)["ribbonAtLeft"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a new bookmark offers its note beside its page, until that is turned")
+{
+    const auto reader = open();
+    call("books.switchBookmark", "{}");
+    CHECK(reader->value()["noteOffer"].isNull());
+    answer("PUT /api/books/fyr/bookmarks/2/200", R"({"publicId": "b9", "kind": "bookmark", "section": 2, "start": 200, "end": null, "text": null, "note": null, "chapter": "Nordvejen", "progress": 0.3})");
+    const Json offer = reader->value()["noteOffer"];
+    CHECK(offer["page"] == Json(0));
+    CHECK(offer["label"] == Json("Add a note"));
+    CHECK(offer["rest"] == Json(8000));
+    CHECK(offer["mark"]["title"] == Json("Nordvejen, 30\u00a0%"));
+    SUBCASE("a turn") { see("turn", 2, 700, 1200); }
+    SUBCASE("the app says that its time is over") { act("books.endNoteOffer"); }
+    SUBCASE("the bookmark goes") { call("books.switchBookmark", "{}"); }
+    CHECK(reader->value()["noteOffer"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the words end above the controls of a narrow window")
+{
+    const auto reader = open();
+    commands();
+    act("books.resize", R"({"width": 390, "roomBelow": 96})");
+    CHECK(command("look")["look"]["roomBelow"] == Json(96));
+    act("books.resize", R"({"width": 400, "roomBelow": 96})");
+    CHECK(commands().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a book is read in a typeface of the app, which its simple text alone offers")
+{
+    const auto reader = open(R"({"bookId": "fyr", "simpleFont": "Geist", "typefaces": {"serif": "Literata"}})");
+    CHECK(reader->value()["viewChoices"]["typeface"].isNull());
+    act("books.setView", R"({"simple": true, "typeface": "serif"})");
+    CHECK(reader->value()["viewChoices"]["typeface"].size() == 2);
+    CHECK(command("look")["look"]["simpleFont"] == Json("Literata, Geist"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the marks of a book leave as one text with their places")
+{
+    marks = std::string("[") + kHighlight + ", " + kBookmark + "]";
+    const auto reader = open();
+    CHECK(act("books.marksText").value["text"] == Json("Fyrmesteren\n\nNordvejen, 30\u00a0%\n“Det blæste”\n\nNordvejen, 32\u00a0%, bookmark"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a place of a book that the server did not take is told after three reports in a row")
+{
+    const auto reader = open();
+    see("turn", 2, 700, 1200);
+    for (int failure = 1; failure <= 3; ++failure) {
+        CHECK(reader->value()["placeProblem"] == Json(""));
+        clock.advance(30s);
+        asked("PUT /api/books/fyr/position").answer(503);
+        clock.settle();
+    }
+    CHECK(reader->value()["placeProblem"] == Json("Your place could not be saved yet."));
+}
+TEST_CASE_FIXTURE(Searched, "the way back from finds restores the place that a stay at one of them has replaced")
+{
+    const auto reader = openWithFinds();
+    step(1);
+    step(1);
+    see("jump", 2, 800, 1200);
+    clock.advance(20s);
+    CHECK(reports());
+    answer("PUT /api/books/fyr/position", "{}");
+    step(1);
+    see("jump", 2, 1400, 1900);
+    act("books.goBack");
+    see("jump", 2, 200, 700);
+    CHECK(reports());
+    CHECK(position()["character"] == Json(200));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the way back to pages that were only looked at is a look again, and never calls the book read")
+{
+    const auto reader = open();
+    see("jump", 3, 600, 1000);
+    see("jump", 2, 1200, 1500);
+    see("turn", 2, 1500, 1900);
+    CHECK(reports());
+    answer("PUT /api/books/fyr/position", "{}");
+    act("books.goBack");
+    see("jump", 3, 600, 1000);
+    clock.advance(30s);
+    CHECK_FALSE(reports());
+    act("books.goBack");
+    see("jump", 2, 200, 700);
+    CHECK(reports());
+    CHECK(position()["character"] == Json(200));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a look that the way back leads to becomes the place after twenty seconds")
+{
+    const auto reader = open();
+    see("jump", 2, 1200, 1500);
+    see("jump", 1, 0, 300);
+    act("books.goBack");
+    see("jump", 2, 1200, 1500);
+    clock.advance(17s);
+    CHECK_FALSE(reports());
+    clock.advance(1s);
+    CHECK(reports());
+}
+
+TEST_CASE_FIXTURE(Searched, "other words in a book have a way back of their own")
+{
+    const auto reader = openWithFinds();
+    step(1);
+    step(1);
+    see("jump", 2, 800, 1200);
+    call("books.find", R"({"q": "fyret"})");
+    asked("GET /api/books/fyr/search?limit=100&page=1&q=fyret").answer(200, json(R"({"data": )" + std::string(kFinds) + R"(, "meta": {"total": 4, "last_page": 1}})"));
+    clock.settle();
+    CHECK(reader->value()["findStrip"]["text"] == Json("4 finds"));
+    act("books.goToFind", R"({"index": 3})");
+    see("jump", 3, 0, 400);
+    act("books.goBack");
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the heights that somebody has read on are counted from where another size of the text has led")
+{
+    const auto reader = open();
+    see("jump", 2, 1000, 1100);
+    for (int height = 1; height <= 4; ++height) see("scroll", 2, 1000 + height * 100, 1100 + height * 100);
+    // The same place in larger type, whose end comes earlier.
+    see("layout", 2, 1400, 1440);
+    see("scroll", 2, 1430, 1470);
+    CHECK(reader->value()["returnLabel"] == Json("Back to Nordvejen, 42\u00a0%"));
+    see("scroll", 2, 1440, 1480);
+    CHECK(reader->value()["returnLabel"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the offer of a note does not come back with its page")
+{
+    const auto reader = open();
+    call("books.switchBookmark", "{}");
+    answer("PUT /api/books/fyr/bookmarks/2/200", R"({"publicId": "b9", "kind": "bookmark", "section": 2, "start": 200, "end": null, "text": null, "note": null, "chapter": "Nordvejen", "progress": 0.3})");
+    hear(R"({"type": "enlarged", "part": "picture"})");
+    CHECK(reader->value()["noteOffer"].isNull());
+    hear(R"({"type": "enlarged", "part": null})");
+    CHECK(reader->value()["noteOffer"]["label"] == Json("Add a note"));
+    see("turn", 2, 700, 1200);
+    see("turn", 2, 200, 700);
+    CHECK(reader->value()["noteOffer"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "what is enlarged is no look at the place")
+{
+    const auto reader = open();
+    see("jump", 2, 1200, 1500);
+    clock.advance(10s);
+    hear(R"({"type": "enlarged", "part": "picture"})");
+    clock.advance(30s);
+    CHECK_FALSE(reports());
+    hear(R"({"type": "enlarged", "part": null})");
+    clock.advance(20s);
+    CHECK(reports());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a section that only a link leads to is not the end of the book, and a tap still turns there")
+{
+    isLastLinked = true;
+    const auto reader = open();
+    see("jump", 3, 0, 1000);
+    CHECK(reader->value()["share"] == Json(1));
+    CHECK(reader->value()["rightTurn"]["possible"] == Json(true));
+    CHECK(reader->value()["leftTurn"]["possible"] == Json(true));
+    CHECK(reader->value()["wakes"] == Json(0));
+    CHECK(reader->value()["wayOn"].isNull());
+    commands();
+    hear(R"({"type": "tap", "zone": "right", "hand": "finger"})");
+    CHECK(command("turn")["by"] == Json(1));
+    CHECK(reader->value()["taps"] == Json(0));
 }

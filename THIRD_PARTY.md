@@ -116,6 +116,9 @@ notices belonging to bundled or installed dependencies.
   simple text in books, under the SIL Open Font License 1.1. Their copyright notices and the
   license text are in [Literata-OFL.txt](public/licenses/Literata-OFL.txt) and
   [Atkinson-Hyperlegible-Next-OFL.txt](public/licenses/Atkinson-Hyperlegible-Next-OFL.txt).
+  The desktop app and the Android app take the same files from
+  [ui/qt/fonts/reading](ui/qt/fonts/reading), with the license texts in
+  [ui/qt/fonts/licenses](ui/qt/fonts/licenses).
 - The Android app bundles Geist and Geist Mono under the SIL Open Font License 1.1, which
   its build converts from WOFF2 to TrueType without changing an outline, and icons of
   Lucide under the ISC License, some of them MIT-licensed icons of Feather. It contains

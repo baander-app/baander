@@ -188,7 +188,7 @@ void describeIssue(Json &issue, const DateWords &words)
     issue.set("problemText", issueProblem(issue["state"].string()));
     issue.set("isRead", isRead);
     issue.set("progressText", progress);
-    issue.set("openText", progress.empty() ? "Open" : "Continue");
+    issue.set("openText", !progress.empty() ? "Continue" : isRead ? "Read again" : "Read");
     issue.set("factsLine", dotted({label.caption, pagesText(issue["pageCount"]), progress}));
     issue.set("readMarks", std::move(marks));
     if (const auto type = issue["fileType"].maybeString()) issue.set("fileName", issueFileName(issue["fullName"].string(), *type));

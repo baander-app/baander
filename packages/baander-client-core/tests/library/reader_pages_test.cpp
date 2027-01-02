@@ -604,3 +604,318 @@ TEST_CASE("the keys have names")
     CHECK(readerKeyOf("zoomReset") == ReaderKey::ZoomReset);
     CHECK_FALSE(readerKeyOf("Enter"));
 }
+
+TEST_CASE("the way back is forgotten with the fifth turn after a jump")
+{
+    ReaderPages pages = opened(kNarrow, 40);
+    pages.jumpTo(20);
+    for (int turn = 1; turn <= 4; ++turn) pages.turn(1);
+    CHECK(pages.returnPage() == 1);
+    pages.turn(-1);
+    CHECK(pages.returnPage() == 0);
+    pages.goBack();
+    CHECK(pages.page() == 23);
+
+    // Another jump begins the count anew, and so does the way back.
+    pages.jumpTo(30);
+    for (int turn = 1; turn <= 4; ++turn) pages.turn(1);
+    pages.jumpTo(10);
+    for (int turn = 1; turn <= 4; ++turn) pages.turn(1);
+    CHECK(pages.returnPage() == 34);
+    pages.goBack();
+    for (int turn = 1; turn <= 4; ++turn) pages.turn(1);
+    CHECK(pages.returnPage() == 23);
+}
+
+TEST_CASE("all steps through finds are one jump, until somebody reads on")
+{
+    ReaderPages pages = opened(kNarrow, 40, 5);
+    CHECK_FALSE(pages.isStepping());
+    pages.goToFind(9);
+    pages.goToFind(20);
+    pages.goToFind(31);
+    CHECK(pages.isStepping());
+    CHECK(pages.returnPage() == 5);
+    pages.turn(1);
+    CHECK_FALSE(pages.isStepping());
+    pages.goToFind(36);
+    CHECK(pages.returnPage() == 32);
+    pages.goBack();
+    CHECK_FALSE(pages.isStepping());
+    CHECK(pages.returnPage() == 5);
+}
+
+TEST_CASE("a find on the shown page leaves no way back, and the one after it does")
+{
+    ReaderPages pages = opened(kNarrow, 40, 5);
+    pages.goToFind(5);
+    CHECK(pages.isStepping());
+    CHECK(pages.returnPage() == 0);
+    pages.goToFind(9);
+    CHECK(pages.returnPage() == 5);
+}
+
+TEST_CASE("whoever stayed at a find only looks at the next one, and the way back replaces the place of the stay")
+{
+    ReaderPages pages = opened(kNarrow, 40, 5);
+    pages.goToFind(9);
+    pages.stay();
+    CHECK(pages.hasTurned());
+    pages.goToFind(20);
+    CHECK_FALSE(pages.hasTurned());
+    pages.goBack();
+    CHECK(pages.page() == 5);
+    CHECK(pages.hasTurned());
+}
+
+namespace {
+
+/** Ten pages that are 600 wide and 1200 high in the strip of the narrow stage, with 8 points between them. */
+ReaderPages scrolling(int page = 1)
+{
+    ReaderPages pages = opened(kNarrow, 10, page);
+    pages.setLayout(PageLayout::Scroll);
+    return pages;
+}
+
+} // namespace
+
+TEST_CASE("pages that scroll open at the top of their page, also when the stage gets its size later")
+{
+    CHECK(scrolling(4).scroll().top == 3 * 1208);
+    ReaderPages pages(10, std::vector<PageSize>(10, {.width = 400, .height = 800}), 4);
+    pages.setLayout(PageLayout::Scroll);
+    CHECK(pages.around().shown == Spread{4});
+    pages.resize(kNarrow);
+    CHECK(pages.page() == 4);
+    CHECK(pages.scroll().top == 3 * 1208);
+    CHECK_FALSE(pages.hasTurned());
+    CHECK_FALSE(pages.showsTwoPages());
+}
+
+TEST_CASE("the page in the middle of the stage is the one that somebody reads, with its neighbours in sight")
+{
+    ReaderPages pages = scrolling();
+    const int orders = pages.scroll().orders;
+    pages.scrolledTo({.x = 0, .y = 807});
+    CHECK(pages.page() == 1);
+    CHECK(pages.around().shown == Spread{1, 2});
+    pages.scrolledTo({.x = 0, .y = 809});
+    CHECK(pages.page() == 2);
+    CHECK(pages.around().shown == Spread{1, 2});
+    CHECK(pages.hasTurned());
+    CHECK(pages.isForward());
+    // The stage has moved by itself, so it has nothing to follow.
+    CHECK(pages.scroll().orders == orders);
+    pages.scrolledTo({.x = 0, .y = 1208});
+    CHECK(pages.around().shown == Spread{2});
+    CHECK(pages.around().before == Spread{1});
+    CHECK(pages.around().after == Spread{3});
+}
+
+TEST_CASE("a strip of low pages shows up to three")
+{
+    ReaderPages pages(10, std::vector<PageSize>(10, {.width = 800, .height = 400}), 5);
+    pages.resize(kNarrow);
+    pages.setLayout(PageLayout::Scroll);
+    pages.scrolledTo({.x = 0, .y = 4 * 308 - 250});
+    CHECK(pages.around().shown == Spread{4, 5, 6});
+    CHECK(pages.pageAt({.x = 300, .y = 100}) == 4);
+    CHECK(pages.placeOf(5, {.left = 0, .top = 0, .right = 10'000, .bottom = 10'000}).top == doctest::Approx(250));
+}
+
+TEST_CASE("pages that scroll are read once the end of the last one was in sight")
+{
+    ReaderPages pages = scrolling(9);
+    pages.scrolledTo({.x = 0, .y = 9 * 1208});
+    CHECK(pages.page() == 10);
+    CHECK_FALSE(pages.isAtEnd());
+    CHECK(pages.readPage() == 9);
+    CHECK(pages.around().after == Spread{10});
+    pages.scrolledTo({.x = 0, .y = 9 * 1208 + 400});
+    CHECK(pages.isAtEnd());
+    CHECK(pages.readPage() == 10);
+    CHECK(pages.around().after.empty());
+}
+
+TEST_CASE("keys and turns go on in the strip by shares of the stage, and the stage follows")
+{
+    ReaderPages pages = scrolling();
+    pages.press(ReaderKey::Down);
+    CHECK(pages.scroll().top == 200);
+    pages.press(ReaderKey::PageDown);
+    CHECK(pages.scroll().top == 880);
+    pages.turn(1);
+    CHECK(pages.scroll().top == 1560);
+    const int orders = pages.scroll().orders;
+    pages.press(ReaderKey::Right);
+    CHECK(pages.scroll().top == 2240);
+    CHECK(pages.scroll().orders == orders + 1);
+    CHECK(pages.settles());
+    pages.press(ReaderKey::Left);
+    pages.press(ReaderKey::PageUp);
+    pages.press(ReaderKey::Up);
+    CHECK(pages.scroll().top == doctest::Approx(680));
+    pages.press(ReaderKey::End);
+    CHECK(pages.page() == 10);
+    pages.press(ReaderKey::Home);
+    CHECK(pages.scroll().top == 0);
+    CHECK(pages.returnPage() == 10);
+    pages.press(ReaderKey::Up);
+    CHECK(pages.scroll().top == 0);
+}
+
+TEST_CASE("the way back of pages that scroll is forgotten after five heights of the stage")
+{
+    ReaderPages pages = scrolling(2);
+    pages.jumpTo(5);
+    CHECK(pages.scroll().top == 4 * 1208);
+    for (int height = 1; height <= 4; ++height) pages.scrolledTo({.x = 0, .y = 4 * 1208 + height * 800.0});
+    // Back and forth over the same text is no reading on.
+    for (int step = 0; step < 10; ++step) pages.scrolledTo({.x = 0, .y = 4 * 1208 + 3200 - step % 2 * 700.0});
+    CHECK(pages.returnPage() == 2);
+    pages.scrolledTo({.x = 0, .y = 4 * 1208 + 4000});
+    CHECK(pages.returnPage() == 0);
+}
+
+TEST_CASE("a step to a find of pages that scroll ends with a height of the stage, and not before")
+{
+    ReaderPages pages = scrolling(2);
+    pages.goToFind(5);
+    pages.scrolledTo({.x = 0, .y = 4 * 1208 + 300});
+    CHECK(pages.isStepping());
+    pages.scrolledTo({.x = 0, .y = 4 * 1208 + 800});
+    CHECK_FALSE(pages.isStepping());
+}
+
+TEST_CASE("pages that scroll grow around the fingers, and keep the gaps between them")
+{
+    ReaderPages pages = scrolling(3);
+    pages.scrolledTo({.x = 0, .y = 2 * 1208 + 100});
+    const StagePoint at{.x = 200, .y = 300};
+    const StagePoint before = pages.onPage(3, at);
+    pages.zoomBy(2, at);
+    CHECK(pages.view().zoom == 2);
+    CHECK(pages.strip().tops[1] == 2408);
+    CHECK(pages.onPage(3, at).x == doctest::Approx(before.x));
+    CHECK(pages.onPage(3, at).y == doctest::Approx(before.y));
+    CHECK(pages.room().right);
+    // A key moves sideways while there is room.
+    pages.press(ReaderKey::Right);
+    CHECK(pages.scroll().left == 350);
+    pages.press(ReaderKey::ZoomReset);
+    CHECK(pages.view().zoom == 1);
+    CHECK(pages.scroll().left == 0);
+    CHECK_FALSE(pages.room().right);
+}
+
+TEST_CASE("what stood at the upper edge stays there when the strip gets another width")
+{
+    ReaderPages pages = scrolling(3);
+    pages.scrolledTo({.x = 0, .y = 2 * 1208 + 600});
+    const double top = pages.onPage(3, {}).y;
+    pages.resize({.width = 400, .height = 700});
+    CHECK(pages.page() == 3);
+    CHECK(pages.onPage(3, {}).y == doctest::Approx(top));
+}
+
+TEST_CASE("the choice between turning and scrolling keeps the page and ends the zoom")
+{
+    ReaderPages pages = opened(kNarrow, 10, 6);
+    pages.zoomBy(2, middleOf(kNarrow));
+    pages.setLayout(PageLayout::Scroll);
+    CHECK(pages.view().zoom == 1);
+    CHECK(pages.scroll().top == 5 * 1208);
+    pages.scrolledTo({.x = 0, .y = 7 * 1208});
+    pages.setLayout(PageLayout::One);
+    CHECK(pages.around().shown == Spread{8});
+    CHECK_FALSE(pages.room().any());
+}
+
+TEST_CASE("a place on a page that scrolls is brought into sight, clear of the bars")
+{
+    ReaderPages pages = scrolling(3);
+    pages.reveal(3, {.left = 1000, .top = 9000, .right = 3000, .bottom = 9200});
+    const SheetPlace place = pages.placeOf(3, {.left = 1000, .top = 9000, .right = 3000, .bottom = 9200});
+    CHECK(place.top + place.height == doctest::Approx(736));
+    CHECK_FALSE(pages.hasTurned());
+    const int orders = pages.scroll().orders;
+    pages.reveal(3, {.left = 1000, .top = 9000, .right = 3000, .bottom = 9200});
+    CHECK(pages.scroll().orders == orders);
+}
+
+TEST_CASE("an end of the zoom leads back to the size that was chosen")
+{
+    ReaderPages pages = opened(kNarrow);
+    pages.setFit(PageFit::Width);
+    pages.zoomBy(2, middleOf(kNarrow));
+    pages.endZoom();
+    CHECK(pages.view().zoom == 1);
+    CHECK(pages.place({1}, 0).width == 600);
+    CHECK(pages.settles());
+}
+
+TEST_CASE("Home, End and the number of the shown page lead to its beginning in a strip")
+{
+    ReaderPages pages = scrolling(10);
+    pages.scrolledTo({.x = 0, .y = 9 * 1208 + 300});
+    pages.press(ReaderKey::End);
+    CHECK(pages.scroll().top == 9 * 1208);
+    pages.press(ReaderKey::Home);
+    pages.scrolledTo({.x = 0, .y = 300});
+    const int orders = pages.scroll().orders;
+    pages.press(ReaderKey::Home);
+    CHECK(pages.scroll().top == 0);
+    CHECK(pages.scroll().orders == orders + 1);
+    CHECK(pages.returnPage() == 10);
+    pages.scrolledTo({.x = 0, .y = 4 * 1208 + 200});
+    pages.jumpTo(5);
+    CHECK(pages.scroll().top == 4 * 1208);
+}
+
+TEST_CASE("the heights that somebody has read on are counted from where a zoom, another size or a find has led")
+{
+    ReaderPages pages = scrolling(3);
+    pages.goToFind(6);
+    pages.scrolledTo({.x = 0, .y = 5 * 1208 + 700});
+    SUBCASE("a zoom") { pages.zoomBy(1.5, middleOf(kNarrow)); }
+    SUBCASE("another size") { pages.resize({.width = 500, .height = 800}); }
+    SUBCASE("a place that was brought into sight") { pages.reveal(6, {.left = 0, .top = 100, .right = 1000, .bottom = 300}); }
+    const double top = pages.scroll().top;
+    CHECK(pages.isStepping());
+    pages.scrolledTo({.x = 0, .y = top + 790});
+    CHECK(pages.isStepping());
+    pages.scrolledTo({.x = 0, .y = top + 800});
+    CHECK_FALSE(pages.isStepping());
+}
+
+TEST_CASE("a small scroll at a find is a place, and the next find is a look again")
+{
+    ReaderPages pages = scrolling(2);
+    pages.goToFind(5);
+    CHECK(pages.isLook());
+    pages.scrolledTo({.x = 0, .y = 4 * 1208 + 100});
+    CHECK(pages.hasTurned());
+    pages.goToFind(8);
+    CHECK_FALSE(pages.hasTurned());
+    CHECK(pages.isLook());
+    pages.goBack();
+    CHECK(pages.page() == 2);
+    CHECK(pages.hasTurned());
+}
+
+TEST_CASE("the way back to a page that was only looked at is no place, also after somebody has read elsewhere")
+{
+    ReaderPages pages = opened(kNarrow, 40, 5);
+    pages.press(ReaderKey::End);
+    pages.jumpTo(20);
+    pages.turn(1);
+    pages.goBack();
+    CHECK(pages.page() == 40);
+    CHECK_FALSE(pages.hasTurned());
+    CHECK(pages.isLook());
+    pages.goBack();
+    CHECK(pages.page() == 5);
+    CHECK(pages.hasTurned());
+    CHECK_FALSE(pages.isLook());
+}

@@ -4,20 +4,32 @@ import Baander.Desktop.Components
 
 /**
  * Where the member is in a book: the chapter, the slider over the whole book, the share, and the minutes that are left in the
- * chapter. While the slider is dragged a label at its thumb names the place, and the pages follow when it is let go. In a
- * narrow window the slider stands above the words.
+ * chapter. While the slider is dragged a label at its thumb names the place, and the pages follow when it is let go. Above
+ * narrow pages the slider has a row of its own over the words. The way back stands before the chapter, and takes its place and
+ * that of the minutes there.
  */
 Item {
     id: root
     /** The state of the reader. */
     property var reader: ({})
     property bool narrow: false
+    property bool hasBack: false
+    property real backWidth: 0
     /** The share under the slider while it is dragged, or -1. */
     property real dragged: -1
     /** The name of the place there. */
     property string draggedText: ""
     readonly property real rowHeight: DesktopTheme.scaled(28)
 
+    /** The lower row of a narrow bar. */
+    readonly property real lowerTop: slider.y + slider.height
+    /** What the chapter and the way back have together. It stays the same, so that the slider keeps its length. */
+    readonly property real wordsWidth: root.narrow ? Math.max(0, share.x - 16) : Math.min(DesktopTheme.scaled(448), root.width * 0.3)
+
+    /** The place at the end of a wide bar, for the same reason. */
+    readonly property real endWidth: DesktopTheme.scaled(232)
+
+    readonly property alias backPlace: backPlace
     readonly property alias slider: slider
     readonly property alias label: label
     readonly property alias chapterText: chapter
@@ -43,12 +55,23 @@ Item {
         return true;
     }
 
+    Item {
+        id: backPlace
+        // A short chapter leaves the way back what it does not need, and a long one at most three fifths.
+        width: root.narrow || chapter.text.length === 0 ? root.wordsWidth
+            : Math.max(root.wordsWidth * 0.6, root.wordsWidth - chapter.implicitWidth - 16)
+        height: root.narrow ? root.height - y : root.height
+        y: root.narrow ? root.lowerTop : 0
+    }
+
     DesktopText {
         id: chapter
         objectName: "bookChapter"
-        x: 0
-        y: root.narrow ? slider.y + slider.height : (root.height - height) / 2
-        width: root.narrow ? Math.max(0, share.x - 16) : Math.min(DesktopTheme.scaled(224), root.width * 0.3)
+        readonly property real start: root.hasBack ? root.backWidth + 16 : 0
+        x: chapter.start
+        y: root.narrow ? root.lowerTop + (root.height - root.lowerTop - height) / 2 : (root.height - height) / 2
+        width: Math.max(0, root.wordsWidth - chapter.start)
+        visible: !root.narrow || !root.hasBack
         text: root.reader.chapterText || ""
         typeRole: DesktopTheme.text.bodySm
     }
@@ -56,7 +79,7 @@ Item {
     DesktopSlider {
         id: slider
         objectName: "bookSlider"
-        x: root.narrow ? 0 : chapter.width + 16
+        x: root.narrow ? 0 : root.wordsWidth + 16
         y: root.narrow ? 8 : (root.height - height) / 2
         width: Math.max(0, root.narrow ? root.width : share.x - 16 - x)
         height: root.narrow ? root.rowHeight : implicitHeight
@@ -83,8 +106,7 @@ Item {
     DesktopText {
         id: share
         objectName: "bookShare"
-        anchors.right: time.visible ? time.left : parent.right
-        anchors.rightMargin: time.visible ? 16 : 0
+        x: root.narrow ? (time.visible ? time.x - 16 : root.width) - width : root.width - root.endWidth - 16 - width
         y: chapter.y + chapter.height / 2 - height / 2
         text: root.reader.shareText || ""
         typeRole: DesktopTheme.text.bodySm
@@ -96,7 +118,7 @@ Item {
         objectName: "bookTimeLeft"
         anchors.right: parent.right
         y: chapter.y + chapter.height / 2 - height / 2
-        visible: text.length > 0
+        visible: text.length > 0 && (!root.narrow || !root.hasBack)
         text: root.reader.timeLeftText || ""
         typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.mutedForeground

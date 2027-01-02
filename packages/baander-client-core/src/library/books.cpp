@@ -116,7 +116,7 @@ void describeBook(Json &book)
     book.set("progressText", progress);
     book.set("factsText", dotted({asText(book["year"]), book["publisher"].string(), progress}));
     book.set("stateText", !problem.empty() ? problem : isRead && !isBegun ? "Read" : progress);
-    book.set("openText", isBegun ? "Continue reading" : "Start reading");
+    book.set("openText", isBegun ? "Continue" : isRead ? "Read again" : "Read");
     book.set("readMarks", problem.empty() ? readMarks(isRead && !isBegun, isBegun) : Json::array());
     // A love that was changed here comes as `favorite` alone, as for a song or a movie.
     const bool isLoved = book["favorite"].boolean(book["loved"].boolean());

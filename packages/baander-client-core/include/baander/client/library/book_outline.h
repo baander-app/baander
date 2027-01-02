@@ -68,6 +68,8 @@ public:
     std::string chapterTitle(const BookPlace &place) const;
     std::string nameOf(const BookPlace &place) const;
 
+    /** Whether the place lies in a section that one comes to by reading on, and not only by a link. */
+    bool isInOrder(const BookPlace &place) const;
     /** Whether the server calls the book read that somebody has seen up to `end`: something of its back matter, or else its last page. */
     bool isReadAt(const BookPlace &end) const;
     /** Whether a look at these pages can become the place of the member. The end of the book and what only a link leads to cannot. */
@@ -78,8 +80,6 @@ public:
 
 private:
     std::int64_t before(const BookPlace &place) const;
-    /** Whether the place lies in a section that one comes to by reading on. */
-    bool isInOrder(const BookPlace &place) const;
 
     std::vector<Section> sections_;
     std::vector<Chapter> chapters_;

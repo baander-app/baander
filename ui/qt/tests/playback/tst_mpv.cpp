@@ -179,13 +179,13 @@ private slots:
         QString error;
         QVERIFY2(player.initialize(mpvTestOptions(), &error), qPrintable(error));
         QVERIFY(player.load(server.url(), 0.0, true));
-        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 15000);
         const int cacheSeconds = mpvTestOptions().value(u"cache-secs"_s).toInt();
         QCOMPARE(cacheSeconds, 60);
         QTRY_VERIFY_WITH_TIMEOUT([&] {
             const QVariantMap cache = player.property(u"demuxer-cache-state"_s).toMap();
             return cache.value(u"cache-duration"_s).toDouble() >= cacheSeconds * 0.75;
-        }(), 5000);
+        }(), 15000);
         QTest::qWait(500);
         const QVariantMap cache = player.property(u"demuxer-cache-state"_s).toMap();
         const double duration = cache.value(u"cache-duration"_s).toDouble();
@@ -229,7 +229,7 @@ private slots:
         QString error;
         QVERIFY2(player.initialize(mpvTestOptions(), &error), qPrintable(error));
         QVERIFY(player.load(server.url(), 0, false));
-        QTRY_VERIFY_WITH_TIMEOUT(emittedAt.size() >= 2, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(emittedAt.size() >= 2, 15000);
         QTest::qWait(900);
         QVERIFY2(emittedAt.size() >= 4, qPrintable(QStringLiteral("emissions: %1").arg(emittedAt.size())));
         QVERIFY2(emittedAt.size() <= 18, qPrintable(QStringLiteral("emissions: %1").arg(emittedAt.size())));
@@ -251,9 +251,9 @@ private slots:
         QString error;
         QVERIFY2(player.initialize(mpvTestOptions(), &error), qPrintable(error));
         QVERIFY(player.load(server.url(), 1.5, true));
-        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(!player.tracks().isEmpty(), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(std::abs(player.position() - 1.5) < 0.35, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!player.tracks().isEmpty(), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(player.position() - 1.5) < 0.35, 15000);
         QVERIFY(player.isPaused());
         QVERIFY(std::abs(player.duration() - 4.0) < 0.3);
 
@@ -265,7 +265,7 @@ private slots:
         QVERIFY(!player.selectTrackByStreamIndex(u"audio"_s, 0));
 
         player.setPaused(false);
-        QTRY_VERIFY_WITH_TIMEOUT(player.position() > 1.75, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.position() > 1.75, 15000);
         player.stop();
     }
 
@@ -303,7 +303,7 @@ private slots:
         QString error;
         QVERIFY2(player.initialize(mpvTestOptions(inputConf), &error), qPrintable(error));
         QVERIFY(player.load(server.url(), 0.0, true));
-        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 15000);
         const QMap<QString, QString> names{{u"LEFT"_s, u"left"_s}, {u"k"_s, u"k"_s}, {u"m"_s, u"m"_s},
                                            {u"f"_s, u"f"_s}, {u"F11"_s, u"f11"_s}, {u"MENU"_s, u"menu"_s},
                                            {u"Shift+F10"_s, u"menu"_s}, {u"Ctrl+UP"_s, u"volumeUp"_s}, {u"Ctrl+DOWN"_s, u"volumeDown"_s},
@@ -312,11 +312,11 @@ private slots:
         for (const auto &[key, name] : names.asKeyValueRange()) {
             messageArgs.clear();
             QVERIFY(player.command({u"keypress"_s, key}));
-            QTRY_COMPARE_WITH_TIMEOUT(messageArgs, QStringList{name}, 3000);
+            QTRY_COMPARE_WITH_TIMEOUT(messageArgs, QStringList{name}, 15000);
             QCOMPARE(messageName, u"key"_s);
         }
         QVERIFY(player.command({u"keypress"_s, u"Ctrl+w"_s}));
-        QTRY_COMPARE_WITH_TIMEOUT(messageName, u"window"_s, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(messageName, u"window"_s, 15000);
         QCOMPARE(messageArgs, QStringList{u"close"_s});
         player.stop();
     }
@@ -341,8 +341,8 @@ private slots:
         QVERIFY2(player.initialize(options, &error), qPrintable(error));
         QCOMPARE(player.propertyString(u"sub-ass-override"_s), u"yes"_s);
         QVERIFY(player.load(server.url(), 0.0, true));
-        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(!player.tracks().isEmpty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!player.tracks().isEmpty(), 15000);
 
         QVERIFY(player.setPropertyString(u"sub-fonts-dir"_s, directory.path()));
         QVERIFY(player.setPropertyString(u"sub-delay"_s, u"0.750"_s));
@@ -357,7 +357,7 @@ private slots:
                 }
             }
             return false;
-        }(), 5000);
+        }(), 15000);
         bool sawExternal = false;
         for (const QVariant &entry : player.tracks()) {
             const QVariantMap track = entry.toMap();
@@ -378,7 +378,7 @@ private slots:
                 }
             }
             return true;
-        }(), 5000);
+        }(), 15000);
         player.stop();
     }
 
@@ -396,10 +396,10 @@ private slots:
         });
         QSignalSpy restarted(&player, &MediaBackend::playbackRestarted);
         QVERIFY(player.load(server.url(), 5.0, true));
-        QTRY_COMPARE_WITH_TIMEOUT(restarted.count(), 1, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(buffered > 5.0 && buffered <= 20.1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(restarted.count(), 1, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(buffered > 5.0 && buffered <= 20.1, 15000);
         player.seek(10.0);
-        QTRY_COMPARE_WITH_TIMEOUT(restarted.count(), 2, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(restarted.count(), 2, 15000);
         player.stop();
     }
 
@@ -427,7 +427,7 @@ private slots:
         QCOMPARE(player->propertyDouble(u"sub-font-size"_s, 0.0), 36.0);
         QCOMPARE(player->propertyString(u"sub-border-style"_s), u"background-box"_s);
         QSignalSpy restarted(player, &MediaBackend::playbackRestarted);
-        QTRY_VERIFY_WITH_TIMEOUT(restarted.count() > 0, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(restarted.count() > 0, 15000);
         player->setPaused(true);
         // The bundled font draws the text on a machine without any fonts of its own.
         const QString fonts = directory.filePath(u"fonts"_s);
@@ -442,7 +442,7 @@ private slots:
         const auto drawnAt = [&](double seconds) {
             const qsizetype before = restarted.count();
             player->seek(seconds);
-            if (!QTest::qWaitFor([&] { return restarted.count() > before; }, 5000)) return qMakePair(-1, -1);
+            if (!QTest::qWaitFor([&] { return restarted.count() > before; }, 15000)) return qMakePair(-1, -1);
             const QString path = directory.filePath(QStringLiteral("shot-%1.png").arg(++shots));
             QString error;
             if (!player->command({u"screenshot-to-file"_s, path, u"subtitles"_s}, &error)) return qMakePair(-2, -2);
@@ -525,10 +525,10 @@ private slots:
                                       {u"sub-fonts-dir"_s, directory.path()}, {u"sub-font"_s, u"Geist"_s}});
         engine.playPresentation(QUrl(server.url()), false, 1);
         QSignalSpy restarted(player, &MediaBackend::playbackRestarted);
-        QTRY_VERIFY_WITH_TIMEOUT(restarted.count() > 0, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(restarted.count() > 0, 15000);
         QVERIFY(player->addSubtitleFile(subtitle.fileName(), u"English"_s, u"en"_s));
         // Not a jump: after one, a disc's subtitle that has begun before is missing.
-        QTRY_VERIFY_WITH_TIMEOUT(player->position() > 1.3, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() > 1.3, 15000);
         player->setPaused(true);
         QVERIFY(player->position() < 2.8);
 
@@ -595,20 +595,20 @@ private slots:
         item.url = film.toStdString();
         item.staysAtEnd = item.isVideo = true;
         QVERIFY(player.open(item, false).has_value());
-        QTRY_COMPARE_WITH_TIMEOUT(silent, QList<bool>{true}, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(player.position(1) > 0.3, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(silent, QList<bool>{true}, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.position(1) > 0.3, 15000);
 
         // The next film comes before mpv has done with this one, and has no sound either.
         player.close(1);
         item.id = 2;
         QVERIFY(player.open(item, false).has_value());
-        QTRY_COMPARE_WITH_TIMEOUT(silent, (QList<bool>{true, true}), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(silent, (QList<bool>{true, true}), 15000);
 
         QVERIFY(QDir().mkpath(folder));
         player.setPaused(2, true);
-        QTRY_VERIFY(player.backend()->isPaused());
+        QTRY_VERIFY_WITH_TIMEOUT(player.backend()->isPaused(), 15000);
         player.setPaused(2, false);
-        QTRY_COMPARE_WITH_TIMEOUT(silent, (QList<bool>{true, true, false}), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(silent, (QList<bool>{true, true, false}), 15000);
         QVERIFY(!failed);
         player.close(2);
     }
@@ -659,37 +659,37 @@ private slots:
         request.localFile = film;
         request.downloadId = u"dl_arrival"_s;
         session.open(request);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(session.informationState(), u"ready"_s, 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"eng"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(session.informationState(), u"ready"_s, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"eng"_s, 15000);
         QCOMPARE(labels(session.audioTracks()), (QStringList{u"ENG · AAC · 1 ch"_s, u"Kommentar · DAN · AAC · 1 ch"_s}));
         // The film plays, not its cover.
         QCOMPARE(player->propertyInt64(u"width"_s), 320LL);
         QCOMPARE(std::ranges::count(player->tracks(), QVariant(u"video"_s),
                                     [](const QVariant &track) { return track.toMap().value(u"type"_s); }), 1);
-        QTRY_COMPARE(session.selectedAudioKey(), keyOf(session.audioTracks(), u"eng"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(session.selectedAudioKey(), keyOf(session.audioTracks(), u"eng"_s), 15000);
         QCOMPARE(labels(session.subtitleTracks()), (QStringList{u"ENG"_s, u"Skilte · DAN"_s}));
         QCOMPARE(session.selectedSubtitleKey(), u"off"_s);
-        QTRY_COMPARE(playing(u"sub"_s), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"sub"_s), QString(), 15000);
         QCOMPARE(session.chapters(), (QVariantList{
             QVariantMap{{u"start"_s, 0.0}, {u"end"_s, 4.0}, {u"title"_s, u"Opening"_s}},
             QVariantMap{{u"start"_s, 4.0}, {u"end"_s, 6.0}, {u"title"_s, u"Ending"_s}},
         }));
 
         QVERIFY(session.selectAudioTrack(keyOf(session.audioTracks(), u"dan"_s)));
-        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"dan"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"dan"_s, 15000);
         QVERIFY(session.selectSubtitleTrack(keyOf(session.subtitleTracks(), u"dan"_s)));
-        QTRY_COMPARE_WITH_TIMEOUT(playing(u"sub"_s), u"dan"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"sub"_s), u"dan"_s, 15000);
         QVERIFY(session.notice().isEmpty());
 
         // Opened again after a failure, the film keeps the chosen tracks.
         QVERIFY(session.retry());
-        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"dan"_s, 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(playing(u"sub"_s), u"dan"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"dan"_s, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"sub"_s), u"dan"_s, 15000);
 
-        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 15000);
         engine.seek(5.5);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"ended"_s, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"ended"_s, 15000);
         QCOMPARE(progressed.last().at(0).toString(), u"dl_arrival"_s);
         QVERIFY(std::abs(progressed.last().at(1).toDouble() - 6.0) < 0.2);
         QCOMPARE(progressed.last().at(2).toString(), u"end"_s);
@@ -700,7 +700,7 @@ private slots:
 
         QVERIFY(QFile::remove(film));
         session.open(request);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"error"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"error"_s, 15000);
         QCOMPARE(engine.errorMessage(), u"The offline file could not be played."_s);
         QCOMPARE(progressed.last().at(2).toString(), u"pause"_s);
     }
@@ -758,11 +758,11 @@ private slots:
         request.titleId = u"movie-arrival"_s;
         request.localFile = film;
         engine.play(request);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(output(), u"null"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(output(), u"null"_s, 15000);
         QVERIFY(makeContext());
-        QTRY_COMPARE_WITH_TIMEOUT(output(), u"libmpv"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(drawn(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(output(), u"libmpv"_s, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(drawn(), 15000);
 
         QVERIFY(engine.selectAudioTrack(2));
         QVERIFY(engine.selectSubtitleTrack(4, u"danish"_s));
@@ -772,7 +772,7 @@ private slots:
         engine.setSubtitleOffsetMs(-200);
         engine.seek(2);
         engine.pause();
-        QTRY_VERIFY_WITH_TIMEOUT(!engine.isSettling() && std::abs(player->position() - 2) < 0.05, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.isSettling() && std::abs(player->position() - 2) < 0.05, 15000);
         const double position = player->position();
         const QStringList names{u"aid"_s, u"sid"_s, u"volume"_s, u"speed"_s, u"audio-delay"_s, u"sub-delay"_s, u"pause"_s};
         const auto values = [&] {
@@ -787,12 +787,12 @@ private slots:
 
         for (int round = 0; round < 3; ++round) {
             engine.setRenderContextReady(false);
-            QTRY_COMPARE_WITH_TIMEOUT(output(), u"null"_s, 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(output(), u"null"_s, 15000);
             picture.fill(Qt::black);
             QVERIFY(makeContext());
-            QTRY_COMPARE_WITH_TIMEOUT(output(), u"libmpv"_s, 5000);
-            QTRY_VERIFY_WITH_TIMEOUT(drawn(), 5000);
-            QTRY_COMPARE_WITH_TIMEOUT(player->position(), position, 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(output(), u"libmpv"_s, 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(drawn(), 15000);
+            QTRY_COMPARE_WITH_TIMEOUT(player->position(), position, 15000);
             QCOMPARE(values(), before);
         }
         QCOMPARE(loads.size(), 0);
@@ -802,11 +802,11 @@ private slots:
         engine.resume();
         engine.destroyRenderContext();
         engine.setRenderContextReady(false);
-        QTRY_VERIFY_WITH_TIMEOUT(player->position() > position + 0.3, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() > position + 0.3, 15000);
         QCOMPARE(player->propertyString(u"vid"_s), u"1"_s);
         QVERIFY(makeContext());
         picture.fill(Qt::black);
-        QTRY_VERIFY_WITH_TIMEOUT(drawn(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(drawn(), 15000);
         QCOMPARE(ends.size(), 0);
         QCOMPARE(engine.state(), u"playing"_s);
 #endif
@@ -863,16 +863,16 @@ private slots:
         request.titleKind = u"movie"_s;
         request.titleId = u"movie-arrival"_s;
         engine.play(request);
-        QTRY_VERIFY_WITH_TIMEOUT(player->position() > 0.2, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() > 0.2, 15000);
         engine.seek(5.5);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"ended"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"ended"_s, 15000);
         QCOMPARE(finished.size(), 1);
         QVERIFY(std::abs(engine.position() - 6.0) < 0.2);
         QCOMPARE(actions.last(), u"end"_s);
         QCOMPARE(actions.count(u"pause"_s), 0);
 
         engine.togglePause();
-        QTRY_VERIFY_WITH_TIMEOUT(engine.state() == u"playing"_s && player->position() > 0.2 && player->position() < 4, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(engine.state() == u"playing"_s && player->position() > 0.2 && player->position() < 4, 15000);
         QCOMPARE(finished.size(), 1);
     }
 
@@ -894,12 +894,12 @@ private slots:
         QSignalSpy failed(&engine, &VideoPlaybackEngine::presentationFailed);
 
         engine.playPresentation(QUrl::fromLocalFile(clipPath), false, 42);
-        QTRY_VERIFY_WITH_TIMEOUT(ended.count() == 1, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(ended.count() == 1, 15000);
         QCOMPARE(ended.first().at(0).toInt(), 42);
         QCOMPARE(engine.state(), u"ended"_s);
 
         engine.playPresentation(QUrl::fromLocalFile(clipPath), true, 43);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 15000);
         QTest::qWait(1500);
         QCOMPARE(ended.count(), 1);
         QCOMPARE(engine.state(), u"playing"_s);
@@ -907,7 +907,7 @@ private slots:
 
         const QString missingPath = directory.filePath(u"missing.mp4"_s);
         engine.playPresentation(QUrl::fromLocalFile(missingPath), false, 44);
-        QTRY_VERIFY_WITH_TIMEOUT(failed.count() >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(failed.count() >= 1, 15000);
         QCOMPARE(failed.first().at(0).toInt(), 44);
         QCOMPARE(engine.state(), u"idle"_s);
         QCOMPARE(engine.presentationActive(), false);

@@ -31,8 +31,10 @@ struct SampleWords final : HandsOnWords
     void selectTo(const StagePoint &at) override { done.push_back("to " + std::to_string(static_cast<int>(at.x))); }
     void endSelecting() override { done.emplace_back("end"); }
     bool tapAt(const StagePoint &at) override { return at.y < 100; }
+    std::optional<ColumnOnPage> columnAt(const StagePoint &) const override { return column; }
 
     std::vector<std::string> done;
+    std::optional<ColumnOnPage> column;
 };
 
 /** Seven pages of 400 by 800 on a stage of 600 by 800, open at the third. */
@@ -399,4 +401,64 @@ TEST_CASE_FIXTURE(Fixture, "a tap that was for the words does nothing else, and 
     tap({.x = 300, .y = 200});
     clock.advance(1s);
     CHECK(taps == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a double tap fits the column of text under it, and the next one leads back")
+{
+    hasWords = true;
+    words.column = HandsOnWords::ColumnOnPage{.page = 3, .column = {.left = 5000, .right = 9000, .line = 4000}};
+    tap({.x = 380, .y = 320});
+    tap({.x = 380, .y = 320});
+    // The page is 400 wide, so its column has 160 of the 552 that it fills.
+    CHECK(pages.view().zoom == doctest::Approx(3.45));
+    const SheetPlace line = pages.placeOf(3, {.left = 5000, .top = 4000, .right = 9000, .bottom = 4000});
+    CHECK(line.left == doctest::Approx(24));
+    CHECK(line.width == doctest::Approx(552));
+    CHECK(line.top == doctest::Approx(400));
+    CHECK(pages.settles());
+    time += 1s;
+    tap({.x = 300, .y = 400});
+    tap({.x = 300, .y = 400});
+    CHECK(pages.view().zoom == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a double tap zooms to 250 % where a column would not grow, and beside all words")
+{
+    hasWords = true;
+    words.column = HandsOnWords::ColumnOnPage{.page = 3, .column = {.left = 0, .right = 10'000, .line = 4000}};
+    pages.setFit(PageFit::Width);
+    tap({.x = 300, .y = 320});
+    tap({.x = 300, .y = 320});
+    CHECK(pages.view().zoom == 2.5);
+    pages.endZoom();
+    words.column.reset();
+    time += 1s;
+    tap({.x = 300, .y = 320});
+    tap({.x = 300, .y = 320});
+    CHECK(pages.view().zoom == 2.5);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the app scrolls the strip under a finger, and the hands move it under a mouse and the wheel")
+{
+    pages.setLayout(PageLayout::Scroll);
+    const double top = pages.scroll().top;
+    drag({.x = 300, .y = 700}, {.x = 300, .y = 200}, 20);
+    drag({.x = 500, .y = 400}, {.x = 100, .y = 400}, 4);
+    CHECK(pages.scroll().top == top);
+    drag({.x = 300, .y = 700}, {.x = 300, .y = 200}, 20, true);
+    CHECK(pages.scroll().top > top + 400);
+    CHECK(pages.hasTurned());
+    const ReaderPages::ScrollPlace before = pages.scroll();
+    hands.wheel({.x = 300, .y = 400}, 0, 100, false);
+    CHECK(pages.scroll().top == before.top + 100);
+    CHECK(pages.scroll().orders == before.orders + 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a tap at the edge of pages that scroll is one for the controls")
+{
+    pages.setLayout(PageLayout::Scroll);
+    tap({.x = 590, .y = 400});
+    clock.advance(300ms);
+    CHECK(taps == 1);
+    CHECK(pages.page() == 3);
 }

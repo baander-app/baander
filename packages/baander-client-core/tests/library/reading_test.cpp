@@ -46,11 +46,12 @@ TEST_CASE("an issue says where its member stopped and what can be marked")
 
     const Json untouched = issue(R"({"page": null, "readAt": null})");
     CHECK(untouched["progressText"] == Json(""));
-    CHECK(untouched["openText"] == Json("Open"));
+    CHECK(untouched["openText"] == Json("Read"));
     CHECK(marks(untouched) == Json::array({"Mark as read"}));
 
     const Json read = issue(R"({"page": null, "readAt": "2026-12-22T12:00:00Z"})");
     CHECK(read["isRead"] == Json(true));
+    CHECK(read["openText"] == Json("Read again"));
     CHECK(marks(read) == Json::array({"Mark as unread"}));
 }
 

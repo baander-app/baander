@@ -44,10 +44,12 @@ ReaderFrame {
     subheading: root.book ? root.book.authorsText : ""
     searchText: "Search this book"
     panelText: "Contents and bookmarks"
+    panelWord: "Contents"
     canDownload: root.book !== null && root.book.canDownload === true
     downloading: BookDownloads.isRunning(root.book)
-    viewMenu: viewMenu
-    bottomHeight: root.narrow ? Math.max(topBar.height, 2 * placeRow.rowHeight + 20) : topBar.height
+    viewPanel: viewPanel
+    returnPlace: placeRow.backPlace
+    bottomHeight: !root.oneRow ? Math.max(topBar.height, 2 * placeRow.rowHeight + 20) : topBar.height
     noticeName: root.book ? root.book.title : ""
     busyText: "Opening the book…"
     overlayTakesKey: note.takesKey
@@ -105,6 +107,11 @@ ReaderFrame {
         root.writeRoute(null);
     }
 
+    /** Tells where the controls of narrow pages end, above which the words have to end. */
+    function measure() {
+        root.act("resize", { width: stage.width, roomBelow: root.oneRow ? 0 : root.bottomHeight + 8 });
+    }
+
     /** Goes to a place that was chosen from the panel. */
     function openPlace(place) {
         root.act("goTo", { place: place });
@@ -135,6 +142,7 @@ ReaderFrame {
     }
 
     Component.onCompleted: root.readRoute()
+    onBottomHeightChanged: root.measure()
 
     onParamsChanged: {
         root.readRoute();
@@ -153,6 +161,7 @@ ReaderFrame {
             // Another book or place gets a reader of its own, and the engine is there already.
             onWatchBegan: {
                 root.act("setStill", { still: stage.still });
+                root.measure();
                 view.announce();
             }
             onStateChanged: root.show(watch.state)
@@ -183,6 +192,7 @@ ReaderFrame {
         /** Whether the pages turn without a movement. */
         readonly property bool still: DesktopTheme.reducedMotion
         onStillChanged: root.act("setStill", { still: stage.still })
+        onWidthChanged: root.measure()
 
         BookView {
             id: view
@@ -257,10 +267,14 @@ ReaderFrame {
         }
     }
 
-    viewArea: BookViewMenu {
-        id: viewMenu
+    viewArea: BookViewPanel {
+        id: viewPanel
         reader: root.reader
+        area: root.pagesFrame
+        below: root.topBar.height
+        showsWord: root.hasWords
         narrow: root.narrow
+        short: root.short
         canDownload: root.canDownload
         downloading: root.downloading
         fillsWindow: root.fillsWindow
@@ -277,7 +291,9 @@ ReaderFrame {
         id: placeRow
         anchors.fill: parent
         reader: root.reader
-        narrow: root.narrow
+        narrow: !root.oneRow
+        hasBack: !!root.reader.returnLabel
+        backWidth: root.returnButton.width
         onNameAsked: share => placeRow.draggedText = root.ask("nameShare", { share: share }).text || ""
         onShareChosen: share => {
             root.act("goTo", { share: share });

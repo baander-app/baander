@@ -39,7 +39,8 @@ constexpr int kRows = 50;
 /** What the names of one account share. */
 struct Reading
 {
-    Reading(Loop &appLoop, SignedInAccount &account, LiveUpdates &updates, Storage &storage, Log &log, std::shared_ptr<Favorites> loves)
+    Reading(Loop &appLoop, SignedInAccount &account, LiveUpdates &updates, Storage &storage, Log &log, std::shared_ptr<Favorites> loves,
+            std::shared_ptr<ReaderHabits> ofReaders)
         : loop(appLoop)
         , api(account.api())
         , live(updates)
@@ -47,6 +48,7 @@ struct Reading
         , marks(loop, api, live)
         , positions(loop, storage, log, account, "issue-positions")
         , views(storage, log, account)
+        , habits(std::move(ofReaders))
         , favorites(std::move(loves))
     {
         scope.connect(marks.changed, [this] { overviewChanged(); });
@@ -111,6 +113,13 @@ struct Reading
         const int page = intOf(given["page"]);
         if (given["kind"].string() != "highlight") {
             const auto note = given.contains("note") ? std::optional(given["note"].string()) : std::nullopt;
+            const bool isNew = !note && !given["restores"].boolean() && !ofIssue->isBookmarked(page);
+            if (isNew) {
+                restored = [this, page, issueId = ofIssue->issueId(), restored = std::move(restored)](std::expected<Json, Failure> outcome) {
+                    if (const auto open = readerOf(issueId); open && outcome) open->offerNote(page);
+                    restored(std::move(outcome));
+                };
+            }
             return ofIssue->set(page, note, given["restores"].boolean(), std::move(restored));
         }
         Passage passage{.page = page, .text = given["text"].string(), .lines = {}};
@@ -132,6 +141,7 @@ struct Reading
     SharedMarks<PageMarks> marks;
     ReadingPositions positions;
     ReaderViews views;
+    std::shared_ptr<ReaderHabits> habits;
     std::shared_ptr<Favorites> favorites;
     /** The rows that the list of all marks showed last. */
     Json::Array listedMarks;
@@ -236,6 +246,29 @@ void addReads(NamedRoutes &routes, const Shared &reading)
     routes.read("reading.continueReading", [issues](Json &parameters) {
         return issues(parameters, "/api/user/continue-reading", "The issues you are reading could not be loaded.");
     }, rulesFor(reading));
+    // The server tells the issues that were read last. One that lies behind these is not offered.
+    ReadRules begun = rulesFor(reading);
+    begun.complete = [](Json &state, const Json &) {
+        const Json &issue = state["rows"].at(0);
+        Json offer;
+        if (!issue.isNull()) {
+            const std::string page = "page " + std::to_string(issue["reading"]["page"].integer());
+            const std::string line = issue["issueLine"].string();
+            offer = Json::object({{"issueId", issue["publicId"]}, {"text", line.empty() ? "Continue, " + page : "Continue " + line + ", " + page}});
+        }
+        state.set("value", Json::object({{"offer", std::move(offer)}}));
+    };
+    routes.read("reading.begunIssue", [issues](Json &parameters) {
+        const std::string publicationId = parameters.take("publicationId").string();
+        const bool isBegun = parameters.take("startedCount").integer() > 0;
+        ResourceRequest request = issues(parameters, isBegun ? "/api/user/continue-reading" : "", "The issues you are reading could not be loaded.");
+        request.size = 100;
+        request.arrange = [publicationId](const Json::Array &rows) {
+            const auto own = std::ranges::find_if(rows, [&publicationId](const Json &row) { return row["publication"]["publicId"].string() == publicationId; });
+            return own == rows.end() ? Json::Array() : Json::Array{*own};
+        };
+        return request;
+    }, std::move(begun));
     routes.read("reading.publications", [families](Json &parameters) -> ResourceRequest {
         if (parameters["q"].string().empty()) parameters.remove("q");
         if (parameters.take("lovedFirst").boolean()) parameters.set("sort", "loved_desc");
@@ -484,10 +517,12 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         auto watch = std::make_shared<Watch>();
         watch->reading = reading;
         const auto asked = maybeInt(call.parameters["page"]).and_then([](int page) { return page > 0 ? std::optional(page) : std::nullopt; });
-        watch->reader = std::make_shared<IssueReader>(loop, api, reading->live, reading->positions, reading->views,
+        watch->reader = std::make_shared<IssueReader>(loop, api, reading->live, reading->positions, reading->views, reading->habits->bookViews,
                                                       reading->marks.of(call.parameters["issueId"].string()),
                                                       IssueReader::Opening{.page = asked, .searched = call.parameters["q"].string(),
+                                                                           .mark = call.parameters["markId"].string(), .scrolls = call.parameters["scrolls"].boolean(),
                                                                            .words = dateWordsOf(call.parameters["dates"])});
+        reading->habits->searches.remember(searchedWords(call.parameters["q"].string()));
         reading->reader = watch->reader;
         watch->scope.connect(watch->reader->searchChanged, [reading = reading.get()] { reading->searchChanged(); });
         watch->scope.connect(watch->reader->overviewChanged, [reading = reading.get()] { reading->overviewChanged(); });
@@ -541,20 +576,27 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         reader.change([step = given["step"].integer(1)](ReaderPages &pages) { pages.turn(step < 0 ? -1 : 1); });
     });
     act("reading.goTo", [](IssueReader &reader, const Json &given) {
-        reader.change([page = intOf(given["page"]), jumps = given["jump"].boolean(true)](ReaderPages &pages) {
-            if (jumps) pages.jumpTo(page);
-            else pages.turnTo(page);
-        });
+        const int page = intOf(given["page"]);
+        if (given["jump"].boolean(true)) reader.goTo(page, given["markId"].string());
+        else reader.change([page](ReaderPages &pages) { pages.turnTo(page); });
+    });
+    act("reading.scrolled", [](IssueReader &reader, const Json &given) {
+        reader.change([at = StagePoint{.x = given["left"].number(), .y = given["top"].number()}](ReaderPages &pages) { pages.scrolledTo(at); });
     });
     act("reading.goBack", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.goBack(); }); });
     act("reading.overviewSight", [](IssueReader &reader, const Json &given) { reader.overlook(intOf(given["first"]), intOf(given["last"])); });
     names.addAction("reading.press", [reading](const NamedCall &call) -> NamedOutcome {
         const auto reader = reading->reader.lock();
         if (!reader || !reader->isOpen()) return refused("not_possible", "No issue is open.");
-        return NamedReply{.value = Json::object({{"taken", reader->press(call.parameters["key"].string(), call.parameters["extends"].boolean())}})};
+        const Json &given = call.parameters;
+        const auto pressed = reader->press(given["key"].string(), given["extends"].boolean(), {.atStart = given["atStart"].boolean(), .atEnd = given["atEnd"].boolean()});
+        return NamedReply{.value = Json::object({{"taken", pressed.isTaken}, {"textBy", pressed.textBy}})};
     });
     names.addAction("reading.setView", [reading](const NamedCall &call) -> NamedOutcome {
         if (!reading->views.choose(call.parameters)) return refused("invalid_view", "The reader has no such view.");
+        // The size that is chosen already leads back from an enlarged page too.
+        const auto reader = reading->reader.lock();
+        if (reader && !call.parameters["fit"].isNull()) reader->change([](ReaderPages &pages) { pages.endZoom(); });
         return NamedReply{};
     });
     names.addAction("reading.switchFit", [reading](const NamedCall &) {
@@ -582,7 +624,40 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
             hands.wheel(pointOf(given), given["right"].number(), given["down"].number(), given["zooms"].boolean(), time);
         });
     });
-    act("reading.find", [](IssueReader &reader, const Json &given) { reader.find(given["q"].string()); });
+    act("reading.readAsText", [](IssueReader &reader, const Json &given) { reader.readAsText(given["on"].boolean(true)); });
+    act("reading.goToFind", [](IssueReader &reader, const Json &given) { reader.goToFind(intOf(given["page"])); });
+    act("reading.endNoteOffer", [](IssueReader &reader, const Json &) { reader.offerNote(0); });
+    const auto ask = [&](const char *name, std::function<Json(IssueReader &reader, const Json &given)> answer) {
+        names.addAction(name, [reading, answer = std::move(answer)](const NamedCall &call) -> NamedOutcome {
+            const auto reader = reading->reader.lock();
+            if (!reader || !reader->isOpen()) return refused("not_possible", "No issue is open.");
+            return NamedReply{.value = answer(*reader, call.parameters)};
+        });
+    };
+    const auto find = [reading](IssueReader &reader, std::string_view words) {
+        reader.find(words);
+        reading->habits->searches.remember(reader.searched());
+    };
+    ask("reading.find", [find](IssueReader &reader, const Json &given) {
+        find(reader, given["q"].string());
+        return Json();
+    });
+    ask("reading.enterSearch", [find](IssueReader &reader, const Json &given) {
+        const std::string words = given["q"].string();
+        const bool isStep = !reader.searched().empty() && searchedWords(words) == reader.searched() && reader.stepFind(1);
+        if (!isStep) find(reader, words);
+        return Json::object({{"stepped", isStep}});
+    });
+    ask("reading.findSelected", [find](IssueReader &reader, const Json &) {
+        const std::string words = searchedPassage(reader.selection()->text());
+        reader.select([](ReaderSelection &selection) { selection.clear(); });
+        if (!words.empty()) find(reader, words);
+        return Json();
+    });
+    ask("reading.stepFind", [](IssueReader &reader, const Json &given) {
+        return Json::object({{"stepped", reader.stepFind(given["step"].integer(1) < 0 ? -1 : 1)}});
+    });
+    ask("reading.marksText", [](IssueReader &reader, const Json &) { return Json::object({{"text", reader.marksText()}, {"message", "Copied"}}); });
     act("reading.retryPage", [](IssueReader &reader, const Json &given) { reader.retryPage(intOf(given["page"])); });
     act("reading.retryShown", [](IssueReader &reader, const Json &) { reader.retryShown(); });
     names.addAction("reading.picture", [reading](const NamedCall &call) -> NamedOutcome {
@@ -638,10 +713,10 @@ void addSelection(Registry &names, const Shared &reading)
 } // namespace
 
 void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log,
-                     std::shared_ptr<Favorites> favorites)
+                     std::shared_ptr<Favorites> favorites, std::shared_ptr<ReaderHabits> habits)
 {
     ApiClient &api = account.api();
-    const auto reading = std::make_shared<Reading>(loop, account, live, storage, log, std::move(favorites));
+    const auto reading = std::make_shared<Reading>(loop, account, live, storage, log, std::move(favorites), std::move(habits));
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, reading);
     addSearch(names, loop, api, live, "search.reading", {

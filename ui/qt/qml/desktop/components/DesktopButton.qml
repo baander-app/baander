@@ -15,6 +15,8 @@ FocusScope {
     property string variant: "secondary"
     property string size: "md"
     property string iconName: ""
+    /** The colour of a disc in the place of the icon, such as a sample of paper, or null. */
+    property var swatch: null
     property bool iconOnly: false
     property bool checkable: false
     property bool checked: false
@@ -93,10 +95,11 @@ FocusScope {
 
     readonly property int iconSize: root.size === "iconLg" ? 18
         : (root.size === "iconXs" ? 12 : (root.size === "sm" ? 14 : 16))
-    readonly property real iconGap: root.text.length > 0 && root.iconName.length > 0
+    readonly property Item lead: swatchItem.visible ? swatchItem : iconItem
+    readonly property real iconGap: root.text.length > 0 && root.lead.visible
         ? (root.size === "sm" ? 4 : 6) : 0
-    readonly property real contentWidth: (iconItem.visible ? iconItem.width : 0)
-        + (iconItem.visible && labelText.visible ? iconGap : 0)
+    readonly property real contentWidth: (root.lead.visible ? root.lead.width : 0)
+        + (root.lead.visible && labelText.visible ? iconGap : 0)
         + (labelText.visible ? labelText.implicitWidth : 0)
     implicitWidth: iconButton ? controlHeight : Math.max(48, root.contentWidth + 2 * horizontalPadding)
     implicitHeight: Math.max(controlHeight, contentRow.height)
@@ -145,7 +148,7 @@ FocusScope {
         id: contentRow
         x: root.horizontalPadding
         width: Math.max(0, root.width - 2 * root.horizontalPadding)
-        height: Math.max(iconItem.visible ? iconItem.height : 0,
+        height: Math.max(root.lead.visible ? root.lead.height : 0,
                          labelText.visible ? labelText.implicitHeight : 0)
         anchors.verticalCenter: parent.verticalCenter
 
@@ -163,12 +166,25 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
         }
 
+        Rectangle {
+            id: swatchItem
+            x: contentRow.groupStart
+            visible: (root.swatch ?? null) !== null
+            width: 16
+            height: 16
+            radius: 8
+            anchors.verticalCenter: parent.verticalCenter
+            color: root.swatch ?? "transparent"
+            border.width: 1
+            border.color: DesktopTheme.color.inputBoundary
+        }
+
         DesktopText {
             id: labelText
             x: contentRow.groupStart
-                + (iconItem.visible ? iconItem.width + root.iconGap : 0)
+                + (root.lead.visible ? root.lead.width + root.iconGap : 0)
             width: Math.min(implicitWidth, Math.max(0,
-                contentRow.groupWidth - (iconItem.visible ? iconItem.width + root.iconGap : 0)))
+                contentRow.groupWidth - (root.lead.visible ? root.lead.width + root.iconGap : 0)))
             visible: !root.iconOnly && root.text.length > 0
             text: root.text
             Accessible.ignored: true

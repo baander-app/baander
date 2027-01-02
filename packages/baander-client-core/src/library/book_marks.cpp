@@ -115,7 +115,7 @@ void describeListedBookMark(Json &mark)
 
 std::string noBookMarksText(std::string_view words)
 {
-    return trimmed(words).empty() ? "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them."
+    return trimmed(words).empty() ? "No bookmarks yet. While you read, press the ribbon in the upper bar, or select words to highlight them."
                                   : "No bookmark or highlight has these words.";
 }
 
@@ -216,6 +216,11 @@ Json BookMarks::drawn() const
         drawn.append(Json::object({{"id", mark["key"]}, {"section", mark["section"]}, {"start", mark["start"]}, {"end", mark["end"]}, {"color", mark["color"]}}));
     }
     return drawn;
+}
+
+std::string BookMarks::asText(const std::string &title) const
+{
+    return marksAsText(title, marks_.all(), [](const Json &mark) { return placeName(mark["chapter"].string(), mark["progress"].number()); });
 }
 
 Json BookMarks::state(const std::function<bool(const BookPlace &place)> &isShown) const

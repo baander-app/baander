@@ -33,6 +33,8 @@ FocusScope {
     property string searchText: ""
     /** The tabs of the panel's button, in words. */
     property string panelText: ""
+    /** The first of them, in the place of the icon. */
+    property string panelWord: ""
     /** The original file: whether the member may have it, and whether it is on its way. */
     property bool canDownload: false
     property bool downloading: false
@@ -49,14 +51,16 @@ FocusScope {
     default property alias pagesContent: pagesArea.data
     /** What lies on the pages and above the controls. */
     property alias overlays: overlayArea.data
-    /** The view menu of the reader, whose `menu` keeps the controls in sight while it is open. */
+    /** The panel View of the reader, which keeps the controls in sight while it is open. */
     property alias viewArea: viewArea.data
-    property var viewMenu: null
+    property var viewPanel: null
     /** Above the lower bar, at the right. */
     property alias offers: offerColumn.data
     property bool hasOffers: false
     /** In the lower bar. */
     property alias placeBar: placeArea.data
+    /** Where the way back stands in the lower bar, or null to have it above the bar. */
+    property Item returnPlace: null
     property real bottomHeight: topBar.height
     /** Between a button that turns the page and the edge. */
     property int turnMargin: 16
@@ -91,6 +95,18 @@ FocusScope {
     readonly property bool pagesCovered: root.panelTab.length > 0 && root.panelCovers
     /** Whether the bars have no room for all that belongs in them. */
     readonly property bool narrow: root.width < DesktopTheme.scaled(768)
+    /** Whether the upper bar has words in the place of its icons. */
+    readonly property bool hasWords: !root.panelCovers
+    /** Whether the download and full screen have to stand in the panel View. */
+    readonly property bool short: root.narrow || pages.width < DesktopTheme.scaled(600)
+    /** Whether the lower bar has room for all that belongs in it in one row. */
+    readonly property bool oneRow: pages.width >= DesktopTheme.scaled(720)
+    /** The side whose button for the turn shows, because the mouse is near it: `left`, `right` or empty. */
+    property string near: ""
+    /** The control below the mouse, or null. One that goes away under a mouse that stands still is not visible any more. */
+    property Item belowMouse: null
+    readonly property bool usesControl: controls.activeFocus || root.viewPanel !== null && root.viewPanel.panel.visible
+        || root.belowMouse !== null && root.belowMouse.visible
     /** How much of the lower edge a notice leaves free. */
     readonly property real noticeRoom: bottomBar.height + (offerColumn.visible ? offerColumn.height + 16 : 0)
 
@@ -98,6 +114,8 @@ FocusScope {
     readonly property alias bottomBar: bottomBar
     readonly property alias controls: controls
     readonly property alias pagesArea: pagesArea
+    /** The pages with their bars, beside the panel. */
+    readonly property alias pagesFrame: pages
     readonly property alias pointer: hover
     readonly property alias backButton: backButton
     readonly property alias playbackButton: playbackButton
@@ -233,11 +251,32 @@ FocusScope {
         else root.homeRequested();
     }
 
-    /** Shows the controls, which go away again unless one of them has the focus or its menu is open. */
+    /** Shows the controls, which go away again once none of them has the focus, the mouse or its panel open. */
     function wake() {
         root.resting = false;
-        if (controls.activeFocus || root.viewMenu && root.viewMenu.menu.visible) rest.stop();
-        else rest.restart();
+        rest.restart();
+    }
+
+    /** The mouse is at this place of the pages. The client core tells a hand that rests from one that wants the controls. */
+    function passMouse(at) {
+        let told = { wakes: true, near: "" };
+        actions.call("reader.pointer", { x: at.x, y: at.y, width: controls.width, height: controls.height, time: Date.now() },
+                     answer => { told = answer.value || told; });
+        root.near = told.near;
+        root.pointAt(controls.childAt(at.x, at.y));
+        if (told.wakes) root.wake();
+    }
+
+    function pointAt(control) {
+        const hasLeft = root.belowMouse !== null && control === null;
+        root.belowMouse = control;
+        if (hasLeft && !root.resting) rest.restart();
+    }
+
+    function loseMouse() {
+        actions.call("reader.pointerLeft", {});
+        root.near = "";
+        root.pointAt(null);
     }
 
     /**
@@ -246,6 +285,8 @@ FocusScope {
      */
     function passFinger(at) {
         hover.seen = at;
+        root.near = "";
+        root.belowMouse = null;
         if (!root.resting) root.wake();
     }
 
@@ -337,8 +378,10 @@ FocusScope {
     Timer {
         id: rest
         interval: root.reader.controlsRest || 3000
-        // The menu hangs on a button of the bar, and wakes the controls again when it closes.
-        onTriggered: if (!root.viewMenu || !root.viewMenu.menu.visible) root.resting = true
+        onTriggered: {
+            if (root.usesControl) rest.restart();
+            else root.resting = true;
+        }
     }
 
     Rectangle {
@@ -365,9 +408,11 @@ FocusScope {
         color: DesktopTheme.color.border
     }
 
-    /** The button at one side of the pages. */
+    /** The button at one side of the pages. It shows for a mouse that is near and for the focus, and a screen reader finds it at all times. */
     component TurnButton: Rectangle {
         id: turnButton
+        property string side: ""
+        readonly property bool shown: turnButton.enabled && (root.near === turnButton.side || turnIcon.activeFocus)
         property alias iconName: turnIcon.iconName
         /** What it does, as the client core says: `step`, `label` and whether it is `possible`. */
         property var turn: null
@@ -381,6 +426,16 @@ FocusScope {
         color: DesktopTheme.color.card
         border.width: 1
         border.color: DesktopTheme.color.border
+        opacity: turnButton.shown ? 1 : 0
+
+        Behavior on opacity { NumberAnimation { duration: DesktopTheme.reducedMotion ? 0 : 120; easing.type: Easing.OutQuad } }
+
+        // Out of sight it leaves a press to the pages.
+        Binding {
+            target: turnIcon.mouseArea
+            property: "enabled"
+            value: turnButton.shown
+        }
 
         DesktopIconButton {
             id: turnIcon
@@ -435,9 +490,10 @@ FocusScope {
                     if (at.x === seen.x && at.y === seen.y) return;
                     if (point.device?.type === PointerDevice.TouchScreen) return root.passFinger(at);
                     seen = at;
-                    root.wake();
+                    root.passMouse(point.position);
                     moved();
                 }
+                onHoveredChanged: if (!hovered) root.loseMouse()
             }
 
             Bar {
@@ -530,27 +586,29 @@ FocusScope {
                         }
                     }
 
-                    DesktopIconButton {
+                    ReaderTool {
                         id: searchButton
                         objectName: "readerSearch"
                         anchors.verticalCenter: parent.verticalCenter
                         visible: root.offersSearch
-                        iconName: "search"
-                        tooltip: root.searchText
-                        variant: "ghost"
+                        icon: "search"
+                        action: root.searchText
+                        word: "Search"
+                        showsWord: root.hasWords
                         twoState: true
                         checked: root.panelTab === "search"
                         onClicked: root.switchSearch()
                     }
 
-                    DesktopIconButton {
+                    ReaderTool {
                         id: panelButton
                         objectName: "readerPanel"
                         anchors.verticalCenter: parent.verticalCenter
-                        iconName: "panel-right"
-                        tooltip: root.panelText
+                        icon: "panel-right"
+                        action: root.panelText
+                        word: root.panelWord
+                        showsWord: root.hasWords
                         shortcut: "O"
-                        variant: "ghost"
                         twoState: true
                         checked: root.panelTab.length > 0 && root.panelTab !== "search"
                         onClicked: {
@@ -566,14 +624,15 @@ FocusScope {
                         height: childrenRect.height
                     }
 
-                    DesktopIconButton {
+                    ReaderTool {
                         id: downloadButton
                         objectName: "readerDownload"
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: !root.narrow && root.canDownload
-                        iconName: "download"
-                        tooltip: root.downloading ? "Downloading the file…" : "Download the file"
-                        variant: "ghost"
+                        visible: !root.short && root.canDownload
+                        icon: "download"
+                        action: root.downloading ? "Downloading the file…" : "Download the file"
+                        word: "Download"
+                        showsWord: root.hasWords
                         enabled: !root.downloading
                         onClicked: {
                             root.downloadRequested();
@@ -581,15 +640,16 @@ FocusScope {
                         }
                     }
 
-                    DesktopIconButton {
+                    ReaderTool {
                         id: fullButton
                         objectName: "readerFullScreen"
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: !root.narrow
-                        iconName: root.fillsWindow ? "exit-fullscreen" : "fullscreen"
-                        tooltip: root.fillsWindow ? "Leave full screen" : "Full screen"
+                        visible: !root.short
+                        icon: root.fillsWindow ? "exit-fullscreen" : "fullscreen"
+                        action: root.fillsWindow ? "Leave full screen" : "Full screen"
+                        word: fullButton.action
+                        showsWord: root.hasWords
                         shortcut: "F"
-                        variant: "ghost"
                         onClicked: {
                             root.fillsWindow = !root.fillsWindow;
                             root.giveKeysBack();
@@ -601,6 +661,7 @@ FocusScope {
             TurnButton {
                 id: leftButton
                 objectName: "readerLeft"
+                side: "left"
                 anchors.left: parent.left
                 anchors.leftMargin: root.turnMargin
                 iconName: "chevron-left"
@@ -610,6 +671,7 @@ FocusScope {
             TurnButton {
                 id: rightButton
                 objectName: "readerRight"
+                side: "right"
                 anchors.right: parent.right
                 anchors.rightMargin: root.turnMargin
                 iconName: "chevron-right"
@@ -619,13 +681,14 @@ FocusScope {
             ReaderOffer {
                 id: returnButton
                 objectName: "readerReturn"
-                anchors.left: parent.left
-                anchors.leftMargin: 16
-                anchors.bottom: bottomBar.top
-                anchors.bottomMargin: 16
+                readonly property bool inBar: root.returnPlace !== null
+                parent: root.returnPlace ?? controls
+                x: returnButton.inBar ? 0 : 16
+                y: returnButton.inBar ? Math.round((parent.height - height) / 2) : bottomBar.y - height - 16
                 visible: !!root.reader.returnLabel
-                room: parent.width - 32
-                text: root.reader.returnLabel || ""
+                room: returnButton.inBar ? parent.width : parent.width - 32
+                text: root.reader.returnStart || root.reader.returnLabel || ""
+                ending: root.reader.returnEnd || ""
                 onClicked: {
                     root.act("goBack");
                     root.giveKeysBack();
@@ -635,11 +698,10 @@ FocusScope {
 
             Column {
                 id: offerColumn
-                readonly property bool fitsBeside: !returnButton.visible || width + returnButton.width + 48 <= parent.width
+                readonly property bool fitsBeside: returnButton.inBar || !returnButton.visible || width + returnButton.width + 48 <= parent.width
                 anchors.right: parent.right
                 anchors.rightMargin: 16
-                anchors.bottom: offerColumn.fitsBeside ? bottomBar.top : returnButton.top
-                anchors.bottomMargin: offerColumn.fitsBeside ? 16 : 8
+                y: (offerColumn.fitsBeside ? bottomBar.y - 16 : returnButton.y - 8) - height
                 visible: root.hasOffers
                 spacing: 8
             }

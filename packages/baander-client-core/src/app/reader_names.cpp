@@ -1,0 +1,39 @@
+#include "baander/client/app/reader_names.h"
+
+#include "baander/client/library/pointer_way.h"
+
+#include <string>
+
+namespace baander::client {
+
+std::shared_ptr<ReaderHabits> addReaderNames(Registry &names, Loop &loop, SignedInAccount &account, Storage &storage, Log &log)
+{
+    const auto habits = std::make_shared<ReaderHabits>(storage, log, account);
+    names.addState("reader.lastSearches", loop, [habits] {
+        Json words = Json::array();
+        for (const std::string &one : habits->searches.words()) words.append(one);
+        return Json::object({{"title", "Last searches"}, {"words", std::move(words)}, {"forgetText", "Forget these searches"}});
+    }, habits->searches.changed);
+    names.addAction("reader.forgetSearches", [habits](const NamedCall &) {
+        habits->searches.forget();
+        return NamedReply{};
+    });
+    const auto way = std::make_shared<PointerWay>();
+    names.addAction("reader.pointer", [way](const NamedCall &call) {
+        const Json &given = call.parameters;
+        const StagePoint at{.x = given["x"].number(), .y = given["y"].number()};
+        const StageSize area{.width = given["width"].number(), .height = given["height"].number()};
+        const auto side = sideNear(at, area);
+        return NamedReply{.value = Json::object({
+            {"wakes", way->move(at, area, milliseconds(static_cast<std::int64_t>(given["time"].number())))},
+            {"near", !side ? "" : *side == PageSide::Left ? "left" : "right"},
+        })};
+    });
+    names.addAction("reader.pointerLeft", [way](const NamedCall &) {
+        way->leave();
+        return NamedReply{};
+    });
+    return habits;
+}
+
+} // namespace baander::client

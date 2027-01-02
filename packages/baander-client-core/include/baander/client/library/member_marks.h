@@ -40,6 +40,9 @@ bool hasChanged(const Failure &failure);
 /** The note as it is sent, or why it cannot be. */
 std::expected<std::optional<std::string>, Failure> enteredNote(std::optional<std::string> note);
 
+/** All of these as one text below the title, each with the name of its place, its passage and its note. */
+std::string marksAsText(const std::string &title, const Json::Array &marks, std::string (*placeOf)(const Json &mark));
+
 /** What the marks of an issue and those of a book have apart. */
 struct MarkRules
 {

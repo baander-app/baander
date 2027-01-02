@@ -197,7 +197,7 @@ qt_add_qml_module(desktop_screens
         books/BookRoutes.qml
         books/BookSearchResults.qml
         books/BookShelf.qml
-        books/BookViewMenu.qml
+        books/BookViewPanel.qml
         books/BooksPage.qml
         books/PassageSearchResults.qml
         concerts/ConcertsHomePage.qml
@@ -238,8 +238,9 @@ qt_add_qml_module(desktop_screens
         reading/ReaderPicture.qml
         reading/ReaderSearch.qml
         reading/ReaderStage.qml
+        reading/ReaderTool.qml
         reading/ReaderTouch.qml
-        reading/ReaderViewMenu.qml
+        reading/ReaderViewPanel.qml
         reading/ReaderWords.qml
         reading/ReadingCard.qml
         reading/ReadingHomePage.qml
@@ -252,7 +253,10 @@ qt_add_qml_module(desktop_screens
         reading/ReadingTitlesPage.qml
         reading/SelectionHandle.qml
         reading/UnfinishedCard.qml
-        reading/ViewMenu.qml
+        reading/ViewOptions.qml
+        reading/ViewPanel.qml
+        reading/ViewSteps.qml
+        reading/ViewSwitch.qml
         PeoplePage.qml
         PersonDetailPage.qml
         SearchPage.qml

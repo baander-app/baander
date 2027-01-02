@@ -67,7 +67,7 @@ void ReaderHands::down(std::int64_t id, const StagePoint &at, bool isMouse)
             .kind = Kind::Pinch,
             .start = middle(first, at),
             .spread = std::max(1.0, distance(first, at)),
-            .view = pages_().view(),
+            .begun = pages_().standing(),
         };
     }
 }
@@ -88,6 +88,7 @@ void ReaderHands::hold()
 ReaderHands::Gesture ReaderHands::dragged(const Gesture &press, const StagePoint &at)
 {
     if (press.isMouse && words() != nullptr && words()->dragFrom(press.start)) return {.kind = Kind::Select, .start = press.start};
+    if (!press.isMouse && pages_().isScrolled()) return {};
     const SheetRoom room = pages_().room();
     const bool sideways = std::abs(at.x - press.start.x) > std::abs(at.y - press.start.y);
     const bool roomAhead = at.x < press.start.x ? room.right : room.left;
@@ -111,10 +112,11 @@ void ReaderHands::follow(const StagePoint &at, milliseconds time)
     case Kind::Pinch: {
         const StagePoint &first = fingers_[0].at;
         const StagePoint &second = fingers_[1].at;
-        return pages.zoomTo(gesture_.view.zoom * distance(first, second) / gesture_.spread, gesture_.start, middle(first, second), gesture_.view);
+        return pages.zoomTo(gesture_.begun.view.zoom * distance(first, second) / gesture_.spread, gesture_.start, middle(first, second), gesture_.begun);
     }
     case Kind::Move:
-        pages.move({.x = at.x - gesture_.start.x, .y = at.y - gesture_.start.y});
+        if (pages.isScrolled()) pages.scrollBy({.x = gesture_.start.x - at.x, .y = gesture_.start.y - at.y});
+        else pages.move({.x = at.x - gesture_.start.x, .y = at.y - gesture_.start.y});
         gesture_.start = at;
         return;
     case Kind::Swipe:
@@ -172,7 +174,10 @@ void ReaderHands::tap(const StagePoint &at, milliseconds time, const Gesture &pr
     }
     if (lastTap_ && time - lastTap_->time < kDoubleTap && distance(lastTap_->at, at) < kDoubleTapReach) {
         lastTap_.reset();
-        return pages_().zoomInOrOut(at);
+        const auto under = words() == nullptr ? std::nullopt : words()->columnAt(at);
+        if (under) pages_().fitColumn(under->page, under->column, at);
+        else pages_().zoomInOrOut(at);
+        return;
     }
     lastTap_ = {.at = at, .time = time};
     if (!press.isMouse) tapWait_.start(kDoubleTap);
@@ -182,6 +187,7 @@ void ReaderHands::wheel(const StagePoint &at, double right, double down, bool zo
 {
     ReaderPages &pages = pages_();
     if (zooms) return pages.zoomBy(std::exp(-std::clamp(down, -kWheelNotch, kWheelNotch) * kWheelZoom), at);
+    if (pages.isScrolled()) return pages.scrollBy({.x = right, .y = down});
     if (pages.room().any()) return pages.move({.x = -right, .y = -down});
     if (const auto step = wheelTurns_.stepOf(right, down, time.value_or(loop_.now().time_since_epoch()), pages.isRightToLeft())) pages.turn(*step);
 }

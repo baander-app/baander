@@ -13,6 +13,12 @@ QtObject {
     readonly property string dimmed: root.multiplied(DesktopTheme.reader.paper.dimmed)
     readonly property string inverted: DesktopTheme.reader.paper.inverted.join(",")
 
+    /** What white is on each paper, which the edge around a mark has too. */
+    readonly property var whites: ({
+        printed: DesktopTheme.reader.marks.light.edge, warm: DesktopTheme.reader.paper.warm,
+        dimmed: DesktopTheme.reader.paper.dimmed, inverted: DesktopTheme.reader.marks.inverted.edge
+    })
+
     /** The matrix that multiplies a page with `colour`. */
     function multiplied(colour) {
         return [colour.r, 0, 0, 0, 0, colour.g, 0, 0, 0, 0, colour.b, 0].map(share => +share.toFixed(6)).join(",");

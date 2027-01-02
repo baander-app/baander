@@ -1,6 +1,7 @@
 #pragma once
 
 #include "baander/client/api/api_client.h"
+#include "baander/client/app/reader_names.h"
 #include "baander/client/app/registry.h"
 #include "baander/client/auth/signed_in_account.h"
 #include "baander/client/base/loop.h"
@@ -20,7 +21,7 @@ namespace baander::client {
  * account reads on this device. The books follow the changes that are made through `favorites`.
  */
 void addBookNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log,
-                  std::shared_ptr<Favorites> favorites);
+                  std::shared_ptr<Favorites> favorites, std::shared_ptr<ReaderHabits> habits);
 
 /**
  * `books.saveFile`: stores the original file of `bookId` at `path`, which the person has chosen. It is for an app with files,

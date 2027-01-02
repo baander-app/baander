@@ -47,9 +47,11 @@ ReaderFrame {
     subheading: root.issue ? root.issue.storyLine : ""
     searchText: "Search this issue"
     panelText: "Pages and bookmarks"
+    panelWord: "Pages"
     canDownload: root.issue !== null && root.issue.canDownload === true
     downloading: IssueDownloads.isRunning(root.issue)
-    viewMenu: viewMenu
+    viewPanel: viewPanel
+    returnPlace: root.oneRow && (root.reader.pageCount || 0) > 1 ? backPlace : null
     hasOffers: !!root.reader.previousIssue || !!root.reader.nextIssue
     noticeName: root.issue ? root.issue.fullName : ""
     busyText: root.issue ? "Looking for the file…" : "Opening the issue…"
@@ -218,10 +220,14 @@ ReaderFrame {
         }
     ]
 
-    viewArea: ReaderViewMenu {
-        id: viewMenu
+    viewArea: ReaderViewPanel {
+        id: viewPanel
         reader: root.reader
+        area: root.pagesFrame
+        below: root.topBar.height
+        showsWord: root.hasWords
         narrow: root.narrow
+        short: root.short
         canDownload: root.canDownload
         downloading: root.downloading
         fillsWindow: root.fillsWindow
@@ -236,20 +242,28 @@ ReaderFrame {
         }
     }
 
-    placeBar: ReaderChooser {
-        id: chooser
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width
-        page: root.reader.page || 1
-        pageCount: root.reader.pageCount || 1
-        shownText: root.reader.shownText || ""
-        rightToLeft: root.reader.rightToLeft === true
-        onPageChosen: page => {
-            root.act("goTo", { page: page });
-            root.giveKeysBack();
+    placeBar: [
+        Item {
+            id: backPlace
+            width: DesktopTheme.scaled(152)
+            height: parent.height
+        },
+        ReaderChooser {
+            id: chooser
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            before: root.returnPlace !== null ? backPlace.width : 0
+            page: root.reader.page || 1
+            pageCount: root.reader.pageCount || 1
+            shownText: root.reader.shownText || ""
+            rightToLeft: root.reader.rightToLeft === true
+            onPageChosen: page => {
+                root.act("goTo", { page: page });
+                root.giveKeysBack();
+            }
+            onDone: root.focusInitial()
         }
-        onDone: root.focusInitial()
-    }
+    ]
 
     offers: [
         ReaderOffer {

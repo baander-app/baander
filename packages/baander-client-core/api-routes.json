@@ -8304,6 +8304,8 @@
           "data.chapters.depth",
           "data.chapters.place.section",
           "data.chapters.place.character",
+          "data.backMatter.section",
+          "data.backMatter.character",
           "data.canDownload"
         ],
         "404": []

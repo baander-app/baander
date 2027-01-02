@@ -16,8 +16,8 @@
 
 namespace baander::client {
 
-/** How many pages stand side by side. `Automatic` shows two where they fit. */
-enum class PageLayout { Automatic, One, Two };
+/** How many pages stand side by side, or all of them one below the other. `Automatic` shows two where they fit. */
+enum class PageLayout { Automatic, One, Two, Scroll };
 /** What the pages look like. An app colours the picture that it has. */
 enum class ReaderPaper { Printed, Warm, Dimmed, Inverted };
 /** The tabs of the panel that its button opens. */
@@ -50,8 +50,8 @@ struct IssueView
 
 /** `layout`, `fit`, `paper` and `panel` by their names. */
 Json toJson(const ReaderView &view);
-/** The entries of the menu for the first three, each with `value` and `label`. */
-const Json &readerViewChoices();
+/** The entries of the menu for the first three, each with `value` and `label`. The layout `scroll` is there for an app that `scrolls`. */
+Json readerViewChoices(bool scrolls);
 /** What stands above the entries of each. */
 const Json &readerViewHeadings();
 /** `leftToRight` or `rightToLeft` */

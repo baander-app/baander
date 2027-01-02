@@ -13,6 +13,8 @@ namespace baander::client {
 enum class BookPages { Fitting, One, Two, Scroll };
 enum class BookMargins { Narrow, Normal, Wide };
 enum class BookLines { Printed, Wide, Wider };
+/** The face of simple text. `Readable` tells similar letters apart and stands wider. */
+enum class BookTypeface { Sans, Serif, Readable };
 /** The tabs of the panel that its button opens. */
 enum class BookTab { Contents, Bookmarks };
 
@@ -25,6 +27,7 @@ struct BookView
     BookLines lines = BookLines::Printed;
     /** Leaves out the fonts and colors of the publisher. */
     bool isSimple = false;
+    BookTypeface typeface = BookTypeface::Sans;
     ReaderPaper paper = ReaderPaper::Printed;
     /** The one that was shown last. */
     BookTab panel = BookTab::Contents;
@@ -32,13 +35,31 @@ struct BookView
     friend bool operator==(const BookView &, const BookView &) = default;
 };
 
-/** `pages`, `size`, `margins`, `lines`, `simple`, `paper` and `panel`, by their names. */
-Json toJson(const BookView &view);
-/** The same as the engine for books takes it. `simpleFont` and `still` are what the app knows, or null. */
-Json engineLook(const BookView &view, const Json &simpleFont, const Json &still);
+/** What an app knows of its fonts and its screen. */
+struct BookStage
+{
+    /** The font families of simple text as CSS writes them, which also have the characters that another typeface lacks. Null for those of the browser. */
+    Json simpleFont{};
+    /** The same for the other typefaces that the app has, by their names. */
+    Json typefaces{};
+    /** Turns without a movement, or null as the system has it. */
+    Json still{};
+    /** What the controls take of the lower edge of the pages, so that the words end above it. */
+    double roomBelow = 0;
+};
 
-/** The entries of the menu for `pages`, `margins`, `lines` and `paper`, each with `value` and `label`. */
-const Json &bookViewChoices();
+/** `pages`, `size`, `margins`, `lines`, `simple`, `typeface`, `paper` and `panel`, by their names. */
+Json toJson(const BookView &view);
+/** The same as the engine for books takes it. */
+Json engineLook(const BookView &view, const BookStage &stage);
+
+/**
+ * The entries of the menu for `pages`, `margins`, `lines` and `paper`, each with `value` and `label`. Simple text also has
+ * `typeface`, where the app has more than one.
+ */
+Json bookViewChoices(const BookView &view, const BookStage &stage);
+/** The size of ordinary text in CSS pixels, or points. */
+double textPixels(const BookView &view);
 /** What stands above the entries of each, the size of the text among them. */
 Json bookViewHeadings(const BookView &view);
 /** The steps of the size, each with the `size` that it leads to, its `label` and whether it is `possible`. */

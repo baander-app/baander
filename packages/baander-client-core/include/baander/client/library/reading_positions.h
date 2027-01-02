@@ -15,6 +15,9 @@
 
 namespace baander::client {
 
+/** What a reader says while ReadingPositions::isLost(). */
+inline constexpr const char *kPlaceNotSaved = "Your place could not be saved yet.";
+
 /**
  * Tells the server where a member stands in an issue or a book, once the pages rest or the reader closes. A position that
  * the server has not taken waits here with the time it was observed at and is sent again later, the oldest first. The
@@ -43,11 +46,15 @@ public:
      * otherwise null. The member goes on from there.
      */
     Json unheard(const std::string &path, const Json &reading);
+    /** Whether the place of this address waits after several reports in a row have failed. One that got lost is nothing to tell. */
+    bool isLost(const std::string &path) const;
 
     /** The server has taken a position, so what it says of the issues or books is another. */
     Signal<> saved;
     /** A place was counted in a text that has changed since. It is gone, and its address is told. */
     Signal<const std::string &> outdated;
+    /** Several reports in a row have failed now, or one has come through again. */
+    Signal<> lostChanged;
 
 private:
     struct Position
@@ -63,6 +70,8 @@ private:
     void recall();
     void keep();
     void send();
+    /** Takes note of how many reports in a row have failed. */
+    void countFailures(int failures);
 
     Loop &loop_;
     SignedInAccount &account_;
@@ -72,6 +81,7 @@ private:
     /** Those in the storage. */
     std::vector<Position> kept_;
     bool sending_ = false;
+    int failures_ = 0;
     Timer timer_;
     Scope scope_;
 };

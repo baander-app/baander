@@ -12,6 +12,7 @@
 #include "baander/client/library/book_marks.h"
 #include "baander/client/library/book_outline.h"
 #include "baander/client/library/book_view.h"
+#include "baander/client/library/find_steps.h"
 #include "baander/client/library/reading_positions.h"
 #include "baander/client/library/time_in_sight.h"
 
@@ -28,7 +29,7 @@ namespace baander::client {
  * tells the engine what to show and hears what happens on the pages: the app carries the messages of both, which are JSON.
  * It knows the book, its files and the member's marks in it, and reports where the member stands. The book is read when it
  * opens, because another device may have left a later place than a list knows, and not again, because an open page must not
- * turn by itself.
+ * turn by itself. Once its end is in sight the reader looks for the next one of its series.
  *
  * It opens at the place that is asked for, as by the result of a search, or without one where the member stopped. A turn and a
  * scroll tell where somebody reads, and so does a longer stay at the place that a jump or a search led to. At the end of the
@@ -46,8 +47,9 @@ public:
         std::string searched{};
         /** The address in the browser view that the app answers with the files of books. It ends with a slash. */
         std::string address{};
-        /** The font families of simple text, or null for those of the engine. */
-        Json simpleFont{};
+        /** Whether the app has a way out of what a hand enlarges: a picture, a wide table or a page that is laid out as a whole. */
+        bool enlarges = false;
+        BookStage stage{};
     };
 
     /** The first four have to outlive it. The marks are those of the book that it opens. */
@@ -88,8 +90,18 @@ public:
     void retrySections();
     /** Turns without a movement, or with null as the system has it. */
     void setStill(Json still);
+    /** The width of the browser view, and what the controls take of its lower edge. */
+    void resize(double width, double roomBelow);
+    /** Ends what a hand has enlarged. */
+    void shrink();
 
     void find(std::string_view words);
+    /** What is looked for, as the server takes it. */
+    const std::string &searched() const { return finds_.words(); }
+    /** Goes to the find after the last one, or with -1 to the one before. Tells whether there is one. */
+    bool stepFind(int step);
+    /** Goes to a find as a step does, by its place in the list. */
+    void goToFind(int find);
     /** Opens the bar over a highlight that is in sight, or closes it for an empty key. */
     void openHighlight(const std::string &which);
     /** Ends the selection and closes the bar. */
@@ -98,8 +110,15 @@ public:
     std::string selectedText() const;
     /** Makes a highlight of the selected words. When that fails they are selected again. */
     void highlight(const std::string &color, const std::string &note, BookMarks::Report report);
-    /** Sets a bookmark at the character that the engine holds on to, or takes all bookmarks in sight away. */
-    void switchBookmark(BookMarks::Report report);
+    /**
+     * Sets a bookmark on one of the pages in sight, or takes those of that page away. Without the number of a page, counted from
+     * 0, it is the one with the character that the engine holds on to, and the bookmark stands at that.
+     */
+    void switchBookmark(std::optional<int> page, BookMarks::Report report);
+    /** The offer to add a note to the last bookmark is over. */
+    void endNoteOffer();
+    /** All marks as one text to copy. */
+    std::string marksText() const;
     void closeNote();
     /** Jumps to the note that is open. */
     void goToNote();
@@ -152,8 +171,18 @@ private:
     struct Left
     {
         BookPlace place;
-        /** With the share that the lower bar showed there. */
-        std::string name;
+        std::string chapter;
+        /** That the lower bar showed there. */
+        std::string share;
+        /** Whether nobody had read there yet. The way back is a look again then. */
+        bool isLook = false;
+    };
+    /** While somebody goes from find to find. All such steps are one jump. */
+    struct FindRun
+    {
+        bool hasWayBack = false;
+        /** Whether the pages that come next are those of a step. */
+        bool isOnItsWay = false;
     };
     struct Selected
     {
@@ -206,12 +235,29 @@ private:
     void followLook();
     /** Whether there are pages after those in sight, or before them. */
     bool hasPages(bool after) const;
+    /** Whether the last page of the book is in this sight. In a section that only a link leads to the share is whole as well. */
+    bool isAtEnd(const Sight &sight) const { return sight.shareEnd >= 1 && outline_.isInOrder(sight.start); }
+    /** Whether the server calls the book read for what is in sight. */
+    bool isRead() const { return sight_ && outline_.isReadAt(sight_->end); }
+    /** Whether somebody has scrolled past all that was counted last. */
+    bool hasPassed(const Sight &sight) const;
+    /** Takes note of a turn, or of a height of the window that was scrolled. After a few of these nobody wants to go back. */
+    void countTurn();
+    std::optional<int> chosenFind() const;
+    FoundPlaces found() const;
+    /** Asks for the book that follows in the series. */
+    void lookForNext();
+    /** What the end of the book leads to, or null before that is known. */
+    Json wayOn() const;
     void hearSelection(const Json &selected);
     void hearTap(const Json &event);
     void hearLink(const Json &to);
     void hearSection(const Json &event);
-    /** The bookmarks in sight. */
-    std::vector<std::string> bookmarksInSight() const;
+    /** The page of switchBookmark(), or null. */
+    const Page *pageFor(std::optional<int> page) const;
+    std::vector<std::string> bookmarksOn(const Page &page) const;
+    Json noteOffer() const;
+    Json pagesState() const;
     void sayFinds();
 
     Json selectionState() const;
@@ -226,7 +272,7 @@ private:
     Connection marksShown_;
     std::string bookId_;
     Opening opening_;
-    Json still_;
+    double width_ = 0;
 
     bool reading_ = false;
     Json book_;
@@ -256,8 +302,16 @@ private:
     std::optional<Sight> sight_;
     /** Of each jump that was not taken back, the last one at the end. */
     std::vector<Left> jumps_;
+    int turnsSinceJump_ = 0;
+    /** What was in sight at the last turn that was counted. */
+    std::optional<Sight> countedAt_;
+    std::optional<FindRun> findRun_;
+    /** The last step to a find, and the words that were looked for then. */
+    int steppedFind_ = 0;
+    std::string steppedWords_;
     /** Whether the pages that come next are those before a jump, which is none itself. */
     bool isReturning_ = false;
+    bool returnsToLook_ = false;
     /** Whether a jump or a link led to the pages in sight, and nobody has stayed or read on there yet. */
     bool isLooking_ = false;
     bool isCovered_ = false;
@@ -271,6 +325,13 @@ private:
     Json pressedBox_;
     /** The word cursor of the keyboard stands on a word. */
     bool hasCursor_ = false;
+    /** The part of a page that is enlarged, or an empty text. */
+    std::string enlarged_;
+    /** The bookmark whose note is offered, by its key. */
+    std::string offered_;
+    bool isNextAsked_ = false;
+    /** The book that follows, null for none, and nothing before the answer. */
+    std::optional<Json> next_;
     Json note_;
     /** `address` and `name` of a link out of the book that the member has pressed. */
     Json link_;

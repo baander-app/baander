@@ -58,12 +58,28 @@ void BookFinds::answered(int page, const ApiAnswer &answer)
     changed();
 }
 
-Json BookFinds::drawn() const
+BookPlace BookFinds::placeOf(int find) const
+{
+    return readBookPlace(finds_[static_cast<std::size_t>(find)]["place"]).value_or(BookPlace());
+}
+
+int BookFinds::firstFrom(const BookPlace &place) const
+{
+    int first = 0;
+    while (first < count() && placeOf(first) < place) ++first;
+    return first;
+}
+
+Json BookFinds::drawn(std::optional<int> chosen) const
 {
     Json drawn = Json::array();
+    int index = 0;
     for (const Json &find : finds_) {
+        const bool isChosen = index++ == chosen;
         for (const Json &word : find["words"].items()) {
-            drawn.append(Json::object({{"section", find["section"]}, {"start", word.at(0)}, {"end", word.at(1)}}));
+            Json passage = Json::object({{"section", find["section"]}, {"start", word.at(0)}, {"end", word.at(1)}});
+            if (isChosen) passage.set("chosen", true);
+            drawn.append(std::move(passage));
         }
     }
     return drawn;
@@ -78,12 +94,14 @@ int BookFinds::countIn(const std::function<bool(const BookPlace &place)> &isShow
     }));
 }
 
-Json BookFinds::state(const std::function<bool(const BookPlace &place)> &isShown) const
+Json BookFinds::state(const std::function<bool(const BookPlace &place)> &isShown, std::optional<int> chosen) const
 {
     Json rows = Json::array();
+    int index = 0;
     for (Json find : finds_) {
         const auto place = readBookPlace(find["place"]);
-        rows.append(find.set("shown", place && isShown(*place)));
+        rows.append(find.set("shown", place && isShown(*place)).set("index", index).set("chosen", index == chosen));
+        ++index;
     }
     std::string message;
     if (failure_) message = failure_->message;

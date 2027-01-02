@@ -40,6 +40,7 @@ public:
     void selectTo(const StagePoint &at) override;
     void endSelecting() override;
     bool tapAt(const StagePoint &at) override;
+    std::optional<ColumnOnPage> columnAt(const StagePoint &at) const override;
     /** A finger takes the handle at one end of the selected words. selectTo() and endSelecting() follow. */
     void takeHandle(bool isStart, const StagePoint &at);
 
@@ -55,6 +56,9 @@ public:
     void textCame() { hasText_ = true; }
     /** Asks again for the shown pages that had no words. */
     void askAgain();
+
+    /** The first find on a shown page, or nothing while that is not known and where there is none. */
+    std::optional<PageBox> firstFindOn(int page) const;
 
     /** Whether words are selected, and not only a cursor stands on one. */
     bool hasWords() const { return selected_ && selected_->anchor; }

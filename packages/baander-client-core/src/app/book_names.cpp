@@ -40,12 +40,13 @@ constexpr const char *kAdministered = "/api/admin/books/{bookId}";
 /** What the names of one account share. */
 struct Books
 {
-    Books(Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log, std::shared_ptr<Favorites> loves)
+    Books(Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log, std::shared_ptr<Favorites> loves, std::shared_ptr<ReaderHabits> ofReaders)
         : api(account.api())
         , changes(loop, api)
         , marks(loop, api, live)
         , positions(loop, storage, log, account, "book-positions")
-        , views(storage, log, account)
+        , habits(std::move(ofReaders))
+        , views(habits->bookViews)
         , favorites(std::move(loves))
     {
         scope.connect(marks.changed, [this] { sightChanged(); });
@@ -99,7 +100,8 @@ struct Books
     OwnChanges changes;
     SharedMarks<BookMarks> marks;
     ReadingPositions positions;
-    BookViews views;
+    std::shared_ptr<ReaderHabits> habits;
+    BookViews &views;
     std::shared_ptr<Favorites> favorites;
     /** The rows that the list of all marks showed last. */
     Json::Array listedMarks;
@@ -294,7 +296,9 @@ void addReader(Registry &names, const Shared &books, Loop &loop)
         if (const auto size = given["systemTextSize"].maybeNumber()) books->views.setSystemSize(static_cast<int>(std::lround(*size)));
         watch->reader = std::make_shared<BookReader>(loop, books->api, books->positions, books->views, books->marks.of(given["bookId"].string()),
                                                      BookReader::Opening{.place = readBookPlace(given["place"]), .searched = given["q"].string(),
-                                                                         .address = given["address"].string(), .simpleFont = given["simpleFont"]});
+                                                                         .address = given["address"].string(), .enlarges = given["enlarges"].boolean(),
+                                                                         .stage = {.simpleFont = given["simpleFont"], .typefaces = given["typefaces"]}});
+        books->habits->searches.remember(searchedWords(given["q"].string()));
         books->reader = watch->reader;
         watch->scope.connect(watch->reader->contentsChanged, [books = books.get()] { books->contentsChanged(); });
         watch->scope.connect(watch->reader->sightChanged, [books = books.get()] { books->sightChanged(); });
@@ -358,7 +362,34 @@ void addReader(Registry &names, const Shared &books, Loop &loop)
     });
     act("books.retrySections", [](BookReader &reader, const Json &) { reader.retrySections(); });
     act("books.setStill", [](BookReader &reader, const Json &given) { reader.setStill(given["still"]); });
-    act("books.find", [](BookReader &reader, const Json &given) { reader.find(given["q"].string()); });
+    act("books.resize", [](BookReader &reader, const Json &given) { reader.resize(given["width"].number(), given["roomBelow"].number()); });
+    act("books.shrink", [](BookReader &reader, const Json &) { reader.shrink(); });
+    const auto find = [books](BookReader &reader, std::string_view words) {
+        reader.find(words);
+        books->habits->searches.remember(reader.searched());
+    };
+    ask("books.find", [find](BookReader &reader, const Json &given) {
+        find(reader, given["q"].string());
+        return Json();
+    });
+    ask("books.enterSearch", [find](BookReader &reader, const Json &given) {
+        const std::string words = given["q"].string();
+        const bool isStep = !reader.searched().empty() && searchedWords(words) == reader.searched() && reader.stepFind(1);
+        if (!isStep) find(reader, words);
+        return Json::object({{"stepped", isStep}});
+    });
+    ask("books.findSelected", [find](BookReader &reader, const Json &) {
+        const std::string words = searchedPassage(reader.selectedText());
+        reader.clearSelection();
+        if (!words.empty()) find(reader, words);
+        return Json();
+    });
+    ask("books.stepFind", [](BookReader &reader, const Json &given) {
+        return Json::object({{"stepped", reader.stepFind(given["step"].integer(1) < 0 ? -1 : 1)}});
+    });
+    act("books.goToFind", [](BookReader &reader, const Json &given) { reader.goToFind(intOf(given["index"])); });
+    act("books.endNoteOffer", [](BookReader &reader, const Json &) { reader.endNoteOffer(); });
+    ask("books.marksText", [](BookReader &reader, const Json &) { return Json::object({{"text", reader.marksText()}, {"message", "Copied"}}); });
     act("books.clearSelection", [](BookReader &reader, const Json &) { reader.clearSelection(); });
     ask("books.selectedText", [](BookReader &reader, const Json &) { return Json::object({{"text", reader.selectedText()}, {"message", "Copied"}}); });
     act("books.closeNote", [](BookReader &reader, const Json &) { reader.closeNote(); });
@@ -369,10 +400,10 @@ void addReader(Registry &names, const Shared &books, Loop &loop)
         if (!books->views.choose(call.parameters)) return refused("invalid_view", "The reader has no such view.");
         return NamedReply{};
     });
-    addChange(names, "books.switchBookmark", {}, [books](const Json &, const OwnChanges::Report &report) {
+    addChange(names, "books.switchBookmark", {}, [books](const Json &given, const OwnChanges::Report &report) {
         const auto reader = books->reader.lock();
         if (!reader) return report(notOpen());
-        reader->switchBookmark(books->marks.whileKept(books->marks.of(reader->bookId()), report));
+        reader->switchBookmark(maybeInt(given["page"]), books->marks.whileKept(books->marks.of(reader->bookId()), report));
     });
     addChange(names, "books.highlight", {"color"}, [books](const Json &given, const OwnChanges::Report &report) {
         const auto reader = books->reader.lock();
@@ -419,10 +450,10 @@ void addFiles(Registry &names, const Shared &books, Loop &loop)
 } // namespace
 
 void addBookNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log,
-                  std::shared_ptr<Favorites> favorites)
+                  std::shared_ptr<Favorites> favorites, std::shared_ptr<ReaderHabits> habits)
 {
     ApiClient &api = account.api();
-    const auto books = std::make_shared<Books>(loop, account, live, storage, log, std::move(favorites));
+    const auto books = std::make_shared<Books>(loop, account, live, storage, log, std::move(favorites), std::move(habits));
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, books);
     addAllMarks(routes, books);

@@ -87,6 +87,8 @@ public:
 
     /** The marks as a state that is read from the server; the package's README describes the rows. `none` stands in the place of rows. */
     Json state(const Spread &shown, int pageCount, const std::string &none) const;
+    /** All of them as one text to copy. */
+    std::string asText(const std::string &title) const;
     Signal<> changed;
 
 private:

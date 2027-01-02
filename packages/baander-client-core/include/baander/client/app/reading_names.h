@@ -1,6 +1,7 @@
 #pragma once
 
 #include "baander/client/api/api_client.h"
+#include "baander/client/app/reader_names.h"
 #include "baander/client/app/registry.h"
 #include "baander/client/auth/signed_in_account.h"
 #include "baander/client/base/loop.h"
@@ -20,7 +21,7 @@ namespace baander::client {
  * how each account reads on this device. The titles follow the changes that are made through `favorites`.
  */
 void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log,
-                     std::shared_ptr<Favorites> favorites);
+                     std::shared_ptr<Favorites> favorites, std::shared_ptr<ReaderHabits> habits);
 
 /**
  * `reading.saveFile`: stores the original file of `issueId` at `path`, which the person has chosen. It is for an app with

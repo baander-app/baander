@@ -15,6 +15,7 @@
 #include "baander/client/app/playlist_names.h"
 #include "baander/client/app/podcast_names.h"
 #include "baander/client/app/radio_names.h"
+#include "baander/client/app/reader_names.h"
 #include "baander/client/app/reading_names.h"
 #include "baander/client/app/search_names.h"
 #include "baander/client/app/settings_names.h"
@@ -31,7 +32,8 @@ void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveU
     addLibraryNames(names, loop, api, live);
     addAudiobookNames(names, loop, api, live);
     const auto favorites = std::make_shared<Favorites>(loop, api);
-    addBookNames(names, loop, session, live, storage, log, favorites);
+    const auto habits = addReaderNames(names, loop, session, storage, log);
+    addBookNames(names, loop, session, live, storage, log, favorites, habits);
     addFavoriteNames(names, loop, api, live, favorites);
     addLyricsNames(names, loop, api, live);
     addMusicNames(names, loop, api, live);
@@ -39,7 +41,7 @@ void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveU
     addPlaylistNames(names, loop, api, live);
     addPodcastNames(names, loop, api, live);
     addRadioNames(names, loop, api, live);
-    addReadingNames(names, loop, session, live, storage, log, favorites);
+    addReadingNames(names, loop, session, live, storage, log, favorites, habits);
     addSearchNames(names, loop, api, live);
     addAdminPeopleNames(names, loop, api, live);
     addSettingsNames(names, loop, session, live);

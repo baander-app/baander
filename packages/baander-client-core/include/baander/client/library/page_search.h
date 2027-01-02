@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace baander::client {
 
@@ -21,6 +22,8 @@ inline constexpr const char *kPagesNotSearched = "The pages could not be searche
 
 /** What a person entered as the server takes it: without white space around it, and at most its first 200 characters. */
 std::string searchedWords(std::string_view entered);
+/** The words of a passage as somebody would enter them for a search: in one line. */
+std::string searchedPassage(std::string_view passage);
 
 /** How many pages were found, in how many `issues` if that is given, or how many of them are shown when there are more. */
 std::string foundPagesText(std::int64_t total, std::int64_t shown, std::optional<std::int64_t> issues = {});
@@ -39,8 +42,10 @@ public:
     void find(std::string_view entered);
     /** What was looked for last, as the server takes it. */
     const std::string &words() const { return words_; }
-    /** What there is to draw, with the entries of the `shown` pages marked; the package's README describes it. */
-    Json state(bool hasText, const Spread &shown) const;
+    /** The pages that have them, in the order of the issue. */
+    std::vector<int> pages() const;
+    /** What there is to draw, with the entries of the `shown` pages marked, and the `chosen` one or none for 0; the package's README describes it. */
+    Json state(bool hasText, const Spread &shown, int chosen) const;
     Signal<> changed;
 
 private:

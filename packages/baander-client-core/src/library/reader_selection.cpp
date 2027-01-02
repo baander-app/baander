@@ -224,6 +224,15 @@ bool ReaderSelection::tapAt(const StagePoint &at)
     return key.empty() ? wasOpen : open(key);
 }
 
+std::optional<HandsOnWords::ColumnOnPage> ReaderSelection::columnAt(const StagePoint &at) const
+{
+    const int page = pages_.pageAt(at);
+    if (page == 0 || textOn(page) != Text::There) return std::nullopt;
+    return columnUnder(words_.text(page), pages_.onPage(page, at)).transform([page](const TextColumn &column) {
+        return ColumnOnPage{.page = page, .column = column};
+    });
+}
+
 bool ReaderSelection::press(WordKey key, bool selects)
 {
     if (key == WordKey::Enter) {
@@ -374,6 +383,13 @@ void ReaderSelection::sayFinds()
     }
     saidFinds_.insert(pages.begin(), pages.end());
     if (!finds.empty()) say(join(finds, ", "));
+}
+
+std::optional<PageBox> ReaderSelection::firstFindOn(int page) const
+{
+    if (textOn(page) != Text::There) return std::nullopt;
+    const std::vector<Find> finds = findsOf(words_.text(page));
+    return finds.empty() ? std::nullopt : std::optional(finds.front().boxes.front());
 }
 
 Passage ReaderSelection::passageOf(const WordSelection &selection) const

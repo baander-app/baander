@@ -10,6 +10,12 @@
 
 namespace baander::client {
 
+namespace {
+
+constexpr int kTellsAfterFailures = 3;
+
+} // namespace
+
 ReadingPositions::ReadingPositions(Loop &loop, Storage &storage, Log &log, SignedInAccount &account, std::string folder)
     : loop_(loop)
     , account_(account)
@@ -24,6 +30,7 @@ void ReadingPositions::recall()
 {
     const auto kept = entry_.another();
     if (!kept) return;
+    countFailures(0);
     waiting_.clear();
     for (const Json &one : kept->items()) {
         const auto observedAt = parseIsoTime(one["observedAt"].string());
@@ -51,6 +58,18 @@ Json ReadingPositions::unheard(const std::string &path, const Json &reading)
     if (position == waiting_.end()) return {};
     const auto heard = parseIsoTime(reading["updatedAt"].string());
     return heard && *heard >= position->observedAt ? Json() : position->place;
+}
+
+bool ReadingPositions::isLost(const std::string &path) const
+{
+    return failures_ >= kTellsAfterFailures && std::ranges::contains(waiting_, path, &Position::path);
+}
+
+void ReadingPositions::countFailures(int failures)
+{
+    const bool wasLost = failures_ >= kTellsAfterFailures;
+    failures_ = failures;
+    if (wasLost != (failures_ >= kTellsAfterFailures)) lostChanged();
 }
 
 void ReadingPositions::stand(const std::string &path, const Json &place)
@@ -85,6 +104,8 @@ void ReadingPositions::send()
         // One that has replaced it since stays.
         if (settled) std::erase(waiting_, first);
         if (!settled || !kept_.empty()) keep();
+        if (answer.ok()) countFailures(0);
+        else if (!settled) countFailures(failures_ + 1);
         if (answer.ok()) saved();
         else if (settled && hasChanged(failureOf(answer, loop_.wallNow()))) outdated(first.path);
         if (waiting_.empty() || timer_.isActive()) return;

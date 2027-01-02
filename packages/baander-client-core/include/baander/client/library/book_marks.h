@@ -72,6 +72,8 @@ public:
 
     /** The marks as a state that is read from the server; the package's README describes the rows. `isShown` says which places are in sight. */
     Json state(const std::function<bool(const BookPlace &place)> &isShown) const;
+    /** All of them as one text to copy. */
+    std::string asText(const std::string &title) const;
     Signal<> changed;
 
 private:
