@@ -126,9 +126,22 @@ final class ExtractAlbumCoverHandler
             );
             $this->entityManager->beginTransaction();
             $transactionStarted = true;
+            // Reading the file took its time: the album can be gone, or have the cover that an administrator chose.
+            $this->albumService->lockInIdOrder([$album->getId()]);
+            $stored = $this->albumService->findFreshByUuid($album->getId());
+            if ($stored === null || $stored->getCoverImageId() !== null) {
+                $this->entityManager->rollback();
+                $transactionStarted = false;
+                $this->storage->delete($storedFile->getPath());
+                $this->log('debug', 'Album is gone or got a cover meanwhile, dropping the extracted one', [
+                    'album_id' => $album->getId()->toString(),
+                ]);
+
+                return;
+            }
             $this->imagePort->save($image);
-            $album->setCoverImage($image->getId());
-            $this->albumService->save($album);
+            $stored->setCoverImage($image->getId());
+            $this->albumService->save($stored);
             $commitAttempted = true;
             $this->entityManager->commit();
         } catch (\Throwable $e) {
@@ -144,8 +157,6 @@ final class ExtractAlbumCoverHandler
                     ]);
                 }
             }
-            // Neither rollback nor clear restores the separate domain aggregate.
-            $album->setCoverImage(null);
             try {
                 $this->entityManager->clear();
             } catch (\Throwable $clearError) {

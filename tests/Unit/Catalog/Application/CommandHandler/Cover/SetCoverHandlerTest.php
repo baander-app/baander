@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Catalog\Application\CommandHandler\Cover;
 
 use App\Catalog\Application\Command\Cover\CoverOwner;
 use App\Catalog\Application\Command\Cover\SetCoverCommand;
+use App\Catalog\Domain\Model\Album;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -83,7 +84,7 @@ final class SetCoverHandlerTest extends CoverTestCase
     public function testACoverForAnArtistThatIsMergedMeanwhileIsNotFoundAndLeavesNoFile(): void
     {
         $artist = $this->artist();
-        $this->artistGone = true;
+        $this->storedMeanwhile[$artist->getPublicId()->toString()] = null;
 
         try {
             ($this->setCoverHandler())(new SetCoverCommand(CoverOwner::Artist, $artist->getPublicId()->toString(), $this->jpeg(5, 5)));
@@ -94,6 +95,22 @@ final class SetCoverHandlerTest extends CoverTestCase
 
         self::assertSame([], $this->storedFiles());
         self::assertSame([], $this->images->records);
+    }
+
+    public function testACoverThatCameMeanwhileIsDeletedAndNothingElseOfTheOwnerIsTakenBack(): void
+    {
+        $album = $this->album();
+        $meanwhile = Album::reconstitute(clone $album->getState());
+        $came = $this->existingCover($meanwhile, 'images/album/came.jpg');
+        $this->storedMeanwhile[$album->getPublicId()->toString()] = $meanwhile;
+
+        $cover = ($this->setCoverHandler())(new SetCoverCommand(CoverOwner::Album, $album->getPublicId()->toString(), $this->jpeg(8, 6)));
+
+        $new = $this->images->findByPublicId(PublicId::fromString($cover->publicId));
+        self::assertSame([$new?->getPath()], $this->storedFiles());
+        self::assertNull($this->images->findByUuid($came->getId()));
+        self::assertSame($new?->getId()->toString(), $meanwhile->getCoverImageId()?->toString());
+        self::assertNull($album->getCoverImageId(), 'The album from before the lock is not the one that is saved.');
     }
 
     public function testAFailedCleanupOfTheOldCoverStillReportsTheNewCover(): void

@@ -80,6 +80,7 @@ final class CoverExtractionRetryTest extends TestCase
         $songs->method('findByAlbum')->willReturn([$song]);
         $albums = $this->createMock(AlbumPortInterface::class);
         $albums->method('findByUuid')->willReturn($album);
+        $albums->method('findFreshByUuid')->willReturn($album);
         $albums->expects($recover ? $this->once() : $this->never())->method('save')->with($album);
         $images = $this->createMock(ImagePortInterface::class);
         $images->expects($recover ? $this->once() : $this->never())->method('save')

@@ -43,6 +43,8 @@ final class ExtractAlbumCoverHandlerTest extends TestCase
     private LoggerInterface&Stub $logger;
     private LibraryMediaFileResolverInterface $libraryFiles;
     private ExtractAlbumCoverHandler $handler;
+    /** The album as the handler reads it under the lock. */
+    private ?Album $stored = null;
 
     protected function setUp(): void
     {
@@ -342,11 +344,11 @@ final class ExtractAlbumCoverHandlerTest extends TestCase
         $this->entityManager->expects($this->never())->method('rollback');
         $this->storage->expects($this->never())->method('delete');
         $this->imagePort->expects($this->once())->method('save');
-        $this->albumService->expects($this->once())->method('save')->with($album);
+        $this->albumService->expects($this->once())->method('save')->with(self::callback(fn (Album $saved): bool => $saved === $this->stored));
 
         try {
             ($this->handler)(new ExtractAlbumCoverCommand($album->getId()));
-            $this->assertNotNull($album->getCoverImageId());
+            $this->assertNotNull($this->stored?->getCoverImageId());
         } finally {
             unlink($path);
         }
@@ -446,7 +448,7 @@ final class ExtractAlbumCoverHandlerTest extends TestCase
         }
     }
 
-    public function testAlbumSaveFailureRestoresDomainCoverAndCleansUpAfterRollback(): void
+    public function testAlbumSaveFailureCleansUpAfterRollback(): void
     {
         [$album, $path] = $this->prepareCoverExtraction();
         $failure = new RuntimeException('Album save failed');
@@ -531,7 +533,43 @@ final class ExtractAlbumCoverHandlerTest extends TestCase
 
         try {
             ($this->handler)(new ExtractAlbumCoverCommand($album->getId()));
-            $this->assertNotNull($album->getCoverImageId());
+            $this->assertNotNull($this->stored?->getCoverImageId());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testAMatchThatIsStoredWhileTheFileIsReadKeepsItsDetails(): void
+    {
+        [$album, $path] = $this->prepareCoverExtraction();
+        $matched = clone $album->getState();
+        $matched->title = 'Abbey Road';
+        $this->stored = Album::reconstitute($matched);
+        $this->entityManager->expects($this->once())->method('commit');
+        $this->albumService->expects($this->once())->method('save')->with(self::callback(
+            static fn (Album $saved): bool => $saved->getTitle() === 'Abbey Road' && $saved->getCoverImageId() !== null,
+        ));
+
+        try {
+            ($this->handler)(new ExtractAlbumCoverCommand($album->getId()));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testACoverThatCameWhileTheFileWasReadStays(): void
+    {
+        [$album, $path] = $this->prepareCoverExtraction(mockImage: true);
+        self::assertInstanceOf(MockObject::class, $this->imagePort);
+        $this->stored = Album::reconstitute(clone $album->getState());
+        $this->stored->setCoverImage(Uuid::v7());
+        $this->imagePort->expects($this->never())->method('save');
+        $this->albumService->expects($this->never())->method('save');
+        $this->entityManager->expects($this->once())->method('rollback');
+        $this->storage->expects($this->once())->method('delete');
+
+        try {
+            ($this->handler)(new ExtractAlbumCoverCommand($album->getId()));
         } finally {
             unlink($path);
         }
@@ -550,7 +588,7 @@ final class ExtractAlbumCoverHandlerTest extends TestCase
 
         try {
             ($this->handler)(new ExtractAlbumCoverCommand($album->getId()));
-            $album->setCoverImage(null);
+            $this->stored = null;
             ($this->handler)(new ExtractAlbumCoverCommand($album->getId()));
             $this->assertCount(2, $destinations);
             foreach ($destinations as $destination) {
@@ -585,6 +623,9 @@ final class ExtractAlbumCoverHandlerTest extends TestCase
         self::assertIsString($path);
         file_put_contents($path, 'fake audio data');
         $this->albumService->expects($this->atLeastOnce())->method('findByUuid')->willReturn($album);
+        $this->albumService->method('findFreshByUuid')->willReturnCallback(
+            fn (): Album => $this->stored ??= Album::reconstitute(clone $album->getState()),
+        );
         $this->songService->method('findByAlbum')->willReturn([$this->createSongWithMockPath($path)]);
         $data = "\xff\xd8\xff\xe0\x00\x10JFIF";
         if ($read) {

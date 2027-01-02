@@ -218,4 +218,38 @@ final class MusicBrainzMatchApplyRaceTest extends TestCase
         self::assertSame([], $removal->imagesToDiscard);
         self::assertSame(0, $this->observer->fetchOne('SELECT count(*) FROM images'));
     }
+
+    /** The artist that stays takes over the cover of the merged one, and the details that the apply writes. */
+    public function testACoverForTheArtistThatStaysReplacesTheOneFromTheMergeAndKeepsWhatTheApplyWrote(): void
+    {
+        $seed = MatchApplyRace::seed($this->observer, $this->tag);
+        $merges = ArtistImportIdentityRace::entityManager($this->writer) |> ArtistMergeRace::merges(...);
+        $artists = array_map(Uuid::fromString(...), [$seed['duetArtist'], $seed['postMalone']]);
+        $former = new Uuid()->toString();
+        $this->observer->executeStatement(
+            "INSERT INTO images (id, public_id, path, extension, mime_type, size, width, height, imageable_type, artist_id, created_at, updated_at) VALUES (?, ?, 'images/artist/former.png', 'png', 'image/png', 1, 1, 1, 'artist', ?, now(), now())",
+            [$former, new PublicId()->toString(), $seed['duetArtist']],
+        );
+        $this->observer->executeStatement('UPDATE artists SET cover_image_id = ? WHERE id = ?', [$former, $seed['duetArtist']]);
+        $this->writer->beginTransaction();
+        $merges->lockInIdOrder($artists);
+        $this->child = MatchApplyRace::start($this->schema, 'cover', [
+            'artistPublicId' => $this->observer->fetchOne('SELECT public_id FROM artists WHERE id = ?', [$seed['postMalone']]),
+        ]);
+        RetagLockRace::awaitLockWait($this->observer, $this->child);
+
+        self::assertSame([], $merges->merge(...$artists)->imagesToDiscard, 'The cover moves with the merge.');
+        $this->writer->executeStatement("UPDATE artists SET disambiguation = 'from the match' WHERE id = ?", [$seed['postMalone']]);
+        $this->writer->commit();
+        ArtistImportIdentityRace::finish($this->child, $this->observer);
+        $this->child = null;
+
+        $images = $this->observer->fetchFirstColumn('SELECT id FROM images');
+        self::assertCount(1, $images);
+        self::assertNotContains($former, $images);
+        self::assertSame(
+            ['cover_image_id' => $images[0], 'disambiguation' => 'from the match'],
+            $this->observer->fetchAssociative('SELECT cover_image_id, disambiguation FROM artists WHERE id = ?', [$seed['postMalone']]),
+        );
+    }
 }

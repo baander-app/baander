@@ -42,7 +42,8 @@ abstract class CoverTestCase extends TestCase
     /** @var array<string, string|null> the stored cover image ID, by owner public ID */
     protected array $storedCovers = [];
     protected ?\Throwable $ownerSaveFailure = null;
-    protected bool $artistGone = false;
+    /** @var array<string, Album|Artist|null> what another session stored meanwhile, by public ID */
+    protected array $storedMeanwhile = [];
     /** @var AbstractLogger&object{messages: list<string>} */
     private AbstractLogger $logger;
 
@@ -83,7 +84,7 @@ abstract class CoverTestCase extends TestCase
 
     protected function removeCoverHandler(): RemoveCoverHandler
     {
-        return new RemoveCoverHandler($this->coverOwners(), $this->discarder());
+        return new RemoveCoverHandler($this->coverOwners(), $this->discarder(), $this->transaction());
     }
 
     protected function bus(): MessageBus
@@ -167,6 +168,12 @@ abstract class CoverTestCase extends TestCase
     private function coverOwners(): CoverOwners
     {
         $find = fn (PublicId $id): Album|Artist|null => $this->owners[$id->toString()] ?? null;
+        $findFresh = function (Uuid $id): Album|Artist|null {
+            $owner = array_find($this->owners, static fn (Album|Artist $owner): bool => $owner->getId()->equals($id));
+            $publicId = (string) $owner?->getPublicId()->toString();
+
+            return array_key_exists($publicId, $this->storedMeanwhile) ? $this->storedMeanwhile[$publicId] : $owner;
+        };
         $save = function (Album|Artist $owner): void {
             if ($this->ownerSaveFailure !== null) {
                 throw $this->ownerSaveFailure;
@@ -176,10 +183,11 @@ abstract class CoverTestCase extends TestCase
 
         $albums = $this->createStub(AlbumPortInterface::class);
         $albums->method('findByPublicId')->willReturnCallback(fn (PublicId $id): ?Album => ($owner = $find($id)) instanceof Album ? $owner : null);
+        $albums->method('findFreshByUuid')->willReturnCallback($findFresh);
         $albums->method('save')->willReturnCallback($save);
         $artists = $this->createStub(ArtistPortInterface::class);
         $artists->method('findByPublicId')->willReturnCallback(fn (PublicId $id): ?Artist => ($owner = $find($id)) instanceof Artist ? $owner : null);
-        $artists->method('lockForChange')->willReturnCallback(fn (): bool => !$this->artistGone);
+        $artists->method('findFreshByUuid')->willReturnCallback($findFresh);
         $artists->method('save')->willReturnCallback($save);
 
         return new CoverOwners($albums, $artists);

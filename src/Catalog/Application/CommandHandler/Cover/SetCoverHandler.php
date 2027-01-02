@@ -80,12 +80,13 @@ final readonly class SetCoverHandler
             albumId: $command->owner === CoverOwner::Album ? $owner->getId() : null,
             artistId: $command->owner === CoverOwner::Artist ? $owner->getId() : null,
         );
-        $previousImageId = $owner->getCoverImageId();
 
+        $previousImageId = null;
         $saved = false;
         try {
-            $this->transaction->run(function () use ($image, $owner, &$saved): void {
-                $this->owners->lock($owner);
+            $this->transaction->run(function () use ($image, $owner, &$previousImageId, &$saved): void {
+                $owner = $this->owners->lock($owner);
+                $previousImageId = $owner->getCoverImageId();
                 $this->images->save($image);
                 $owner->setCoverImage($image->getId());
                 $this->owners->save($owner);

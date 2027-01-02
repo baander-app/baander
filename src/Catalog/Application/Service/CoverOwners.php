@@ -47,15 +47,30 @@ final readonly class CoverOwners
      * The image's foreign key takes FOR KEY SHARE, which passes the lock of a match that is about to merge the artist.
      * The save would then wait for the match, and the match for the image.
      *
-     * @throws NotFoundException when the artist was merged or deleted meanwhile
+     * Change and save the owner that this returns. The one from before the lock does not know a cover that came
+     * meanwhile, such as that of a merged artist, and its picture would stay behind.
+     *
+     * @template TOwner of Album|Artist
+     * @param TOwner $owner
+     * @return TOwner as it is stored now
+     *
+     * @throws NotFoundException when it was merged or deleted meanwhile
      */
-    public function lock(Album|Artist $owner): void
+    public function lock(Album|Artist $owner): Album|Artist
     {
         if ($owner instanceof Album) {
             $this->albums->lockInIdOrder([$owner->getId()]);
-        } elseif (!$this->artists->lockForChange($owner->getId())) {
-            throw self::notFound(CoverOwner::Artist, $owner->getPublicId()->toString());
+            $stored = $this->albums->findFreshByUuid($owner->getId());
+        } else {
+            $this->artists->lockForChange($owner->getId());
+            $stored = $this->artists->findFreshByUuid($owner->getId());
         }
+        /** @var TOwner|null $stored */
+
+        return $stored ?? throw self::notFound(
+            $owner instanceof Album ? CoverOwner::Album : CoverOwner::Artist,
+            $owner->getPublicId()->toString(),
+        );
     }
 
     public function save(Album|Artist $owner): void
