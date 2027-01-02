@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Swoole;
 
+use App\Shared\Infrastructure\Doctrine\Platform\UnansweredQuery;
 use Closure;
 use Throwable;
 
-/** Local lease deadline and observed ownership; does not fence database writes. */
+/**
+ * Local lease deadline and observed ownership; does not fence database writes. A renewal that gets no
+ * answer leaves the deadline where it is: nobody else can claim the job before it.
+ */
 final class TranscodeLoopOwnership
 {
     private bool $lost = false;
@@ -42,7 +46,10 @@ final class TranscodeLoopOwnership
         $previousDeadline = $this->deadline;
         try {
             $renewed = ($this->renew)($ttlSeconds);
-        } catch (Throwable) {
+        } catch (Throwable $error) {
+            if ($previousDeadline !== null && UnansweredQuery::caused($error)) {
+                return $this->isActive();
+            }
             $renewed = false;
         } finally {
             $this->renewing = false;

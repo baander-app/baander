@@ -9,6 +9,17 @@ use RuntimeException;
 
 final readonly class LifecycleCheckpoint
 {
+    /** An outage that the pair has to outlast: longer than any of its checks waits, and shorter than what its lease has left. */
+    private const float SHORT_OUTAGE_SECONDS = 12.0;
+    /**
+     * The term of the deployment lease. Without an answer a unit keeps its authority for what the
+     * lease that it confirmed last has left, because a database that comes back until then costs
+     * nobody any work.
+     */
+    private const float LEASE_SECONDS = 30.0;
+    /** What a drain can take before its supervisor gives up, and some time for the host. */
+    private const float DRAIN_SECONDS = 50.0;
+
     public function __construct(private OperatorQualification $qualification) {}
 
     private function observe(string $action, string $label, int $epoch, ?string $input = null, bool $check = true): bool
@@ -101,6 +112,25 @@ final readonly class LifecycleCheckpoint
         );
     }
 
+    private function outlastShortOutage(string $control, string $execution): void
+    {
+        $q = $this->qualification;
+        $q->docker(['pause', $q->state->faultContainer]);
+        $q->commands->pause(self::SHORT_OUTAGE_SECONDS);
+        $q->docker(['unpause', $q->state->faultContainer]);
+        // What the outage would have ended drains now.
+        $q->commands->pause(5.0);
+        foreach (['control' => $control, 'execution' => $execution] as $role => $unit) {
+            $q->docker(['logs', $unit], log: $q->artifact('after-short-outage-' . $role . '.log'));
+            $q->expect(
+                $q->output(['inspect', '--format', '{{.State.Running}}', $unit]) === 'true'
+                && !str_contains($q->read($q->artifact('after-short-outage-' . $role . '.log')), 'worker_supervisor_draining'),
+                'A short outage ended the ' . $role . ' unit',
+            );
+        }
+        $this->observe('lease', 'lease-after-short-outage', 1);
+    }
+
     private static function redisIdentity(string $contents): string
     {
         foreach (explode("\n", $contents) as $line) {
@@ -176,6 +206,9 @@ final readonly class LifecycleCheckpoint
             );
         }
         $s->faultContainer = $q->output(['inspect', '--format', '{{.Id}}', $s->runId . '-' . $phase]);
+        if ($phase === 'postgres') {
+            $this->outlastShortOutage($oldControl, $oldExecution);
+        }
         $q->docker(['pause', $s->faultContainer]);
         $faultStarted = OperatorCommands::now();
         $q->expect(
@@ -216,7 +249,7 @@ final readonly class LifecycleCheckpoint
                 break;
             }
             $q->commands->pause(0.2);
-        } while (OperatorCommands::now() < $stopStarted + 50);
+        } while (OperatorCommands::now() < $stopStarted + self::DRAIN_SECONDS + ($phase === 'postgres' ? self::LEASE_SECONDS : 0.0));
         $q->expect($stopped, 'Pair did not stop within the lifecycle deadline');
         $drainSeconds = (int) floor(OperatorCommands::now() - $stopStarted);
         $q->expect(

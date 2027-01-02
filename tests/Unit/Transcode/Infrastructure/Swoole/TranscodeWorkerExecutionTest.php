@@ -78,6 +78,8 @@ use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -120,6 +122,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private VideoExecutionRenewalTimer $timer;
     private bool $renewAllowed = true;
     private ?Closure $onFence = null;
+    private ?Closure $onRefresh = null;
     private float $sourceDuration = 6.0;
     /** @var array<string, mixed>|null */
     private ?array $sourceProbeOutput = null;
@@ -259,7 +262,11 @@ final class TranscodeWorkerExecutionTest extends TestCase
             ], JSON_THROW_ON_ERROR)];
         });
         $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
-        $ownership->method('refresh')->willReturnCallback(fn() => $this->current);
+        $ownership->method('refresh')->willReturnCallback(function (): ?TranscodeExecutionClaim {
+            $this->onRefresh?->__invoke();
+
+            return $this->current;
+        });
         $ownership->method('withOwnership')->willReturnCallback(function (TranscodeExecutionClaim $claim, callable $operation): bool {
             ($this->onFence)?->__invoke();
             if (!$this->claimMatches($claim)) {
@@ -1581,6 +1588,40 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(1, $this->releases);
         self::assertSame(0, $this->allocations);
         self::assertSame(TranscodeStatus::Completed, $this->job->getStatus());
+    }
+
+    /** @return iterable<string, array{string, string, list<string>}> */
+    public static function databasePauses(): iterable
+    {
+        yield 'no answer while the source is probed' => ['probe', '57014', ['accepted', 'ready', 'complete']];
+        yield 'no answer while the progress is written' => ['progress', '57014', ['accepted', 'ready', 'complete']];
+        yield 'an answer that the query is wrong' => ['progress', '42P01', ['accepted', 'failed']];
+    }
+
+    /**
+     * A member's film does not stop for a database that gives no answer for a while.
+     *
+     * @param list<string> $observed
+     */
+    #[DataProvider('databasePauses')]
+    public function testAnEncodeGoesOnWhileTheDatabaseGivesNoAnswer(string $step, string $state, array $observed): void
+    {
+        $failures = 0;
+        $fail = static function () use (&$failures, $state): void {
+            if (++$failures <= ($state === '57014' ? 3 : 1)) {
+                throw new DriverException(new class('The fixture failed.', $state) extends AbstractException {}, null);
+            }
+        };
+        if ($step === 'probe') {
+            $this->onDispatch = function () use ($fail): void { $this->onRefresh ??= $fail; };
+        } else {
+            $this->onFence = $fail;
+        }
+        $this->worker->run($this->current, static fn(): bool => false);
+        self::assertSame($observed, $this->observed);
+        self::assertGreaterThan($state === '57014' ? 3 : 0, $failures);
+        self::assertCount($state === '57014' ? 1 : 0, $this->spawner->commands, 'The encoder is not started again.');
+        self::assertSame(1, $this->releases);
     }
 
     public function testFailedRenewalCannotAcceptOrAllocate(): void

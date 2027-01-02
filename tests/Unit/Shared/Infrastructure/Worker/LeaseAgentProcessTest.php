@@ -67,7 +67,7 @@ function proc_get_status($process): array
     return \proc_get_status($process);
 }
 require $argv[1] . '/vendor/autoload.php';
-$request = ['action' => 'acquire', 'sequence' => 1, 'namespace' => 'baander.app:workers', 'bootId' => str_repeat('a', 32), 'epoch' => null, 'ttlSeconds' => 60];
+$request = ['action' => 'acquire', 'sequence' => 1, 'namespace' => 'baander.app:workers', 'bootId' => str_repeat('a', 32), 'epoch' => null, 'ttlSeconds' => 60, 'timeoutSeconds' => 15];
 $agent = LeaseAgentProcess::start($request, $argv[2], 100.0, 2.0);
 $running = $agent->poll(102.0);
 $result = $agent->takeResult();

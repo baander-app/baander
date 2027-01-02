@@ -195,7 +195,7 @@ final class SchedulerWorkerAuthorityTest extends TestCase
         try {
             $this->second->executeStatement('LOCK TABLE worker_deployment_leases IN ACCESS EXCLUSIVE MODE');
             try {
-                (new DoctrineSchedulerWorkerAuthority($this->first, $this->lease, 500, 50))->assertActive();
+                (new DoctrineSchedulerWorkerAuthority($this->first, $this->lease, 500, 50, startSeconds: 0))->assertActive();
                 self::fail('A blocked authoritative read must fail closed.');
             } catch (DriverException $error) {
                 self::assertSame('55P03', $error->getSQLState());

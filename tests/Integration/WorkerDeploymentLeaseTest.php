@@ -70,10 +70,12 @@ final class WorkerDeploymentLeaseTest extends TestCase
         $observer = new DoctrineDeploymentLease($this->first, new DeploymentJournalLimits(500, 50));
         $lease = (new DoctrineDeploymentLease($this->second))->acquire('baander.app:workers', str_repeat('a', 32), 60);
         self::assertNotNull($lease);
-        self::assertEquals($lease, $observer->observe($lease->namespace, $lease->bootId, 3));
-        self::assertNull($observer->observe($lease->namespace, $lease->bootId, 120), 'A lease that ends within the window is not observed.');
+        $observed = $observer->observe($lease->namespace, $lease->bootId);
+        self::assertEquals($lease, $observed?->lease);
+        self::assertGreaterThan(50, $observed->remainingSeconds);
+        self::assertLessThan(60, $observed->remainingSeconds);
         $otherBootId = str_repeat('b', 32);
-        self::assertNull($observer->observe($lease->namespace, $otherBootId, 3));
+        self::assertNull($observer->observe($lease->namespace, $otherBootId));
         self::assertTrue($observer->renew($lease, 60));
         self::assertSame($before, $session(), 'Observation and renewal leave no timeout on the session a pooler hands to other clients.');
 
@@ -82,7 +84,7 @@ final class WorkerDeploymentLeaseTest extends TestCase
         $this->second->executeStatement('LOCK TABLE worker_deployment_boots IN ACCESS EXCLUSIVE MODE');
         $started = microtime(true);
         try {
-            $observer->observe($lease->namespace, $lease->bootId, 3);
+            $observer->observe($lease->namespace, $lease->bootId);
             self::fail('Observation must hit the real PostgreSQL lock timeout.');
         } catch (DriverException $error) {
             self::assertSame('55P03', $error->getSQLState());

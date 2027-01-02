@@ -12,6 +12,17 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class NativeExecutionClient implements NativeExecutionClientInterface
 {
+    /**
+     * How long a request waits for its reply on one connection. The daemon and its clients can stand
+     * still for seconds with the host, and a request that is given up leaves a command in doubt.
+     */
+    public const float ANSWER_SECONDS = 10.0;
+    /** A longer gap between two looks at the connection is a pause of this process, which the peer had no part in. */
+    private const float PAUSE_SECONDS = 0.5;
+
+    /** @var array<string, true> the commands of this process that were submitted and not released, by client, generation and attempt */
+    private static array $open = [];
+
     private int $nextAttempt = 0;
 
     public function __construct(
@@ -23,6 +34,7 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         private readonly int $clientGeneration,
         private readonly DeploymentProfile $deploymentProfile,
         private readonly ?int $niceness = null,
+        private readonly float $answerSeconds = self::ANSWER_SECONDS,
     ) {
         if ($namespace === '' || preg_match('/^[a-f0-9]{32}$/D', $bootId) !== 1
             || $leaseEpoch < 1 || preg_match('/^[A-Za-z0-9_.:-]{1,128}$/D', $clientId) !== 1 || $clientGeneration < 1
@@ -46,6 +58,15 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         );
     }
 
+    /**
+     * Whether the daemon can still run a command of this process. Without one, this process can end
+     * at any time and leaves nothing behind.
+     */
+    public static function hasOpenCommands(): bool
+    {
+        return self::$open !== [];
+    }
+
     /** @return array<string, mixed> */
     public function handshake(): array
     {
@@ -58,7 +79,15 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         $attempt ??= $this->nextAttempt + 1;
         $this->nextAttempt = max($this->nextAttempt, $attempt);
         $submission = ['argv' => $argv, 'timeout' => $executionTimeoutSeconds, 'attempt' => $attempt];
-        $reply = $this->request('submit', $this->niceness === null ? $submission : [...$submission, 'niceness' => $this->niceness]);
+        self::$open[$this->command($attempt)] = true;
+        try {
+            $reply = $this->request('submit', $this->niceness === null ? $submission : [...$submission, 'niceness' => $this->niceness]);
+        } catch (NativeExecutionException $error) {
+            if (!$error->uncertain) {
+                unset(self::$open[$this->command($attempt)]);
+            }
+            throw $error;
+        }
         if (!is_string($reply['token'] ?? null)) {
             throw new NativeExecutionException('Native submission returned no handle.');
         }
@@ -80,7 +109,17 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
 
     public function release(NativeExecutionHandle $handle): bool
     {
-        return ($this->request('release', ['token' => $handle->token, 'attempt' => $handle->attempt])['released'] ?? false) === true;
+        $released = ($this->request('release', ['token' => $handle->token, 'attempt' => $handle->attempt])['released'] ?? false) === true;
+        if ($released) {
+            unset(self::$open[$this->command($handle->attempt)]);
+        }
+
+        return $released;
+    }
+
+    private function command(int $attempt): string
+    {
+        return $this->clientId . ':' . $this->clientGeneration . ':' . $attempt;
     }
 
     /**
@@ -94,27 +133,34 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
             'clientId' => $this->clientId, 'generation' => $this->clientGeneration,
             'deploymentProfile' => $this->deploymentProfile->toJson(), 'limits' => NativeExecutionProtocol::limits($this->deploymentProfile)];
         $frame = NativeExecutionProtocol::encode(['id' => $correlation, ...$identity, 'operation' => $operation, ...$payload], NativeExecutionProtocol::REQUEST_BYTES);
-        $deadline = hrtime(true) + 1_000_000_000;
+        $looked = self::now();
+        $deadline = $looked + $this->answerSeconds;
         $socket = @stream_socket_client('unix://' . $this->socketPath, $errno, $error, 0,
             STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
         if ($socket === false) {
-            throw new NativeExecutionException('Native execution socket is unavailable.');
+            throw new NativeExecutionException('Native execution socket is unavailable.', unanswered: true);
         }
         stream_set_blocking($socket, false);
         $written = 0;
         $received = '';
         try {
-            while (hrtime(true) < $deadline) {
+            while (true) {
+                $now = self::now();
+                $deadline += $now - $looked > self::PAUSE_SECONDS ? $now - $looked : 0.0;
+                $looked = $now;
+                if ($now >= $deadline) {
+                    throw new NativeExecutionException('Native execution RPC deadline exceeded.', unanswered: true);
+                }
                 if ($written < strlen($frame)) {
                     $count = @fwrite($socket, substr($frame, $written));
                     if ($count === false) {
-                        throw new NativeExecutionException('Native execution request write failed.');
+                        throw new NativeExecutionException('Native execution request write failed.', unanswered: true);
                     }
                     $written += $count;
                 }
                 $chunk = @fread($socket, 65_536);
                 if ($chunk === false) {
-                    throw new NativeExecutionException('Native execution reply read failed.');
+                    throw new NativeExecutionException('Native execution reply read failed.', unanswered: true);
                 }
                 $received .= $chunk;
                 if (strlen($received) > NativeExecutionProtocol::RESPONSE_BYTES) {
@@ -147,13 +193,17 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
                     return $reply;
                 }
                 if (feof($socket)) {
-                    throw new NativeExecutionException('Native execution peer closed without a reply.');
+                    throw new NativeExecutionException('Native execution peer closed without a reply.', unanswered: true);
                 }
                 Async::sleep(0.001);
             }
-            throw new NativeExecutionException('Native execution RPC deadline exceeded.');
         } finally {
             fclose($socket);
         }
+    }
+
+    private static function now(): float
+    {
+        return hrtime(true) / 1e9;
     }
 }

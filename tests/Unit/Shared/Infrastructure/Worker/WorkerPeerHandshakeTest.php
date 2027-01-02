@@ -102,16 +102,24 @@ PHP;
         $execution->publish(4, true, false, 10);
         self::assertTrue($control->ready(4, 10.1));
         $this->expectExceptionMessage('Worker peer heartbeat lost.');
-        $control->ready(4, 16);
+        $control->ready(4, 30);
     }
 
-    /** A host stall of a few seconds delays every heartbeat; the peer is still live. */
-    public function testPeerStalledForSeveralSecondsIsStillLive(): void
+    /**
+     * A pause of the host or its disk delays every heartbeat. An old one admits nothing, and only
+     * one that is older than the lease allows for ends the pair.
+     */
+    public function testAPeerThatStoodStillIsWaitedForWhileTheLeaseCanLast(): void
     {
         $control = $this->peer('control');
-        $this->peer('execution')->publish(4, true, false, 10);
+        $execution = $this->peer('execution');
+        $execution->publish(4, true, false, 10);
         self::assertTrue($control->ready(4, 13));
         self::assertTrue($control->ready(4, 15.9));
+        self::assertFalse($control->ready(4, 16));
+        self::assertFalse($control->ready(4, 29.9));
+        $execution->publish(4, true, false, 29.95);
+        self::assertTrue($control->ready(4, 30));
     }
 
     public function testHeartbeatPublishedWhileTheObserverStalledIsFresh(): void

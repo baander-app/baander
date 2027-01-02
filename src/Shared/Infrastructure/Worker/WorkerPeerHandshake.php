@@ -11,12 +11,15 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class WorkerPeerHandshake
 {
+    /** A peer heartbeat this old confirms nothing: no work is admitted on it, and the pair does not count as ready. */
+    public const float STALE_AFTER_SECONDS = 6.0;
     /**
-     * A peer heartbeat this old means the peer stopped. A heartbeat lands on the cadence or on
-     * any payload change, so the loss verdict still requires a stall of the bound less one
-     * interval; the bound matches the stall the lease windows survive.
+     * A peer heartbeat this old means the peer stopped. A peer that ends in order says so in its
+     * last heartbeat, so this bound is for one that was killed, or whose host or disk stood still.
+     * It is as long as control has for its renewal, because a pause that the lease survives must
+     * not end the pair.
      */
-    public const float STALE_AFTER_SECONDS = LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS;
+    public const float LOST_AFTER_SECONDS = LeaseAuthority::CONTROL_RENEW_AHEAD_SECONDS;
     /** One sixth of the staleness bound: six fresh chances per window at one write per second. */
     public const float HEARTBEAT_INTERVAL_SECONDS = self::STALE_AFTER_SECONDS / 6;
     /**
@@ -119,7 +122,7 @@ final class WorkerPeerHandshake
             throw new \RuntimeException('Worker peer identity or authority lost.');
         }
         // Separate failure sites: the supervisor records only the source line of a drain cause.
-        if ($value['time'] > $now + self::FUTURE_TOLERANCE_SECONDS || $now - $value['time'] >= self::STALE_AFTER_SECONDS) {
+        if ($value['time'] > $now + self::FUTURE_TOLERANCE_SECONDS || $now - $value['time'] >= self::LOST_AFTER_SECONDS) {
             throw new \RuntimeException('Worker peer heartbeat lost.');
         }
         if ($value['draining']) {
@@ -127,6 +130,9 @@ final class WorkerPeerHandshake
         }
         if (!$value['ready']) {
             return $this->waiting($now);
+        }
+        if ($now - $value['time'] >= self::STALE_AFTER_SECONDS) {
+            return false;
         }
         $this->established = true;
         return true;

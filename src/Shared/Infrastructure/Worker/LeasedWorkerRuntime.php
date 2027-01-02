@@ -17,6 +17,9 @@ final class LeasedWorkerRuntime
     private ?LeaseAgentProcess $agent = null;
     private bool $draining = false;
     private ?string $failure = null;
+    /** @var array{confirmedSecondsAgo: ?float, unansweredChecks: int, lastAnswer: ?string}|null */
+    private ?array $leaseEvidence = null;
+    private ?string $lastAnswer = null;
     private float $lastTime = 0.0;
 
     /**
@@ -24,7 +27,7 @@ final class LeasedWorkerRuntime
      *
      * @param list<WorkerDefinition> $definitions
      * @param Closure(WorkerDefinition, WorkerLaunchIdentity): WorkerChildProcess $workerLauncher
-     * @param Closure(array{action: 'acquire'|'renew'|'observe', sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int}, float): LeaseAgentProcess $leaseLauncher
+     * @param Closure(array{action: 'acquire'|'renew'|'observe', sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int, timeoutSeconds: float}, float): LeaseAgentProcess $leaseLauncher
      * @param (Closure(): float)|null $clock
      */
     public function __construct(
@@ -54,14 +57,17 @@ final class LeasedWorkerRuntime
             if ($this->agent !== null && !$this->agent->poll($this->now())) {
                 $reply = $this->agent->takeResult();
                 $this->agent = null;
+                $this->lastAnswer = $reply['category'] ?? $this->lastAnswer;
                 if (!$this->draining && !$this->settle($reply)) {
                     $this->failure = 'lease_reply_rejected';
+                    $this->recordLeaseEvidence();
                     $this->authority->revoke($this->now());
                 }
             }
             if ($this->draining || $this->authority->isRevoked($this->now())) {
                 if (!$this->draining) {
                     $this->failure ??= 'authority_lost';
+                    $this->recordLeaseEvidence();
                 }
                 $this->requestDrain();
                 return;
@@ -72,6 +78,7 @@ final class LeasedWorkerRuntime
             }
             if ($this->authority->isRevoked($this->now())) {
                 $this->failure ??= 'authority_lost';
+                $this->recordLeaseEvidence();
                 $this->requestDrain();
                 return;
             }
@@ -93,7 +100,7 @@ final class LeasedWorkerRuntime
      * A grant or a denial settles the request. An outcome the helper could not confirm leaves the
      * confirmed grant in force, and the next tick issues another request.
      *
-     * @param array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int}}|null $reply
+     * @param array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int, remainingSeconds?: float}}|null $reply
      */
     private function settle(?array $reply): bool
     {
@@ -106,7 +113,7 @@ final class LeasedWorkerRuntime
         $grant = $reply['success'] && $reply['lease'] !== null
             ? new DeploymentLease($reply['lease']['namespace'], $reply['lease']['bootId'], $reply['lease']['epoch']) : null;
 
-        return $this->authority->accept($reply['sequence'], $grant, $this->now());
+        return $this->authority->accept($reply['sequence'], $grant, $this->now(), $reply['lease']['remainingSeconds'] ?? null);
     }
 
     /** Cancel lease work and signal all children; no containment acknowledgment or lease release occurs here. */
@@ -167,6 +174,21 @@ final class LeasedWorkerRuntime
     public function failureCode(): ?string
     {
         return $this->failure;
+    }
+
+    /**
+     * How the lease checks stood when they ended this unit's authority; null when something else did.
+     *
+     * @return array{confirmedSecondsAgo: ?float, unansweredChecks: int, lastAnswer: ?string}|null
+     */
+    public function leaseEvidence(): ?array
+    {
+        return $this->leaseEvidence;
+    }
+
+    private function recordLeaseEvidence(): void
+    {
+        $this->leaseEvidence ??= [...$this->authority->evidence($this->now()), 'lastAnswer' => $this->lastAnswer];
     }
 
     /** @return array<string, array<string, mixed>> */

@@ -8,15 +8,17 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
  * How long a transaction of the deployment journal may take, and how often it is tried. The
- * defaults are for a lease check, which has to fail in time for the next one: a helper that lives
- * for two seconds makes it, and another follows while the lease lasts. A step that happens once
- * has nothing to follow it and takes the limits of operator() or acquisition().
+ * defaults are for a single read. The lease checks of a running pair take the limits of check(),
+ * and a step that happens once has nothing to follow it and takes those of operator() or
+ * acquisition().
  */
 #[Exclude]
 final readonly class DeploymentJournalLimits
 {
-    /** From the start of the helper, which LeaseAgentProcess::ACQUISITION_TIMEOUT_SECONDS stops after 15 s. */
+    /** From the start of the helper, which is stopped after LeaseAuthority::ACQUISITION_SECONDS, 15 s. */
     public const float ACQUISITION_SECONDS = 13.0;
+    /** Of a check's limit, for the start of the helper's PHP and for its answer. */
+    private const float CHECK_START_SHARE = 0.25;
 
     /** @param int $pauseMs between two attempts */
     public function __construct(
@@ -52,6 +54,22 @@ final readonly class DeploymentJournalLimits
     {
         return new self(statementMs: 10_000, lockMs: 10_000, transactionMs: 12_000, attempts: PHP_INT_MAX, pauseMs: 500,
             budget: $budget ?? new DeploymentTimeBudget(self::ACQUISITION_SECONDS));
+    }
+
+    /**
+     * For a renewal or an observation whose helper is stopped after the given seconds. It tries
+     * again within them, because a second attempt costs less here than a second helper, and its
+     * statements get more time when the helper has more.
+     */
+    public static function check(float $helperSeconds): self
+    {
+        $seconds = $helperSeconds * (1 - self::CHECK_START_SHARE);
+        $transactionMs = max(4, (int) ($seconds * 1000));
+        $half = intdiv($transactionMs, 2);
+        $statementMs = min($transactionMs, max(1_000, $half));
+
+        return new self(statementMs: $statementMs, lockMs: intdiv($statementMs, 2), transactionMs: $transactionMs, attempts: PHP_INT_MAX, pauseMs: 100,
+            budget: new DeploymentTimeBudget($seconds));
     }
 
     /**

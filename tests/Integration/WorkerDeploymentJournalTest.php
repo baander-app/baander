@@ -11,6 +11,7 @@ use App\Shared\Infrastructure\Worker\DeploymentNamespaceLock;
 use App\Shared\Infrastructure\Worker\DeploymentTimeBudget;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
+use App\Shared\Infrastructure\Worker\LeaseAuthority;
 use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FixtureSchema;
@@ -357,7 +358,7 @@ final class WorkerDeploymentJournalTest extends TestCase
     private function agent(string $action, ?int $epoch, string $application): LeaseAgentProcess
     {
         return LeaseAgentProcess::start(
-            ['action' => $action, 'sequence' => 1, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => $epoch, 'ttlSeconds' => 60],
+            ['action' => $action, 'sequence' => 1, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => $epoch, 'ttlSeconds' => 60, 'timeoutSeconds' => $action === 'acquire' ? LeaseAuthority::ACQUISITION_SECONDS : LeaseAuthority::FIRST_ATTEMPT_SECONDS],
             dirname(__DIR__, 2),
             hrtime(true) / 1e9,
             environment: [...getenv(), 'DATABASE_CONTROL_URL' => $this->named($application), 'PGOPTIONS' => $this->searchPath()],

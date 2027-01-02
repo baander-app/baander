@@ -18,6 +18,9 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceMaterialize
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerRecoveryScheduleStore;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerWorkerAuthority;
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
+use App\Shared\Infrastructure\Worker\WorkerRoles;
+use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
+use Baander\Core\EnvironmentVariable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\DBAL\Types\Type;
@@ -53,6 +56,14 @@ $named = static function (Connection $connection): int {
     return $count;
 };
 $databaseUrl = (string) getenv('DATABASE_URL');
+// The identity of a process that hosts both loops: without one an authority opens no connection.
+foreach ([
+    EnvironmentVariable::BAANDER_WORKER_NAMESPACE => 'probe.baander.app', EnvironmentVariable::BAANDER_WORKER_BOOT_ID => str_repeat('a', 32),
+    EnvironmentVariable::BAANDER_WORKER_ID => 'control-loops', EnvironmentVariable::BAANDER_WORKER_ROLES => WorkerRoles::encode([WorkerRoles::SCHEDULER, WorkerRoles::MEDIA]),
+    EnvironmentVariable::BAANDER_WORKER_GENERATION => '1', EnvironmentVariable::BAANDER_WORKER_LEASE_EPOCH => '1',
+] as $name => $value) {
+    putenv($name . '=' . $value);
+}
 $zones = ['default' => $default->fetchOne('SHOW TimeZone')];
 $statements = ['default' => $named($default)];
 foreach ([
@@ -61,9 +72,14 @@ foreach ([
     DoctrineSchedulerOccurrenceMaterializer::class,
     DoctrineSchedulerRecoveryScheduleStore::class,
     DoctrineSchedulerWorkerAuthority::class,
+    DoctrineMediaWorkerAuthority::class,
 ] as $store) {
-    // Each store keeps its connection private; read it to ask the session it opens.
-    $connection = (new ReflectionProperty($store, 'connection'))->getValue($store::fromDsn($databaseUrl));
+    // Each store keeps its connection private, and an authority the lease check that has one; read it to ask the session it opens.
+    $holder = $store::fromDsn($databaseUrl);
+    if (property_exists($holder, 'check')) {
+        $holder = (new ReflectionProperty($holder, 'check'))->getValue($holder);
+    }
+    $connection = (new ReflectionProperty($holder, 'connection'))->getValue($holder);
     if (!$connection instanceof Connection) {
         throw new LogicException($store . ' holds no DBAL connection.');
     }

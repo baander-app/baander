@@ -76,6 +76,53 @@ final class NativeExecutionDaemonTest extends TestCase
         rmdir($this->directory);
     }
 
+    /** A peer has a second to send its request. The time in which the daemon itself stands still must not count. */
+    public function testARequestThatCameWhileTheDaemonStoodStillIsAnswered(): void
+    {
+        $this->client->handshake();
+        $peer = stream_socket_client('unix://' . $this->directory . '/native.sock');
+        self::assertIsResource($peer);
+        $frame = NativeExecutionProtocol::encode(['id' => str_repeat('b', 32), 'operation' => 'unheard-of'], NativeExecutionProtocol::REQUEST_BYTES);
+        fwrite($peer, substr($frame, 0, 10));
+        usleep(200_000);
+        self::assertIsResource($this->daemon);
+        proc_terminate($this->daemon, SIGSTOP);
+        fwrite($peer, substr($frame, 10));
+        usleep(1_300_000);
+        proc_terminate($this->daemon, SIGCONT);
+        stream_set_timeout($peer, 2);
+        $reply = json_decode((string) fgets($peer), true);
+        fclose($peer);
+        self::assertSame([str_repeat('b', 32), false], [$reply['id'] ?? null, $reply['ok'] ?? null]);
+    }
+
+    /** As when the whole host stands still: neither side had the time that passed. */
+    public function testAClientThatStoodStillItselfStillWaitsForTheAnswer(): void
+    {
+        $script = <<<'PHP'
+            require $argv[1] . '/vendor/autoload.php';
+            touch($argv[2] . '/asks');
+            $client = new App\Shared\Infrastructure\Worker\NativeExecutionClient($argv[2] . '/native.sock', 'baander.app:workers', str_repeat('a', 32), 1, 'media-video-0', 1, new App\Shared\Application\DTO\DeploymentProfile(), answerSeconds: 1.0);
+            echo json_encode($client->handshake()['ready']);
+            PHP;
+        self::assertIsResource($this->daemon);
+        proc_terminate($this->daemon, SIGSTOP);
+        $client = new Process([PHP_BINARY, '-r', $script, '--', dirname(__DIR__, 2), $this->directory]);
+        $client->start();
+        $deadline = microtime(true) + 5;
+        while (!is_file($this->directory . '/asks') && microtime(true) < $deadline) {
+            usleep(1000);
+        }
+        usleep(300_000);
+        $client->signal(SIGSTOP);
+        usleep(1_500_000);
+        $client->signal(SIGCONT);
+        usleep(200_000);
+        proc_terminate($this->daemon, SIGCONT);
+        $client->wait();
+        self::assertSame('true', $client->getOutput(), $client->getErrorOutput());
+    }
+
     public function testTheSocketTakesItsNameOnlyOnceItAcceptsConnections(): void
     {
         $socket = $this->directory . '/native.sock';

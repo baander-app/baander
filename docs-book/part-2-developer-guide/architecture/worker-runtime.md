@@ -302,9 +302,20 @@ Control acquires and renews the deployment lease (`LeaseAuthority::control()`);
 execution observes it (`LeaseAuthority::observer()`) and cannot take it over. The
 lease helper connects with `DATABASE_CONTROL_URL`.
 [DeploymentJournalLimits](../../../src/Shared/Infrastructure/Worker/DeploymentJournalLimits.php)
-holds the SQL limits: short ones for a renewal or an observation, which another one
-follows, and longer ones for the acquisition and for the operator's commands, which
-happen once. Business admission waits on the
+holds the SQL limits: those of a renewal or an observation, which another one
+follows, grow with the time its helper has, and the acquisition and the operator's
+commands, which happen once, have longer ones.
+
+A check that gets no answer is not a denial. A unit keeps its authority for as long as the
+last confirmed lease can last, and that end is set so that it comes before the database's:
+a confirmation says how much of the lease was left on the database's clock, and the unit
+counts that from before it sent the request, on the host's monotonic clock, less 0.1
+seconds. Only another confirmation moves the end.
+[WorkerLeaseCheck](../../../src/Shared/Infrastructure/Worker/WorkerLeaseCheck.php) keeps the
+same rule for the checks that the scheduler, the media coordinator and each media job make
+themselves. `LeaseAuthorityTest` runs it against a database whose clock is a different one.
+
+Business admission waits on the
 admission gate in `WorkerSupervisorRunner::run()`: the unit must hold current
 authority, and the peer's heartbeat on the IPC volume
 ([WorkerPeerHandshake](../../../src/Shared/Infrastructure/Worker/WorkerPeerHandshake.php))

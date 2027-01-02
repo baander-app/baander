@@ -188,6 +188,39 @@ PHP);
         self::assertTrue($runtime->isReady(['first' => ['pid' => $row['pid'], 'identity' => $row['identity']]]));
     }
 
+    /** What the lease had left bounds the unit, and its reason says how the checks stood. */
+    public function testAnObservingUnitLastsAsLongAsTheObservedLeaseAndNamesItsLastChecks(): void
+    {
+        file_put_contents($this->directory . '/bin/worker-lease-agent.php', <<<'PHP'
+<?php
+$r = json_decode(base64_decode($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+$first = $r['sequence'] === 1;
+file_put_contents(__DIR__ . '/checks', '.', FILE_APPEND);
+echo json_encode(['action' => 'observe', 'sequence' => $r['sequence'], 'success' => $first, 'category' => $first ? 'observed' : 'database_error',
+    'lease' => $first ? ['namespace' => $r['namespace'], 'bootId' => $r['bootId'], 'epoch' => 1, 'remainingSeconds' => 12.5] : null], JSON_THROW_ON_ERROR);
+PHP);
+        $authority = LeaseAuthority::observer('baander.app', str_repeat('a', 32));
+        $runtime = $this->createRuntime(authority: $authority);
+        $this->await($this->hasLaunchedWorker(...));
+        $this->now = 2.0;
+        // The third check starts only after the second has answered; this clock runs no faster than the real one.
+        $this->await(function (): bool {
+            $this->now += .001;
+            return strlen((string) file_get_contents($this->directory . '/bin/checks')) >= 3;
+        });
+        $this->now = 12.3;
+        $runtime->tick();
+        self::assertSame([null, null], [$runtime->failureCode(), $runtime->leaseEvidence()]);
+        $this->now = 12.4;
+        $runtime->tick();
+        self::assertSame('authority_lost', $runtime->failureCode());
+        $evidence = $runtime->leaseEvidence();
+        self::assertSame([12.4, 'database_error'], [$evidence['confirmedSecondsAgo'] ?? null, $evidence['lastAnswer'] ?? null]);
+        self::assertGreaterThan(0, $evidence['unansweredChecks']);
+        $this->now = 12.6;
+        $this->await($runtime->areDirectChildrenReaped(...));
+    }
+
     public function testDeniedRenewalStillDrainsAtOnce(): void
     {
         $runtime = $this->createRuntime('deny-renewal');
@@ -270,14 +303,14 @@ PHP);
             static fn (): never => throw new \LogicException('No helper should launch.'));
     }
 
-    private function createRuntime(string $mode = 'success', bool $advanceDuringLaunch = false, int $workers = 1, ?\Closure $gate = null, float $helperTimeout = 10): LeasedWorkerRuntime
+    private function createRuntime(string $mode = 'success', bool $advanceDuringLaunch = false, int $workers = 1, ?\Closure $gate = null, float $helperTimeout = 10, ?LeaseAuthority $authority = null): LeasedWorkerRuntime
     {
         $definitions = [$this->definition('first')];
         if ($workers === 2) {
             $definitions[] = $this->definition('second');
         }
         return $this->runtime = new LeasedWorkerRuntime($definitions, 3,
-            new LeaseAuthority('baander.app', str_repeat('a', 32), 5, 2),
+            $authority ?? new LeaseAuthority('baander.app', str_repeat('a', 32), 5, 2),
             function (WorkerDefinition $definition, WorkerLaunchIdentity $identity) use ($advanceDuringLaunch): WorkerChildProcess {
                 ++$this->launches;
                 $this->identities[] = $identity;

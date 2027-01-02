@@ -250,13 +250,50 @@ children remain; external stop handling needs a longer grace period. A
 `worker_supervisor_stopped` log records direct-child drain completion, not proof
 that every descendant is contained or that the deployment is ready to replace.
 
-A host stall of up to about 5 seconds does not drain the pair. Control starts each
-lease renewal with 20 of its 30 seconds left, and execution starts each lease
-observation with 6 of its 8 seconds left. A fresh helper process runs each check. A
-helper that does not answer within 2 seconds, or that returns a database error, is
-started again half a second later, until the window of the last confirmed check
-ends. A denial ends authority at once, as does the end of that window. A peer
-heartbeat counts as lost after 6 seconds.
+A pause of the host, or of PostgreSQL, Redis or the disk, does not drain the pair while
+its lease can last. The lease lasts 30 seconds, and control starts to renew it when 20
+are left. Execution reads every 2 seconds how long the lease still has, and keeps its
+authority until shortly before that end. So about 20 seconds without any answer end
+neither unit. A fresh helper process runs each check. The first try gets 2 seconds. One
+that gives no answer in time, or returns a database error, is followed half a second later
+by another with twice the time, up to what is left. A denial ends authority at once, as
+does the end of the lease that was confirmed last. A peer heartbeat that is 6 seconds old
+admits no new work, and one that is 20 seconds old counts as lost.
+
+The scheduler and the media coordinator check the lease about once a second with a query
+of their own. Without an answer they go on as long as the lease that they confirmed last.
+The coordinator then also reads its queues again a second later. When the queues stay
+silent for 30 seconds although the lease holds, the pair drains, because it would take no
+new work.
+
+A connection on which the network acknowledges nothing for 10 seconds is given up, and the
+next query opens a new one. That holds for the web server, the consumers and the relay as
+well.
+
+Work that is running takes a pause as follows:
+
+- A video job keeps its encoder running and continues when the database answers again, as
+  long as its claim lasts: 15 seconds from the last renewal. After that it ends, and another
+  process can take the job over while the session still wants it.
+- A page, audio, download or disc menu job that gets no answer stops its command and ends
+  as failed or is taken over, as after any other error.
+- A request to the native daemon waits 10 seconds for its reply. Time in which the job's own
+  process stood still does not count.
+- A job's process that ends without an answer and has no command in the native daemon is
+  started again, the first time after a quarter of a second and later after up to 5 seconds.
+
+One case still drains the pair. When the daemon gives no answer for 10 seconds while a
+command of the job runs, nobody can tell whether the command still runs, and only the end of
+both units settles that.
+
+A unit that ends on its own writes the reason to `error.log` in its directory on the log
+volume, where it stays when the containers are removed. It does so when the drain begins, in
+a record with the event `worker_supervisor_draining`. A second one, with the event
+`worker_supervisor_stopped`, follows at the end. It says whether the deployment had retired
+the unit, and is missing when the drain passes its 35 seconds or the container is stopped
+earlier. When the lease checks were the reason, the `lease` field of the cause says how many
+seconds ago the lease was confirmed last, how many checks had no answer since then, and what
+the last helper reported.
 
 A start gets more time than a renewal. Control acquires the lease once, and a helper that
 gives no answer to that is not started again. It may take 15 seconds, and for 13 of them

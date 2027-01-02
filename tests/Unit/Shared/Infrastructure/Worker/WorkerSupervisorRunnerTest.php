@@ -39,6 +39,7 @@ use Symfony\Component\Messenger\Middleware\StackInterface;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Messenger\Worker;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class WorkerSupervisorRunnerTest extends TestCase
 {
@@ -1002,7 +1003,7 @@ PHP;
     public function testAStalledRedisEndpointEndsTheObservationWithinItsDeadlineAndRecordsNotReady(): void
     {
         self::assertLessThan(WorkerPeerHandshake::STALE_AFTER_SECONDS - WorkerPeerHandshake::HEARTBEAT_INTERVAL_SECONDS, WorkerReadinessObservation::DEADLINE_SECONDS);
-        self::assertLessThan(LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS, WorkerReadinessObservation::DEADLINE_SECONDS);
+        self::assertLessThan(LeaseAuthority::CONTROL_RENEW_AHEAD_SECONDS, WorkerReadinessObservation::DEADLINE_SECONDS);
         $server = new StalledRedisServer(-1.0);
         $dependencies = new \ReflectionMethod(WorkerReadinessObservation::class, 'dependencies');
         $now = 10.0;
@@ -1020,6 +1021,35 @@ PHP;
         self::assertLessThan(WorkerReadinessObservation::DEADLINE_SECONDS + 0.25, hrtime(true) / 1e9 - $started);
         self::assertFalse($record()['ready']);
         self::assertSame(['observation_failed', \RedisException::class], [$record()['cause']['reason'], $record()['cause']['error']]);
+    }
+
+    /** The container's own output goes with the container; the boot's directory on the log volume stays. */
+    public function testAUnitThatEndsOnItsOwnLeavesItsReasonInTheLogThatSurvivesIt(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-unit-log-' . bin2hex(random_bytes(8));
+        $previous = [getenv('BAANDER_LOG_DIR'), getenv('BAANDER_WORKER_UNIT')];
+        putenv('BAANDER_LOG_DIR=' . $directory . '/execution/boot');
+        putenv('BAANDER_WORKER_UNIT=execution');
+        $summary = new \ReflectionMethod(WorkerSupervisorRunner::class, 'stoppedSummary');
+        try {
+            $summary->invoke($this->failureRunner(), 2, 0, ['reason' => 'stop_requested']);
+            self::assertDirectoryDoesNotExist($directory, 'An end that was asked for is no error.');
+            $cause = ['reason' => 'role_failed', 'failure' => 'authority_lost', 'workers' => [], 'lease' => ['confirmedSecondsAgo' => 29.9, 'unansweredChecks' => 4, 'lastAnswer' => 'timeout']];
+            new \ReflectionMethod(WorkerSupervisorRunner::class, 'draining')->invoke($this->failureRunner(), 2, $cause);
+            $summary->invoke($this->failureRunner(), 2, 1, $cause);
+            $summary->invoke($this->failureRunner(), 2, 0, ['reason' => 'retirement_requested', 'trigger' => $cause]);
+            $records = array_map(static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($directory . '/execution/boot/error.log') ?: []);
+            self::assertSame(
+                [['WARNING', 300, 'worker_supervisor_draining'], ['ERROR', 400, 'worker_supervisor_stopped'], ['INFO', 200, 'worker_supervisor_stopped']],
+                array_map(static fn (array $record): array => [$record['level_name'], $record['level'], $record['context']['event']], $records),
+            );
+            self::assertSame(['execution', $cause, 'worker'], [$records[0]['context']['unit'], $records[0]['context']['cause'], $records[0]['channel']]);
+            self::assertEqualsWithDelta(time(), strtotime($records[0]['datetime']), 5);
+        } finally {
+            putenv($previous[0] === false ? 'BAANDER_LOG_DIR' : 'BAANDER_LOG_DIR=' . $previous[0]);
+            putenv($previous[1] === false ? 'BAANDER_WORKER_UNIT' : 'BAANDER_WORKER_UNIT=' . $previous[1]);
+            (new Filesystem())->remove($directory);
+        }
     }
 
     /** Launches the due children and lets the next pass see them running, as the supervisor loop does. */

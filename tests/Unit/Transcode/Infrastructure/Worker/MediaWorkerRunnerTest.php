@@ -19,6 +19,8 @@ use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -380,6 +382,90 @@ PHP);
     {
         yield 'authority lost after launch' => [true];
         yield 'nonzero execution exit' => [false];
+    }
+
+    /** @return iterable<string, array{string, string|null}> */
+    public static function queueFailures(): iterable
+    {
+        yield 'no answer within the time limit' => ['57014', null];
+        yield 'a wait for a lock that was given up' => ['55P03', null];
+        yield 'a query that is wrong' => ['42P01', 'The queue could not be read.'];
+    }
+
+    /** One slow answer must not end media control, which would take the whole worker pair with it. */
+    #[DataProvider('queueFailures')]
+    public function testAQueueWithoutAnAnswerIsReadAgainAndAWrongQueryIsNot(string $sqlState, ?string $expected): void
+    {
+        $reads = 0;
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturnCallback(static function () use (&$reads, $sqlState): array {
+            if (++$reads === 2) {
+                throw new \RuntimeException('The queue could not be read.', 0, new DriverException(new class ('The fixture failed.', $sqlState) extends AbstractException {}, null));
+            }
+            return [];
+        });
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturn([]);
+        $runner = new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $this->createStub(MediaWorkerAuthorityInterface::class),
+            new InMemoryMediaSlotRecord(), new DeploymentProfile(), authorityCadenceSeconds: 0.3);
+        $deadline = microtime(true) + 5;
+        try {
+            $runner->run(static function () use (&$reads, $deadline): bool { return $reads >= 4 || microtime(true) >= $deadline; });
+            self::assertNull($expected);
+            self::assertGreaterThanOrEqual(4, $reads);
+        } catch (\RuntimeException $error) {
+            self::assertSame($expected, $error->getMessage());
+        }
+    }
+
+    /** The lease check opens connections of its own, so it can hold while the queues stay silent. */
+    public function testQueuesThatStaySilentEndMediaControlWithAReason(): void
+    {
+        $reads = 0;
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturnCallback(static function () use (&$reads): array {
+            // Silent, one answer, and silent for good.
+            return ++$reads === 1 || $reads === 5 ? [] : throw new DriverException(new class ('The fixture failed.', '57014') extends AbstractException {}, null);
+        });
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturn([]);
+        $runner = new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $this->createStub(MediaWorkerAuthorityInterface::class),
+            new InMemoryMediaSlotRecord(), new DeploymentProfile(), authorityCadenceSeconds: 0.3, queueSilenceSeconds: 1.2);
+        $started = microtime(true);
+        try {
+            $runner->run(static fn (): bool => microtime(true) >= $started + 10);
+            self::fail('Media control went on without its queues.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('The queues of media work got no answer for 1 seconds.', $error->getMessage());
+            self::assertInstanceOf(DriverException::class, $error->getPrevious());
+            self::assertGreaterThan(2.0, microtime(true) - $started, 'An answer in between starts the time again.');
+        }
+    }
+
+    public function testAJobWhoseProcessGotNoAnswerRunsAgainInANewProcess(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-media-deferred-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        $script = $directory . '/child.php';
+        file_put_contents($script, '<?php file_put_contents(__DIR__."/launches", microtime(true)."\n", FILE_APPEND); exit(count(file(__DIR__."/launches")) <= 3 ? ' . MediaWorkerRunner::DEFERRED_EXIT . ' : 0);');
+        $launches = static fn (): array => is_file($directory . '/launches') ? array_map(floatval(...), file($directory . '/launches') ?: []) : [];
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturn([new TranscodeRuntimeSnapshot(Uuid::generate(), Uuid::generate(), 'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 0, 'pending', null, null)]);
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturn([]);
+        $deadline = microtime(true) + 20;
+        try {
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $this->createStub(MediaWorkerAuthorityInterface::class),
+                new InMemoryMediaSlotRecord(), new DeploymentProfile(), $script))->run(static fn (): bool => count($launches()) >= 4 || microtime(true) >= $deadline);
+            self::assertCount(4, $launches());
+            $pauses = array_map(static fn (float $next, float $launch): float => $next - $launch, array_slice($launches(), 1), array_slice($launches(), 0, 3));
+            self::assertLessThan(2.0, $pauses[0], 'A live start waits for five seconds at most.');
+            self::assertGreaterThan(0.5, $pauses[1]);
+            self::assertGreaterThan(1.0, $pauses[2], 'A job that gets no answer is not started in a loop.');
+        } finally {
+            array_map(unlink(...), glob($directory . '/*') ?: []);
+            rmdir($directory);
+        }
     }
 
     public function testDiscMenuSessionsLaunchOnceEachOnlyOnAFreeVideoSlot(): void

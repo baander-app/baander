@@ -82,8 +82,10 @@ final class NativeExecutionDaemon
                     $peers[(int) $peer] = ['socket' => $peer, 'input' => '', 'output' => null, 'written' => 0, 'deadline' => self::now() + 1];
                 }
                 foreach ($peers as $key => &$connection) {
-                    $close = self::now() >= $connection['deadline'];
-                    if (!$close && $connection['output'] === null) {
+                    // Its time can pass while this process stands still, so what it sent is read all the same.
+                    $expired = self::now() >= $connection['deadline'];
+                    $close = false;
+                    if ($connection['output'] === null) {
                         $chunk = @fread($connection['socket'], 16_384);
                         if ($chunk === false || ($chunk === '' && feof($connection['socket']))) {
                             $close = true;
@@ -93,6 +95,8 @@ final class NativeExecutionDaemon
                                 $close = true;
                             } elseif (str_contains($connection['input'], "\n")) {
                                 $connection['output'] = $this->reply($connection['input']);
+                                $connection['deadline'] = self::now() + 1;
+                                $expired = false;
                             }
                         }
                     }
@@ -105,7 +109,7 @@ final class NativeExecutionDaemon
                             $close = $connection['written'] === strlen($connection['output']);
                         }
                     }
-                    if ($close) {
+                    if ($close || $expired) {
                         fclose($connection['socket']);
                         unset($peers[$key]);
                     }

@@ -57,6 +57,11 @@ final class NativeExecutionFixture
         }
     }
 
+    public function signal(int $signal): void
+    {
+        $this->daemon->signal($signal);
+    }
+
     public function socketPath(): string
     {
         return $this->directory . '/native.sock';

@@ -8,8 +8,10 @@ use App\Kernel;
 use App\QoL\Infrastructure\Worker\WorkerQoLLifecycle;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\Platform\UnansweredQuery;
 use App\Shared\Infrastructure\Worker\NativeExecutionClient;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
+use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Transcode\Application\DTO\AudioRenditionInput;
@@ -294,8 +296,11 @@ try {
         ], JSON_INVALID_UTF8_SUBSTITUTE) . "\n");
         fclose($diagnostic);
     }
-    fwrite(STDERR, "Media execution failed; deployment reconciliation is required.\n");
-    $exitCode = 1;
+    // A native command outlives this process. Without one the job's claim lapses, and a new process can take it.
+    $deferred = class_exists(UnansweredQuery::class) && !NativeExecutionClient::hasOpenCommands()
+        && (UnansweredQuery::caused($error) || ($error instanceof NativeExecutionException && $error->unanswered));
+    fwrite(STDERR, $deferred ? "The media job got no answer and has no native command; it is tried again.\n" : "Media execution failed; deployment reconciliation is required.\n");
+    $exitCode = $deferred ? MediaWorkerRunner::DEFERRED_EXIT : 1;
 } finally {
     try {
         $kernel?->shutdown();

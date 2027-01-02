@@ -39,18 +39,20 @@ final class NativeExecutionProtocolTest extends TestCase
         yield 'oversized' => [str_repeat('a', 65) . "\n"];
     }
 
-    public function testSilentPeerHasOneSecondAggregateDeadline(): void
+    /** The supervisor asks for one second, because the same loop renews the lease. */
+    public function testASilentPeerIsWaitedForNoLongerThanAsked(): void
     {
         $path = sys_get_temp_dir() . '/baander-native-silent-' . bin2hex(random_bytes(6)) . '.sock';
         $server = stream_socket_server('unix://' . $path, $errno, $error);
         self::assertIsResource($server);
-        $client = new NativeExecutionClient($path, 'baander.app:workers', str_repeat('a', 32), 1, 'test', 1, new DeploymentProfile());
+        $client = new NativeExecutionClient($path, 'baander.app:workers', str_repeat('a', 32), 1, 'test', 1, new DeploymentProfile(), answerSeconds: 1.0);
         $start = hrtime(true);
         try {
             $client->handshake();
             self::fail('A silent peer must not grant readiness.');
         } catch (NativeExecutionException $error) {
             self::assertTrue($error->uncertain);
+            self::assertTrue($error->unanswered);
             self::assertStringContainsString('deadline', $error->getMessage());
             self::assertLessThan(1.2, (hrtime(true) - $start) / 1_000_000_000);
         } finally {
@@ -77,7 +79,7 @@ final class NativeExecutionProtocolTest extends TestCase
                     }
                 });
                 try {
-                    (new NativeExecutionClient($path, 'baander.app:workers', str_repeat('a', 32), 1, 'test', 1, new DeploymentProfile()))->handshake();
+                    (new NativeExecutionClient($path, 'baander.app:workers', str_repeat('a', 32), 1, 'test', 1, new DeploymentProfile(), answerSeconds: 1.0))->handshake();
                     self::fail('Silent peer must time out.');
                 } catch (NativeExecutionException) {
                     self::assertSame(10, $ticks);

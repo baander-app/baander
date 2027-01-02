@@ -12,6 +12,7 @@ use App\Catalog\Application\Port\VideoPortInterface;
 use App\QoL\Application\Port\StreamAdmissionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Infrastructure\Doctrine\Platform\UnansweredQuery;
 use App\Shared\Infrastructure\Swoole\Async;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\TranscodeExecutionClaim;
@@ -38,6 +39,7 @@ use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentation;
 use Closure;
+use Doctrine\DBAL\Exception\DriverException;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
@@ -638,6 +640,12 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     Async::sleep(0.1);
                 } catch (TranscodeStreamReplaced) {
                     continue;
+                } catch (DriverException $error) {
+                    if (!$local->isActive() || !UnansweredQuery::caused($error)) {
+                        throw $error;
+                    }
+                    // Each pass starts from the refreshed claim, so what this one did not record is done again.
+                    Async::sleep(0.25);
                 }
             }
         } catch (TranscodeLoopOwnershipLost) {
@@ -1052,11 +1060,22 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
 
     private function refresh(TranscodeExecutionClaim $claim, TranscodeLoopOwnership $local, callable $stopRequested): TranscodeExecutionClaim
     {
-        $local->assertOwned();
-        if ($stopRequested()) {
-            throw new TranscodeLoopOwnershipLost();
-        }
-        $fresh = $this->ownership->refresh($claim);
+        do {
+            $local->assertOwned();
+            if ($stopRequested()) {
+                throw new TranscodeLoopOwnershipLost();
+            }
+            try {
+                $fresh = $this->ownership->refresh($claim);
+                break;
+            } catch (Throwable $error) {
+                if (!UnansweredQuery::caused($error)) {
+                    throw $error;
+                }
+                // The encoder goes on meanwhile. The local lease ends this wait.
+                Async::sleep(0.25);
+            }
+        } while (true);
         $local->assertOwned();
         if ($fresh === null) {
             throw new TranscodeLoopOwnershipLost();

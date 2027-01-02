@@ -147,9 +147,13 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                             throw new \RuntimeException('Native execution manager exited.');
                         }
                         if (!$nativeReady && file_exists($peer->socketPath())) {
-                            $client = new NativeExecutionClient($peer->socketPath(), $configuration->namespace, $configuration->bootId, $epoch, 'supervisor', 1, $configuration->deploymentProfile);
-                            $reply = $client->handshake();
-                            $nativeReady = ($reply['ready'] ?? false) === true;
+                            // This loop renews the lease as well, so it asks again in its next pass instead of waiting.
+                            $client = new NativeExecutionClient($peer->socketPath(), $configuration->namespace, $configuration->bootId, $epoch, 'supervisor', 1, $configuration->deploymentProfile, answerSeconds: 1.0);
+                            try {
+                                $nativeReady = ($client->handshake()['ready'] ?? false) === true;
+                            } catch (NativeExecutionException $error) {
+                                $error->unanswered || throw $error;
+                            }
                         }
                     }
                     $peer->publish($epoch, $configuration->unit === 'control' || $nativeReady, false, $now);
@@ -163,10 +167,16 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $exitCode = 0;
             /** @var array<string, mixed>|null $cause */
             $cause = null;
+            $reported = false;
             $retirementProbe = null;
             $retirementProbed = false;
             BootstrapMemory::release();
             while (true) {
+                if ($exitCode !== 0 && $drainStarted !== null && !$reported) {
+                    // Now and not at the end: the drain can pass its limit, and the operator can stop it.
+                    $reported = true;
+                    $this->draining($launchAttempts, $cause);
+                }
                 if ($drainStarted === null && hrtime(true) / 1e9 >= $startedAt + WorkerPeerHandshake::STARTUP_SECONDS && $launchAttempts === 0) {
                     $stopRequested = true;
                     $exitCode = 1;
@@ -203,6 +213,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     if ($runtime->failureCode() !== null || $failedWorkers !== []) {
                         $exitCode = 1;
                         $cause ??= ['reason' => 'role_failed', 'failure' => $runtime->failureCode(), 'workers' => $failedWorkers]
+                            + ($runtime->leaseEvidence() === null ? [] : ['lease' => $runtime->leaseEvidence()])
                             + ($leftovers === [] ? [] : ['leftover' => array_slice($leftovers, 0, 16)]);
                         $drainStarted = hrtime(true) / 1e9;
                         try {
@@ -267,6 +278,10 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                 // multiples of seconds - so a 50 ms cadence keeps every bound with room.
                 usleep(50_000);
             }
+        } catch (\Throwable $error) {
+            // Before the loop, or what it does not handle itself.
+            $this->draining($launchAttempts ?? 0, ['reason' => 'supervisor_failed', 'error' => $error::class, 'source' => basename($error->getFile()) . ':' . $error->getLine()]);
+            throw $error;
         } finally {
             pcntl_signal(SIGTERM, $previousTerm);
             pcntl_signal(SIGINT, $previousInt);
@@ -312,7 +327,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
     {
         try {
             return LeaseAgentProcess::start(
-                ['action' => 'observe', 'sequence' => 1, 'namespace' => $configuration->namespace, 'bootId' => $configuration->bootId, 'epoch' => null, 'ttlSeconds' => 1],
+                ['action' => 'observe', 'sequence' => 1, 'namespace' => $configuration->namespace, 'bootId' => $configuration->bootId, 'epoch' => null, 'ttlSeconds' => 1, 'timeoutSeconds' => LeaseAuthority::FIRST_ATTEMPT_SECONDS],
                 $this->projectDirectory,
                 hrtime(true) / 1e9,
                 environment: $environment,
@@ -379,11 +394,60 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         return $failedWorkers;
     }
 
-    /** Best-effort bounded diagnostics after direct reaping; never a readiness or containment receipt. */
-    /** @param array<string, mixed>|null $cause The first reason the unit drained, when it was not asked to stop. */
+    /**
+     * Best-effort bounded diagnostics after direct reaping; never a readiness or containment receipt.
+     *
+     * @param array<string, mixed>|null $cause The first reason the unit drained, when it was not asked to stop.
+     */
     private function stoppedSummary(int $launchAttempts, int $exitCode, ?array $cause): void
     {
         $this->log(['event' => 'worker_supervisor_stopped', 'launchAttempts' => $launchAttempts, 'exitCode' => $exitCode, 'cause' => $cause]);
+        if ($exitCode !== 0) {
+            $this->logEnd('The worker unit ended on its own; the pair needs a new start.', 'ERROR', 'worker_supervisor_stopped', $launchAttempts, $cause);
+        } elseif (($cause['reason'] ?? null) === 'retirement_requested') {
+            $this->logEnd('The worker unit ended because its deployment retired it.', 'INFO', 'worker_supervisor_stopped', $launchAttempts, $cause);
+        }
+    }
+
+    /**
+     * Says why the unit ends, as soon as it is known and before the children are reaped. Whether the
+     * deployment's retirement is behind it shows only after that.
+     *
+     * @param array<string, mixed>|null $cause
+     */
+    private function draining(int $launchAttempts, ?array $cause): void
+    {
+        $this->log(['event' => 'worker_supervisor_draining', 'launchAttempts' => $launchAttempts, 'cause' => $cause]);
+        $this->logEnd('The worker unit stops its work.', 'WARNING', 'worker_supervisor_draining', $launchAttempts, $cause);
+    }
+
+    /**
+     * The container's output goes with the container, which the next start of the pair removes. The
+     * boot's directory on the log volume stays, so a unit that fails writes its reason to the
+     * error.log there as well, as a record of the application's own log format.
+     *
+     * @param 'ERROR'|'INFO'|'WARNING' $level
+     * @param array<string, mixed>|null $cause
+     */
+    private function logEnd(string $message, string $level, string $event, int $launchAttempts, ?array $cause): void
+    {
+        $directory = getenv(EnvironmentVariable::BAANDER_LOG_DIR);
+        if (!is_string($directory) || !str_starts_with($directory, '/')) {
+            return;
+        }
+        try {
+            $record = json_encode([
+                'message' => $message,
+                'context' => ['event' => $event, 'unit' => getenv(EnvironmentVariable::BAANDER_WORKER_UNIT) ?: null, 'launchAttempts' => $launchAttempts, 'cause' => $cause],
+                'level' => ['INFO' => 200, 'WARNING' => 300, 'ERROR' => 400][$level], 'level_name' => $level, 'channel' => 'worker',
+                'datetime' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.uP'), 'extra' => new \stdClass(),
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            if (is_dir($directory) || @mkdir($directory, 0777, true) || is_dir($directory)) {
+                @file_put_contents($directory . '/error.log', $record . "\n", FILE_APPEND);
+            }
+        } catch (\Throwable) {
+            // Diagnostic failure cannot delay the deployment exit.
+        }
     }
 
     /** @param array<string, mixed> $record */

@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
+use App\Shared\Infrastructure\Worker\LeaseAuthority;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
@@ -60,11 +61,12 @@ final class WorkerLeaseAgentTest extends TestCase
         self::assertTrue($this->finish($this->start($this->request()))['success']);
         $before = $this->connection->fetchAssociative('SELECT * FROM worker_deployment_leases');
         $observe = $this->request('observe', 2, 1);
-        $observe['ttlSeconds'] = 3;
         $result = $this->finish($this->start($observe));
         self::assertTrue($result['success']);
         self::assertSame('observed', $result['category']);
         self::assertSame(1, $result['lease']['epoch']);
+        self::assertGreaterThan(50, $result['lease']['remainingSeconds']);
+        self::assertLessThan(60, $result['lease']['remainingSeconds']);
         self::assertSame($before, $this->connection->fetchAssociative('SELECT * FROM worker_deployment_leases'));
         $this->connection->executeStatement('UPDATE worker_deployment_boots SET retirement_requested_at = clock_timestamp()');
         self::assertSame('retiring', $this->finish($this->start($observe))['category']);
@@ -225,7 +227,7 @@ usleep(2500000);
 $action = json_decode(base64_decode($argv[1]), true)['action'];
 echo json_encode(['action' => $action, 'sequence' => 1, 'success' => false, 'category' => 'denied', 'lease' => null]);
 PHP);
-        self::assertGreaterThan(LeaseAgentProcess::TIMEOUT_SECONDS, 2.5);
+        self::assertGreaterThan(LeaseAuthority::FIRST_ATTEMPT_SECONDS, 2.5);
         $agent = $this->agents[] = LeaseAgentProcess::start($this->request($action, 1, $epoch), $directory, hrtime(true) / 1e9, environment: $this->environment);
         while ($agent->poll(hrtime(true) / 1e9)) {
             usleep(1000);
@@ -316,10 +318,11 @@ PHP;
         $this->start($request);
     }
 
-    /** @return array{action: string, sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int} */
+    /** @return array{action: string, sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int, timeoutSeconds: float} */
     private function request(string $action = 'acquire', int $sequence = 1, ?int $epoch = null): array
     {
-        return ['action' => $action, 'sequence' => $sequence, 'namespace' => 'baander.app:workers', 'bootId' => str_repeat('a', 32), 'epoch' => $epoch, 'ttlSeconds' => 60];
+        return ['action' => $action, 'sequence' => $sequence, 'namespace' => 'baander.app:workers', 'bootId' => str_repeat('a', 32), 'epoch' => $epoch, 'ttlSeconds' => 60,
+            'timeoutSeconds' => $action === 'acquire' ? LeaseAuthority::ACQUISITION_SECONDS : LeaseAuthority::FIRST_ATTEMPT_SECONDS];
     }
 
     /**

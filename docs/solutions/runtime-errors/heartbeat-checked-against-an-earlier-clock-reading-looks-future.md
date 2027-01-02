@@ -1,7 +1,7 @@
 ---
 title: A heartbeat checked against a clock read before it looks as if it came from the future
 date: 2026-11-04
-last_updated: 2026-12-10
+last_updated: 2027-01-02
 category: runtime-errors
 module: Shared worker infrastructure (worker peer handshake and admission)
 problem_type: runtime_error
@@ -52,7 +52,7 @@ $peer = new WorkerPeerHandshake(/* ... */, $configuration->deploymentProfile,
     static fn (): float => hrtime(true) / 1e9);
 ```
 
-A heartbeat ahead of the later reading is still rejected, and a heartbeat older than `WorkerPeerHandshake::STALE_AFTER_SECONDS` still fails as stale (2 s when this was written; 6 s since 2026-12-03, equal to the execution unit's observe margin). In `tests/Unit/Shared/Infrastructure/Worker/WorkerPeerHandshakeTest.php`, `testHeartbeatPublishedWhileTheObserverStalledIsFresh` covers a heartbeat published during the stall (accepted) and one ahead of the later reading (rejected). `testStaleObservationWithoutAClockRejectsAFresherHeartbeat` shows that a reader with no clock still rejects the fresh heartbeat, which is the failure the fix addresses. The existing `testPeerRequiresMatchingEpochAndLiveHeartbeat` keeps the staleness case. After the fix, the 8 + 12 load proof passed with no containment.
+A heartbeat ahead of the later reading is still rejected, and a heartbeat older than `WorkerPeerHandshake::STALE_AFTER_SECONDS` still fails as stale (2 s when this was written; 6 s since 2026-12-03). Since 2027-01-02 a stale heartbeat only admits no new work, and the peer counts as lost after `LOST_AFTER_SECONDS`, 20 s. In `tests/Unit/Shared/Infrastructure/Worker/WorkerPeerHandshakeTest.php`, `testHeartbeatPublishedWhileTheObserverStalledIsFresh` covers a heartbeat published during the stall (accepted) and one ahead of the later reading (rejected). `testStaleObservationWithoutAClockRejectsAFresherHeartbeat` shows that a reader with no clock still rejects the fresh heartbeat, which is the failure the fix addresses. The existing `testPeerRequiresMatchingEpochAndLiveHeartbeat` keeps the staleness case. After the fix, the 8 + 12 load proof passed with no containment.
 
 ## Why This Works
 

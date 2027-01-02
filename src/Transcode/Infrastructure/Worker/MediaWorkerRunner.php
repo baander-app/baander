@@ -10,6 +10,7 @@ use App\Download\Application\Port\DownloadYieldReason;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\MediaSlotBounds;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\Platform\UnansweredQuery;
 use App\Shared\Infrastructure\Worker\DescendantOwningLoop;
 use App\Shared\Infrastructure\Worker\StopSignals;
 use App\Transcode\Application\DTO\AudioRenditionInput;
@@ -58,6 +59,12 @@ use DateTimeZone;
  * A conversion of more than ten minutes of audio leaves the last free audio slot to songs and other
  * short work. A deployment with a single audio slot runs it there, because it could run nowhere else.
  *
+ * A query for pending work that the database does not answer leaves the queues for a later step, up
+ * to QUEUE_SILENCE_SECONDS. A child that got no answer from the database or the native daemon and
+ * has no command there exits with DEFERRED_EXIT. Nothing of it is left behind, so the job runs again
+ * in a new child, the first time soon, because a live start waits only a few seconds. Any other
+ * failure of a child ends media control, because its command may still run in the native daemon.
+ *
  * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
  * whether the runner's own loop or a cooperative host steps it. A launch, park, grant or reap marks
  * the slot record stale, and a step that ends with a stale record writes the current children to
@@ -69,6 +76,18 @@ use DateTimeZone;
 final class MediaWorkerRunner implements DescendantOwningLoop
 {
     public const float REAP_INTERVAL_SECONDS = 0.05;
+
+    /** A child's exit status when it got no answer and has no native command (EX_TEMPFAIL). */
+    public const int DEFERRED_EXIT = 75;
+    /** Seconds until the job of a deferred child runs again, by how often it was deferred; the last one repeats. */
+    private const array DEFERRAL_PAUSES = [0.25, 0.5, 1.0, 2.0, 5.0];
+    /** A job that was not deferred for this long starts with the first pause again. */
+    private const float DEFERRAL_MEMORY_SECONDS = 60.0;
+    /**
+     * How long the queues may stay without an answer. Authority then still holds only because the
+     * lease check opens connections of its own, and a pair that admits nothing has to start again.
+     */
+    private const float QUEUE_SILENCE_SECONDS = 30.0;
 
     /** The disc menu child's end of its slot channel, which the environment variable names. */
     public const int SLOT_CHANNEL_DESCRIPTOR = 4;
@@ -129,6 +148,12 @@ final class MediaWorkerRunner implements DescendantOwningLoop
 
     private ?WorkerEncoderStartup $encoders = null;
 
+    /** @var array<string, array{until: float, times: int}> when the job of each deferred child may run again */
+    private array $deferred = [];
+
+    /** When the queries for pending work first got no answer, null once they did. */
+    private ?float $unansweredSince = null;
+
     /**
      * @param resource|null $childOutput where each child's standard output and standard error go: by
      *        default the worker's standard error, which carries the log records of every worker role,
@@ -150,6 +175,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         private readonly float $authorityCadenceSeconds = 1.0,
         private readonly float $downloadQuietSeconds = self::DOWNLOAD_QUIET_SECONDS,
         private readonly float $downloadHoldSeconds = self::DOWNLOAD_HOLD_SECONDS,
+        private readonly float $queueSilenceSeconds = self::QUEUE_SILENCE_SECONDS,
     ) {}
 
     /** @param Closure():void|null $ready */
@@ -212,7 +238,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         $this->grantWaitingSlots();
         $this->endParkedBeyondCap();
         if ($this->admitting) {
-            $this->admit($now, $busySlots, $stopRequested);
+            $this->admitAnswered($now, $busySlots, $stopRequested);
         }
         $this->holdDownloads($now);
         $this->syncSlotRecord($now);
@@ -243,7 +269,39 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     }
 
     /** @param Closure():bool $stopRequested */
-    private function admit(float $now, int $busySlots, Closure $stopRequested): void
+    private function admitAnswered(float $now, int $busySlots, Closure $stopRequested): void
+    {
+        try {
+            if ($this->admit($now, $busySlots, $stopRequested)) {
+                $this->unansweredSince = null;
+            }
+        } catch (\Throwable $error) {
+            if (!UnansweredQuery::caused($error)) {
+                throw $error;
+            }
+            $ended = hrtime(true) / 1e9;
+            if ($this->unansweredSince !== null && $ended - $this->unansweredSince >= $this->queueSilenceSeconds) {
+                throw new \RuntimeException(sprintf('The queues of media work got no answer for %d seconds.', $ended - $this->unansweredSince), previous: $error);
+            }
+            $this->nextPendingQuery = $ended + $this->authorityCadenceSeconds;
+            if ($this->unansweredSince === null) {
+                $this->unansweredSince = $now;
+                self::report(['event' => 'worker_media_queue_unanswered', 'exceptionClass' => $error::class, 'sourceFile' => basename($error->getFile()), 'sourceLine' => $error->getLine()]);
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $record */
+    private static function report(array $record): void
+    {
+        fwrite(STDERR, json_encode($record, JSON_THROW_ON_ERROR) . "\n");
+    }
+
+    /**
+     * @param Closure():bool $stopRequested
+     * @return bool whether the database was asked
+     */
+    private function admit(float $now, int $busySlots, Closure $stopRequested): bool
     {
         $videoSlotFree = $this->admissibleSlot('video') !== null;
         $audioSlotFree = $this->admissibleSlot('audio') !== null;
@@ -283,7 +341,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         // Interleave the queues so shared slots admit every kind under backlog.
         for ($index = 0; $index < max(count($videos), count($menus), count($audios)); ++$index) {
             if ($this->shouldStop($stopRequested)) {
-                return;
+                return $pendingDue;
             }
             if (isset($videos[$index])) {
                 $this->launch('video', $videos[$index]->jobId->toString(), $videos[$index]->sessionId->toString(), $stopRequested);
@@ -298,6 +356,8 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if ($videoDue && $waiting === 0 && $this->runsDownloads() && $now - $this->liveWorkWaitedAt >= $this->downloadQuietSeconds) {
             $this->admitDownloads($stopRequested);
         }
+
+        return $pendingDue;
     }
 
     private function mayTakeAudioSlot(AudioRenditionInput $input): bool
@@ -449,7 +509,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     private function launch(string $kind, string $key, ?string $session, Closure $stopRequested, bool $estimate = false): void
     {
         $childKey = $kind . ':' . $key;
-        if (isset($this->children[$childKey])) {
+        if (isset($this->children[$childKey]) || ($this->deferred[$childKey]['until'] ?? 0.0) > hrtime(true) / 1e9) {
             return;
         }
         $slot = $this->admissibleSlot($kind);
@@ -684,6 +744,8 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     private function reap(bool $requireSuccess): void
     {
         $failed = false;
+        $now = hrtime(true) / 1e9;
+        $this->deferred = array_filter($this->deferred, static fn (array $deferral): bool => $deferral['until'] + self::DEFERRAL_MEMORY_SECONDS > $now);
         foreach ($this->children as $key => $child) {
             $status = proc_get_status($child['process']);
             if ($status['running']) {
@@ -691,20 +753,25 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             }
             $exit = $status['exitcode'];
             $signalled = $status['signaled'];
+            $deferred = !$signalled && $exit === self::DEFERRED_EXIT;
+            if ($deferred) {
+                $times = $this->deferred[$key]['times'] ?? 0;
+                $this->deferred[$key] = ['until' => $now + (self::DEFERRAL_PAUSES[$times] ?? self::DEFERRAL_PAUSES[array_key_last(self::DEFERRAL_PAUSES)]), 'times' => $times + 1];
+            }
             if ($requireSuccess && ($signalled || $exit !== 0)) {
-                fwrite(STDERR, json_encode([
-                    'event' => 'worker_media_child_exit',
+                self::report([
+                    'event' => $deferred ? 'worker_media_child_deferred' : 'worker_media_child_exit',
                     'kind' => $child['kind'],
                     'exitCode' => $exit,
                     'signalled' => $signalled,
                     'signal' => $status['termsig'],
-                ], JSON_THROW_ON_ERROR) . "\n");
+                ]);
             }
             $this->closeChannel($key);
             proc_close($child['process']);
             unset($this->children[$key]);
             $this->recordStale = true;
-            $failed = $failed || $signalled || $exit !== 0;
+            $failed = $failed || $signalled || ($exit !== 0 && !$deferred);
         }
         if ($requireSuccess && $failed) {
             throw new \RuntimeException('Media child exited unexpectedly; deployment containment is required.');

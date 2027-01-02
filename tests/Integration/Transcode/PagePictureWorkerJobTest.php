@@ -19,6 +19,7 @@ use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use App\Transcode\Infrastructure\Storage\PreparedBookFiles;
+use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -45,6 +46,10 @@ final class PagePictureWorkerJobTest extends TestCase
     protected function setUp(): void
     {
         $this->prepareSchema();
+        foreach ([$this->first, $this->second] as $connection) {
+            // Both belong to this process, so one that waits for the other would wait for ever.
+            $connection->executeStatement("SET lock_timeout TO '10s'");
+        }
         $this->root = sys_get_temp_dir() . '/baander-page-job-' . bin2hex(random_bytes(8));
         mkdir($this->root . '/storage', 0700, true);
         $this->batches = new PagePictureBatches($this->first);
@@ -200,6 +205,109 @@ final class PagePictureWorkerJobTest extends TestCase
         self::assertFalse($this->files->holds($batch, 1));
     }
 
+    /** The worker then starts the job again; any other failure would end the whole worker pair. */
+    public function testAJobThatGetsNoAnswerBeforeItClaimedItsBatchAsksToBeStartedAgain(): void
+    {
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::document(['alpha'])), 1, 1, 1600);
+        $this->batches->admit($batch);
+        // Before the lock, which would hold up this process's own statements as well.
+        $this->deploy();
+        $this->second->beginTransaction();
+        $this->second->executeStatement('LOCK TABLE worker_deployment_leases IN ACCESS EXCLUSIVE MODE');
+        try {
+            [$exit, $errors] = $this->runJob($batch->key());
+        } finally {
+            $this->second->rollBack();
+        }
+        self::assertSame(MediaWorkerRunner::DEFERRED_EXIT, $exit, $errors);
+        self::assertStringContainsString('it is tried again', $errors);
+
+        [$exit, $errors] = $this->runJob($batch->key(), generation: 2);
+        self::assertSame(0, $exit, $errors);
+        self::assertTrue($this->files->holds($batch, 1));
+    }
+
+    /** As when the host stands still while the job starts. */
+    public function testAJobWaitsForADaemonThatStandsStillForSeconds(): void
+    {
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::document(['alpha'])), 1, 1, 1600);
+        $this->batches->admit($batch);
+        $this->deploy()->signal(SIGSTOP);
+        $began = hrtime(true);
+        $continued = false;
+        [$exit, $errors] = $this->runJob($batch->key(), function () use ($began, &$continued): void {
+            if (!$continued && hrtime(true) - $began > 4_000_000_000) {
+                $continued = true;
+                $this->native?->signal(SIGCONT);
+            }
+        });
+        self::assertSame(0, $exit, $errors);
+        self::assertTrue($this->files->holds($batch, 1));
+    }
+
+    /** Nothing was submitted yet, so nothing is left behind. */
+    public function testAJobWithoutAnAnswerFromTheDaemonAsksToBeStartedAgain(): void
+    {
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::document(['alpha'])), 1, 1, 1600);
+        $this->batches->admit($batch);
+        $this->deploy()->signal(SIGSTOP);
+        [$exit, $errors] = $this->runJob($batch->key());
+        $this->native?->signal(SIGCONT);
+        self::assertSame(MediaWorkerRunner::DEFERRED_EXIT, $exit, $errors);
+    }
+
+    /** The command was stopped and released, and another job can take the batch once its claim lapsed. */
+    public function testAJobWhoseDatabaseFallsSilentAfterTheClaimAsksToBeStartedAgain(): void
+    {
+        $batch = $this->slowBatch();
+        // Only this table: the job's authority and its kernel keep their answers.
+        [$exit, $errors] = $this->runJob($batch->key(), $this->onceClaimed(function (): void {
+            $this->second->beginTransaction();
+            $this->second->executeStatement('LOCK TABLE page_picture_batches IN ACCESS EXCLUSIVE MODE');
+        }), options: ' -c lock_timeout=500');
+        $this->second->rollBack();
+        self::assertSame(MediaWorkerRunner::DEFERRED_EXIT, $exit, $errors);
+        self::assertTrue($this->native?->client->handshake()['ready'] ?? false);
+    }
+
+    /** The daemon may still run the command, so only the end of the whole worker pair is safe. */
+    public function testAJobThatLeavesACommandBehindFailsForGood(): void
+    {
+        $batch = $this->slowBatch();
+        [$exit, $errors] = $this->runJob($batch->key(), $this->onceClaimed(function (): void {
+            usleep(300_000);
+            $this->native?->signal(SIGKILL);
+        }));
+        self::assertSame(1, $exit, $errors);
+        self::assertStringContainsString('reconciliation is required', $errors);
+    }
+
+    /** A batch whose first page is drawn at once and whose others take long. */
+    private function slowBatch(): PagePictureBatch
+    {
+        $texts = array_map(static fn (int $page): string => 'page ' . $page, range(1, 70));
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::slowBehindTheFirst($texts)), 70, 1, 1600);
+        $this->batches->admit($batch);
+
+        return $batch;
+    }
+
+    /**
+     * @param \Closure(): void $step
+     * @return \Closure(): void
+     */
+    private function onceClaimed(\Closure $step): \Closure
+    {
+        $done = false;
+
+        return function () use (&$done, $step): void {
+            if (!$done && $this->first->fetchOne("SELECT 1 FROM page_picture_batches WHERE state = 'running'") !== false) {
+                $done = true;
+                $step();
+            }
+        };
+    }
+
     /** What a request of the web server does while it waits. */
     private function mark(PagePictureRequest $request): void
     {
@@ -231,16 +339,14 @@ final class PagePictureWorkerJobTest extends TestCase
         return new PreparedBookFiles(self::createConfiguredStub(SystemSettingsPortInterface::class, ['get' => 1]), $this->root . '/storage');
     }
 
-    /**
-     * Runs bin/worker-media-job.php for the batch on the page slot of a remux deployment.
-     *
-     * @param (\Closure(): void)|null $watch called every few milliseconds while the job runs
-     *
-     * @return array{int, string} exit code and standard error with the diagnostics
-     */
-    private function runJob(string $key, ?\Closure $watch = null): array
+    private static function profile(): DeploymentProfile
     {
-        $profile = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1);
+        return new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1);
+    }
+
+    /** The active deployment that the jobs belong to, with its native daemon. */
+    private function deploy(): NativeExecutionFixture
+    {
         $this->first->executeStatement(
             "INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (?, ?, 'page-pictures.baander.app', ?)",
             [self::NAMESPACE, self::BOOT, str_repeat('f', 16)],
@@ -249,26 +355,41 @@ final class PagePictureWorkerJobTest extends TestCase
             "INSERT INTO worker_deployment_leases (namespace, owner_boot_id, epoch, state, expires_at) VALUES (?, ?, 1, 'active', clock_timestamp() + interval '1 hour')",
             [self::NAMESPACE, self::BOOT],
         );
-        $this->native = new NativeExecutionFixture(self::NAMESPACE, self::BOOT, 1, $profile);
+
+        return $this->native = new NativeExecutionFixture(self::NAMESPACE, self::BOOT, 1, self::profile());
+    }
+
+    /**
+     * Runs bin/worker-media-job.php for the batch on the page slot of a remux deployment.
+     *
+     * @param (\Closure(): void)|null $watch called every few milliseconds while the job runs
+     * @param int $generation the launch of the slot; its native client accepts each one once
+     * @param string $options libpq options for every connection of the job
+     *
+     * @return array{int, string} exit code and standard error with the diagnostics
+     */
+    private function runJob(string $key, ?\Closure $watch = null, int $generation = 1, string $options = ''): array
+    {
+        $native = $this->native ?? $this->deploy();
         $environment = [
             ...array_filter($_ENV, is_string(...)),
             ...getenv(),
             'APP_ENV' => 'test',
             'APP_DEBUG' => '0',
             'CONVERT_STORAGE_PATH' => $this->root . '/storage',
-            'BAANDER_DEPLOYMENT_PROFILE' => $profile->toJson(),
+            'BAANDER_DEPLOYMENT_PROFILE' => self::profile()->toJson(),
             'BAANDER_WORKER_NAMESPACE' => self::NAMESPACE,
             'BAANDER_WORKER_BOOT_ID' => self::BOOT,
             'BAANDER_WORKER_ID' => 'media',
             'BAANDER_WORKER_ROLES' => 'media',
             'BAANDER_WORKER_GENERATION' => '1',
             'BAANDER_WORKER_LEASE_EPOCH' => '1',
-            'BAANDER_NATIVE_SOCKET' => $this->native->socketPath(),
+            'BAANDER_NATIVE_SOCKET' => $native->socketPath(),
             'BAANDER_NATIVE_CLIENT_ID' => 'media-page-0',
-            'BAANDER_NATIVE_CLIENT_GENERATION' => '1',
+            'BAANDER_NATIVE_CLIENT_GENERATION' => (string) $generation,
             'DATABASE_CONTROL_URL' => (string) getenv('OUTBOX_TEST_DATABASE_URL'),
             // libpq applies these options to every connection of the job, its kernel's and its authority's.
-            'PGOPTIONS' => '-c search_path=' . $this->schema . ',public',
+            'PGOPTIONS' => '-c search_path=' . $this->schema . ',public' . $options,
         ];
         $log = $this->root . '/job.log';
         $process = proc_open(

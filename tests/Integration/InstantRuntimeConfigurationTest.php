@@ -11,6 +11,7 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerRecoveryScheduleStore
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerWorkerAuthority;
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
 use App\Shared\Infrastructure\Doctrine\Type\InstantType;
+use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
 use Doctrine\DBAL\Types\DateTimeImmutableType;
 use Doctrine\DBAL\Types\DateTimeTzImmutableType;
 use PHPUnit\Framework\TestCase;
@@ -72,6 +73,7 @@ final class InstantRuntimeConfigurationTest extends TestCase
             DoctrineSchedulerOccurrenceMaterializer::class => 'UTC',
             DoctrineSchedulerRecoveryScheduleStore::class => 'UTC',
             DoctrineSchedulerWorkerAuthority::class => 'UTC',
+            DoctrineMediaWorkerAuthority::class => 'UTC',
             DedicatedConnectionFactory::class => 'UTC',
         ], self::$probe['zones']);
     }
@@ -85,6 +87,7 @@ final class InstantRuntimeConfigurationTest extends TestCase
             DoctrineSchedulerOccurrenceMaterializer::class => 0,
             DoctrineSchedulerRecoveryScheduleStore::class => 0,
             DoctrineSchedulerWorkerAuthority::class => 0,
+            DoctrineMediaWorkerAuthority::class => 0,
             DedicatedConnectionFactory::class => 0,
             'requested named statements' => 0,
         ], self::$probe['statements']);

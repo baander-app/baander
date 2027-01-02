@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
 use App\Shared\Infrastructure\Worker\DeploymentJournalLimits;
 use App\Shared\Infrastructure\Worker\DeploymentTimeBudget;
-use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
 use App\Shared\Infrastructure\Worker\LeaseAuthority;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -23,8 +22,13 @@ final class DeploymentJournalLimitsTest extends TestCase
 
     public function testALeaseHelperAnswersBeforeItIsStopped(): void
     {
-        self::assertLessThan(LeaseAgentProcess::TIMEOUT_SECONDS, (new DeploymentJournalLimits())->statementMs / 1000);
-        self::assertLessThan(LeaseAgentProcess::ACQUISITION_TIMEOUT_SECONDS, DeploymentJournalLimits::ACQUISITION_SECONDS);
+        foreach ([0.01, 0.5, LeaseAuthority::FIRST_ATTEMPT_SECONDS, 8.0, 20.0] as $seconds) {
+            $limits = DeploymentJournalLimits::check($seconds);
+            self::assertLessThan(max(0.02, $seconds), $limits->transactionMs / 1000);
+            self::assertLessThanOrEqual($limits->transactionMs, $limits->statementMs);
+        }
+        self::assertGreaterThan(DeploymentJournalLimits::check(2)->statementMs, DeploymentJournalLimits::check(8)->statementMs);
+        self::assertLessThan(LeaseAuthority::ACQUISITION_SECONDS, DeploymentJournalLimits::ACQUISITION_SECONDS);
     }
 
     /** @return iterable<string,array{int,int,int,int}> */

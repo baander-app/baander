@@ -27,8 +27,13 @@ unfinished state, then sends TERM to the control unit's PID 1. Both units must
 stop within 50 seconds of TERM, before Redis is restored. This checks explicit
 shutdown during blocked transport I/O; Redis observation loss alone does not
 revoke PostgreSQL lease authority. The Redis server identity must survive the
-pause. With PostgreSQL paused, the fixture sends no stop signal: failed lease
-renewal must drain both units automatically within 50 seconds of the fault.
+pause.
+
+The PostgreSQL phase pauses the database twice and sends no stop signal. After 12
+seconds of the first pause both units must still run on the same lease, and neither may
+have begun to drain. The second pause lasts until the pair is gone. A unit keeps its
+authority for what the lease that it confirmed last has left, up to 30 seconds, and then
+drains, so both units must stop within 80 seconds of the fault.
 Neither phase permits a restart or OOM kill as its shutdown evidence.
 
 After restoration, the predecessor's exact boot and epoch still reserve ownership.

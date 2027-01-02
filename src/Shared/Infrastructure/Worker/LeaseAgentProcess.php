@@ -11,13 +11,6 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class LeaseAgentProcess
 {
-    /** Each helper is a fresh PHP process and database connection; a stalled host slows both. */
-    public const float TIMEOUT_SECONDS = 2.0;
-    /**
-     * A boot acquires its lease once, and an acquisition without an answer is never repeated. It
-     * may take half of the lease's term, which leaves the other half for the first renewal.
-     */
-    public const float ACQUISITION_TIMEOUT_SECONDS = LeaseAuthority::CONTROL_TTL_SECONDS / 2;
     /** Outcomes the helper could not confirm, unlike a denial the database returned. */
     public const array UNCONFIRMED_CATEGORIES = ['timeout', 'process_failed', 'database_error'];
     /** A denial for a boot whose retirement the operator requested. */
@@ -30,11 +23,11 @@ final class LeaseAgentProcess
     private WorkerChildProcess $child;
     private ?string $failure = null;
     private bool $complete = false;
-    /** @var array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int}}|null */
+    /** @var array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int, remainingSeconds?: float}}|null */
     private ?array $result = null;
     private float $lastTime;
 
-    /** @param array{action: string, sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int} $request */
+    /** @param array{action: string, sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int, timeoutSeconds: float} $request */
     private function __construct(private readonly array $request, private readonly float $deadline, float $now)
     {
         $this->lastTime = $now;
@@ -44,13 +37,13 @@ final class LeaseAgentProcess
      * The directory and complete environment are trusted operator configuration.
      * Credentials belong only in DATABASE_CONTROL_URL, never the request or argv.
      * @param array<string, mixed> $request
-     * @param float|null $timeoutSeconds null for the action's own limit
+     * @param float|null $timeoutSeconds null for the limit that the request names
      * @param array<string, string>|null $environment Null inherits the process environment; no .env loading
      */
     public static function start(array $request, string $projectDirectory, float $now, ?float $timeoutSeconds = null, ?array $environment = null): self
     {
         $request = self::validateRequest($request);
-        $timeoutSeconds ??= $request['action'] === 'acquire' ? self::ACQUISITION_TIMEOUT_SECONDS : self::TIMEOUT_SECONDS;
+        $timeoutSeconds ??= $request['timeoutSeconds'];
         if (!is_finite($now) || $now < 0 || !is_finite($timeoutSeconds) || $timeoutSeconds <= 0 || $timeoutSeconds > 60) {
             throw new \InvalidArgumentException('Lease helper requires a monotonic start and a positive timeout of at most 60 seconds.');
         }
@@ -82,18 +75,20 @@ final class LeaseAgentProcess
 
     /**
      * @param array<string, mixed> $request
-     * @return array{action: string, sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int}
+     * @return array{action: string, sequence: int, namespace: string, bootId: string, epoch: ?int, ttlSeconds: int, timeoutSeconds: float}
      */
     public static function validateRequest(array $request): array
     {
-        if (count($request) !== 6 || !isset($request['action'], $request['sequence'], $request['namespace'], $request['bootId'], $request['ttlSeconds']) || !array_key_exists('epoch', $request)
+        $timeout = $request['timeoutSeconds'] ?? null;
+        if (count($request) !== 7 || !isset($request['action'], $request['sequence'], $request['namespace'], $request['bootId'], $request['ttlSeconds']) || !array_key_exists('epoch', $request)
             || !in_array($request['action'], ['acquire', 'renew', 'observe'], true) || !is_int($request['sequence']) || $request['sequence'] < 1
+            || (!is_float($timeout) && !is_int($timeout)) || !is_finite((float) $timeout) || $timeout <= 0 || $timeout > 60
             || !is_string($request['namespace']) || !is_string($request['bootId']) || !is_int($request['ttlSeconds']) || $request['ttlSeconds'] < 1 || $request['ttlSeconds'] > 3600
             || ($request['action'] === 'acquire' ? $request['epoch'] !== null : ($request['action'] === 'renew' || $request['epoch'] !== null) && (!is_int($request['epoch']) || $request['epoch'] < 1))) {
             throw new \InvalidArgumentException('Invalid lease helper request.');
         }
         DeploymentLease::validateIdentity($request['namespace'], $request['bootId']);
-        return ['action' => $request['action'], 'sequence' => $request['sequence'], 'namespace' => $request['namespace'], 'bootId' => $request['bootId'], 'epoch' => $request['epoch'], 'ttlSeconds' => $request['ttlSeconds']];
+        return ['action' => $request['action'], 'sequence' => $request['sequence'], 'namespace' => $request['namespace'], 'bootId' => $request['bootId'], 'epoch' => $request['epoch'], 'ttlSeconds' => $request['ttlSeconds'], 'timeoutSeconds' => (float) $timeout];
     }
 
     /**
@@ -144,7 +139,7 @@ final class LeaseAgentProcess
         }
     }
 
-    /** @return array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int}}|null */
+    /** @return array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int, remainingSeconds?: float}}|null */
     public function takeResult(): ?array
     {
         $result = $this->result;
@@ -163,7 +158,7 @@ final class LeaseAgentProcess
         return false;
     }
 
-    /** @return array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int}} */
+    /** @return array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int, remainingSeconds?: float}} */
     private function readResult(): array
     {
         // Child descriptors share offsets. Open a separate read descriptor rather
@@ -194,12 +189,15 @@ final class LeaseAgentProcess
                     ? $this->failureResult($reply['category']) : $this->failureResult('invalid_response');
             }
             $lease = $reply['lease'];
-            if (!is_array($lease) || count($lease) !== 3 || ($lease['namespace'] ?? null) !== $this->request['namespace'] || ($lease['bootId'] ?? null) !== $this->request['bootId']
+            $observed = $this->request['action'] === 'observe';
+            $remaining = is_array($lease) ? $lease['remainingSeconds'] ?? null : null;
+            if (!is_array($lease) || count($lease) !== ($observed ? 4 : 3) || ($observed && ((!is_float($remaining) && !is_int($remaining)) || $remaining <= 0)) || ($lease['namespace'] ?? null) !== $this->request['namespace'] || ($lease['bootId'] ?? null) !== $this->request['bootId']
                 || !isset($lease['epoch']) || !is_int($lease['epoch']) || $lease['epoch'] < 1 || $reply['category'] !== match ($this->request['action']) { 'acquire' => 'acquired', 'observe' => 'observed', default => 'renewed' }
                 || ($this->request['epoch'] !== null && $lease['epoch'] !== $this->request['epoch'])) {
                 return $this->failureResult('invalid_response');
             }
-            return ['action' => $reply['action'], 'sequence' => $reply['sequence'], 'success' => true, 'category' => $reply['category'], 'lease' => ['namespace' => $lease['namespace'], 'bootId' => $lease['bootId'], 'epoch' => $lease['epoch']]];
+            return ['action' => $reply['action'], 'sequence' => $reply['sequence'], 'success' => true, 'category' => $reply['category'], 'lease' => ['namespace' => $lease['namespace'], 'bootId' => $lease['bootId'], 'epoch' => $lease['epoch'],
+                ...($observed ? ['remainingSeconds' => (float) $remaining] : [])]];
         } catch (\JsonException) {
             return $this->failureResult('invalid_response');
         }

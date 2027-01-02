@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
 use App\Shared\Infrastructure\Worker\DeploymentLease;
-use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
 use App\Shared\Infrastructure\Worker\LeaseAuthority;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 final class LeaseAuthorityTest extends TestCase
 {
@@ -36,7 +37,7 @@ final class LeaseAuthorityTest extends TestCase
         self::assertFalse($authority->isRevoked(0));
         self::assertNull($authority->lease(0));
         $request = $authority->request(1);
-        self::assertSame(['action' => 'acquire', 'sequence' => 1, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => null, 'ttlSeconds' => 10], $request);
+        self::assertSame(['action' => 'acquire', 'sequence' => 1, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => null, 'ttlSeconds' => 10, 'timeoutSeconds' => 5], $request);
         self::assertNull($authority->request(2));
         self::assertFalse($authority->hasAuthority(2));
         self::assertFalse($authority->isRevoked(2));
@@ -65,7 +66,7 @@ final class LeaseAuthorityTest extends TestCase
         $grant = $this->grant();
         self::assertTrue($authority->accept(1, $grant, 1));
         self::assertNull($authority->request(7.899));
-        self::assertSame(['action' => 'renew', 'sequence' => 2, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => 7, 'ttlSeconds' => 10], $authority->request(7.9));
+        self::assertSame(['action' => 'renew', 'sequence' => 2, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => 7, 'ttlSeconds' => 10, 'timeoutSeconds' => 2.0], $authority->request(7.9));
         self::assertTrue($authority->hasAuthority(9));
         self::assertTrue($authority->accept(2, $grant, 9));
         self::assertTrue($authority->hasAuthority(17.799));
@@ -145,7 +146,7 @@ final class LeaseAuthorityTest extends TestCase
         self::assertNull($authority->request(9.499));
         self::assertSame(
             ['action' => 'renew', 'sequence' => 3, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => 7, 'ttlSeconds' => 10],
-            $authority->request(9.5),
+            array_slice($authority->request(9.5) ?? [], 0, 6),
         );
         self::assertTrue($authority->accept(3, $this->grant(), 9.6));
         self::assertTrue($authority->hasAuthority(19.399));
@@ -193,10 +194,10 @@ final class LeaseAuthorityTest extends TestCase
     {
         $authority = LeaseAuthority::control(self::NAMESPACE, self::BOOT);
         $authority->request(0);
-        $end = LeaseAgentProcess::ACQUISITION_TIMEOUT_SECONDS;
+        $end = LeaseAuthority::ACQUISITION_SECONDS;
         self::assertTrue($authority->accept(1, $this->grant(), $end));
         self::assertSame('renew', $authority->request($end)['action'] ?? null);
-        $attempt = LeaseAgentProcess::TIMEOUT_SECONDS + LeaseAuthority::RETRY_GAP_SECONDS;
+        $attempt = LeaseAuthority::FIRST_ATTEMPT_SECONDS + LeaseAuthority::RETRY_GAP_SECONDS;
         self::assertTrue($authority->hasAuthority($end + 5 * $attempt));
     }
 
@@ -211,31 +212,115 @@ final class LeaseAuthorityTest extends TestCase
         self::assertTrue($authority->hasAuthority(17.7));
     }
 
-    public function testUnconfirmedObservationKeepsObserverAuthority(): void
+    /** Execution observes often and lives for what the lease has, not for what one observation would ask of it. */
+    public function testAnObserverKeepsItsAuthorityForAsLongAsTheObservedLeaseLasts(): void
     {
         $authority = LeaseAuthority::observer(self::NAMESPACE, self::BOOT);
-        self::assertSame('observe', $authority->request(0)['action'] ?? null);
-        self::assertTrue($authority->accept(1, $this->grant(), 0.5));
+        $authority->request(0);
+        self::assertTrue($authority->accept(1, $this->grant(), 0.5, 25.0));
+        self::assertNull($authority->request(1.9));
         self::assertSame('observe', $authority->request(2)['action'] ?? null);
-        self::assertTrue($authority->abandon(2, 3.9));
-        self::assertNull($authority->request(3.9));
-        self::assertSame(3, $authority->request(4.4)['sequence'] ?? null);
-        self::assertTrue($authority->hasAuthority(7.899));
-        self::assertFalse($authority->hasAuthority(7.9));
+        // No answer from any service on the host for 22 seconds: each try gets twice the time of the one before it.
+        $timeouts = [];
+        $now = 2.0;
+        for ($sequence = 2; $now < 24; ++$sequence) {
+            $now += 2.0 ** ($sequence - 1);
+            self::assertSame($now < 24.9, $authority->abandon($sequence, $now));
+            $now += LeaseAuthority::RETRY_GAP_SECONDS;
+            $timeouts[] = $authority->request($now)['timeoutSeconds'] ?? null;
+        }
+        self::assertSame([4.0, 8.0, 24.9 - 17.5, null], $timeouts);
+        self::assertTrue($authority->isRevoked($now));
+    }
+
+    /** As after somebody set the database's clock back. Control never gets more than its TTL. */
+    public function testAnObservedLeaseCountsForNoLongerThanItWasGranted(): void
+    {
+        $authority = LeaseAuthority::observer(self::NAMESPACE, self::BOOT);
+        $authority->request(0);
+        self::assertTrue($authority->accept(1, $this->grant(), 0.5, 3600.0));
+        $authority->request(2);
+        $authority->abandon(2, 29.8);
+        self::assertTrue($authority->hasAuthority(29.8));
+        self::assertTrue($authority->isRevoked(29.9));
+    }
+
+    public function testAnAnswerAfterALongPauseGoesOnFromThere(): void
+    {
+        $authority = LeaseAuthority::observer(self::NAMESPACE, self::BOOT);
+        $authority->request(0);
+        $authority->accept(1, $this->grant(), 0.5, 22.0);
+        $authority->request(2);
+        self::assertTrue($authority->abandon(2, 20));
+        self::assertTrue($authority->hasAuthority(20.5));
+        self::assertSame(3, $authority->request(20.5)['sequence'] ?? null);
+        self::assertTrue($authority->accept(3, $this->grant(), 21, 28.0));
+        self::assertTrue($authority->hasAuthority(48.3));
+        self::assertFalse($authority->hasAuthority(48.4));
+    }
+
+    public function testAnObservedLeaseThatIsAboutToEndIsLookedAtAgainInTime(): void
+    {
+        $authority = LeaseAuthority::observer(self::NAMESPACE, self::BOOT);
+        $authority->request(0);
+        $authority->accept(1, $this->grant(), 0.1, 1.1);
+        self::assertNull($authority->request(0.49));
+        self::assertSame(0.5, $authority->request(0.5)['timeoutSeconds'] ?? null);
+        self::assertTrue($authority->hasAuthority(0.99));
+        self::assertFalse($authority->hasAuthority(1.0));
     }
 
     /**
-     * Execution's observation margin is as long as the peer heartbeat bound and fits two timed-out
-     * attempts with their retry gaps; control can retry its renewal for that long before
-     * execution's observations are denied.
+     * The database's clock runs for itself here. Whatever the requests take, and whichever of them
+     * get no answer although they renewed the lease, neither unit believes in a lease that has ended.
      */
-    public function testLeaseWindowsCoverTheHeartbeatStallBound(): void
+    public function testLocalAuthorityNeverOutlivesTheLeaseOnTheClockOfTheDatabase(): void
     {
-        $stall = WorkerPeerHandshake::STALE_AFTER_SECONDS;
-        $attempt = LeaseAgentProcess::TIMEOUT_SECONDS + LeaseAuthority::RETRY_GAP_SECONDS;
-        self::assertGreaterThanOrEqual($stall, LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS);
-        self::assertGreaterThanOrEqual(2 * $attempt, LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS);
-        self::assertGreaterThanOrEqual($stall, LeaseAuthority::CONTROL_RENEW_AHEAD_SECONDS - LeaseAuthority::OBSERVER_TTL_SECONDS);
+        $random = new Randomizer(new Mt19937(20270102));
+        $outlived = $ended = 0;
+        for ($run = 0; $run < 300; ++$run) {
+            $offset = $random->getFloat(-1e5, 1e5);
+            $expires = 30.0 + $offset;
+            $authority = LeaseAuthority::control(self::NAMESPACE, self::BOOT);
+            $observer = LeaseAuthority::observer(self::NAMESPACE, self::BOOT);
+            $authority->request(0);
+            $authority->accept(1, $this->grant(), 0.0);
+            /** @var array<string,array{at: float, read: float, answered: bool, sequence: int}|null> $requests */
+            $requests = ['control' => null, 'observer' => null];
+            for ($now = 0.0; $now < 90; $now += 0.05) {
+                $paused = $now > 30;
+                foreach (['control' => $authority, 'observer' => $observer] as $name => $unit) {
+                    $open = $requests[$name];
+                    if ($open !== null && $now >= $open['at']) {
+                        $requests[$name] = null;
+                        $open['answered'] ? $unit->accept($open['sequence'], $this->grant(), $now, $name === 'observer' ? $open['read'] : null) : $unit->abandon($open['sequence'], $now);
+                    }
+                    $request = $requests[$name] === null ? $unit->request($now) : null;
+                    if ($request !== null) {
+                        $reaches = $now + $random->getFloat(0, $request['timeoutSeconds']);
+                        $served = !$paused || $random->getFloat(0, 1) < 0.1;
+                        $remaining = $expires - ($reaches + $offset);
+                        if ($served && $name === 'control' && $remaining > 0) {
+                            $expires = $reaches + $offset + LeaseAuthority::CONTROL_TTL_SECONDS;
+                        }
+                        $requests[$name] = ['at' => max($reaches, $now + $random->getFloat(0, $request['timeoutSeconds'])), 'read' => $remaining,
+                            'answered' => $served && $remaining > 0 && $random->getFloat(0, 1) < 0.9, 'sequence' => $request['sequence']];
+                    }
+                    $outlived += $unit->hasAuthority($now) && $now + $offset >= $expires ? 1 : 0;
+                }
+            }
+            $ended += $authority->hasAuthority(90) ? 0 : 1;
+        }
+        self::assertSame(0, $outlived);
+        self::assertGreaterThan(100, $ended, 'The runs have to come near the end of a lease.');
+    }
+
+    /** A peer whose heartbeat stood still for as long as control may take to renew its lease is not given up before. */
+    public function testThePeerIsNotGivenUpBeforeTheLeaseIs(): void
+    {
+        self::assertGreaterThanOrEqual(LeaseAuthority::CONTROL_RENEW_AHEAD_SECONDS, WorkerPeerHandshake::LOST_AFTER_SECONDS);
+        $attempts = LeaseAuthority::FIRST_ATTEMPT_SECONDS * (1 + 2 + 4) + 3 * LeaseAuthority::RETRY_GAP_SECONDS;
+        self::assertGreaterThan($attempts, LeaseAuthority::CONTROL_RENEW_AHEAD_SECONDS);
     }
 
     public function testRenewedGrantCannotChangeEpoch(): void

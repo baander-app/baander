@@ -22,7 +22,7 @@ final class MediaLoad
         'software' => 'tests/Fixtures/Worker/deployment-profile-load-software.json',
         'hardware' => 'tests/Fixtures/Worker/deployment-profile-load-hardware.json',
     ];
-    /** The supervisor rejects a lease helper reply it first observes at or after this many seconds. */
+    /** The limit of a lease check's first try. A later one may take longer, but a load within capacity needs none. */
     public const float LEASE_DEADLINE_SECONDS = 2.0;
     /** A media child's native request fails once the daemon has not answered within this many seconds. */
     public const float NATIVE_RPC_DEADLINE_SECONDS = 1.0;

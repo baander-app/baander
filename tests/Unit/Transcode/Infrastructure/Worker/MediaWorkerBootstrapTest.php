@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
+use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -223,9 +224,12 @@ PHP);
         self::assertIsResource($process);
         $diagnostic = stream_get_contents($pipes[3]);
         fclose($pipes[3]);
-        self::assertSame(1, proc_close($process));
+        $exit = proc_close($process);
+        $report = json_decode($diagnostic, true, flags: JSON_THROW_ON_ERROR);
+        // A daemon that does not answer has started nothing for the job, so the job can run again.
+        self::assertSame($report['exceptionClass'] === NativeExecutionException::class ? MediaWorkerRunner::DEFERRED_EXIT : 1, $exit);
 
-        return json_decode($diagnostic, true, flags: JSON_THROW_ON_ERROR);
+        return $report;
     }
 
     /** @return iterable<string, array{string, string, bool}> */

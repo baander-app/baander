@@ -44,9 +44,11 @@ try {
         throw new RuntimeException('Unsupported database.');
     }
     $connection = DedicatedConnectionFactory::fromParams($params);
-    $repository = new DoctrineDeploymentLease($connection, $request['action'] === 'acquire' ? DeploymentJournalLimits::acquisition() : new DeploymentJournalLimits());
+    $repository = new DoctrineDeploymentLease($connection, $request['action'] === 'acquire' ? DeploymentJournalLimits::acquisition() : DeploymentJournalLimits::check($request['timeoutSeconds']));
+    $observed = null;
     if ($request['action'] === 'observe') {
-        $lease = $repository->observe($request['namespace'], $request['bootId'], $request['ttlSeconds']);
+        $observed = $repository->observe($request['namespace'], $request['bootId']);
+        $lease = $observed?->lease;
         $success = $lease !== null && ($request['epoch'] === null || $lease->epoch === $request['epoch']);
     } else {
         $lease = $request['action'] === 'acquire'
@@ -68,7 +70,8 @@ try {
         $retiring() => LeaseAgentProcess::RETIRING,
         default => 'denied',
     };
-    $result['lease'] = $success ? ['namespace' => $lease->namespace, 'bootId' => $lease->bootId, 'epoch' => $lease->epoch] : null;
+    $result['lease'] = $success ? ['namespace' => $lease->namespace, 'bootId' => $lease->bootId, 'epoch' => $lease->epoch,
+        ...($observed === null ? [] : ['remainingSeconds' => $observed->remainingSeconds])] : null;
 } catch (Throwable) {
     // Includes possibly committed-but-unacknowledged operations: never grant admission.
     $result['category'] = 'database_error';
