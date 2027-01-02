@@ -71,6 +71,8 @@ FocusScope {
     property Item stripPlace: null
     /** The buttons for the bookmarks at the corners of two pages. */
     property alias ribbonButtons: ribbonArea.data
+    /** Where these pages take a bookmark, each with its `page` and the place `x`, `y` of its upper outer corner below the upper bar. */
+    property var corners: []
     property real bottomHeight: topBar.height
     /** Between a button that turns the page and the edge. */
     property int turnMargin: 16
@@ -115,6 +117,8 @@ FocusScope {
     readonly property bool oneRow: pages.width >= DesktopTheme.scaled(720)
     /** The side whose button for the turn shows, because the mouse is near it: `left`, `right` or empty. */
     property string near: ""
+    /** The page whose corner the mouse is near, or null. The outline for its bookmark shows then. */
+    property var nearCorner: null
     /** The control below the mouse, or null. One that goes away under a mouse that stands still is not visible any more. */
     property Item belowMouse: null
     readonly property bool usesControl: controls.activeFocus || root.viewPanel !== null && root.viewPanel.panel.visible
@@ -326,10 +330,11 @@ FocusScope {
 
     /** The mouse is at this place of the pages. The client core tells a hand that rests from one that wants the controls. */
     function passMouse(at) {
-        let told = { wakes: true, near: "" };
-        actions.call("reader.pointer", { x: at.x, y: at.y, width: controls.width, height: controls.height, time: Date.now() },
+        let told = { wakes: true, near: "", corner: null };
+        actions.call("reader.pointer", { x: at.x, y: at.y, width: controls.width, height: controls.height, corners: root.corners, time: Date.now() },
                      answer => { told = answer.value || told; });
         root.near = told.near;
+        root.nearCorner = told.corner;
         const control = controls.childAt(at.x, at.y);
         root.pointAt(control === ribbonArea ? ribbonArea.childAt(at.x, at.y) : control);
         if (told.wakes) root.wake();
@@ -344,6 +349,7 @@ FocusScope {
     function loseMouse() {
         actions.call("reader.pointerLeft", {});
         root.near = "";
+        root.nearCorner = null;
         root.pointAt(null);
     }
 
@@ -354,6 +360,7 @@ FocusScope {
     function passFinger(at) {
         hover.seen = at;
         root.near = "";
+        root.nearCorner = null;
         root.belowMouse = null;
         if (!root.resting) root.wake();
     }

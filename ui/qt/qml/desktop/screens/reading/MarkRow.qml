@@ -4,8 +4,9 @@ import Baander.Desktop.Components
 
 /**
  * A bookmark or a highlight in a list: its place, the first two lines of the passage and of the note, with the issue or the
- * book and its cover where the list has the marks of several. A bookmark without a note shows its page, and a highlight has its
- * colour beside the place. A click, Return, Enter or Space opens the place; right-click and the More button open its menu.
+ * book and its cover where the list has the marks of several. A bookmark without a note shows its page, in a book the words
+ * that stand there, and a highlight has its colour beside the place. A click, Return, Enter or Space opens the place;
+ * right-click and the More button open its menu.
  */
 FocusScope {
     id: root
@@ -151,7 +152,7 @@ FocusScope {
             id: note
             width: parent.width
             visible: text.length > 0
-            text: root.mark.note || ""
+            text: root.mark.note || root.mark.words || ""
             typeRole: DesktopTheme.text.bodySm
             color: words.stateFill ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
             fit: "wrap"

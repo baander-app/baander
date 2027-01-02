@@ -37,6 +37,19 @@ TEST_CASE("near the upper and the lower edge any movement does, but not a pointe
     CHECK(way.move({.x = 601, .y = 790}, kArea, milliseconds(300)));
 }
 
+TEST_CASE("a pointer is near a corner within 96 points of it, and near the nearer one of two")
+{
+    const std::vector<PageCorner> corners{{.page = 22, .at = {.x = 100, .y = 48}}, {.page = 23, .at = {.x = 1100, .y = 48}}};
+    CHECK(cornerNear({.x = 1100, .y = 138}, corners) == 23);
+    CHECK_FALSE(cornerNear({.x = 1100, .y = 158}, corners));
+    CHECK(cornerNear({.x = 1010, .y = 48}, corners) == 23);
+    CHECK_FALSE(cornerNear({.x = 1020, .y = 128}, corners));
+    CHECK(cornerNear({.x = 180, .y = 90}, corners) == 22);
+    CHECK_FALSE(cornerNear({.x = 600, .y = 48}, corners));
+    CHECK_FALSE(cornerNear({.x = 600, .y = 48}, {}));
+    CHECK(cornerNear({.x = 70, .y = 0}, {{.page = 1, .at = {}}, {.page = 2, .at = {.x = 100, .y = 0}}}) == 2);
+}
+
 TEST_CASE("the button for the turn belongs to the outer eighth of its side")
 {
     CHECK(sideNear({.x = 149, .y = 400}, kArea) == PageSide::Left);

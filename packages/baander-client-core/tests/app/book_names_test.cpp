@@ -162,6 +162,40 @@ TEST_CASE_FIXTURE(Fixture, "a mark in the list of all is changed and removed by 
     CHECK(all->value()["rows"].empty());
 }
 
+TEST_CASE_FIXTURE(Fixture, "a bookmark without a note is known by the words that stand there, in both lists")
+{
+    const auto bookmark = [](const char *id, const char *words, const char *note) {
+        return R"({"publicId": ")" + std::string(id) + R"(", "kind": "bookmark", "section": 3, "start": )" + id + R"(, "end": null, "text": null, "color": null,
+            "words": )" + words + R"(, "note": )" + note + R"(, "chapter": "Anden aften", "progress": 0.3425})";
+    };
+    const std::string marks = bookmark("10", R"("Bådene lå tæt…")", "null") + ", " + bookmark("20", R"("Ingen så det…")", R"("Spørg Ove")") + ", " + bookmark("30", "null", "null");
+    const auto check = [](const Json &rows) {
+        CHECK(rows.at(0)["words"] == Json("Bådene lå tæt…"));
+        CHECK(rows.at(0)["label"].string().ends_with("Anden aften, 34\u00a0%, Bådene lå tæt…"));
+        // The note says it better.
+        CHECK(rows.at(1)["words"] == Json(""));
+        CHECK(rows.at(1)["label"].string().ends_with("Anden aften, 34\u00a0%, Spørg Ove"));
+        CHECK(rows.at(2)["words"] == Json(""));
+        CHECK(rows.at(2)["label"].string().ends_with("Anden aften, 34\u00a0%"));
+    };
+    const auto shown = watch("books.marks", R"({"bookId": "fyr"})");
+    answer(kMarks, list(marks.c_str()));
+    check(shown->value()["rows"]);
+
+    const auto all = watch("books.allMarks", "{}");
+    std::string listed;
+    for (const Json &mark : json("[" + marks + "]").items()) {
+        listed += (listed.empty() ? "" : ", ") + Json(mark).set("book", json(R"({"publicId": "fyr", "title": "Fyrmesteren", "language": "da"})")).dump();
+    }
+    answer("GET /api/user/book-marks?limit=50&page=1", list(listed.c_str()));
+    check(all->value()["rows"]);
+    CHECK(all->row(0)["language"] == Json("da"));
+
+    // Without its note the words are back, before the server has answered.
+    call("books.changeMark", R"({"bookId": "fyr", "key": "20", "note": ""})");
+    CHECK(shown->value()["rows"].at(1)["words"] == Json("Ingen så det…"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "a note is saved for a bookmark and a highlight alike")
 {
     const auto shown = watch("books.marks", R"({"bookId": "fyr"})");

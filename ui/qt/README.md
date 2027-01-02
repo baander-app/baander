@@ -1746,11 +1746,14 @@ the panel, and stay there when a turn takes the `page` out.
 `IssueDownloads` does, so that Undo in a notice still works after the reader has closed. `DesktopShell` holds the dialog
 for a note (`PageNote`), which has the passage above its field and darkens nothing behind it. Ctrl+Enter saves it, and
 what was typed and not saved is there again the next time, says so, and can be discarded. While two pages stand side by side,
-a `RibbonButton` at the corner of each sets or removes its bookmark, as long as the bars show. A bookmark with a note has lines
-of writing on its ribbon (`noted` of `BookmarkSign`). Its button opens the note and removes nothing, also on a page that
-stands alone, and the dialog has "Remove the bookmark" at the other end of its buttons (`asideText` of `CorrectionDialog`).
+a `RibbonButton` at the corner of each sets or removes its bookmark, as long as the bars show. Its outline is there for the
+focus and for a mouse near that corner: the reader gives `reader.pointer` the `corners` of its pages and hears which one is
+near. By touch the corner takes a tap without an outline. A bookmark with a note has lines of writing on its ribbon (`noted`
+of `BookmarkSign`). Its button opens the note and removes nothing, also on a page that stands alone, and the dialog has
+"Remove the bookmark" at the other end of its buttons (`asideText` of `CorrectionDialog`).
 A new bookmark has no notice: `NoteOffer` stands beside its ribbon for eight seconds. The page `ReadingMarksPage` below
-`/reading/bookmarks` lists the bookmarks of all issues, where the page of one without a note takes the place of the cover.
+`/reading/bookmarks` lists the bookmarks of all issues, where the page of one without a note takes the place of the cover. In a
+book such a bookmark has the first words that stand there (`words`).
 `DesktopImageProvider` loads that picture, and asks again when the server has yet to draw it.
 
 The next issue opens in the same `IssueReaderPage`, which stays loaded because its `takesParams` is true. Full screen

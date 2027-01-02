@@ -326,9 +326,9 @@ that `MMMM`, `LLLL` and `MMM` stand for, January first. What is missing is Engli
 
 | Row | Members |
 |---|---|
-| An issue | `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known. An issue of the `kind` `comic` has its number with the year as `name` and its story as `caption`, and without a number the story, the date or the title as `name`; `issueLine`, the name unless it is the title; `designationLine`, that line and the caption; `storyLine`, for a place that has one line: the line of a magazine, and that of a comic with its story; `fullName` with title and name; `progressText`, `factsLine`, `openText` for everything that opens it, `Read`, `Continue` or `Read again`, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read`. An issue with a `fileType` has a `fileName` for its original file |
+| An issue | `language`, that of its title and its words, a code such as `da`, or an empty text where nobody knows it; `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known. An issue of the `kind` `comic` has its number with the year as `name` and its story as `caption`, and without a number the story, the date or the title as `name`; `issueLine`, the name unless it is the title; `designationLine`, that line and the caption; `storyLine`, for a place that has one line: the line of a magazine, and that of a comic with its story; `fullName` with title and name; `progressText`, `factsLine`, `openText` for everything that opens it, `Read`, `Continue` or `Read again`, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read`. An issue with a `fileType` has a `fileName` for its original file |
 | An issue for administrators | `copiesTitle`, and in each of its `copies` `factsText` and `separable` |
-| A title | `kind`, `magazine` or `comic`, that of its issues; `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text; `favorite`; and `readAll`, null when all issues are read, otherwise the words of the choice that marks them: `label`, and `title`, `message` and `confirm` of the question that comes first. `message` says how many places are lost, or is empty |
+| A title | `language`, as of an issue; `kind`, `magazine` or `comic`, that of its issues; `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text; `favorite`; and `readAll`, null when all issues are read, otherwise the words of the choice that marks them: `label`, and `title`, `message` and `confirm` of the question that comes first. `message` says how many places are lost, or is empty |
 
 `reading.reader` reads the issue when the watch begins, and reports the page where the member stands one second after
 the last turn, at the end of the watch and when its screen is hidden. A page that the server has not taken is sent
@@ -544,7 +544,7 @@ The rows of `reading.marks` and `reading.allMarks` have:
 | `openPage` | the page for `reading.goTo`. A shorter file can leave a mark past the end, which opens the last page |
 | `shown` | in `reading.marks`, whether the reader shows that page |
 | `showsPage`, `aspect`, `picture`, `failed` | in `reading.marks`, whether the row has the small picture of its page, as a bookmark without a note does, which nothing else tells from the others; and the other three for it, as in `reading.overview` |
-| `issueName`, `coverUrl`, `issue` | in `reading.allMarks`, whose `label` begins with the name of the issue |
+| `issueName`, `coverUrl`, `issue`, `language` | in `reading.allMarks`, whose `label` begins with the name of the issue |
 | `pictureUrl` | in `reading.allMarks`, the address of the picture beside the row: that of its page for a bookmark without a note, otherwise the cover. The server can answer 503 for a page that it has yet to draw, with the time after which to ask again |
 
 `reading.marksSight` says which rows an app shows of `reading.marks`. The core loads the pictures of those and of four more on
@@ -586,7 +586,7 @@ The reads of books add these members:
 
 | Row | Members |
 |---|---|
-| A book | `authorsText`; `fullName` with title and authors; `numberText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Havnen, book 2.5` for the page of its author; `isReadable`, and `problemText`, why it cannot be opened; `isBegun`, `isRead`, which are both true for a book that is read again, `progress` from 0 to 1 and `progressText`, `34 % read`; `stateText`, one of the last three in words; `factsText` with year, publisher and progress; `openText` for everything that opens it, `Read`, `Continue` or `Read again`; `readMarks`, each with `label` and `read` for `books.setRead`: a book that was begun and never read is marked as read or as not started; `sharesText`, `Begins at`, what the shares of its chapters mean, or empty where none has one; `favorite`; and `fileName` for its original file |
+| A book | `authorsText`; `fullName` with title and authors; `numberText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Havnen, book 2.5` for the page of its author; `isReadable`, and `problemText`, why it cannot be opened; `isBegun`, `isRead`, which are both true for a book that is read again, `progress` from 0 to 1, up to the last word that was in sight, and `progressText`, `34 % read`; `stateText`, one of the last three in words; `factsText` with year, publisher and progress; `openText` for everything that opens it, `Read`, `Continue` or `Read again`; `readMarks`, each with `label` and `read` for `books.setRead`: a book that was begun and never read is marked as read or as not started; `sharesText`, `Begins at`, what the shares of its chapters mean, or empty where none has one; `favorite`; and `fileName` for its original file |
 | `books.book` | in each of the `chapters` `index`, `level` from 0 to 3 for the indent, `shareText`, where it begins, which is empty for a heading that leads nowhere and below 1 %, and `current`, whether the member stopped in it |
 | `books.administered` | `filesTitle`, and in each of the `files` `factsText` and `separable` |
 | An author or a series | `authorsText`, `booksText` |
@@ -691,9 +691,11 @@ and `message` says how many there are. Where a find has all sought words one aft
 phrase, and the same small words beside it are not marked.
 
 The rows of `books.marks` and `books.allMarks` have `key`, `markId`, `bookId`, `kind`, `color`, `note` and `label` as those of
-issues. `title` is the chapter and the share, `text` the passage of a highlight, `place` goes to `books.goTo` or opens the
-book, and `noteText` and `removeText` are the words of the menu. In `books.marks` `shown` says whether the place is in sight,
-and in `books.allMarks` a row also has `book`, `bookName` and `coverUrl`.
+issues. `title` is the chapter and the share, and `text` the passage of a highlight. `words` are the first words at a bookmark
+without a note, which `label` has as well, and empty for any other mark. `place` goes to `books.goTo` or opens the book, and
+`noteText` and `removeText` are the words of the menu. In `books.marks` `shown` says whether the place is in sight, and in
+`books.allMarks` a row also has `book`, `bookName`, `coverUrl` and `language`, that of the title and the words, or an empty
+text.
 
 A row of `downloads.list` has these members. It leaves the list at once when it is deleted or
 hidden, and returns when the server refuses to delete it.
@@ -985,9 +987,9 @@ again after a failure.
 | `books.changeMark` | `bookId`, `markId` or `key`, and `color`, `note` or both. What is missing stays. An empty `markId` counts as missing | `message`, which is empty for a color |
 | `books.removeMark` | `bookId`, `markId` or `key` | `message`, and `restore`, the parameters with which `books.restoreMarks` brings the mark back |
 | `books.restoreMarks` | that `restore` | `message` |
-| `reader.gestures` | `kind`: that of an issue, `book`, or `pictureBook` for a book without words | within the call the `title` of the help for a finger, `Reading by touch`, and its `rows`, each with the `hand`, such as `Swipe`, and its `effect`, `Turn the page` |
+| `reader.gestures` | `kind`: that of an issue, `book`, or `pictureBook` for a book without words; and `twoPages`, whether two stand side by side, each of which takes a bookmark at its upper corner | within the call the `title` of the help for a finger, `Reading by touch`, and its `rows`, each with the `hand`, such as `Swipe`, and its `effect`, `Turn the page` |
 | `reader.forgetSearches` | | nothing: `reader.lastSearches` shows what follows |
-| `reader.pointer` | the place `x`, `y` of a mouse over the pages of an issue or a book, their `width` and `height`, and the `time` of the event in milliseconds | within the call whether it `wakes` the controls, which takes 40 points within a second, or any movement within 96 points of the upper or lower edge; and `near`, `left` or `right` in the outer eighth of a side, where the button for the turn shows, or an empty text |
+| `reader.pointer` | the place `x`, `y` of a mouse over the pages of an issue or a book, their `width` and `height`, the `time` of the event in milliseconds, and `corners`: for each page with a `ribbonButton` its `page` and the place `x`, `y` of the upper outer corner of what is in sight of it, below the upper bar | within the call whether it `wakes` the controls, which takes 40 points within a second, or any movement within 96 points of the upper or lower edge; and `near`, `left` or `right` in the outer eighth of a side, where the button for the turn shows, or an empty text; and `corner`, the `page` whose corner is within 96 points, or null. The outline for a new bookmark shows there and for the focus. A ribbon that is set always shows |
 | `reader.pointerLeft` | | nothing. The mouse has left the pages |
 | `reading.setRead` | `issueId`, `read` | the member's position and mark. Without a mark the issue has no position either |
 | `reading.markAllRead` | `publicationId` | `message`, and `restore` for the way back, null when there was nothing to mark. A later call has no way back to an earlier one |

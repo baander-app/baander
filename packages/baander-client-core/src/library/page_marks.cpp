@@ -62,6 +62,7 @@ void describeListedMark(Json &mark, const DateWords &words)
     describeMark(mark, issue["publicId"].string(), intOf(issue["pageCount"]));
     mark.set("issueName", issue["fullName"]);
     mark.set("coverUrl", issue["coverUrl"]);
+    mark.set("language", issue["language"]);
     mark.set("pictureUrl", issue["coverUrl"]);
     if (saysNothing(mark)) {
         mark.set("pictureUrl", "/api/reading/issues/" + percentEncoded(issue["publicId"].string()) + "/pages/" + std::to_string(intOf(mark["openPage"]))

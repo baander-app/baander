@@ -56,10 +56,13 @@ void describeMark(Json &mark, const std::string &bookId)
     mark.set("title", title);
     mark.set("text", passage);
     mark.set("note", note);
+    // Without a note only they tell a bookmark from the others of its chapter.
+    const std::string words = note.empty() ? mark["words"].string() : std::string();
+    mark.set("words", words);
     mark.set("color", mark["color"].string());
     mark.set("noteText", note.empty() ? "Add a note" : "Edit the note");
     mark.set("removeText", isBookmark(mark) ? "Remove the bookmark" : "Remove the highlight");
-    mark.set("label", joinPresent({markKindText(mark), title, passage, note}, ", "));
+    mark.set("label", joinPresent({markKindText(mark), title, passage, note, words}, ", "));
     mark.set("place", toJson(placeIn(mark)));
 }
 
@@ -110,6 +113,7 @@ void describeListedBookMark(Json &mark)
     describeMark(mark, book["publicId"].string());
     mark.set("bookName", book["fullName"]);
     mark.set("coverUrl", book["coverUrl"]);
+    mark.set("language", book["language"].string());
     mark.set("label", joinPresent({book["fullName"].string(), mark["label"].string()}, ", "));
 }
 
@@ -183,7 +187,7 @@ void BookMarks::restore(const Json &marks, Report report)
         {"message", isOne ? "The " + nameOf(marks.at(0)) + " is back" : std::to_string(marks.size()) + " bookmarks are back"}}), std::move(report));
     for (const Json &before : marks.items()) {
         Json mark = Json::object();
-        for (const char *member : {"kind", "section", "start", "end", "text", "color", "note", "chapter", "progress"}) mark.set(member, before[member]);
+        for (const char *member : {"kind", "section", "start", "end", "text", "color", "words", "note", "chapter", "progress"}) mark.set(member, before[member]);
         if (!isBookmark(mark)) {
             marks_.addHighlight(std::move(mark), {}, partOf(together));
             continue;

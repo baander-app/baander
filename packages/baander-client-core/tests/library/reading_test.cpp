@@ -32,6 +32,22 @@ Json designation(const char *text) { return json(text); }
 
 } // namespace
 
+TEST_CASE("an issue and a title have the language of the title, or an empty text")
+{
+    CHECK(issue(R"({"page": null, "readAt": null})")["language"] == Json(""));
+    Json row = json(R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly", "language": "da"}})");
+    describeIssue(row, {});
+    CHECK(row["language"] == Json("da"));
+    row.member("publication").set("language", nullptr);
+    describeIssue(row, {});
+    CHECK(row["language"] == Json(""));
+
+    Json title = json(R"({"publicId": "harbour", "title": "Harbour Weekly", "issueCount": 1, "language": null, "latestIssue": {"publicId": "winter", "publication": {"language": "no"}}})");
+    describePublication(title, {});
+    CHECK(title["language"] == Json(""));
+    CHECK(title["latestIssue"]["language"] == Json("no"));
+}
+
 TEST_CASE("an issue says where its member stopped and what can be marked")
 {
     const Json begun = issue(R"({"page": 12, "readAt": null})");

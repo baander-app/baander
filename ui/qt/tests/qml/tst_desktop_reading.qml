@@ -2444,6 +2444,63 @@ TestCase {
         tryVerify(() => page.placedPages[1].page.bookmarked === true);
     }
 
+    function test_the_outline_for_a_new_bookmark_shows_near_its_corner_and_for_the_focus() {
+        const f = openMarked({}, { width: 1200, height: 800 }), page = f.page;
+        keyClick(Qt.Key_Right);
+        tryCompare(page.ribbonRow, "count", 2);
+        waitForPolish(testCase.Window.window);
+        const [left, right] = [page.ribbonRow.itemAt(0), page.ribbonRow.itemAt(1)];
+        verify(!left.sign.visible && !right.sign.visible, "nothing lies over the page");
+        const corner = page.corners[1];
+        compare([corner.page, corner.y], [3, page.topBar.height]);
+        mouseMove(page.stage, corner.x - 90, corner.y + 5);
+        verify(right.sign.visible && !left.sign.visible);
+        mouseMove(page.stage, corner.x - 110, corner.y + 5);
+        verify(!right.sign.visible);
+        mouseMove(page.stage, page.corners[0].x + 20, corner.y + 80);
+        verify(left.sign.visible && !right.sign.visible);
+
+        // The focus shows it without a mouse, and not the one that a press has left behind.
+        mouseMove(page.stage, 600, 400);
+        right.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Shift);
+        tryVerify(() => right.sign.visible);
+        verify(!left.sign.visible);
+        page.focusInitial();
+        verify(!right.sign.visible);
+
+        // A finger sets the bookmark of that page and sees no outline.
+        page.wake();
+        const at = page.mapFromItem(right, right.width / 2, right.height / 2), touch = touchEvent(page);
+        touch.press(0, page, at.x, at.y).commit();
+        verify(!right.sign.visible);
+        touch.release(0, page, at.x, at.y).commit();
+        tryVerify(() => f.kept.marks[3] !== undefined);
+        compare(f.kept.marks[2], undefined);
+        // A ribbon that is set stays without a mouse.
+        mouseMove(page.stage, 600, 400);
+        tryVerify(() => sign(page, 3) !== null && sign(page, 3).visible);
+    }
+
+    function test_a_finger_takes_the_outline_of_the_mouse_away() {
+        const page = openMarked({}, { width: 1200, height: 800 }).page;
+        keyClick(Qt.Key_Right);
+        tryCompare(page.ribbonRow, "count", 2);
+        waitForPolish(testCase.Window.window);
+        const right = page.ribbonRow.itemAt(1), corner = page.corners[1];
+        mouseMove(page.stage, corner.x - 60, corner.y + 20);
+        verify(right.sign.visible);
+        const touch = touchEvent(page.stage);
+        touch.press(0, page.stage, 600, 400).commit();
+        verify(!right.sign.visible);
+        touch.release(0, page.stage, 600, 400).commit();
+
+        mouseMove(page.stage, corner.x - 50, corner.y + 20);
+        verify(right.sign.visible);
+        page.loseMouse();
+        verify(!right.sign.visible);
+    }
+
     function test_the_ribbon_of_a_bookmark_with_a_note_opens_the_note() {
         // The cover stands alone.
         const f = openMarkedShell({ 1: "Ghita Nørby", 3: "" }), page = f.page, note = f.note;

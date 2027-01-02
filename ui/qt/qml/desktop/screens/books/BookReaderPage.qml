@@ -313,6 +313,9 @@ ReaderFrame {
         }
     }
 
+    corners: ribbonRow.ribbons.map(page => ({
+        page: page.number, x: page.left + (page.ribbonAtLeft ? 0 : page.width), y: Math.max(page.top, root.topBar.height)
+    }))
     ribbonButtons: Repeater {
         id: ribbonRow
         /** Each with the number of its page. */
@@ -327,6 +330,7 @@ ReaderFrame {
             y: Math.max(page.top, root.topBar.height)
             label: page.bookmarkLabel || ""
             on: page.bookmarked === true
+            near: root.nearCorner === page.number
             // The button in the upper bar is about the page that the pages hold on to.
             repeated: page.number === (root.reader.bookmark?.page ?? 0) && !page.noted
             pressable: !root.resting

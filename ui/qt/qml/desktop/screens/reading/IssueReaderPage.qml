@@ -141,7 +141,7 @@ ReaderFrame {
         const from = Math.max(0, placed.area.x), to = Math.min(stage.width, placed.area.x + placed.area.width);
         return {
             page: placed.page.page, atLeft: placed.page.ribbonAtLeft === true, label: placed.page.bookmarkLabel, on: placed.page.bookmarked === true,
-            noted: placed.page.noted || null,
+            noted: placed.page.noted || null, corner: placed.page.ribbonAtLeft ? from : to,
             x: placed.page.ribbonAtLeft ? from + inset : to - inset - width, y: Math.max(0, placed.area.y), fits: to - from >= width + 2 * inset
         };
     }
@@ -382,6 +382,7 @@ ReaderFrame {
         }
     ]
 
+    corners: root.ribbons.map(ribbon => ({ page: ribbon.page, x: ribbon.corner, y: Math.max(ribbon.y, root.topBar.height) }))
     ribbonButtons: Repeater {
         id: ribbonRow
         model: DesktopRowModel {
@@ -396,6 +397,7 @@ ReaderFrame {
             y: Math.max(ribbon.y, root.topBar.height)
             label: ribbon.label
             on: ribbon.on
+            near: root.nearCorner === ribbon.page
             repeated: ribbon.page === root.reader.page && !ribbon.noted
             pressable: !root.resting
             onClicked: {

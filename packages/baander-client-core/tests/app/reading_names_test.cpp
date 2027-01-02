@@ -504,6 +504,7 @@ TEST_CASE_FIXTURE(Fixture, "the words of a search are found on the pages of all 
     const Json &value = found->value()["value"];
     CHECK(value["message"] == Json("The best 2 of 312 pages. Add a word to find fewer."));
     CHECK(value["issues"].at(0)["issue"]["designationLine"] == Json("31 December 2026"));
+    CHECK(value["issues"].at(0)["issue"]["language"] == Json("da"));
     CHECK(value["issues"].at(0)["pages"].at(0)["pageText"] == Json("Page 12"));
     CHECK(value["issues"].at(0)["pages"].at(0)["line"].at(1)["text"] == Json("the harbour"));
 
@@ -970,12 +971,13 @@ TEST_CASE_FIXTURE(Fixture, "the marks of all issues have their issue in words, a
     const std::string all = "GET /api/user/reading-marks?limit=50&page=1";
     CHECK(list->value()["value"]["message"] == Json(""));
     asked(all).answer(200, *Json::parse(R"({"data": [{"publicId": "m90", "kind": "bookmark", "page": 90, "note": "Ghita Nørby", "issue": {
-        "publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"}, "designation": {"date": "2026-12-31"},
+        "publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly", "language": "da"}, "designation": {"date": "2026-12-31"},
         "coverUrl": "/api/images/cover", "pageCount": 64}}], "meta": {"current_page": 1, "last_page": 3, "per_page": 50, "total": 120}})"));
     clock.settle();
     const Json row = list->row(0);
     CHECK(row["issueId"] == Json("winter"));
     CHECK(row["issueName"] == Json("Harbour Weekly, 31. 12. 2026"));
+    CHECK(row["language"] == Json("da"));
     CHECK(row["label"] == Json("Harbour Weekly, 31. 12. 2026, page 90, Ghita Nørby"));
     CHECK(row["coverUrl"] == Json("/api/images/cover"));
     CHECK(row["openPage"] == Json(64));

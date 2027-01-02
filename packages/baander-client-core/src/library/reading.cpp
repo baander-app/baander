@@ -179,6 +179,7 @@ void describeIssue(Json &issue, const DateWords &words)
     Json marks = readMarks(isRead, !reading["page"].isNull());
     issue.set("name", label.name);
     issue.set("caption", label.caption);
+    issue.set("language", issue["publication"]["language"].string());
     issue.set("fullName", issueFullName(title, label));
     // Under a title it would only say the same again.
     const std::string line = label.name == title ? std::string() : label.name;
@@ -208,6 +209,7 @@ void describePublication(Json &publication, const DateWords &words)
     publication.set("unreadText", issues > 1 && unread > 0 ? unreadText : std::string());
     publication.set("isRead", !latest.isNull() && unread == 0);
     publication.set("newestLine", latest["issueLine"].string());
+    publication.set("language", publication["language"].string());
     publication.set("kind", nameOf(issueKindOf(latest["kind"].string())));
     publication.set("readAll", readAll(unread, publication["startedCount"].integer()));
     // A love that was changed here comes as `favorite` alone, as for a song or a movie.

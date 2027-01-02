@@ -123,7 +123,7 @@ struct ReadingFixture : LiveDataFixture
         auto reader = watch("reading.reader", parameters);
         CHECK(reader->value()["status"] == Json("opening"));
         REQUIRE(call("reading.resize", stage));
-        answer("GET /api/reading/issues/winter", (R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly", "rightToLeft": )" + std::string(rightToLeft)
+        answer("GET /api/reading/issues/winter", (R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly", "language": "da", "rightToLeft": )" + std::string(rightToLeft)
             + R"(}, "kind": ")" + kind + R"(", "designation": )" + designation + R"(, "state": "readable", "hasText": )" + std::string(hasText)
             + R"(, "pageSizes": )" + pageSizes + R"(, "canDownload": true,
             "previous": )" + std::string(previous) + R"(, "next": )" + std::string(next) + R"(,
@@ -221,7 +221,7 @@ struct ReadingFixture : LiveDataFixture
     const NamedOutcome waiting = std::unexpected(failure("waiting", ""));
 };
 
-inline constexpr const char *kIssue = R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"},
+inline constexpr const char *kIssue = R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly", "language": "da"},
     "designation": {"date": "2026-12-31", "year": 2026}, "state": "readable", "pageCount": 64, "reading": {"page": 12, "readAt": null}})";
 
 } // namespace baander::client::test

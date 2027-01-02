@@ -792,6 +792,11 @@ TestCase {
         const [left, right] = [page.ribbonRow.itemAt(0), page.ribbonRow.itemAt(1)];
         compare(screenReader.read(right).name, "Bookmark the right page");
         verify(left.x < right.x);
+        verify(!left.sign.visible && !right.sign.visible);
+        mouseMove(page, 1100 - 60, page.topBar.height + 60);
+        verify(right.sign.visible && !left.sign.visible);
+        mouseMove(page, 100 + 60, page.topBar.height + 60);
+        verify(left.sign.visible && !right.sign.visible);
         click(right);
         tryCompare(right, "label", "Remove the bookmark of the right page");
         tryCompare(page.noteOffer, "visible", true);
@@ -993,6 +998,26 @@ TestCase {
         compare(router.route, "/reading/books/fyr/read?section=2&character=1110&q=blinkede");
         card.allLink.clicked();
         compare(router.route, "/reading/books/fyr/read?section=2&character=1110&list=finds&q=blinkede");
+    }
+
+    function test_a_bookmark_without_a_note_shows_the_words_that_stand_there() {
+        const mark = (id, words, note) => Object.assign({}, testCase.highlight, {
+            publicId: id, kind: "bookmark", start: 1100 + Number(id.slice(1)), end: null, text: null, color: null, words: words, note: note
+        });
+        const marks = [mark("b1", "Bådene lå tæt ved molen…", null), mark("b2", "Ingen så det…", "Spørg Ove"), mark("b3", null, null)];
+        const page = openReader({ "GET /api/books/fyr/marks": marks }).page;
+        page.openPanel("bookmarks");
+        const row = index => page.panel.content.list.itemAtIndex(index);
+        tryCompare(page.panel.content.list, "count", 3);
+        tryVerify(() => row(2) !== null);
+        compare([0, 1, 2].map(index => row(index).noteText.text), ["Bådene lå tæt ved molen…", "Spørg Ove", ""]);
+        verify(!row(2).noteText.visible);
+        verify(screenReader.read(row(0)).name.endsWith("Bådene lå tæt ved molen…"));
+
+        const f = connect({ "GET /api/user/reading-marks": paged([]), "GET /api/user/book-marks": paged(marks.map(one => Object.assign({ book: testCase.fyr }, one))) });
+        const all = create(marksComponent, { client: f.client, router: at("/reading/bookmarks?in=books") });
+        tryCompare(all.rows, "count", 3);
+        compare([0, 1, 2].map(index => all.rows.itemAt(index).noteText.text), ["Bådene lå tæt ved molen…", "Spørg Ove", ""]);
     }
 
     Component { id: placeComponent; PlaceName {} }

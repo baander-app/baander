@@ -50,6 +50,7 @@ Json strip(const char *text)
 TEST_CASE_FIXTURE(Fixture, "a search leads from page to page with finds, in the order of the issue, and one way back leads to where it began")
 {
     const auto reader = openWithFinds();
+    CHECK(reader->value()["issue"]["language"] == Json("da"));
     const auto search = watch("reading.readerSearch");
     CHECK(reader->value()["findStrip"] == strip("3 pages"));
     CHECK(step(1));
@@ -537,8 +538,8 @@ TEST_CASE_FIXTURE(Fixture, "a bookmark without a note has the picture of its pag
 
 TEST_CASE_FIXTURE(Fixture, "the gestures of a magazine, a comic and a book differ in what two taps, two fingers and a held one do")
 {
-    const auto handsOn = [this](const char *kind) {
-        const Json said = call("reader.gestures", (R"({"kind": ")" + std::string(kind) + R"("})").c_str())->value;
+    const auto handsOn = [this](const char *kind, const char *twoPages = "false") {
+        const Json said = call("reader.gestures", (R"({"kind": ")" + std::string(kind) + R"(", "twoPages": )" + twoPages + "}").c_str())->value;
         CHECK(said["title"] == Json("Reading by touch"));
         std::vector<std::string> hands;
         for (const Json &row : said["rows"].items()) {
@@ -558,6 +559,12 @@ TEST_CASE_FIXTURE(Fixture, "the gestures of a magazine, a comic and a book diffe
     CHECK(handsOn("comic") == with({"Double tap", "Two fingers apart or together"}));
     CHECK(handsOn("book") == with({"Tap on a picture or a table", "Hold a word"}));
     CHECK(handsOn("pictureBook") == handsOn("comic"));
+    // Of a pair each page takes a bookmark at its own corner.
+    for (const char *kind : {"magazine", "comic", "book", "pictureBook"}) {
+        Hands hands = handsOn(kind);
+        hands.push_back("Tap the upper corner of a page");
+        CHECK(handsOn(kind, "true") == hands);
+    }
 }
 
 TEST_CASE_FIXTURE(Fixture, "the text passes over a page without words that a turn has come to, and stays at one that it was opened at or led to")
@@ -863,14 +870,16 @@ TEST_CASE_FIXTURE(Fixture, "a title goes on with the issue that was read last, a
     }
 }
 
-TEST_CASE_FIXTURE(Fixture, "a pointer is told apart from a resting hand, and the side of its turn button is named")
+TEST_CASE_FIXTURE(Fixture, "a pointer is told apart from a resting hand, and the side of its turn button and the corner of its page are named")
 {
     const auto pointer = [this](double x, double y, int time) {
-        return call("reader.pointer", (R"({"width": 1200, "height": 800, "x": )" + std::to_string(x) + R"(, "y": )" + std::to_string(y) + R"(, "time": )"
+        return call("reader.pointer", (R"({"corners": [{"page": 22, "x": 100, "y": 48}, {"page": 23, "x": 1100, "y": 48}], "width": 1200, "height": 800, "x": )" + std::to_string(x) + R"(, "y": )" + std::to_string(y) + R"(, "time": )"
                                        + std::to_string(time) + "}").c_str())->value;
     };
-    CHECK(pointer(600, 400, 0) == *Json::parse(R"({"wakes": false, "near": ""})"));
-    CHECK(pointer(1100, 400, 100) == *Json::parse(R"({"wakes": true, "near": "right"})"));
+    CHECK(pointer(600, 400, 0) == *Json::parse(R"({"wakes": false, "near": "", "corner": null})"));
+    CHECK(pointer(1100, 400, 100) == *Json::parse(R"({"wakes": true, "near": "right", "corner": null})"));
     call("reader.pointerLeft");
-    CHECK(pointer(20, 400, 200) == *Json::parse(R"({"wakes": false, "near": "left"})"));
+    CHECK(pointer(20, 400, 200) == *Json::parse(R"({"wakes": false, "near": "left", "corner": null})"));
+    CHECK(pointer(1060, 100, 300)["corner"] == Json(23));
+    CHECK(call("reader.pointer", R"({"width": 1200, "height": 800, "x": 1060, "y": 100, "time": 400})")->value["corner"].isNull());
 }
