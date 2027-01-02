@@ -78,8 +78,10 @@ export const subscribedEndpoint = (page: Page) => page.evaluate(async () => {
   return (await registration?.pushManager.getSubscription())?.endpoint ?? null
 })
 
+/** By keyboard, because the settings above the button move it while they load, and a mouse would press beside it. */
 export async function signOut(page: Page) {
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).focus()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/login$/)
 }
 
