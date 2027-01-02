@@ -413,21 +413,13 @@ final readonly class TvLibraryIngest
      */
     private function currentDuplicates(VideoPlacement $placement, DiscoveredFile $file, string $mainPath): array
     {
-        $paths = array_unique([...$this->duplicatePaths($placement), $placement->getRelativePath()]);
+        $paths = array_unique([...$placement->getCopyPaths(), $placement->getRelativePath()]);
 
         return array_filter(
             $paths,
             fn (string $path): bool => $path !== $mainPath
                 && $this->hasHashAt($placement->getLibraryId(), $path, $file, $file->hash, orInDoubt: true),
         ) |> array_values(...);
-    }
-
-    /** @return list<string> */
-    private function duplicatePaths(VideoPlacement $placement): array
-    {
-        $paths = $placement->getRawParse()['duplicatePaths'] ?? [];
-
-        return is_array($paths) ? array_values(array_filter($paths, is_string(...))) : [];
     }
 
     /** The place that an administrator gave to the file which was at the path before the batch. */
@@ -447,7 +439,7 @@ final readonly class TvLibraryIngest
         if ($oldHash === null || $oldHash === $file->hash) {
             return null;
         }
-        foreach ($this->duplicatePaths($latest) as $path) {
+        foreach ($latest->getCopyPaths() as $path) {
             if ($this->hasHashAt($series->getLibraryId(), $path, $file, $oldHash, orInDoubt: true)) {
                 return null;
             }

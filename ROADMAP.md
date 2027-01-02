@@ -674,10 +674,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 - **One season in a folder of its own.** When a season moves out of the folder of its
   series, the series follows it, and the next new file in the old folder starts a second
   series (`TvLibraryIngest::moveInto()`).
-- **Two series that exchange folders with the same file names.** When the import is faster
-  than the scan, the series imported first keeps its old path in the placement and the new
-  one is noted as a copy. `VideoAvailability` compares the main path only, so the episode
-  should count as unavailable. Read in the code, not tested.
+- **Skip Intro for an episode that plays from its copy.** When the main file of an episode
+  goes and a recorded copy stays, the copy plays, but `IntroDecisionStore` and the intro and
+  outro analysis read the main path only, so the episode has no Skip Intro. To do: after a
+  scan, the copy becomes the main file of the placement.
 - **Long transactions that are left.** The automatic match of an album still locks artists
   FOR UPDATE, so the first play of a song of that artist waits for 0.2 to 0.6 s. Ending the
   subscription of a podcast with 10,000 episodes deletes them in one transaction (0.8 s).

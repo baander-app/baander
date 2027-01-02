@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Model\Video;
+use App\Catalog\Domain\Model\VideoPlacement;
 use App\Catalog\Domain\Model\VideoState;
 use App\Catalog\Domain\ReadModel\VideoPlacementPath;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
@@ -189,7 +190,7 @@ final class VideoRepository implements VideoRepositoryInterface
             return [];
         }
         $query = $this->entityManager->createQueryBuilder()
-            ->select('IDENTITY(p.video) AS video_id', 'IDENTITY(p.library) AS library_id', 'library.path AS root', 'p.relativePath AS path', 'video.hash AS hash')
+            ->select('IDENTITY(p.video) AS video_id', 'IDENTITY(p.library) AS library_id', 'library.path AS root', 'p.relativePath AS path', 'p.rawParse AS raw_parse', 'video.hash AS hash')
             ->from(VideoPlacementEntity::class, 'p')
             ->join('p.library', 'library')
             ->join('p.video', 'video')
@@ -200,7 +201,7 @@ final class VideoRepository implements VideoRepositoryInterface
         if (!$scope->isUnrestricted()) {
             $query->andWhere('p.library IN (:libraries)')->setParameter('libraries', $scope->getLibraryIds());
         }
-        $paths = [];
+        $paths = $copies = [];
         $roots = [];
         foreach ($query->getQuery()->getArrayResult() as $row) {
             $libraryId = (string) $row['library_id'];
@@ -208,15 +209,17 @@ final class VideoRepository implements VideoRepositoryInterface
                 clearstatcache(true, $row['root']);
                 $roots[$libraryId] = realpath($row['root']) ?: $row['root'];
             }
-            $paths[] = new VideoPlacementPath(
+            $at = static fn (string $path): VideoPlacementPath => new VideoPlacementPath(
                 Uuid::fromString((string) $row['video_id']),
-                Uuid::fromString((string) $row['library_id']),
-                rtrim($roots[$libraryId], '/') . '/' . $row['path'],
+                Uuid::fromString($libraryId),
+                rtrim($roots[$libraryId], '/') . '/' . $path,
                 $row['hash'],
             );
+            $paths[] = $at($row['path']);
+            array_push($copies, ...array_map($at, VideoPlacement::copyPathsIn($row['raw_parse'])));
         }
 
-        return $paths;
+        return [...$paths, ...$copies];
     }
 
     public function onlyInMovie(Uuid $movieId): array

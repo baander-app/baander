@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
 use App\Catalog\Domain\Repository\TvCatalogRepositoryInterface;
 use App\Catalog\Domain\ValueObject\VideoName\ExtraKind;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Catalog\TvIdentityRace;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -199,6 +201,7 @@ final class TvLibraryIngestTest extends TestCase
         $this->ingestEach(['Alpha/S01E01.mp4', 'Beta/S01E01.mp4'], $order, $isScanned);
 
         self::assertSame(['Alpha' => $beta, 'Beta' => $alpha], $this->folders());
+        $this->assertEpisodesAreAvailable();
         $this->assertNewEpisodesJoin(['Alpha' => $beta, 'Beta' => $alpha]);
     }
 
@@ -510,6 +513,18 @@ final class TvLibraryIngestTest extends TestCase
             $this->fixture->ingest($file);
             self::assertSame($id, $this->placement($file->relativePath)['series_id'], "The new episode in {$folder}.");
         }
+    }
+
+    /** Each video has to be available at a file with its contents. */
+    private function assertEpisodesAreAvailable(): void
+    {
+        $hashes = $this->fixture->connection->fetchAllKeyValue('SELECT id, hash FROM videos ORDER BY id');
+        $paths = $this->fixture->kernel->getContainer()->get('test.service_container')->get(VideoAvailabilityPortInterface::class)
+            ->availablePaths(array_map(Uuid::fromString(...), array_keys($hashes)), LibraryReadScope::restricted([$this->fixture->library->getId()]));
+        $found = array_map(static fn (array $ofVideo): string|false => hash_file('xxh3', $ofVideo[0]->absolutePath), $paths);
+        ksort($found);
+
+        self::assertSame($hashes, $found);
     }
 
     private function rowCount(string $table): int

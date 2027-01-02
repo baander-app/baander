@@ -115,6 +115,17 @@ final class VideoPlacement
         $this->state->reviewCheckedAt = $reason === null ? null : new DateTimeImmutable();
     }
 
+    /**
+     * @param array<string, mixed> $rawParse
+     * @return list<string>
+     */
+    public static function copyPathsIn(array $rawParse): array
+    {
+        $paths = $rawParse['duplicatePaths'] ?? null;
+
+        return array_filter(is_array($paths) ? $paths : [], is_string(...)) |> array_values(...);
+    }
+
     private static function assertPath(string $path): void
     {
         if (trim($path) === '' || str_starts_with($path, '/') || in_array('..', explode('/', $path), true)) {
@@ -127,6 +138,10 @@ final class VideoPlacement
     public function getLibraryId(): Uuid { return $this->state->libraryId; }
     public function getVideoId(): Uuid { return $this->state->videoId; }
     public function getRelativePath(): string { return $this->state->relativePath; }
+
+    /** @return list<string> the paths of the other files with the same contents, below the library's folder */
+    public function getCopyPaths(): array { return self::copyPathsIn($this->state->rawParse); }
+
     /** @return array<string, mixed> */
     public function getRawParse(): array { return $this->state->rawParse; }
     public function getSeriesId(): ?Uuid { return $this->state->seriesId; }

@@ -118,7 +118,7 @@ final readonly class MovieFileIngest
         } else {
             $duplicates = $this->currentDuplicatePaths(
                 $libraryId,
-                [...self::duplicatePaths($placement), $placement->getRelativePath()],
+                [...$placement->getCopyPaths(), $placement->getRelativePath()],
                 $video,
                 $root,
                 $file->relativePath,
@@ -214,7 +214,7 @@ final readonly class MovieFileIngest
         $rawParse = $placement->getRawParse();
         $duplicates = $this->currentDuplicatePaths(
             $placement->getLibraryId(),
-            self::duplicatePaths($placement),
+            $placement->getCopyPaths(),
             $video,
             $root,
             $placement->getRelativePath(),
@@ -223,14 +223,6 @@ final readonly class MovieFileIngest
         $rawParse['duplicatePaths'] = array_values(array_unique($duplicates));
         $placement->observe($placement->getRelativePath(), $rawParse);
         $placement->review('duplicate_file');
-    }
-
-    /** @return list<string> */
-    private static function duplicatePaths(VideoPlacement $placement): array
-    {
-        $paths = $placement->getRawParse()['duplicatePaths'] ?? null;
-
-        return array_filter(is_array($paths) ? $paths : [], is_string(...)) |> array_values(...);
     }
 
     /**
@@ -273,7 +265,7 @@ final readonly class MovieFileIngest
         }
         $paths = $this->currentDuplicatePaths(
             $latest->getLibraryId(),
-            self::duplicatePaths($latest),
+            $latest->getCopyPaths(),
             $video,
             $this->libraryRoot($file),
             $file->relativePath,

@@ -113,6 +113,37 @@ final class VideoFileResolutionTest extends TestCase
         self::assertSame([$video->getId()->toString() => true], $this->availability->forVideos([$video->getId()], LibraryReadScope::restricted([$second->getId()])));
     }
 
+    /** A scan does not report an unchanged copy again when the file beside it goes. */
+    public function testACopyPlaysOnceTheMainFileIsGone(): void
+    {
+        $library = $this->library('copies');
+        $video = Video::create('/obsolete/movie.mp4', 'copied-hash');
+        $this->videos->save($video);
+        $placement = $this->place($library, $video, 'Movie/movie.mp4');
+        $main = $library->getPath() . '/Movie/movie.mp4';
+        $copy = $library->getPath() . '/Movie/movie.copy.mp4';
+        $replaced = $library->getPath() . '/Movie/movie.old.mp4';
+        new Filesystem()->copy($main, $copy);
+        $this->index->upsert($library->getId(), $copy, $video->getHash(), 4, 'mp4', 1);
+        $this->index->upsert($library->getId(), $replaced, 'another-hash', 4, 'mp4', 1);
+        $placement->observe('Movie/movie.mp4', ['duplicatePaths' => ['Movie/movie.old.mp4', 'Movie/movie.copy.mp4']]);
+        $this->catalog->savePlacement($placement);
+        $this->catalog->flush();
+        $scope = LibraryReadScope::restricted([$library->getId()]);
+        $path = fn (): ?string => $this->sources->getSourceMetadata($video->getPublicId(), $scope)?->filePath;
+
+        self::assertSame($main, $path());
+
+        self::assertTrue(unlink($main));
+        $this->index->markUnavailableByPaths($library->getId(), [$main]);
+        self::assertSame([$video->getId()->toString() => true], $this->availability->forVideos([$video->getId()], $scope));
+        self::assertSame($copy, $path());
+
+        $this->index->markUnavailableByPaths($library->getId(), [$copy]);
+        self::assertSame([$video->getId()->toString() => false], $this->availability->forVideos([$video->getId()], $scope));
+        self::assertNull($path());
+    }
+
     public function testLinkedLibraryRootUsesTheScannerPathAndKeepsTheRelativeFileAlias(): void
     {
         $library = $this->library('linked-root');

@@ -34,7 +34,7 @@ interface VideoRepositoryInterface
 
     /**
      * @param list<Uuid> $videoIds
-     * @return list<VideoPlacementPath>
+     * @return list<VideoPlacementPath> the path of each placement, then those of its recorded copies
      */
     public function placementPaths(array $videoIds, LibraryReadScope $scope): array;
 

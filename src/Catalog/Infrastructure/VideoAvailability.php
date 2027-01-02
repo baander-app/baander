@@ -14,8 +14,9 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 /**
- * A file's Video is available while the library index holds its content at a placement's path. A
- * disc title's Video is available while its backup is observed present with a confirmed title
+ * A file's Video is available while the library index holds its content at a placement's path or at
+ * one of its recorded copies, which a scan that finds them unchanged does not report again. A disc
+ * title's Video is available while its backup is observed present with a confirmed title
  * table that matches the title's probe, whether or not the title has a placement.
  */
 final readonly class VideoAvailability implements VideoAvailabilityPortInterface
