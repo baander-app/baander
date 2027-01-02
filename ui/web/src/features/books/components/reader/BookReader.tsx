@@ -492,7 +492,7 @@ export function BookReader({
   // A button that goes with its page takes the focus along without a word.
   useEffect(() => {
     if (document.activeElement !== document.body) return
-    onControlFocus(false)
+    onControlFocus(null)
     focusPages()
   }, [sight, onControlFocus, focusPages])
 

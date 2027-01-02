@@ -4,8 +4,8 @@ import { Controls } from './reader-frame'
 
 interface ReaderControlsProps {
   onWake: () => void
-  /** The focus came to a control, or has left them all. */
-  onFocusChange: (inside: boolean) => void
+  /** The focus came to a control, also in a panel that one of them has opened, or has left them all. */
+  onFocusChange: (control: Element | null) => void
   /** Gives the focus to the pages. */
   onDone: () => void
   children: ReactNode
@@ -20,7 +20,7 @@ export function ReaderControls({ onWake, onFocusChange, onDone, children }: Read
     if (!target.closest('input, [aria-haspopup]')) onDone()
   }
   const loseFocus = (event: FocusEvent) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange(false)
+    if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange(null)
   }
 
   return (
@@ -30,7 +30,7 @@ export function ReaderControls({ onWake, onFocusChange, onDone, children }: Read
       // A finger that drags the slider has to keep it. Of a mouse the pages know where it is.
       onPointerMove={event => { if (event.pointerType !== 'mouse') onWake() }}
       onPointerUp={release}
-      onFocus={() => onFocusChange(true)}
+      onFocus={({ target }) => onFocusChange(target)}
       onBlur={loseFocus}
     >
       {children}

@@ -405,7 +405,7 @@ export function IssueReader({
   // A button that goes with its page takes the focus along without a word.
   useEffect(() => {
     if (document.activeElement !== document.body) return
-    onControlFocus(false)
+    onControlFocus(null)
     reader.current?.focus({ preventScroll: true })
   }, [state.page, onControlFocus])
 

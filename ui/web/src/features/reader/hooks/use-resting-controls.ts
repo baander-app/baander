@@ -9,8 +9,8 @@ export const CONTROLS = { 'data-controls': '' }
 export function useRestingControls() {
   const [hidden, setHidden] = useState(false)
   const [near, setNear] = useState<Side | null>(null)
-  const focused = useRef(false)
-  /** Kept as the element, because one that goes away under a mouse that stands still tells nobody. */
+  /** Kept as elements, because one that goes away with the focus or under a mouse that stands still tells nobody. */
+  const focused = useRef<Element | null>(null)
   const belowMouse = useRef<Element | null>(null)
   const [way] = useState(() => new PointerWay())
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -18,7 +18,8 @@ export function useRestingControls() {
   const waitToRest = useCallback(() => {
     clearTimeout(timer.current)
     timer.current = setTimeout(function rest() {
-      if (focused.current || belowMouse.current?.isConnected) timer.current = setTimeout(rest, HIDE_CONTROLS_AFTER_MS)
+      const hasFocus = focused.current !== null && focused.current === document.activeElement
+      if (hasFocus || belowMouse.current?.isConnected) timer.current = setTimeout(rest, HIDE_CONTROLS_AFTER_MS)
       else setHidden(true)
     }, HIDE_CONTROLS_AFTER_MS)
   }, [])
@@ -33,8 +34,9 @@ export function useRestingControls() {
     setHidden(true)
   }, [])
 
-  const onControlFocus = useCallback((inside: boolean) => {
-    focused.current = inside
+  /** @param control that has the focus, or null once it has left them all */
+  const onControlFocus = useCallback((control: Element | null) => {
+    focused.current = control
     wake()
   }, [wake])
 

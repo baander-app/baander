@@ -30,6 +30,28 @@ test('stays open beside the page, which shows each choice, and a press outside o
   await expect(reader(page)).not.toHaveAttribute('data-rested')
 })
 
+test('lets the controls rest again, however it was closed', async ({ page }) => {
+  await openIssue(page, { readPage: 4 })
+  const ways = [
+    () => page.keyboard.press('Escape'),
+    async () => {
+      await panel(page).getByRole('button', { name: 'Help' }).click()
+      await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+      await page.keyboard.press('Escape')
+    },
+  ]
+  for (const close of ways) {
+    await wake(page)
+    await button(page, 'View').click()
+    await expect(panel(page)).toBeVisible()
+    // Off the button, where the mouse would keep them.
+    await page.mouse.move(600, 500)
+    await close()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 9000 })
+  }
+})
+
 test('names an enlarged page by its size, and leads back to the fitted one', async ({ page }) => {
   await openIssue(page, { readPage: 4 })
   await expect(picture(page, 4)).toBeVisible()
