@@ -183,7 +183,8 @@ cursors or malformed queues are rejected without changing the queue.
 ### DPoP key storage
 
 New member and desktop DPoP keys use the platform-native store when it is usable and fall back to OpenSSL
-Ed25519 private-key files with mode `0600`. Linux prefers the TPM 2.0 ES256 backend when the `tpm2-tss` build
+Ed25519 private-key files with mode `0600`. On Windows such a file belongs to the user and its access list names nobody
+else, which goes for every `0600` file below. Linux prefers the TPM 2.0 ES256 backend when the `tpm2-tss` build
 is present and its 40-proof signing probe fits the 500 ms budget; macOS uses `KeychainKeyStorage` with
 `Security.framework` generic-password items under service `app.baander.dpop`, account equal to the key slot
 id, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` and `kSecAttrSynchronizable=false`, storing a PKCS#8
@@ -415,7 +416,7 @@ macOS CMake links `Security.framework` and `CoreFoundation` for the Keychain bac
 `Advapi32` and `Crypt32` for Credential Manager. CMake enables the SDL3 gamepad backend when `pkg-config` finds `sdl3`;
 install `SDL3-devel` to build it. The Windows media controls need the C++/WinRT headers (`mingw-w64-ucrt-x86_64-cppwinrt`
 in MSYS2); without them, or on Linux without Qt D-Bus, the client builds without media controls. Without SDL3 the client builds with keyboard, media-remote and CEC input, and the
-gamepad tests use the injectable source seam.
+gamepad tests use the injectable source seam; `-DBAANDER_QT_REQUIRE_GAMEPADS=ON` makes that an error, as the packages have it.
 
 From the repository root:
 
@@ -557,14 +558,17 @@ python3 docker/ffmpeg/build-qt-media-native.py --prefix /path/to/qt-media --arch
 python3 docker/ffmpeg/qt-media-check.py --prefix /path/to/qt-media
 ```
 
-On macOS install the Python 3, CMake, Ninja, Meson, pkgconf, nasm, git, OpenSSL 3, shaderc,
+On macOS install the Python 3, CMake, Ninja, Meson, pkgconf, nasm, git, libass, OpenSSL 3, shaderc,
 Vulkan headers, Vulkan loader and MoltenVK runtime dependencies (for example `brew install cmake ninja meson pkgconf nasm
-git openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk`). On Windows run the script from an MSYS2
+git libass openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk`). Homebrew makes no builds for Intel Macs
+any more; there use [MacPorts](https://www.macports.org/install.php) (`sudo port install libass openssl3 shaderc
+spirv-cross vulkan-loader vulkan-headers ninja meson nasm pkgconf`). The script takes MacPorts' libraries wherever `port`
+is installed. What it builds runs on macOS 15.0 and later, and the check refuses a library that needs a later one. On Windows run the script from an MSYS2
 environment (UCRT64 or CLANG64/LLVM-MinGW; a compatible MSVC setup needs the same MSYS2 shell and
-pkg-config tools) with CMake, Ninja, Meson, pkgconf, nasm, git, make, OpenSSL, shaderc, Vulkan
+pkg-config tools) with CMake, Ninja, Meson, pkgconf, nasm, git, make, libass, OpenSSL, shaderc, Vulkan
 headers and loader installed, for example `pacman -S --needed base-devel git make mingw-w64-ucrt-x86_64-toolchain
 mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-meson
-mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-openssl
+mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-libass mingw-w64-ucrt-x86_64-openssl
 mingw-w64-ucrt-x86_64-shaderc mingw-w64-ucrt-x86_64-spirv-cross mingw-w64-ucrt-x86_64-vulkan-headers
 mingw-w64-ucrt-x86_64-vulkan-loader`. Enable the relevant toolchain's Qt 6.12 packages for the
 smoke CMake configure/build.
@@ -602,9 +606,9 @@ tests cover the music engine with fakes and with real mpv output, including PCM 
 boundaries and a comparison of mpv's samples with those of the core's sound chain; the box steps
 for PipeWire exclusive output remain unverified until box qualification.
 
-`.github/workflows/qt-media-cross.yaml` builds this prefix on `macos-15` (arm64) and
-`windows-latest` (x64), caches it by `docker/ffmpeg/**` and `packages/baander-audio-core/**`, runs
-`qt-media-check.py` and builds the `tst_qt_media_link` smoke target against it.
+`.github/workflows/qt-packages.yaml` builds this prefix on GitHub's Windows machine and on its Macs with an Apple and an
+Intel chip, keeps it in a cache by `docker/ffmpeg/**` and `packages/baander-audio-core/**`, runs `qt-media-check.py` and
+builds the client with its tests against it.
 
 ## Box qualification
 
@@ -2142,11 +2146,23 @@ the client and the box qualification run remain VM and box checks.
 
 The `app` target carries platform packaging metadata: on macOS it builds a `baander.app` bundle from `src/app/Info.plist.in` with bundle name, identifier `app.baander`, version, copyright and `app.baander.icns`; on Windows it builds a GUI-subsystem executable with `src/app/baander.rc.in` carrying the product version strings and `app.baander.ico`. `main.cpp` handles `--help`/`--version` before creating `QApplication`, and on Windows attaches the parent console (`AttachConsole`/`CONOUT$`) so those options print when launched from a terminal. `ui/qt/icons/` contains the SVG, ICO and ICNS app icons generated from the cassette artwork.
 
-`bash ui/qt/packaging/build-macos.sh --media-prefix DIR` builds a DMG from an existing macOS CMake build. It requires a native media prefix with valid LGPL/Apache provenance, copies the `.app` bundle and the browser view for books, runs `macdeployqt` on both, copies the media dylibs into `Contents/Frameworks/qt-media/lib`, rewrites install names to `@rpath`, adds `@loader_path`/`@executable_path` rpaths, removes build-prefix rpaths, copies `LICENSE.md`, the Geist and Noto OFL texts, `Lucide-LICENSE.txt` and the media provenance into the bundle, and creates `baander-<version>-macos-<arch>.dmg` with an Applications link. `--sign-identity` codesigns with hardened runtime; `--notary-profile` submits with `notarytool` and staples the result; without an identity the script uses an ad-hoc signature. `QtWebEngineProcess` is signed with the entitlements that Qt ships for it, since the hardened runtime otherwise keeps it from making code at run time, and the framework and the bundle around it are signed again after it.
+`bash ui/qt/packaging/build-macos.sh --media-prefix DIR` builds a DMG from an existing macOS CMake build. It requires a native media prefix with valid LGPL/Apache provenance and copies the `.app` bundle and the browser view for books. `macdeployqt` then collects what both link into `Contents/Frameworks`: Qt, the media libraries and those from Homebrew or MacPorts. The script goes through every program and library of the bundle and stops when one needs a library that neither the bundle nor macOS has, or a later macOS than `Info.plist` names. It copies `LICENSE.md`, the Geist and Noto OFL texts, `Lucide-LICENSE.txt`, the media provenance and the licences of the third-party libraries into the bundle, and creates `baander-<version>-macos-<arch>.dmg` with an Applications link. `--sign-identity` codesigns with hardened runtime; `--notary-profile` submits with `notarytool` and staples the result; without an identity the script uses an ad-hoc signature. `QtWebEngineProcess` is signed with the entitlements that Qt ships for it, since the hardened runtime otherwise keeps it from making code at run time, and the framework and the bundle around it are signed again after it.
 
-`powershell -ExecutionPolicy Bypass -File ui/qt/packaging/build-windows.ps1 -BuildDir BUILD -MediaPrefix PREFIX -OutputDir DIR -Version VERSION` builds the portable Windows package. It finds `windeployqt`/`windeployqt6`, stages `baander.exe` and `baander-book-view.dll` with Qt's deployed DLLs and plugins, Qt WebEngine among them, copies the media prefix's `bin/*.dll`, adds the license texts, writes `baander-<version>-windows-x64.zip`, and with `-Installer` configures and compiles the per-user Inno Setup script from `packaging/windows/installer.iss.in` into `baander-<version>-windows-x64-setup.exe`. `check-packaging.sh` checks the icons, CMake metadata, CLI source, packaging scripts, installer template and release workflow without running macOS or Windows tools.
+`powershell -ExecutionPolicy Bypass -File ui/qt/packaging/build-windows.ps1 -BuildDir BUILD -MediaPrefix PREFIX -OutputDir DIR -Version VERSION` builds the portable Windows package. It finds `windeployqt`/`windeployqt6`, stages `baander.exe` and `baander-book-view.dll` with Qt's deployed DLLs and plugins, Qt WebEngine among them, copies the media prefix's `bin/*.dll`, and then goes through every program and library of the package: what one of them loads at its start is copied from MSYS2, until only Windows' own libraries are left, and a library that neither has stops the script. It adds the license texts, those of the MSYS2 libraries by package among them, writes `baander-<version>-windows-x64.zip`, and with `-Installer` configures and compiles the per-user Inno Setup script from `packaging/windows/installer.iss.in` into `baander-<version>-windows-x64-setup.exe`. Run it from an MSYS2 UCRT64 shell. `check-packaging.sh` checks the icons, CMake metadata, CLI source, packaging scripts, installer template and workflow without running macOS or Windows tools.
 
-`.github/workflows/qt-release.yaml` runs on `v*` tags and `workflow_dispatch` with an optional `tag` input (an existing `vMAJOR.MINOR.PATCH[-prerelease]` tag). Four jobs build the Linux RPM, macOS DMG and Windows ZIP/installer using the same CI Tumbleweed toolchain, MSYS2 UCRT64 Qt packages and `qt-media-*` cache keys, run `qt-media-check`, route-manifest, packaging and Qt tests, and upload their assets; `publish-release` attaches them with `SHA256SUMS.txt` to a GitHub release and marks tags containing a hyphen as prereleases. Optional macOS signing uses the `QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`, `QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and `QT_MACOS_NOTARY_PASSWORD` secrets; without them the DMG is ad-hoc signed and not notarized. `qt-media-cross.yaml` and the Linux cache workflow remain the source of the media prefix caches.
+`check-start-macos.sh DMG` and `check-start-windows.ps1 -Zip ZIP -Setup SETUP` start the client from finished packages with a search path that holds the system's folders alone, and print the report of `baander --check-start FILE`. That option opens the desktop window without the settings and keys of the user, waits for the first screen to be drawn, and says whether the window, libmpv, the view for books and gamepads work. On a machine without a graphics card the Windows script takes a folder with Mesa's `opengl32.dll` (`-SoftwareRenderer`), which it lays beside the copy under test.
+
+`.github/workflows/qt-packages.yaml` builds, tests and packages the client for three targets:
+
+| Target | Machine | Compiler and Qt | Third-party libraries | Packages |
+| --- | --- | --- | --- | --- |
+| Windows, x64 | `windows-latest` | GCC and Qt of MSYS2 UCRT64 | MSYS2 | installer, ZIP |
+| macOS 15 and later, Apple chip | `macos-15` | Apple Clang, Qt's own build | Homebrew | DMG `arm64` |
+| macOS 15 and later, Intel chip | `macos-15-intel` | Apple Clang, Qt's own build | MacPorts | DMG `x86_64` |
+
+Each target builds the media prefix or restores it, builds the client with all tests, runs them, makes its packages and starts the client from them. Only then does it offer the packages for download, for seven days. They are trial packages: unsigned, and named `0.1.0-trial.<run>.g<commit>` after the run and the commit, which `baander --version` shows too. The [native client guide](../../docs-book/part-2-developer-guide/development/native-client.md#trial-packages) says how to open one.
+
+On a `v*` tag, or when started by hand with an existing `vMAJOR.MINOR.PATCH[-prerelease]` tag as the `tag` input, the packages carry that version, a further job builds the Linux RPMs, and `publish-release` attaches all of them with `SHA256SUMS.txt` to a GitHub release. Tags containing a hyphen are prereleases. Such a run restores no cache for the three targets. Optional macOS signing uses the `QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`, `QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and `QT_MACOS_NOTARY_PASSWORD` secrets. Store them in a GitHub environment named `qt-release` that is limited to `v*` tags, never as secrets of the repository: every other run would then have them on its machine. Start a signed release by hand with the tag as the ref of the run. Without the secrets the DMGs are ad-hoc signed and not notarized.
 
 ## CI
 

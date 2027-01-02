@@ -1126,6 +1126,10 @@ A client reaches the network, its keys, its files and its player only through it
 
 What a native client supplies to the **client core**: HTTP, WebSocket, DPoP keys, storage, clocks, the player and, where files last, a place for downloads. A client whose platform lacks a service or an ability of the player goes without the features that need it.
 
+### Trial package
+
+An installable package of the Qt client that a run of its workflow on `master`, or one started by hand, offers for seven days. It is unsigned, carries the number of the run and the commit in its version, and has started once on the machine that built it. It is no release: nothing on the website or in an installed client refers to it.
+
 ### Quality limit
 
 The most that a phone or tablet streams while its connection is metered: 720 lines for films and episodes and 160 kbit/s for music until its owner changes that or turns it off. The app reports whether the connection is metered, and the **client core** picks what to request. The device keeps the limit, so it stays the same when another account signs in. Music above the limit that the server cannot convert plays as its original, and the app says so once; a film or episode that the server cannot make smaller waits for a yes. A quality chosen in the player replaces the limit for that title. A TV has no quality limit.
