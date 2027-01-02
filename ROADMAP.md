@@ -735,7 +735,8 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   waits for a row keeps every other request of its worker waiting, for up to 5 s, and a
   server of 1 or 2 GB has one worker. `WEB_QUERIES_YIELD` changes that and is off. In a
   trial with one worker, a row locked for 4 s and a machine under heavy load, the other
-  requests took at most 0.3 s with it, and 4.1 s without. Open: the decision to switch it on;
+  requests took at most 0.3 s with it, and 4.1 s without. The owner has it on for baander.test
+  from 2027-01-02 on, and it becomes the default after some good days. Open: that step, and
   the memory of the 1 and 2 GB presets with it on a real host. In the trial seven members who
   read lists kept three of PostgreSQL's server connections busy at 1 GB instead of one; each
   held 21 to 65 MiB, most of them about 25.

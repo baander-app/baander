@@ -267,7 +267,10 @@ final class Renderer
      * unless a declared front proxy reported HTTP or HTTPS. On a dual-stack edge network the gateway
      * accepts clients in both families and reaches web in both, through Docker's A and AAAA answers for
      * web; on an IPv4-only one it uses IPv4 alone. Resolving web at run time follows a replaced web
-     * container to its new addresses. /metrics answers 404 here: Prometheus scrapes web directly.
+     * container to its new addresses. Both addresses are the same server, so one that fails is no reason to
+     * ask the other: a GET that ended its web worker would end a second one, and an address that nginx leaves
+     * out for a while would take the requests of everybody with it. /metrics answers 404 here: Prometheus
+     * scrapes web directly.
      */
     private static function gateway(Configuration $configuration): string
     {
@@ -285,7 +288,7 @@ map $http_upgrade $connection_upgrade {
 upstream web {
     zone web 64k;
     resolver 127.0.0.11 valid=10s;
-    server web:9501 resolve;
+    server web:9501 resolve max_fails=0;
 }
 geo $realip_remote_addr $from_front_proxy {
     default 0;
@@ -301,6 +304,7 @@ server {
     server_tokens off;
     access_log /dev/stdout preset;
     client_max_body_size 0;
+    proxy_next_upstream off;
     location = /metrics {
         return 404;
     }

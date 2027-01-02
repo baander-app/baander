@@ -1350,7 +1350,7 @@ final class PresetDeploymentTest extends TestCase
         self::assertMatchesRegularExpression('/server \{\s*listen 80;\s*listen \[::\]:80;/', $gateway);
         // Docker's DNS answers web's edge address in each family; a short validity follows a replaced web container.
         self::assertMatchesRegularExpression(
-            '/upstream web \{\s*zone web \d+k;\s*resolver 127\.0\.0\.11 valid=\d+s;\s*server web:9501 resolve;\s*\}/',
+            '/upstream web \{\s*zone web \d+k;\s*resolver 127\.0\.0\.11 valid=\d+s;\s*server web:9501 resolve max_fails=0;\s*\}/',
             $gateway,
         );
         self::assertStringNotContainsString('ipv6=off', $gateway);
@@ -1361,6 +1361,20 @@ final class PresetDeploymentTest extends TestCase
             ['-d', 'memory_limit=256M', '/srv/baander/bin/console', 'app:serve', '--host', '::', '--no-interaction'],
             $this->compose(self::configuration())['services']['web']['command'],
         );
+    }
+
+    /** Web's two addresses are one server: nginx neither sends a request again to the other nor leaves one out. */
+    public function testAFailedRequestConcernsNoOtherRequestAndNoOtherAddress(): void
+    {
+        foreach ([self::configuration(), self::configuration() + ['network' => ['ipv6' => false]]] as $data) {
+            $gateway = $this->gatewayConfiguration($data);
+
+            self::assertSame(1, preg_match_all('/^\s*server web:9501 .*;$/m', $gateway, $servers));
+            self::assertStringContainsString(' max_fails=0;', $servers[0][0]);
+            // Set for the whole server, and no location sets one of its own.
+            self::assertSame(1, substr_count($gateway, 'proxy_next_upstream'));
+            self::assertMatchesRegularExpression('/^    proxy_next_upstream off;$/m', $gateway);
+        }
     }
 
     public function testGatewayAnswersMetricsItselfInsteadOfForwardingIt(): void

@@ -204,10 +204,10 @@ final class ProxyQualification
             'template' => 'docker/dev/nginx.conf.template',
         ] as $name => $source) {
             $content = file_get_contents($root . '/' . $source);
-            if ($content === false || substr_count($content, 'server app:9501;') !== 1) {
+            if ($content === false || substr_count($content, 'server app:9501') !== 1) {
                 throw new RuntimeException('Expected exactly one app upstream in ' . $source);
             }
-            $content = str_replace(['server app:9501;', '${SERVER_NAME}'], ['server 127.0.0.1:9501;', self::HOST], $content);
+            $content = str_replace(['server app:9501', '${SERVER_NAME}'], ['server 127.0.0.1:9501', self::HOST], $content);
             file_put_contents($workspace . '/' . $name . '.conf', $content);
         }
         file_put_contents($workspace . '/nginx.conf', <<<NGINX

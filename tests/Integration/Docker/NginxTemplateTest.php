@@ -317,7 +317,7 @@ final class NginxTemplateTest extends TestCase
         $upstream = $this->unusedPort();
         $local = [
             'listen 80;' => 'listen 127.0.0.1:' . $listener . ';',
-            'server app:9501;' => 'server 127.0.0.1:' . $upstream . ';',
+            'server app:9501' => 'server 127.0.0.1:' . $upstream,
         ];
 
         $this->inNginxPrefix($this->readProdConfig(), $local, function (string $nginx, string $directory) use ($listener): void {
@@ -366,7 +366,7 @@ final class NginxTemplateTest extends TestCase
             '${GATEWAY_ADDRESS}' => '127.0.0.1',
             '${APP_HOME}' => '/nonexistent',
             'include /etc/nginx/preview.conf;' => '',
-            'server app:9501;' => "server {$upstream};",
+            'server app:9501' => "server {$upstream}",
             'http://app:9501' => "http://{$upstream}",
         ];
         $preamble = $file !== 'dev/gateway.conf.template' ? '' : "log_format baander_json '\$uri';\nmap \$http_upgrade \$connection_upgrade { default upgrade; '' close; }\n";
@@ -387,6 +387,68 @@ final class NginxTemplateTest extends TestCase
             self::assertStringContainsString('ordinary-canary', $errors);
             self::assertStringNotContainsString('sign-in-canary', $errors . file_get_contents($directory . '/access.log'));
         });
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function proxiesThatKeepConnections(): iterable
+    {
+        yield 'production' => ['prod/nginx.conf'];
+        yield 'template' => ['dev/nginx.conf.template'];
+    }
+
+    /**
+     * A request can end its web worker. nginx repeats a GET that failed on a connection it had kept
+     * open, and the repetition would end the next worker.
+     */
+    #[DataProvider('proxiesThatKeepConnections')]
+    public function testARequestThatFailedAtTheWebServerIsNotSentAgain(string $file): void
+    {
+        $config = file_get_contents(dirname(self::DEV_TEMPLATE_PATH, 2) . '/' . $file);
+        self::assertIsString($config);
+        $tls = str_contains($config, 'listen 443 ssl;');
+        $port = $this->unusedPort();
+        // Answers each request and keeps the connection, but closes it on one for a picture, and prints every path.
+        $web = new Process([PHP_BINARY, '-r', <<<'PHP'
+            $server = stream_socket_server('tcp://127.0.0.1:0');
+            echo strrchr(stream_socket_get_name($server, false), ':'), "\n";
+            while ($connection = stream_socket_accept($server, -1)) {
+                while (($line = fgets($connection)) !== false) {
+                    $path = explode(' ', $line)[1];
+                    while (rtrim((string) fgets($connection)) !== '');
+                    echo $path, "\n";
+                    if (str_contains($path, '/images/')) { break; }
+                    fwrite($connection, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok");
+                }
+                fclose($connection);
+            }
+            PHP]);
+        $web->start();
+        try {
+            $web->waitUntil(static fn (string $type, string $output): bool => str_contains($output, "\n"));
+            $upstream = '127.0.0.1' . trim($web->getOutput());
+            $local = [
+                'listen 443 ssl;' => "listen 127.0.0.1:{$port} ssl;",
+                'listen 80;' => 'listen 127.0.0.1:' . ($tls ? $this->unusedPort() : $port) . ';',
+                '${SERVER_NAME}' => 'web.baander.app',
+                'server app:9501' => "server {$upstream}",
+            ];
+            $this->inNginxPrefix($config, $local, function (string $nginx, string $directory) use ($port, $tls): void {
+                exec($nginx . ' 2>&1', $output, $exitCode);
+                $this->assertSame(0, $exitCode, "nginx did not start:\n" . implode("\n", $output));
+                try {
+                    $scheme = $tls ? 'https' : 'http';
+                    self::assertSame(200, $this->statusOf($port, '/api/stream/track', $scheme));
+                    self::assertSame(502, $this->statusOf($port, '/api/images/cover/file', $scheme));
+                } finally {
+                    $this->stopNginx($nginx, $directory);
+                }
+            });
+        } finally {
+            $web->stop(0);
+        }
+
+        [, $paths] = explode("\n", $web->getOutput(), 2);
+        self::assertSame("/api/stream/track\n/api/images/cover/file\n", $paths);
     }
 
     private function stopNginx(string $nginx, string $directory): void
@@ -449,7 +511,7 @@ final class NginxTemplateTest extends TestCase
             }
 
             $config = strtr($config, $local + [
-                'server app:9501;' => 'server 127.0.0.1:9501;',
+                'server app:9501' => 'server 127.0.0.1:9501',
                 '/etc/nginx/certificates/cert.pem' => $directory . '/cert.pem',
                 '/etc/nginx/certificates/key.pem' => $directory . '/key.pem',
                 '/var/log/nginx/access.log' => $directory . '/access.log',

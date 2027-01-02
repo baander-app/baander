@@ -45,7 +45,7 @@ A token refresh that fails because the server is restarting, with a network erro
 
 ### The gateway and a replaced web container
 
-A restarted container normally keeps its address. A recreated container can come back with a new one. The preset's gateway, an nginx container, resolves the `web` host name at run time through Docker's DNS and keeps each answer for 10 seconds, so it follows a replaced web container to its new address without a reload. An nginx that resolves its upstream only when it starts keeps sending requests to the old address instead and answers `502`, and the player gives up after two minutes; reload such a proxy after the web container has been replaced.
+A restarted container normally keeps its address. A recreated container can come back with a new one. The preset's gateway, an nginx container, resolves the `web` host name at run time through Docker's DNS and keeps each answer for 10 seconds, so it follows a replaced web container to its new address without a reload. An nginx that resolves its upstream only when it starts keeps sending requests to the old address instead and answers `502`, and the player gives up after two minutes; reload such a proxy after the web container has been replaced. Give the web server `max_fails=0` in an nginx of your own and set `proxy_next_upstream off`, as the preset's gateway does: the container's IPv4 and IPv6 addresses are the same server, and a request that ended one web worker would end another one when nginx sends it again.
 
 ### A proxy in front of the gateway
 
