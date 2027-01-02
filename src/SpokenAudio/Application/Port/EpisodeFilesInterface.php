@@ -16,7 +16,8 @@ interface EpisodeFilesInterface
     public function partOf(Uuid $library, PublicId $episode): string;
 
     /**
-     * Removes the files and parts of episodes, whether an episode has them or not.
+     * Removes the files and parts of episodes, whether an episode has them or not. The folder of a library that is gone
+     * went with it.
      *
      * @param list<string> $episodes public IDs
      */

@@ -224,6 +224,39 @@ final class PodcastRemovalInPartsTest extends TestCase
         }
     }
 
+    /** It goes before the first clean-up of files, because the removal still knows the library after that. */
+    public function testALibraryThatGoesMeanwhileTakesTheRestWithIt(): void
+    {
+        $parts = 0;
+        $this->ending->afterCommit(function () use (&$parts): void {
+            if (++$parts === 2) {
+                $this->podcast->delete();
+            }
+        });
+
+        $this->end();
+
+        $this->assertNothingLeft();
+    }
+
+    /** The deletion of a library takes the feeds first and the shows later. Once its claim has lapsed, nobody works on it any more. */
+    public function testADeletionOfTheLibraryIsLeftAloneWhileItsClaimLasts(): void
+    {
+        $this->observer->executeStatement('DELETE FROM podcast_feeds WHERE show_id = ?', [$this->podcast->show]);
+        $claim = fn (string $expires): int|string => $this->observer->executeStatement(
+            "UPDATE libraries SET claim_id = gen_random_uuid(), claim_kind = 'delete', claim_expires_at = now() + CAST(? AS interval) WHERE id = ?",
+            [$expires, $this->podcast->library->toString()],
+        );
+        $claim('1 minute');
+
+        $this->other->service(MessageBusInterface::class)->dispatch(new ReadDueFeedsCommand());
+        self::assertSame(300, $this->podcast->count());
+
+        $claim('-1 second');
+        $this->other->service(MessageBusInterface::class)->dispatch(new ReadDueFeedsCommand());
+        $this->assertNothingLeft();
+    }
+
     private function end(): void
     {
         $this->ending->service(MessageBusInterface::class)->dispatch(

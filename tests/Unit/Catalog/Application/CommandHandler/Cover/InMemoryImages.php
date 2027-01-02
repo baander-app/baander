@@ -83,4 +83,9 @@ final class InMemoryImages implements ImagePortInterface
     {
         unset($this->records[$image->getId()->toString()]);
     }
+
+    public function deleteByUuids(array $uuids): array
+    {
+        throw new LogicException('Not used by the cover use cases.');
+    }
 }

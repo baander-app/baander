@@ -47,29 +47,29 @@ final readonly class CoverImages
     /** Removes images that nothing shows any more, after the commit. */
     public function remove(Uuid ...$imageIds): void
     {
-        foreach ($imageIds as $imageId) {
-            try {
-                $image = $this->images->findByUuid($imageId);
-                if ($image !== null) {
-                    $this->images->delete($image);
-                    $this->discard($image);
-                }
-            } catch (Throwable $failure) {
-                $this->logger->error('Failed to remove a former cover.', ['image' => $imageId->toString(), 'exception' => $failure]);
+        try {
+            foreach ($this->images->deleteByUuids($imageIds) as $path) {
+                $this->deleteFile($path);
             }
+        } catch (Throwable $failure) {
+            $this->logger->error('Failed to remove former covers.', ['images' => array_map(strval(...), $imageIds), 'exception' => $failure]);
         }
     }
 
     /** Removes the file of an image whose row was not written. */
     public function discard(?Image $image): void
     {
-        if ($image === null) {
-            return;
+        if ($image !== null) {
+            $this->deleteFile($image->getPath());
         }
+    }
+
+    private function deleteFile(string $path): void
+    {
         try {
-            $this->storage->delete($image->getPath());
+            $this->storage->delete($path);
         } catch (Throwable $failure) {
-            $this->logger->error('Failed to remove a picture that is not used.', ['path' => $image->getPath(), 'exception' => $failure]);
+            $this->logger->error('Failed to remove a picture that is not used.', ['path' => $path, 'exception' => $failure]);
         }
     }
 }

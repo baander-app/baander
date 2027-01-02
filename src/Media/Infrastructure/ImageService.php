@@ -84,4 +84,9 @@ final class ImageService implements ImagePortInterface
     {
         $this->imageRepository->delete($image);
     }
+
+    public function deleteByUuids(array $uuids): array
+    {
+        return $this->imageRepository->deleteByUuids($uuids);
+    }
 }

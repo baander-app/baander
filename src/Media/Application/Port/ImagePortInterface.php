@@ -64,4 +64,11 @@ interface ImagePortInterface
     public function assignArtistOwner(Uuid $imageId, Uuid $artistId): bool;
 
     public function delete(Image $image): void;
+
+    /**
+     * @param Uuid[] $uuids
+     *
+     * @return list<string> the storage paths of the images deleted; one that is gone already has none
+     */
+    public function deleteByUuids(array $uuids): array;
 }

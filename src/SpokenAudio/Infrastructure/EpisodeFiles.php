@@ -41,6 +41,9 @@ final readonly class EpisodeFiles implements EpisodeFilesInterface
     #[\Override]
     public function drop(Uuid $library, array $episodes): void
     {
+        if ($this->libraries->folder($library) === null) {
+            return;
+        }
         $dropped = array_fill_keys($episodes, true);
         foreach ($this->files($library) as $file) {
             if (isset($dropped[self::episodeOf($file)])) {

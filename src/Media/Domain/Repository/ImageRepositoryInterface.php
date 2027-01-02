@@ -80,4 +80,11 @@ interface ImageRepositoryInterface
     public function findAll(int $limit, int $offset): array;
 
     public function delete(Image $image): void;
+
+    /**
+     * @param Uuid[] $uuids
+     *
+     * @return list<string> the storage paths of the images deleted; one that is gone already has none
+     */
+    public function deleteByUuids(array $uuids): array;
 }

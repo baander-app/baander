@@ -17,6 +17,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\MediaReadScope;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use LogicException;
@@ -404,6 +405,22 @@ final class ImageRepository implements ImageRepositoryInterface
             $this->entityManager->remove($entity);
             $this->entityManager->flush();
         }
+    }
+
+    public function deleteByUuids(array $uuids): array
+    {
+        return $uuids === [] ? [] : $this->entityManager->getConnection()->transactional(function () use ($uuids): array {
+            $ids = array_map(strval(...), $uuids);
+            // In ID order, because two sessions can remove the same images.
+            $images = $this->entityManager
+                ->createQuery('SELECT i.id, i.path FROM ' . ImageEntity::class . ' i WHERE i.id IN (:ids) ORDER BY i.id')
+                ->setParameter('ids', $ids)
+                ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+                ->getArrayResult();
+            $this->entityManager->createQuery('DELETE FROM ' . ImageEntity::class . ' i WHERE i.id IN (:ids)')->execute(['ids' => $ids]);
+
+            return array_column($images, 'path');
+        });
     }
 
     // --- Internal ---
