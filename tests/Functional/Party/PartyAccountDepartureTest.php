@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Party;
 
+use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
+use App\Auth\Application\CommandHandler\User\DisableUserHandler;
 use App\Auth\Application\Command\User\DeleteUserCommand;
 use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Application\Command\User\EnableUserCommand;
-use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
-use App\Auth\Application\CommandHandler\User\DisableUserHandler;
 use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\SuperAdminContinuity;
@@ -24,10 +24,10 @@ use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
-use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use App\Tests\Fixtures\Shared\Deletions;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
@@ -395,13 +395,10 @@ final class PartyAccountDepartureTest extends TestCase
     /** @param list<AccountDepartureParticipantInterface> $participants */
     private function deleteHandler(array $participants): DeleteUserHandler
     {
-        return new DeleteUserHandler(
-            new UserLookup($this->userRepository),
+        return AccountDeletions::handler(
             $this->userRepository,
+            self::getContainer()->get(CredentialChangeRevoker::class),
             Deletions::in($this->transaction(), $this->entityManager->getConnection()),
-            new SuperAdminContinuity($this->userRepository),
-            $this->createStub(LiveConnectionsPortInterface::class),
-            new NullLogger(),
             $participants,
         );
     }

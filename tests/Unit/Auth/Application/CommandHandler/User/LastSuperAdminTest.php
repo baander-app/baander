@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Application\CommandHandler\User;
 
-use App\Auth\Application\Command\User\DeleteUserCommand;
-use App\Auth\Application\Command\User\DisableUserCommand;
-use App\Auth\Application\Command\User\SetUserRolesCommand;
 use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
 use App\Auth\Application\CommandHandler\User\DisableUserHandler;
 use App\Auth\Application\CommandHandler\User\SetUserRolesHandler;
+use App\Auth\Application\Command\User\DeleteUserCommand;
+use App\Auth\Application\Command\User\DisableUserCommand;
+use App\Auth\Application\Command\User\SetUserRolesCommand;
 use App\Auth\Application\Exception\LastSuperAdminException;
 use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
@@ -25,6 +25,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use App\Tests\Fixtures\Shared\Deletions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -203,14 +204,17 @@ final class LastSuperAdminTest extends TestCase
     {
         $users = $this->userRepository();
 
-        return new DeleteUserHandler(
-            new UserLookup($users),
+        return AccountDeletions::handler($users, $this->credentials($users), Deletions::withoutLock($this->transaction()));
+    }
+
+    private function credentials(UserRepositoryInterface $users): CredentialChangeRevoker
+    {
+        return new CredentialChangeRevoker(
             $users,
-            Deletions::withoutLock($this->transaction()),
-            new SuperAdminContinuity($users),
-            $this->createStub(LiveConnectionsPortInterface::class),
-            $this->createStub(LoggerInterface::class),
-            [],
+            $this->createStub(AccessTokenRepositoryInterface::class),
+            $this->createStub(RefreshTokenRepositoryInterface::class),
+            $this->createStub(AppKeyRepositoryInterface::class),
+            new ChainConnectionCloser($this->createStub(LiveConnectionsPortInterface::class), $this->createStub(LoggerInterface::class)),
         );
     }
 
@@ -221,13 +225,7 @@ final class LastSuperAdminTest extends TestCase
         return new DisableUserHandler(
             new UserLookup($users),
             $users,
-            new CredentialChangeRevoker(
-                $users,
-                $this->createStub(AccessTokenRepositoryInterface::class),
-                $this->createStub(RefreshTokenRepositoryInterface::class),
-                $this->createStub(AppKeyRepositoryInterface::class),
-                new ChainConnectionCloser($this->createStub(LiveConnectionsPortInterface::class), $this->createStub(LoggerInterface::class)),
-            ),
+            $this->credentials($users),
             Deletions::withoutLock($this->transaction()),
             new SuperAdminContinuity($users),
             $this->createStub(LiveConnectionsPortInterface::class),

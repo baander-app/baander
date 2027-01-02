@@ -310,6 +310,38 @@ final class UserRepository implements UserRepositoryInterface
         return (int) $epoch;
     }
 
+    public function beginDeletion(Uuid $id): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE users SET disabled = TRUE, deletion_began_at = clock_timestamp(), deletion_worked_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = :id',
+            ['id' => $id->toString()],
+        );
+    }
+
+    public function keepDeletion(Uuid $id): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE users SET deletion_worked_at = clock_timestamp() WHERE id = :id AND deletion_began_at IS NOT NULL',
+            ['id' => $id->toString()],
+        );
+    }
+
+    public function takeUpDeletion(int $idleSeconds): ?User
+    {
+        $id = $this->entityManager->getConnection()->fetchOne(
+            <<<'SQL'
+                UPDATE users SET deletion_worked_at = clock_timestamp() WHERE id = (
+                    SELECT id FROM users WHERE deletion_worked_at < clock_timestamp() - :idle * INTERVAL '1 second'
+                    ORDER BY deletion_worked_at LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED
+                ) RETURNING id
+                SQL,
+            ['idle' => $idleSeconds],
+            ['idle' => ParameterType::INTEGER],
+        );
+
+        return $id === false ? null : $this->findByUuid(Uuid::fromString((string) $id));
+    }
+
     public function findExpiredGuestPublicIds(\DateTimeImmutable $at): array
     {
         /** @var list<array{publicId: PublicId}> $rows */

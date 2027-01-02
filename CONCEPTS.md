@@ -565,7 +565,9 @@ cascades. Each writer works on the user as read under the row lock, and token is
 checks the credential epoch and whether the account's access has ended on that copy.
 Two writers of one account therefore queue at the user's row instead of deadlocking on
 a token row, and the later one sees what the earlier committed. Mail goes out after the
-commit. See [account security](docs-book/part-2-developer-guide/contexts/auth-account-security.md).
+commit. A deletion ends the account in a first transaction and marks it, then deletes what only
+the member sees in parts, and the account with the rest last; only that last transaction reaches the
+cascades. See [account security](docs-book/part-2-developer-guide/contexts/auth-account-security.md).
 
 ### Catalog lock order
 

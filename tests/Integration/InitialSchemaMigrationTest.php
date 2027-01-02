@@ -168,6 +168,7 @@ final class InitialSchemaMigrationTest extends TestCase
                 'DoctrineMigrations\\Version20270102140000',
                 'DoctrineMigrations\\Version20270102150000',
                 'DoctrineMigrations\\Version20270102160000',
+                'DoctrineMigrations\\Version20270102180000',
             ],
             $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'),
         );
@@ -295,6 +296,7 @@ final class InitialSchemaMigrationTest extends TestCase
             ['01a2be9d-812d-7f2d-91f7-66e5385e0ce8', '15 * * * *', 'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand', [], null],
             ['01a2ce5c-6ad0-7c63-9b7e-3f0f5a9d2c41', '45 * * * *', 'App\\Reading\\Application\\Command\\RecognizePagesCommand', [], null],
             ['01a2cfc7-af60-726e-9424-d0ce2a4d848a', '*/15 * * * *', 'App\\SpokenAudio\\Application\\Command\\ReadDueFeedsCommand', [], null],
+            ['01a2d6e4-3c1f-7b52-8a0d-5e7f2c9b4d16', '* * * * *', 'App\\Auth\\Application\\Command\\User\\FinishAccountDeletionsCommand', [], null],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {
@@ -314,6 +316,7 @@ final class InitialSchemaMigrationTest extends TestCase
                 'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand',
                 'App\\Reading\\Application\\Command\\RecognizePagesCommand',
                 'App\\SpokenAudio\\Application\\Command\\ReadDueFeedsCommand',
+                'App\\Auth\\Application\\Command\\User\\FinishAccountDeletionsCommand',
             ];
             if (!in_array($command, $ofALaterMigration, true)) {
                 self::assertSame($jobs[0]['created_at'], $job['created_at'], 'The jobs of the initial migration share one clock sample.');

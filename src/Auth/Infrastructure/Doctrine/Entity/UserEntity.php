@@ -78,6 +78,14 @@ class UserEntity
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $guestExpiresAt = null;
 
+    /** Written by UserRepository's statements alone, as the next one. */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true, insertable: false, updatable: false)]
+    private ?\DateTimeImmutable $deletionBeganAt = null;
+
+    /** When somebody last worked on the deletion. */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true, insertable: false, updatable: false)]
+    private ?\DateTimeImmutable $deletionWorkedAt = null;
+
     /** @param array<array-key, string> $roles */
     public function __construct(
         PublicId $publicId,
@@ -217,6 +225,11 @@ class UserEntity
     public function isDisabled(): bool
     {
         return $this->disabled;
+    }
+
+    public function isBeingDeleted(): bool
+    {
+        return $this->deletionBeganAt !== null;
     }
 
     public function setDisabled(bool $disabled): void

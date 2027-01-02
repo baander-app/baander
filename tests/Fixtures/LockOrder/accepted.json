@@ -2,7 +2,7 @@
     {
         "openers": [
             "App\\Activity\\Infrastructure\\Doctrine\\Repository\\MediaActivityRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "media_activities"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
@@ -10,7 +10,7 @@
     {
         "openers": [
             "App\\Auth\\Application\\CommandHandler\\OAuth\\CreateAuthorizationCodeHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["oauth_clients", "users"], ["oauth_pushed_authorization_requests", "oauth_clients"],
@@ -21,7 +21,7 @@
     {
         "openers": [
             "App\\Auth\\Application\\CommandHandler\\OAuth\\RefreshTokenHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["oauth_clients", "users"]],
         "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the refresh for an account that is going away fails."
@@ -29,7 +29,7 @@
     {
         "openers": [
             "App\\Auth\\Application\\CommandHandler\\User\\CreateGuestAccountHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["oauth_refresh_tokens", "oauth_access_tokens"]],
         "reason": "They cannot meet: the tokens are those of the guest account that this transaction creates, which no other transaction sees yet."
@@ -37,7 +37,7 @@
     {
         "openers": [
             "App\\Auth\\Application\\Service\\ClientRevoker::revoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["oauth_clients", "oauth_access_tokens"], ["oauth_clients", "oauth_refresh_tokens"],
@@ -48,7 +48,7 @@
     {
         "openers": [
             "App\\Auth\\Application\\Service\\TokenChainRevoker::revoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["oauth_refresh_tokens", "oauth_access_tokens"]],
         "reason": "One session of the deleted member: the deletion tries again, or the revocation of tokens that go with the account fails."
@@ -56,7 +56,7 @@
     {
         "openers": [
             "App\\Auth\\Application\\Service\\TokenPairIssuer::issue",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["oauth_clients", "users"]],
         "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the sign-in to an account that is going away fails."
@@ -64,7 +64,7 @@
     {
         "openers": [
             "App\\Auth\\Infrastructure\\Cache\\CachedAccessTokenRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["oauth_clients", "users"]],
         "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the sign-in to an account that is going away fails."
@@ -72,7 +72,7 @@
     {
         "openers": [
             "App\\Auth\\Infrastructure\\Doctrine\\UserRepository::delete",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["administrator_actions", "album_loves"], ["administrator_actions", "album_ratings"],
@@ -253,7 +253,7 @@
     {
         "openers": [
             "App\\Auth\\Infrastructure\\Repository\\OAuth\\AuthCodeRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["oauth_clients", "users"]],
         "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the sign-in to an account that is going away fails."
@@ -261,7 +261,7 @@
     {
         "openers": [
             "App\\Auth\\Infrastructure\\Security\\OAuth\\DoctrineOAuthTokenInvalidator::invalidate",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["oauth_auth_codes", "oauth_access_tokens"], ["oauth_auth_codes", "oauth_device_codes"],
@@ -275,7 +275,7 @@
     {
         "openers": [
             "App\\Catalog\\Infrastructure\\AlbumMergeService::mergeAlbums",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["images", "party_items"], ["images", "playlist_song"], ["playlist_song", "images"],
@@ -287,7 +287,7 @@
     {
         "openers": [
             "App\\Catalog\\Infrastructure\\Doctrine\\Repository\\MovieRepository::delete",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["movie_loves", "media_activities"], ["movie_loves", "personal_movie_collection_items"],
@@ -305,7 +305,7 @@
     {
         "openers": [
             "App\\Download\\Application\\CommandHandler\\RequestDownloadHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["devices", "users"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
@@ -313,7 +313,7 @@
     {
         "openers": [
             "App\\Download\\Application\\CommandHandler\\RetryDownloadHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["devices", "users"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
@@ -321,7 +321,7 @@
     {
         "openers": [
             "App\\Download\\Application\\Service\\DownloadPresets::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["devices", "users"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
@@ -329,7 +329,7 @@
     {
         "openers": [
             "App\\Download\\Infrastructure\\Doctrine\\DownloadPresetRepository::add",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["devices", "users"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
@@ -337,7 +337,7 @@
     {
         "openers": [
             "App\\Download\\Infrastructure\\Doctrine\\OfflineDownloadRepository::add",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["devices", "users"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
@@ -345,7 +345,7 @@
     {
         "openers": [
             "App\\Library\\Application\\CommandHandler\\RevokeLibraryAccessHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["user_library_access", "offline_downloads"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the revocation of access that goes with the account fails."
@@ -353,7 +353,7 @@
     {
         "openers": [
             "App\\Party\\Application\\CommandHandler\\DeletePartyRoomHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["party_bars", "party_room_members"], ["party_bars", "party_rooms"], ["party_bars", "transcode_jobs"],
@@ -377,7 +377,7 @@
     {
         "openers": [
             "App\\Party\\Application\\CommandHandler\\DeletePartyRoomHandler::deleteAsAdministrator",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["party_command_receipts", "transcode_jobs"], ["party_command_receipts", "transcode_sessions"],
@@ -389,7 +389,7 @@
     {
         "openers": [
             "App\\Party\\Application\\Service\\PartyTimelines::take",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["party_room_members", "party_participants"], ["users", "party_room_members"]],
         "reason": "They cannot meet: the turn holds the named member's users row FOR KEY SHARE, which the DELETE waits for before it cascades to the member's room rows, and the deletion of the room's owner waits at the party's row."
@@ -397,7 +397,7 @@
     {
         "openers": [
             "App\\Party\\Application\\Service\\PartyTimelines::take",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["party_items", "transcode_jobs"], ["party_items", "transcode_sessions"], ["party_join_requests", "users"],
@@ -410,7 +410,7 @@
     {
         "openers": [
             "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyBarRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "party_sessions"]],
         "reason": "Only tests call this outside a turn: PartyTimelines holds the party's row FOR UPDATE before the insert, and the deletion waits there before its DELETE."
@@ -418,7 +418,7 @@
     {
         "openers": [
             "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyItemRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "party_sessions"]],
         "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
@@ -426,7 +426,7 @@
     {
         "openers": [
             "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyJoinRequestRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "party_sessions"]],
         "reason": "Only tests call this outside a turn: PartyTimelines holds the party's row FOR UPDATE before the insert, and the deletion waits there before its DELETE."
@@ -434,7 +434,7 @@
     {
         "openers": [
             "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyParticipantRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "party_sessions"]],
         "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
@@ -442,7 +442,7 @@
     {
         "openers": [
             "App\\Party\\Infrastructure\\Doctrine\\Repository\\SyncedPartySessionRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["party_rooms", "users"], ["users", "party_rooms"]],
         "reason": "Only tests call this outside a use case: CreatePartySessionHandler locks the users row of the host, who owns the room, FOR SHARE before the insert, so the host's deletion waits there or comes first."
@@ -450,7 +450,7 @@
     {
         "openers": [
             "App\\Party\\Infrastructure\\PartyInvitationService::invite",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "party_sessions"]],
         "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
@@ -458,7 +458,7 @@
     {
         "openers": [
             "App\\Party\\Infrastructure\\PartyMemberService::join",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "party_sessions"]],
         "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
@@ -466,7 +466,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\AddCollaboratorHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
@@ -474,7 +474,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\AddCollaboratorHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlists", "playlist_collaborators"]],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
@@ -482,7 +482,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::apply",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
@@ -490,7 +490,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::apply",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlists", "playlist_collaborators"]],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
@@ -498,7 +498,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\ChangePlaylistHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
@@ -506,7 +506,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\ChangePlaylistHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlists", "playlist_collaborators"]],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
@@ -514,7 +514,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\DeletePlaylistHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["images", "playlist_collaborators"], ["images", "playlist_song"], ["images", "playlist_statistics"],
@@ -526,7 +526,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\UpdatePlaylistHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
@@ -534,7 +534,7 @@
     {
         "openers": [
             "App\\Playlist\\Application\\CommandHandler\\UpdatePlaylistHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlists", "playlist_collaborators"]],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
@@ -542,7 +542,7 @@
     {
         "openers": [
             "App\\Playlist\\Infrastructure\\Doctrine\\Repository\\PlaylistRepository::delete",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["images", "playlist_collaborators"], ["images", "playlist_song"], ["images", "playlist_statistics"],
@@ -554,7 +554,7 @@
     {
         "openers": [
             "App\\Playlist\\Infrastructure\\Doctrine\\Repository\\PlaylistRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
@@ -562,7 +562,7 @@
     {
         "openers": [
             "App\\Playlist\\Infrastructure\\Doctrine\\Repository\\PlaylistRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["playlists", "playlist_collaborators"]],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
@@ -570,7 +570,7 @@
     {
         "openers": [
             "App\\Playlist\\Infrastructure\\PlaylistService::delete",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["images", "playlist_collaborators"], ["images", "playlist_song"], ["images", "playlist_statistics"],
@@ -582,7 +582,7 @@
     {
         "openers": [
             "App\\Recommendation\\Infrastructure\\Swoole\\RecommendationJobCleanupService::onServerStarted",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["recommendation_jobs", "users"]],
         "reason": "They cannot meet: the two updates take different jobs, by their status, so neither checks the foreign keys of a row again."
@@ -590,7 +590,7 @@
     {
         "openers": [
             "App\\Session\\Infrastructure\\DeviceAdapter::forgetDevice",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["companion_associations", "download_presets"], ["companion_associations", "eq_output_assignments"],
@@ -605,7 +605,7 @@
     {
         "openers": [
             "App\\Session\\Infrastructure\\DeviceAdapter::renameDevice",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["devices", "playback_destinations"]],
         "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
@@ -613,7 +613,7 @@
     {
         "openers": [
             "App\\Session\\Infrastructure\\Doctrine\\PlaybackStore::insert",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["listening_sessions", "playback_destination_incarnations"],
@@ -624,7 +624,7 @@
     {
         "openers": [
             "App\\SpokenAudio\\Application\\Service\\PodcastIngest::file",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["podcast_feeds", "listening_positions"], ["podcast_feeds", "podcast_show_choices"],
@@ -635,7 +635,7 @@
     {
         "openers": [
             "App\\Transcode\\Application\\CommandHandler\\CreateTranscodeSessionHandler::__invoke",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "party_items"]],
         "reason": "They cannot meet: the start locks the party's row FOR KEY SHARE first (PartyTranscodeSessionStore::lockParty), and the deletion locks that party FOR UPDATE before it deletes the party's items."
@@ -643,7 +643,7 @@
     {
         "openers": [
             "App\\Transcode\\Application\\Service\\DiscMenuSessions::open",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["disc_menu_sessions", "users"]],
         "reason": "They cannot meet: TranscodeAccountDeletionLock locks the member's menus before the DELETE, and waits there for this writer while it holds the account only FOR NO KEY UPDATE."
@@ -651,7 +651,7 @@
     {
         "openers": [
             "App\\Transcode\\Application\\Service\\TranscodePlaybackControl::apply",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["party_items", "party_sessions"], ["transcode_jobs", "party_sessions"],
@@ -664,7 +664,7 @@
     {
         "openers": [
             "App\\Transcode\\Application\\Service\\TranscodePlaybackControl::apply",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
@@ -672,7 +672,7 @@
     {
         "openers": [
             "App\\Transcode\\Application\\Service\\TranscodeSessionControl::end",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
@@ -680,7 +680,7 @@
     {
         "openers": [
             "App\\Transcode\\Infrastructure\\Doctrine\\AudioRenditionRuntime::withOwnership",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["audio_rendition_runtime", "users"]],
         "reason": "Only a test updates the row a second time in this transaction, to let the lease end; the one update of the application clears the reference to the member."
@@ -688,7 +688,7 @@
     {
         "openers": [
             "App\\Transcode\\Infrastructure\\Doctrine\\DiscMenuSessionStore::finish",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["disc_menu_sessions", "users"]],
         "reason": "They cannot meet: TranscodeAccountDeletionLock locks the member's menus before the DELETE, and waits there for this writer while it holds the account only FOR NO KEY UPDATE."
@@ -696,7 +696,7 @@
     {
         "openers": [
             "App\\Transcode\\Infrastructure\\Doctrine\\Repository\\TranscodeSessionRepository::save",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["users", "transcode_jobs"]],
         "reason": "Only tests call this alone: a start writes the job's row before it inserts the session (CreateTranscodeSessionHandler, CopyPresentationService), so the deletion waits at the job before its DELETE."
@@ -704,7 +704,7 @@
     {
         "openers": [
             "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::control",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
@@ -712,7 +712,7 @@
     {
         "openers": [
             "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::expireAdmission",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
@@ -720,7 +720,7 @@
     {
         "openers": [
             "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::withOwnership",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
@@ -728,7 +728,7 @@
     {
         "openers": [
             "App\\Transcode\\Infrastructure\\Transcode\\TranscodeJobService::cleanupOrphanedJobs",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["transcode_jobs", "transcode_runtime_state"], ["transcode_jobs", "transcode_sessions"],
@@ -739,7 +739,7 @@
     {
         "openers": [
             "App\\UserPreference\\Infrastructure\\Doctrine\\UserSettingRepository::saveVersioned",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["user_settings", "users"]],
         "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
@@ -747,7 +747,7 @@
     {
         "openers": [
             "App\\UserPreference\\Infrastructure\\EqDeviceProfileAdapter::deleteProfile",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["eq_device_profiles", "eq_output_assignments"]],
         "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
@@ -755,7 +755,7 @@
     {
         "openers": [
             "App\\UserPreference\\Infrastructure\\EqOutputAssignmentAdapter::flush",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [
             ["devices", "eq_device_profiles"], ["devices", "users"], ["eq_device_profiles", "devices"],
@@ -766,7 +766,7 @@
     {
         "openers": [
             "App\\UserPreference\\Infrastructure\\VersionedPreferencesAdapter::saveForUser",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+            "App\\Auth\\Application\\Service\\AccountDeletion::finish"
         ],
         "tables": [["user_settings", "users"]],
         "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."

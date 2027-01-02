@@ -42,6 +42,8 @@ final class UserState
         public bool $guest = false,
         /** When a guest account's access ends; null for a guest that never expires and for every other account. */
         public ?DateTimeImmutable $guestExpiresAt = null,
+        /** Whether the account is being deleted. It is disabled then, for good. Only the repository sets it. */
+        public readonly bool $beingDeleted = false,
     ) {
     }
 }

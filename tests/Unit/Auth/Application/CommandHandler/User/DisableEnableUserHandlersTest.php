@@ -12,6 +12,7 @@ use App\Auth\Application\Exception\LiveConnectionsNotClosedException;
 use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\SuperAdminContinuity;
+use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\User;
@@ -31,6 +32,7 @@ use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Shared\Deletions;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -46,6 +48,7 @@ final class DisableEnableUserHandlersTest extends TestCase
     private User $user;
     /** The user as the repository reads them under the row lock; a copy, as each read of the row is. */
     private ?User $locked = null;
+    private bool $deletionBeganAtLock = false;
     /** The stored name when the lock is granted, when another change renamed the user in between. */
     private ?string $nameAtLock = null;
     /** @var list<string> what happened, in order; "+" marks a step inside the transaction */
@@ -190,9 +193,23 @@ final class DisableEnableUserHandlersTest extends TestCase
 
         $returned = $this->enableHandler()(new EnableUserCommand('member@baander.app'));
 
-        self::assertSame($this->user, $returned, 'The admin API renders the returned user.');
-        self::assertFalse($this->user->isDisabled());
-        self::assertSame(['save'], $this->log);
+        self::assertSame($this->locked, $returned, 'The admin API renders the returned user.');
+        self::assertFalse($returned->isDisabled());
+        self::assertSame(['begin', '+lock and read user', '+save', 'commit'], $this->log);
+    }
+
+    public function testAnAccountWhoseDeletionBeganWhileTheLockWaitedIsNotEnabled(): void
+    {
+        $this->user->disable();
+        $this->deletionBeganAtLock = true;
+
+        try {
+            $this->enableHandler()(new EnableUserCommand('member@baander.app'));
+            self::fail('The account is on its way out.');
+        } catch (UserNotFoundException) {
+        }
+
+        self::assertSame(['begin', '+lock and read user', 'rollback'], $this->log);
     }
 
     public function testEnablingAnEnabledUserSucceedsWithoutChange(): void
@@ -307,6 +324,7 @@ final class DisableEnableUserHandlersTest extends TestCase
         $participant->method('depart')->willReturnCallback(function (Uuid $userId, AccountDepartureReason $reason): void {
             self::assertTrue($this->user->getId()->equals($userId));
             $this->record('depart ' . match ($reason) {
+                AccountDepartureReason::DeletionBegan => 'deletion began',
                 AccountDepartureReason::AccountDeleted => 'account deleted',
                 AccountDepartureReason::AccessEnded => 'access ended',
             });
@@ -319,7 +337,7 @@ final class DisableEnableUserHandlersTest extends TestCase
     {
         $users = $this->userRepository();
 
-        return new EnableUserHandler(new UserLookup($users), $users);
+        return new EnableUserHandler(new UserLookup($users), $users, $this->transaction());
     }
 
     private function userRepository(): UserRepositoryInterface
@@ -342,6 +360,9 @@ final class DisableEnableUserHandlersTest extends TestCase
             $state = clone $this->user->getState();
             $state->name = $this->nameAtLock ?? $state->name;
             $this->locked = User::reconstitute($state);
+            if ($this->deletionBeganAtLock) {
+                $this->locked = AccountDeletions::begun($this->locked);
+            }
 
             return $this->locked;
         });

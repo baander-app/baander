@@ -21,6 +21,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
 use App\UserPreference\Application\Port\UserSettingsContractInterface;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -120,6 +121,16 @@ final class RegisterUserHandlerTest extends TestCase
         $this->assertSame([$owner], $this->noticed);
         $this->assertSame([], $this->issued);
         $this->assertSame([], $this->delivered);
+    }
+
+    /** Nobody can sign in with that account any more, so its owner is not sent to the sign-in. */
+    public function testTheAddressOfAnAccountThatIsBeingDeletedIsTakenAndNobodyIsTold(): void
+    {
+        $this->existingOwner = AccountDeletions::begun(User::register(new Email('test@baander.app'), 'owner-hash', 'Owner'));
+
+        ($this->handler())(new RegisterUserCommand(new Email('test@baander.app'), 'Alice', 'password123'));
+
+        $this->assertSame([[], []], [$this->noticed, $this->saved]);
     }
 
     /** Another account takes the address after the first look and commits while this one waits for the address's lock. */

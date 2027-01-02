@@ -36,6 +36,10 @@ final readonly class DownloadAccountDeparture implements AccountDeparturePartici
 
     public function depart(Uuid $userId, AccountDepartureReason $reason): void
     {
+        if ($reason === AccountDepartureReason::DeletionBegan) {
+            // The rows go with the account within moments, and nobody can fetch one of its files any more.
+            return;
+        }
         $downloads = $this->downloads->lockOwnedBy($userId);
         $estimates = $this->estimates->lockOwnedBy($userId);
         if ($reason === AccountDepartureReason::AccountDeleted) {

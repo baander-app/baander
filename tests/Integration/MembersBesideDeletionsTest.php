@@ -109,7 +109,7 @@ final class MembersBesideDeletionsTest extends TestCase
             }
 
             return new DeleteUserCommand($test->leaving['public_id']);
-        }, 1];
+        }, 5];
     }
 
     /** @param \Closure(self): object $command */

@@ -54,6 +54,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:user:change-email](app-user-change-email.md) | Change a user's email address; the new address counts as verified |
 | [app:user:create](app-user-create.md) | Create a new user account |
 | [app:user:delete](app-user-delete.md) | Delete a user account |
+| [app:user:deletion:finish](app-user-deletion-finish.md) | Go on with the deletion of accounts that broke off |
 | [app:user:disable](app-user-disable.md) | Disable a user account and end their sessions |
 | [app:user:enable](app-user-enable.md) | Enable a previously disabled user account |
 | [app:user:guest:create](app-user-guest-create.md) | Create a guest account and print its setup link |

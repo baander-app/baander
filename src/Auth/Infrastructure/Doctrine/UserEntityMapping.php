@@ -32,6 +32,7 @@ final class UserEntityMapping
             credentialEpoch: $entity->getCredentialEpoch(),
             guest: $entity->isGuest(),
             guestExpiresAt: $entity->getGuestExpiresAt(),
+            beingDeleted: $entity->isBeingDeleted(),
         ));
     }
 }

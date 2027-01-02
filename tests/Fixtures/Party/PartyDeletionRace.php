@@ -6,17 +6,14 @@ namespace App\Tests\Fixtures\Party;
 
 use App\Activity\Infrastructure\Doctrine\ActivityAccountDeletionLock;
 use App\Auth\Application\Command\User\DeleteUserCommand;
-use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
-use App\Auth\Application\Service\SuperAdminContinuity;
-use App\Auth\Application\Service\UserLookup;
 use App\Auth\Infrastructure\Doctrine\AdministratorActionStore;
 use App\Books\Infrastructure\Doctrine\BooksAccountDeletionLock;
-use App\Party\Application\Command\InvitePartyMemberCommand;
-use App\Party\Application\Command\PurgeEndedPartiesCommand;
-use App\Party\Application\Command\RemovePartyMemberCommand;
 use App\Party\Application\CommandHandler\InvitePartyMemberHandler;
 use App\Party\Application\CommandHandler\PurgeEndedPartiesHandler;
 use App\Party\Application\CommandHandler\RemovePartyMemberHandler;
+use App\Party\Application\Command\InvitePartyMemberCommand;
+use App\Party\Application\Command\PurgeEndedPartiesCommand;
+use App\Party\Application\Command\RemovePartyMemberCommand;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Application\Service\PartyAccountDeparture;
@@ -43,13 +40,11 @@ use App\Recommendation\Infrastructure\Doctrine\RecommendationAccountDeletionLock
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
-use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Infrastructure\Doctrine\SpokenAudioAccountDeletionLock;
-use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
-use App\Tests\Fixtures\Shared\Deletions;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Transcode\Infrastructure\Doctrine\TranscodeAccountDeletionLock;
@@ -187,7 +182,6 @@ final class PartyDeletionRace
     /** Deletes the account through the production handler, with the party's account departure. */
     public static function delete(EntityManager $manager, string $email): void
     {
-        $users = SuperAdminRemovalRace::users($manager);
         $transaction = PartyCreationRace::transaction($manager, null);
         $departure = new PartyAccountDeparture(
             new SyncedPartySessionRepository($manager),
@@ -197,15 +191,7 @@ final class PartyDeletionRace
             [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection()), new RecommendationAccountDeletionLock($manager->getConnection()), new ReadingAccountDeletionLock($manager->getConnection()), new SpokenAudioAccountDeletionLock($manager->getConnection()), new BooksAccountDeletionLock($manager->getConnection())],
         );
 
-        $handler = new DeleteUserHandler(
-            new UserLookup($users),
-            $users,
-            Deletions::in($transaction, $manager->getConnection()),
-            new SuperAdminContinuity($users),
-            self::noLiveConnections(),
-            new NullLogger(),
-            [$departure],
-        );
+        $handler = AccountDeletions::over($manager, $transaction, [$departure]);
         RecordingConnection::withoutRecording(static fn () => $handler(new DeleteUserCommand($email)));
     }
 
@@ -313,22 +299,6 @@ final class PartyDeletionRace
             public function duration(MediaKind $kind, Uuid $mediaId): float
             {
                 return PartyDeletionRace::ITEM_SECONDS;
-            }
-        };
-    }
-
-    /** No web server runs in these processes, so there are no connections to close. */
-    private static function noLiveConnections(): LiveConnectionsPortInterface
-    {
-        return new class implements LiveConnectionsPortInterface {
-            public function closeForUser(Uuid $userId): int
-            {
-                return 0;
-            }
-
-            public function closeForAccessTokens(array $accessTokenIds): int
-            {
-                return 0;
             }
         };
     }

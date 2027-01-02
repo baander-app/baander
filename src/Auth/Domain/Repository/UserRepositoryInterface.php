@@ -103,6 +103,20 @@ interface UserRepositoryInterface
      */
     public function advanceCredentialEpoch(Uuid $id): int;
 
+    /** Disables the account for good and marks it as being deleted, inside the transaction that holds its row. */
+    public function beginDeletion(Uuid $id): void;
+
+    /** Says that somebody works on the deletion of the account, so that takeUpDeletion() leaves it alone. */
+    public function keepDeletion(Uuid $id): void;
+
+    /**
+     * Takes the account whose deletion has shown no sign of life for the longest time, as keepDeletion() does. Two
+     * callers get two accounts.
+     *
+     * @param int $idleSeconds how long ago the last sign of life has to be
+     */
+    public function takeUpDeletion(int $idleSeconds): ?User;
+
     /**
      * The public IDs of the enabled guest accounts whose expiry is at or before the given time,
      * the longest expired first.

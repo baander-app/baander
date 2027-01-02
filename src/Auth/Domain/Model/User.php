@@ -361,6 +361,12 @@ final class User
         return $this->state->disabled;
     }
 
+    /** Whether the account is on its way out: disabled for good, and its rows go in parts. */
+    public function isBeingDeleted(): bool
+    {
+        return $this->state->beingDeleted;
+    }
+
     /**
      * Create a new user via operator action (CLI command).
      *

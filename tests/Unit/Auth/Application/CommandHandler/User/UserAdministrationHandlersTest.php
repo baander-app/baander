@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Application\CommandHandler\User;
 
-use App\Auth\Application\Command\User\DeleteUserCommand;
-use App\Auth\Application\Command\User\RenameUserCommand;
-use App\Auth\Application\Command\User\SetUserRolesCommand;
 use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
 use App\Auth\Application\CommandHandler\User\RenameUserHandler;
 use App\Auth\Application\CommandHandler\User\SetUserRolesHandler;
+use App\Auth\Application\Command\User\DeleteUserCommand;
+use App\Auth\Application\Command\User\RenameUserCommand;
+use App\Auth\Application\Command\User\SetUserRolesCommand;
 use App\Auth\Application\Exception\LiveConnectionsNotClosedException;
-use App\Auth\Application\Query\User\ListUsersQuery;
 use App\Auth\Application\QueryHandler\User\ListUsersHandler;
+use App\Auth\Application\Query\User\ListUsersQuery;
+use App\Auth\Application\Service\ChainConnectionCloser;
+use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
+use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
+use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
@@ -29,14 +34,19 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use App\Tests\Fixtures\Shared\Deletions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /** The rename, delete, role and list use cases behind the admin panel and the app:user:* commands. */
 final class UserAdministrationHandlersTest extends TestCase
 {
+    /** The transaction after which nobody can use the account any more. */
+    private const array ENDED = ['begin', '+lock and read user', '+lock user', '+begin deletion', '+depart deletion began', 'commit'];
+
     private User $user;
     /** @var list<string> what happened, in order; "+" marks a step inside the transaction */
     private array $log = [];
@@ -132,10 +142,10 @@ final class UserAdministrationHandlersTest extends TestCase
         $this->deleteHandler()(new DeleteUserCommand($this->user->getPublicId()->toString()));
 
         self::assertSame(
-            ['begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit', 'close live connections'],
+            [...self::ENDED, 'close live connections', ...$this->gone(), 'close live connections'],
             $this->log,
-            'The participants take the user out under the user\'s row lock before the row goes. Live connections close after the commit, '
-            . 'so a reconnect cannot pass on a token the deletion has not yet removed.',
+            'The participants take the user out under the user\'s row lock before the row goes. Live connections close after the commit that '
+            . 'ends the account, so a reconnect cannot pass on a token that is not revoked yet.',
         );
     }
 
@@ -145,7 +155,7 @@ final class UserAdministrationHandlersTest extends TestCase
 
         $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
 
-        self::assertSame(['begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit'], $this->log);
+        self::assertSame([...self::ENDED, ...$this->gone()], $this->log);
         self::assertCount(1, $this->warnings);
         self::assertStringContainsString('No web server runs in this container', $this->warnings[0]);
     }
@@ -165,7 +175,7 @@ final class UserAdministrationHandlersTest extends TestCase
             );
         }
 
-        self::assertSame(['begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit'], $this->log);
+        self::assertSame([...self::ENDED, ...$this->gone()], $this->log);
     }
 
     public function testAFailingParticipantRollsTheDeletionBack(): void
@@ -180,7 +190,7 @@ final class UserAdministrationHandlersTest extends TestCase
         }
 
         self::assertSame($this->departureFailure, $failure, 'The participant\'s failure must fail the deletion.');
-        self::assertSame(['begin', '+lock user', 'rollback'], $this->log, 'Nothing is deleted, and no connection is closed.');
+        self::assertSame([...array_slice(self::ENDED, 0, 4), 'rollback'], $this->log, 'The account is as it was, and no connection is closed.');
     }
 
     public function testADeadlockedDeletionRunsAgainAndClosesTheConnectionsOnce(): void
@@ -191,7 +201,7 @@ final class UserAdministrationHandlersTest extends TestCase
 
         $rolledBack = ['begin', '+lock user', '+depart account deleted', 'rollback'];
         self::assertSame(
-            [...$rolledBack, ...$rolledBack, 'begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit', 'close live connections'],
+            [...self::ENDED, 'close live connections', ...$rolledBack, ...$rolledBack, ...$this->gone(), 'close live connections'],
             $this->log,
         );
     }
@@ -202,7 +212,7 @@ final class UserAdministrationHandlersTest extends TestCase
 
         $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
 
-        self::assertSame(['begin', '+lock user', 'commit', 'close live connections'], $this->log);
+        self::assertSame(['begin', '+lock and read user', 'commit', 'close live connections', 'begin', '+lock user', 'commit', 'close live connections'], $this->log);
     }
 
     public function testAnUnknownUserIsNotFoundAndNothingChanges(): void
@@ -282,15 +292,26 @@ final class UserAdministrationHandlersTest extends TestCase
 
         $users = $this->userRepository();
 
-        return new DeleteUserHandler(
-            new UserLookup($users),
+        return AccountDeletions::handler(
             $users,
+            new CredentialChangeRevoker(
+                $users,
+                $this->createStub(AccessTokenRepositoryInterface::class),
+                $this->createStub(RefreshTokenRepositoryInterface::class),
+                $this->createStub(AppKeyRepositoryInterface::class),
+                new ChainConnectionCloser($liveConnections, new NullLogger()),
+            ),
             Deletions::withoutLock($this->transaction()),
-            new SuperAdminContinuity($users),
-            $liveConnections,
-            $logger,
             [$this->departureParticipant()],
+            liveConnections: $liveConnections,
+            logger: $logger,
         );
+    }
+
+    /** @return list<string> the transaction in which the account goes */
+    private function gone(): array
+    {
+        return ['begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit'];
     }
 
     private function departureParticipant(): AccountDepartureParticipantInterface
@@ -298,11 +319,10 @@ final class UserAdministrationHandlersTest extends TestCase
         $participant = $this->createStub(AccountDepartureParticipantInterface::class);
         $participant->method('depart')->willReturnCallback(function (Uuid $userId, AccountDepartureReason $reason): void {
             self::assertTrue($this->user->getId()->equals($userId));
-            self::assertSame(AccountDepartureReason::AccountDeleted, $reason);
             if ($this->departureFailure !== null) {
                 throw $this->departureFailure;
             }
-            $this->record('depart account deleted');
+            $this->record($reason === AccountDepartureReason::DeletionBegan ? 'depart deletion began' : 'depart account deleted');
         });
 
         return $participant;
@@ -333,6 +353,12 @@ final class UserAdministrationHandlersTest extends TestCase
             }
             $this->record('delete ' . $id->toString());
         });
+        $users->method('lockAndFind')->willReturnCallback(function (): ?User {
+            $this->record('lock and read user');
+
+            return $this->deletedBeforeTheLock ? null : $this->user;
+        });
+        $users->method('beginDeletion')->willReturnCallback(fn () => $this->record('begin deletion'));
         $users->method('lockCredentialEpoch')->willReturnCallback(function (Uuid $id): ?int {
             self::assertTrue($this->user->getId()->equals($id));
             $this->record('lock user');

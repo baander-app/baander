@@ -12,7 +12,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  * out of it when their account is deleted or disabled. Auth calls every implementation, found by
  * this interface's tag, so Auth never names the context.
  *
- * Auth calls each one inside the transaction that deletes or disables the account, once it holds
+ * Auth calls each one inside the transaction that disables the account, and inside the first and the last one of its
+ * deletion, once it holds
  * the user's row lock and before the commit, so a participant that fails rolls the whole change
  * back. A participant takes its own locks after that row lock. It only writes rows: it pushes
  * nothing to live connections and dispatches no event whose listeners do, because the transaction

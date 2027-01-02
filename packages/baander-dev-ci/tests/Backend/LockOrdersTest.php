@@ -27,7 +27,7 @@ final class LockOrdersTest extends TestCase
                   App\WatchedMarkMove::move
                     holds watched_marks FOR UPDATE: statement 1
                     wants users FOR KEY SHARE: statement 2
-                  App\Auth\Application\CommandHandler\User\DeleteUserHandler::__invoke
+                  App\Auth\Application\Service\AccountDeletion::finish
                     holds users FOR UPDATE: statement 1
                     wants watched_marks FOR UPDATE: statement 2
                   Table pairs of these two: [["watched_marks","users"]]

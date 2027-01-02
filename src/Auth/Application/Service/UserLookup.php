@@ -22,9 +22,21 @@ final readonly class UserLookup implements UserIdentifierResolverInterface
     }
 
     /**
-     * @throws UserNotFoundException when no user has the email address or public ID
+     * An account that is being deleted is none that anybody can still change.
+     *
+     * @throws UserNotFoundException when no user has the email address or public ID, or the user is being deleted
      */
     public function byIdentifier(string $identifier): User
+    {
+        $user = $this->evenIfBeingDeleted($identifier);
+
+        return $user->isBeingDeleted() ? throw UserNotFoundException::forIdentifier($identifier) : $user;
+    }
+
+    /**
+     * @throws UserNotFoundException when no user has the email address or public ID
+     */
+    public function evenIfBeingDeleted(string $identifier): User
     {
         try {
             $user = str_contains($identifier, '@')
@@ -50,10 +62,9 @@ final readonly class UserLookup implements UserIdentifierResolverInterface
      */
     public function userIdByPublicId(PublicId $publicId): Uuid
     {
-        $user = $this->userRepository->findByPublicId($publicId)
-            ?? throw UserNotFoundException::forIdentifier($publicId->toString());
+        $user = $this->userRepository->findByPublicId($publicId);
 
-        return $user->getId();
+        return $user === null || $user->isBeingDeleted() ? throw UserNotFoundException::forIdentifier($publicId->toString()) : $user->getId();
     }
 
     public function publicIdByUserId(Uuid $userId): PublicId

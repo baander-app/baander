@@ -33,7 +33,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * for Auth's commit and then refuses the disabled or deleted account. A user is live in one party
  * at most (uniq_party_participants_live).
  *
- * A deletion locks the user's party rooms in ID order, then every party with a row that refers to
+ * The leave is part of the first transaction of a deletion. The last one locks the user's party rooms in ID order, then every party with a row that refers to
  * the user, the rooms' parties among them, in ID order, then the rows of other contexts that the
  * user row's DELETE cascades to (every AccountDeletionCascadeLockInterface: the user's plays, loves and
  * ratings; the user's recommendations; the user's transcode runtime rows and disc menu sessions,
@@ -65,6 +65,7 @@ final readonly class PartyAccountDeparture implements AccountDepartureParticipan
     public function depart(Uuid $userId, AccountDepartureReason $reason): void
     {
         match ($reason) {
+            AccountDepartureReason::DeletionBegan => $this->leave($userId, LeaveReason::AccountDeleted),
             AccountDepartureReason::AccountDeleted => $this->deleteAccount($userId),
             AccountDepartureReason::AccessEnded => $this->leave($userId, LeaveReason::AccessEnded),
         };

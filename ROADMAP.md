@@ -674,11 +674,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   scan, the copy becomes the main file of the placement.
 - **Long transactions that are left.** A love or rating of a song waits while an automatic
   match of its album is stored, up to half a second: it locks the song FOR SHARE, and the
-  match holds it. `SongRepository::lockForMark()` says why FOR KEY SHARE is not enough. The
-  deletion of an account is one transaction, 0.45 s for 44,000 rows, and could go in parts
-  once the account is disabled. A scan indexes a folder of music in one transaction
-  (`LibraryFileScan`), which holds the library's row for about 4 s with 5,000 new songs; no
-  member waits for it, as far as the code shows.
+  match holds it. `SongRepository::lockForMark()` says why FOR KEY SHARE is not enough. A
+  scan indexes a folder of music in one transaction (`LibraryFileScan`), which holds the
+  library's row for about 4 s with 5,000 new songs; no member waits for it, as far as the
+  code shows.
 - **The deletion of a large library from the web.** It gives way to members and so takes
   282 s for 200,000 episodes. After 300 s the server closes the connection of the
   administrator (`heartbeat_idle_time`), who then does not learn the end, while the deletion

@@ -4,31 +4,22 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Auth;
 
+use App\Auth\Application\CommandHandler\User\DisableUserHandler;
+use App\Auth\Application\CommandHandler\User\SetUserRolesHandler;
 use App\Auth\Application\Command\User\DeleteUserCommand;
 use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Application\Command\User\SetUserRolesCommand;
-use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
-use App\Auth\Application\CommandHandler\User\DisableUserHandler;
-use App\Auth\Application\CommandHandler\User\SetUserRolesHandler;
-use App\Auth\Application\Service\ChainConnectionCloser;
-use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
-use App\Auth\Infrastructure\Doctrine\Repository\AppKeyRepository;
 use App\Auth\Infrastructure\Doctrine\UserRepository;
 use App\Auth\Infrastructure\Repository\EmailVerificationTokenRepository;
-use App\Auth\Infrastructure\Repository\OAuth\AccessTokenRepository;
-use App\Auth\Infrastructure\Repository\OAuth\RefreshTokenRepository;
 use App\Auth\Infrastructure\Repository\PasswordResetTokenRepository;
-use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Shared\Deletions;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use Doctrine\ORM\EntityManager;
 use Psr\Log\NullLogger;
-use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 /**
  * The production demotion, disable and deletion over one disposable schema, shared by
@@ -67,7 +58,7 @@ final class SuperAdminRemovalRace
             SuperAdminRemoval::Disable => self::disableHandler($manager, $transaction)(new DisableUserCommand($email)),
             // No account departure participant takes part.
             SuperAdminRemoval::Deletion => RecordingConnection::withoutRecording(
-                static fn () => new DeleteUserHandler($lookup, $users, Deletions::in($transaction, $manager->getConnection()), $continuity, self::noLiveConnections(), new NullLogger(), [])(new DeleteUserCommand($email)),
+                static fn () => AccountDeletions::over($manager, $transaction)(new DeleteUserCommand($email)),
             ),
         };
     }
@@ -90,16 +81,10 @@ final class SuperAdminRemovalRace
         return new DisableUserHandler(
             new UserLookup($users),
             $users,
-            new CredentialChangeRevoker(
-                $users,
-                new AccessTokenRepository($manager, new JsonEncoder()),
-                new RefreshTokenRepository($manager, new JsonEncoder()),
-                new AppKeyRepository($manager),
-                new ChainConnectionCloser(self::noLiveConnections(), new NullLogger()),
-            ),
+            AccountDeletions::credentials($manager),
             Deletions::in($transaction, $manager->getConnection()),
             new SuperAdminContinuity($users),
-            self::noLiveConnections(),
+            AccountDeletions::noLiveConnections(),
             new NullLogger(),
             [],
             [],
@@ -133,21 +118,6 @@ final class SuperAdminRemovalRace
     }
 
     /** No web server runs in these processes, so there are no connections to close. */
-    private static function noLiveConnections(): LiveConnectionsPortInterface
-    {
-        return new class () implements LiveConnectionsPortInterface {
-            public function closeForUser(Uuid $userId): int
-            {
-                return 0;
-            }
-
-            public function closeForAccessTokens(array $accessTokenIds): int
-            {
-                return 0;
-            }
-        };
-    }
-
     /**
      * DoctrineTransaction's boundary without its Swoole service pool handling.
      *

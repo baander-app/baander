@@ -73,14 +73,14 @@ final class RequestPasswordResetHandler
      * and in the delivery. It must never reach a domain event: events are stored in the outbox.
      *
      * @return array{User, string, \DateTimeImmutable}|null the locked user, the raw token and its
-     *                                                      expiry; null when the account was deleted
-     *                                                      or no longer has the address
+     *                                                      expiry; null when the account was or is being
+     *                                                      deleted, or no longer has the address
      */
     private function issue(Uuid $userId, Email $address): ?array
     {
         $user = $this->userRepository->lockAndFind($userId);
         $current = $user?->getEmail();
-        if ($user === null || $current === null || !Email::fromString($current)->equals($address)) {
+        if ($user === null || $user->isBeingDeleted() || $current === null || !Email::fromString($current)->equals($address)) {
             return null;
         }
 

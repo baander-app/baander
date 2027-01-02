@@ -59,7 +59,8 @@ final class RegisterUserHandler
         $hashedPassword = $this->passwordHasher->hash($command->getPlainPassword());
         $this->responseFloor->hold(function () use ($command, $hashedPassword): void {
             $owner = $this->userRepository->findByEmail($command->getEmail()) ?? $this->createAccount($command, $hashedPassword);
-            if ($owner !== null) {
+            // An account that is being deleted keeps its address to the end, and nobody can sign in with it.
+            if ($owner !== null && !$owner->isBeingDeleted()) {
                 $this->registrationAttemptNotice->deliver($owner);
             }
         });

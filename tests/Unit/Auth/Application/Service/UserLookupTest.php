@@ -12,6 +12,7 @@ use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use PHPUnit\Framework\TestCase;
 
 /** The resolver other contexts' commands use finds a user by email address or public ID, never by internal UUID, and nobody else. */
@@ -64,6 +65,21 @@ final class UserLookupTest extends TestCase
         $this->expectException(UserNotFoundException::class);
 
         $lookup->userId($user->getId()->toString());
+    }
+
+    public function testAnAccountThatIsBeingDeletedIsFoundOnlyByWhoeverDeletesIt(): void
+    {
+        $user = AccountDeletions::begun(User::createByOperator(new Email('viewer@baander.app'), 'hashed', 'Viewer', ['ROLE_USER']));
+        $lookup = new UserLookup($this->repositoryWith($user));
+
+        self::assertSame($user, $lookup->evenIfBeingDeleted('viewer@baander.app'));
+        foreach ([fn (): User => $lookup->byIdentifier('viewer@baander.app'), fn (): Uuid => $lookup->userId('viewer@baander.app'), fn (): Uuid => $lookup->userIdByPublicId($user->getPublicId())] as $find) {
+            try {
+                $find();
+                self::fail('Nobody can change the account any more.');
+            } catch (UserNotFoundException) {
+            }
+        }
     }
 
     public function testAPublicIdNobodyHasIsNotFound(): void

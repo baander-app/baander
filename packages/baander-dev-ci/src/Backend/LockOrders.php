@@ -27,7 +27,7 @@ final class LockOrders
      * The transaction whose conflicts fail a run. Its cascades reach the rows of nearly every member feature, so any
      * writer can meet it; the conflicts of other transactions are counted only.
      */
-    public const string ACCOUNT_DELETION = 'App\Auth\Application\CommandHandler\User\DeleteUserHandler::__invoke';
+    public const string ACCOUNT_DELETION = 'App\Auth\Application\Service\AccountDeletion::finish';
 
     /** PostgreSQL's row lock modes; two of them conflict when their numbers add up to more than four. */
     private const array MODES = ['FOR KEY SHARE' => 1, 'FOR SHARE' => 2, 'FOR NO KEY UPDATE' => 3, 'FOR UPDATE' => 4];

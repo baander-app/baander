@@ -5,25 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Fixtures\Download;
 
 use App\Auth\Application\Command\User\DeleteUserCommand;
-use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
-use App\Auth\Application\Service\SuperAdminContinuity;
-use App\Auth\Application\Service\UserLookup;
 use App\Download\Infrastructure\Departure\DownloadAccountDeparture;
 use App\Download\Infrastructure\Doctrine\DownloadEstimateRepository;
 use App\Download\Infrastructure\Doctrine\OfflineDownloadRepository;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
-use App\Shared\Application\Port\LiveConnectionsPortInterface;
-use App\Shared\Domain\Model\Uuid;
-use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use App\Tests\Fixtures\Party\PartyCreationRace;
-use App\Tests\Fixtures\Shared\Deletions;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
 use Doctrine\ORM\ORMSetup;
-use Psr\Log\NullLogger;
 
 /**
  * The production account deletion with the download departure, over one disposable schema that
@@ -89,17 +82,7 @@ final class DownloadDeletionRace
      */
     public static function delete(EntityManager $manager, string $email, AccountDepartureParticipantInterface ...$after): void
     {
-        $users = SuperAdminRemovalRace::users($manager);
-
-        $handler = new DeleteUserHandler(
-            new UserLookup($users),
-            $users,
-            Deletions::in(PartyCreationRace::transaction($manager, null), $manager->getConnection()),
-            new SuperAdminContinuity($users),
-            self::noLiveConnections(),
-            new NullLogger(),
-            [self::departure($manager), ...$after],
-        );
+        $handler = AccountDeletions::over($manager, PartyCreationRace::transaction($manager, null), [self::departure($manager), ...$after]);
         RecordingConnection::withoutRecording(static fn () => $handler(new DeleteUserCommand($email)));
     }
 
@@ -145,21 +128,5 @@ final class DownloadDeletionRace
         }
 
         return ['process' => $process, 'output' => $output, 'application' => $application];
-    }
-
-    /** No web server runs in these processes, so there are no connections to close. */
-    private static function noLiveConnections(): LiveConnectionsPortInterface
-    {
-        return new class implements LiveConnectionsPortInterface {
-            public function closeForUser(Uuid $userId): int
-            {
-                return 0;
-            }
-
-            public function closeForAccessTokens(array $accessTokenIds): int
-            {
-                return 0;
-            }
-        };
     }
 }

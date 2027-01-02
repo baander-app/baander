@@ -16,6 +16,7 @@ use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccountDeletions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
@@ -131,6 +132,19 @@ final class RequestPasswordResetHandlerTest extends TestCase
         ($this->handler)(new RequestPasswordResetCommand(new Email('test@baander.app')));
 
         self::assertSame([], $this->delivered);
+    }
+
+    public function testIssuesNothingForAnAccountThatIsBeingDeleted(): void
+    {
+        $user = $this->user();
+        $this->userRepository->method('findByEmail')->willReturn($user);
+        $this->lockUnder(AccountDeletions::begun($user));
+        $this->tokenRepository->expects($this->never())->method('issue');
+
+        ($this->handler)(new RequestPasswordResetCommand(new Email('test@baander.app')));
+
+        self::assertSame([], $this->delivered);
+        self::assertSame(['test@baander.app'], $this->rehearsed);
     }
 
     public function testIssuesNothingForAUserDeletedWhileTheLockWaited(): void

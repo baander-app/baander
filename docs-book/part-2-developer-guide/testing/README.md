@@ -138,7 +138,7 @@ Two transactions can deadlock:
   App\Activity\Application\CommandHandler\SetWatchedHandler::__invoke
     holds watched_marks FOR UPDATE: DELETE FROM watched_marks WHERE user_id = ? AND episode_id IN (?)
     wants users FOR KEY SHARE: INSERT INTO resume_positions (id, user_id, video_id, …
-  App\Auth\Application\CommandHandler\User\DeleteUserHandler::__invoke
+  App\Auth\Application\Service\AccountDeletion::finish
     holds users FOR UPDATE: DELETE FROM users WHERE id = ?
     wants watched_marks FOR UPDATE: DELETE FROM users WHERE id = ?
   Table pairs of these two: [["watched_marks","users"]]
@@ -157,7 +157,7 @@ meet, add the table pairs to `tests/Fixtures/LockOrder/accepted.json`:
 {
     "openers": [
         "App\\UserPreference\\Infrastructure\\VersionedPreferencesAdapter::saveForUser",
-        "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        "App\\Auth\\Application\\Service\\AccountDeletion::finish"
     ],
     "tables": [["user_settings", "users"]],
     "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."

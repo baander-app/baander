@@ -198,7 +198,7 @@ final class DownloadAccountDeletionLockTest extends TestCase
         return $lease;
     }
 
-    /** @param \Closure(): void $depart */
+    /** @param \Closure(): void $depart called in the last transaction of the deletion */
     private function participant(\Closure $depart): AccountDepartureParticipantInterface
     {
         return new readonly class ($depart) implements AccountDepartureParticipantInterface {
@@ -209,7 +209,9 @@ final class DownloadAccountDeletionLockTest extends TestCase
 
             public function depart(Uuid $userId, AccountDepartureReason $reason): void
             {
-                ($this->depart)();
+                if ($reason === AccountDepartureReason::AccountDeleted) {
+                    ($this->depart)();
+                }
             }
         };
     }
