@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
 import { ProgressBar } from '@/shared/components/progress-bar'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
 import { asMovieFromData } from '../utils/api-adapters'
@@ -157,6 +158,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
   const movie = asMovieFromData({ data })
+  useDocumentTitle(data.title)
 
   const versions = data.videos.map((version, index) => {
     const name = `Version ${index + 1}`

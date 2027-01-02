@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { matchRoutes, type RouteObject } from 'react-router-dom'
+import { isValidElement } from 'react'
+import { matchRoutes, Navigate, type RouteObject } from 'react-router-dom'
 import { AdminRoute } from '@/features/admin/components/layout/AdminRoute'
 import { AdminShell } from '@/features/admin/components/layout/AdminShell'
 import { SuperAdminRoute } from '@/features/admin/components/layout/SuperAdminRoute'
@@ -7,6 +8,7 @@ import { AdminPartiesPage } from '@/features/admin/pages/AdminPartiesPage'
 import { SpansPage } from '@/features/admin/pages/SpansPage'
 import { AudiobooksHomePage } from '@/features/audiobooks/pages/AudiobooksHomePage'
 import { PageLoading } from '@/features/layout/components/PageLoading'
+import { ParamRedirect } from '@/features/layout/components/route-elements'
 import { appRoutes, protectedRoutes } from '@/features/layout/routes'
 import { PodcastsHomePage } from '@/features/podcasts/pages/PodcastsHomePage'
 import { ReadingHomePage } from '@/features/reading/pages/ReadingHomePage'
@@ -19,7 +21,21 @@ function unguardedLazyRoutes(routes: RouteObject[], guarded = false): string[] {
   ])
 }
 
+/** The paths of the pages that say nothing about their name. A redirect is no page. */
+function unnamedPages(routes: RouteObject[]): string[] {
+  return routes.flatMap(({ path, element, handle, children = [] }) => {
+    const isRedirect = isValidElement(element) && (element.type === Navigate || element.type === ParamRedirect)
+    const isNamed = typeof handle?.title === 'string' && handle.title !== ''
+
+    return [...(path && !isRedirect && !isNamed ? [path] : []), ...unnamedPages(children)]
+  })
+}
+
 describe('route structure', () => {
+  it('names every page for the tab of the browser', () => {
+    expect(unnamedPages(appRoutes)).toEqual([])
+  })
+
   it.each([
     { url: '/people', path: '/people', params: {} },
     {

@@ -3,7 +3,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shar
 import styled, { css } from 'styled-components'
 import { useEffect, useState, useRef } from 'react'
 import { X } from 'lucide-react'
-import { NARROW_LAYOUT_QUERY, useContextPanelStore, type ContextPanelTab } from '../stores/context-panel-store'
+import { isEditable, NARROW_LAYOUT_QUERY, useContextPanelStore, type ContextPanelTab } from '../stores/context-panel-store'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/ui/tabs'
 import { Separator } from '@/shared/components/ui/separator'
 import { QueueTab } from './QueueTab'
@@ -171,7 +171,10 @@ export function ContextPanel() {
   const hasRadioStation = useRadioStore((s) => Boolean(s.activeStation))
   const hasBook = useSpokenStore((s) => s.item !== null)
   const mode = useContextPanelStore((s) => s.mode)
-  const activeTab = useContextPanelStore((s) => s.activeTab)
+  const savedTab = useContextPanelStore((s) => s.activeTab)
+  const canEdit = useContextPanelStore((s) => isEditable(s.selectedItem))
+  // The saved tab stays, for the next item that can be edited.
+  const activeTab = savedTab === 'info' && !canEdit ? 'details' : savedTab
   const isOpen = useContextPanelStore((s) => s.isOpen)
   const focusRequest = useContextPanelStore((s) => s.focusRequest)
   const handledFocusRequest = useRef(focusRequest)
@@ -237,7 +240,7 @@ export function ContextPanel() {
             <TabsTrigger value="queue">Queue</TabsTrigger>
             <TabsTrigger value="lyrics">Lyrics</TabsTrigger>
             <TabsTrigger value="details">Details</TabsTrigger>
-            <TabsTrigger value="info">Edit</TabsTrigger>
+            {canEdit && <TabsTrigger value="info">Edit</TabsTrigger>}
             {partyAvailable && <TabsTrigger value={PARTY_TAB}>{t('party.tab')}</TabsTrigger>}
           </TabsList>
           <TooltipProvider delayDuration={300}>
@@ -264,9 +267,11 @@ export function ContextPanel() {
           <PanelTabsContent value="details" $scrollable>
             <DetailsTab />
           </PanelTabsContent>
-          <PanelTabsContent value="info" $scrollable>
-            <DetailsTab />
-          </PanelTabsContent>
+          {canEdit && (
+            <PanelTabsContent value="info" $scrollable>
+              <DetailsTab />
+            </PanelTabsContent>
+          )}
           {partyAvailable && (
             <PanelTabsContent value={PARTY_TAB} $scrollable>
               <PartyPanel />

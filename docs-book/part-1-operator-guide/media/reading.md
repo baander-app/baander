@@ -193,7 +193,7 @@ A rescan reads the files that could not be read, or not fully, and leaves the ot
 
 ## Reading positions
 
-Each member has a page per issue. The newest report wins, whichever device sends it, also when a device was offline and reports later. The last page marks the issue as read, and a member can mark an issue as read or unread by hand. An issue that was opened and not finished is listed under **Continue Reading**. Deleting an account deletes its positions.
+Each member has a page per issue. The newest report wins, whichever device sends it, also when a device was offline and reports later. The last page marks the issue as read, and a member can mark an issue as read or unread by hand. An issue that was opened and not finished is listed under **Continue reading**. Deleting an account deletes its positions.
 
 The page of a title lists its issues with the newest or the oldest first, those of a comic with the first one on top unless the member chooses otherwise, and on request the unread ones alone. **Mark all as read** marks every unread issue of the title that the member can see. It asks first and says in how many of them the member loses their place. **Undo** in the notice makes the same issues unread again and brings the places back; once the notice is gone there is no way back.
 

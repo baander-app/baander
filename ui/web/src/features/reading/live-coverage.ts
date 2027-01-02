@@ -6,7 +6,7 @@ export const readingLiveCoverage = [
     family: 'activity',
     policy: {
       kind: 'stored',
-      reason: 'The member\'s positions, read marks and favorites change what titles, issues and Continue Reading show. Imports and corrections change the titles, issues and copies themselves and arrive as catalog changes, which activity depends on.',
+      reason: 'The member\'s positions, read marks and favorites change what titles, issues and Continue reading show. Imports and corrections change the titles, issues and copies themselves and arrive as catalog changes, which activity depends on.',
     },
     audiences: ['library', 'user'],
     sourceTables: ['reading_positions', 'publication_loves', 'publications', 'publication_issues', 'issue_copies'],

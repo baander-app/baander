@@ -8,7 +8,7 @@ import { EpisodeDetailsPanel } from '@/features/podcasts/components/EpisodeDetai
 import { ShowDetailsPanel } from '@/features/podcasts/components/ShowDetailsPanel'
 import { IssueDetailsPanel } from '@/features/reading/components/IssueDetailsPanel'
 import { textRole } from '@/shared/theme'
-import { useContextPanelStore } from '../stores/context-panel-store'
+import { isEditable, useContextPanelStore } from '../stores/context-panel-store'
 import { AlbumDetailsPanel } from './panels/AlbumDetailsPanel'
 import { ArtistDetailsPanel } from './panels/ArtistDetailsPanel'
 
@@ -47,7 +47,7 @@ export function DetailsTab() {
   }
 
   // Info tab — metadata editor
-  if (activeTab === 'info' && (selectedItem.type === 'song' || selectedItem.type === 'album' || selectedItem.type === 'artist')) {
+  if (activeTab === 'info' && isEditable(selectedItem)) {
     return <InfoPanel entityType={selectedItem.type} publicId={selectedItem.publicId} />
   }
 

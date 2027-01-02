@@ -15,6 +15,7 @@ import {
   type TvSeriesResource,
   type ViewingRowResource,
 } from '@/shared/api-client/gen/endpoints'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { retryPersonRead } from '@/features/catalog/api/people-api'
 import { WorkPeople } from '@/features/catalog/components/WorkPeople'
 import { DirectorBrowseError, DirectorBrowseEmpty } from '@/features/catalog/components/DirectorBrowseLayout'
@@ -156,6 +157,7 @@ function episodeForParty(episode: TvEpisodeResource): PartyMediaReference {
 }
 
 function SeriesDetail({ series }: { series: TvSeriesResource }) {
+  useDocumentTitle(series.name)
   const [params, setParams] = useSearchParams()
   const seasons = [...(series.seasons ?? [])].sort((a, b) => a.number - b.number)
   const unseasonedCount = series.unseasonedCount ?? 0
@@ -299,6 +301,7 @@ export function TVSeriesDetailPage() {
 }
 
 function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
+  useDocumentTitle(episode.name)
   const watched = useVideoWatched(episode.seriesPublicId)
   const playback = useVideoDetailPlayback()
   const partyActions = usePartyItemActions()

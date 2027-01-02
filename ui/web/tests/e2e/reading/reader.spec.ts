@@ -54,6 +54,35 @@ test('turns, zooms, reads on with the keyboard alone and resumes', async ({ page
   await expect(announced(page)).toHaveText('Pages 10 and 11 of 12')
 })
 
+test('opens the help with the keys of reading first, and goes on with them after it', async ({ page }) => {
+  await openIssue(page)
+  await expect(announced(page)).toHaveText(/^Page 1 of 12/)
+  await page.keyboard.press('Shift+?')
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(help.getByRole('heading', { level: 3 }).first()).toHaveText('Reading')
+  for (const name of ['Go on to the next page', 'First or last page', 'Next find']) await expect(help.getByText(name)).toBeVisible()
+  await expect(help.getByText('Play / Pause')).toHaveCount(0)
+
+  await page.keyboard.press('Escape')
+  await expect(help).toHaveCount(0)
+  expect(await reader(page).evaluate(element => element.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('ArrowRight')
+  await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
+})
+
+test('names the issue in the tab of the browser, and gives the focus back to what opened it', async ({ page }) => {
+  await serveSampleIssue(page)
+  await page.goto('/')
+  const link = page.getByRole('link', { name: 'Open the issue' })
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(reader(page)).toBeVisible()
+  await expect(page).toHaveTitle(/^Sample Weekly, .+ · Bånder$/)
+
+  await page.keyboard.press('Escape')
+  await expect(link).toBeFocused()
+})
+
 test('turns with Space while the music goes on, and pauses it without the player bar', async ({ page }) => {
   await serveSampleIssue(page)
   await page.goto('/')

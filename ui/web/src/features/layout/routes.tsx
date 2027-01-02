@@ -1,5 +1,6 @@
 import { PageLoadError } from './components/PageLoadError'
 import { PageLoading } from './components/PageLoading'
+import { RouteTitle } from './components/RouteTitle'
 import { PageCodeError } from './page-code-error'
 import { createLogger } from '@/shared/lib/logger'
 import { ParamRedirect } from './components/route-elements'
@@ -104,14 +105,14 @@ async function bookReader() {
 }
 
 export const publicRoutes: RouteObject[] = [
-  { path: '/login', element: <LoginPage /> },
-  { path: '/downloads', element: <DownloadsPage /> },
-  { path: '/downloads/play/:downloadId', element: <OfflinePlayerPage /> },
-  { path: '/register', element: <RegisterPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
-  { path: '/verify-email', element: <VerifyEmailPage /> },
-  { path: '/guest-setup', element: <GuestSetupPage /> },
+  { path: '/login', handle: { title: 'Sign in' }, element: <LoginPage /> },
+  { path: '/downloads', handle: { title: 'Downloads' }, element: <DownloadsPage /> },
+  { path: '/downloads/play/:downloadId', handle: { title: 'Download' }, element: <OfflinePlayerPage /> },
+  { path: '/register', handle: { title: 'Create account' }, element: <RegisterPage /> },
+  { path: '/forgot-password', handle: { title: 'Reset your password' }, element: <ForgotPasswordPage /> },
+  { path: '/reset-password', handle: { title: 'Choose a new password' }, element: <ResetPasswordPage /> },
+  { path: '/verify-email', handle: { title: 'Verify your email' }, element: <VerifyEmailPage /> },
+  { path: '/guest-setup', handle: { title: 'Set up your account' }, element: <GuestSetupPage /> },
 ]
 
 export const protectedRoutes: RouteObject[] = [
@@ -125,95 +126,95 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/', element: <Navigate to="/music" replace /> },
 
           // -- Music routes --
-          { path: '/music', element: <HomePage /> },
-          { path: '/music/albums', element: <AlbumsPage /> },
-          { path: '/music/albums/:publicId', element: <AlbumDetailPage /> },
-          { path: '/music/artists', element: <ArtistsPage /> },
-          { path: '/music/artists/:publicId', element: <ArtistDetailPage /> },
-          { path: '/music/songs', element: <SongsPage /> },
-          { path: '/music/songs/:publicId', element: <SongDetailPage /> },
-          { path: '/music/genres', element: <GenresPage /> },
-          { path: '/music/browse', element: <CatalogShell /> },
-          { path: '/music/playlists', element: <PlaylistsPage /> },
-          { path: '/music/playlists/:publicId', element: <PlaylistDetailPage /> },
-          { path: '/music/favorites', element: <MusicFavoritesPage /> },
-          { path: '/music/radio', element: <RadioPage /> },
+          { path: '/music', handle: { title: 'Music' }, element: <HomePage /> },
+          { path: '/music/albums', handle: { title: 'Albums' }, element: <AlbumsPage /> },
+          { path: '/music/albums/:publicId', handle: { title: 'Album' }, element: <AlbumDetailPage /> },
+          { path: '/music/artists', handle: { title: 'Artists' }, element: <ArtistsPage /> },
+          { path: '/music/artists/:publicId', handle: { title: 'Artist' }, element: <ArtistDetailPage /> },
+          { path: '/music/songs', handle: { title: 'Songs' }, element: <SongsPage /> },
+          { path: '/music/songs/:publicId', handle: { title: 'Song' }, element: <SongDetailPage /> },
+          { path: '/music/genres', handle: { title: 'Genres' }, element: <GenresPage /> },
+          { path: '/music/browse', handle: { title: 'Browse' }, element: <CatalogShell /> },
+          { path: '/music/playlists', handle: { title: 'Playlists' }, element: <PlaylistsPage /> },
+          { path: '/music/playlists/:publicId', handle: { title: 'Playlist' }, element: <PlaylistDetailPage /> },
+          { path: '/music/favorites', handle: { title: 'Favorite music' }, element: <MusicFavoritesPage /> },
+          { path: '/music/radio', handle: { title: 'Radio' }, element: <RadioPage /> },
 
           // -- Movies routes --
-          { path: '/movies', element: <MoviesHomePage /> },
-          { path: '/movies/browse', element: <MoviesBrowsePage /> },
-          { path: '/movies/genres', element: <MovieGenresPage /> },
-          { path: '/movies/people', element: <MoviesPeoplePage /> },
-          { path: '/movies/collections', element: <MoviesCollectionsPage /> },
-          { path: '/movies/collections/:publicId', element: <MovieCollectionPage /> },
-          { path: '/movies/franchises/:collectionId', element: <MovieFranchisePage /> },
-          { path: '/movies/favorites', element: <MovieFavoritesPage /> },
-          { path: '/movies/recent', element: <MoviesRecentlyWatchedPage /> },
-          { path: '/movies/directors', element: <DirectorsPage /> },
-          { path: '/movies/directors/:publicId', element: <DirectorDetailPage /> },
-          { path: '/movies/:publicId', element: <MovieDetailPage /> },
+          { path: '/movies', handle: { title: 'Movies' }, element: <MoviesHomePage /> },
+          { path: '/movies/browse', handle: { title: 'All movies' }, element: <MoviesBrowsePage /> },
+          { path: '/movies/genres', handle: { title: 'Movie genres' }, element: <MovieGenresPage /> },
+          { path: '/movies/people', handle: { title: 'Movie people' }, element: <MoviesPeoplePage /> },
+          { path: '/movies/collections', handle: { title: 'Movie collections' }, element: <MoviesCollectionsPage /> },
+          { path: '/movies/collections/:publicId', handle: { title: 'Movie collection' }, element: <MovieCollectionPage /> },
+          { path: '/movies/franchises/:collectionId', handle: { title: 'Franchise' }, element: <MovieFranchisePage /> },
+          { path: '/movies/favorites', handle: { title: 'Favorite movies' }, element: <MovieFavoritesPage /> },
+          { path: '/movies/recent', handle: { title: 'Recently watched' }, element: <MoviesRecentlyWatchedPage /> },
+          { path: '/movies/directors', handle: { title: 'Directors' }, element: <DirectorsPage /> },
+          { path: '/movies/directors/:publicId', handle: { title: 'Director' }, element: <DirectorDetailPage /> },
+          { path: '/movies/:publicId', handle: { title: 'Movie' }, element: <MovieDetailPage /> },
 
           // -- TV routes --
-          { path: '/tv', element: <TVSeriesPage /> },
-          { path: '/tv/shows', element: <TVSeriesPage /> },
-          { path: '/tv/series/:publicId', element: <TVSeriesDetailPage /> },
-          { path: '/tv/episodes/:publicId', element: <TVEpisodeDetailPage /> },
-          { path: '/tv/browse', element: <TVSeriesPage /> },
+          { path: '/tv', handle: { title: 'TV shows' }, element: <TVSeriesPage /> },
+          { path: '/tv/shows', handle: { title: 'TV shows' }, element: <TVSeriesPage /> },
+          { path: '/tv/series/:publicId', handle: { title: 'TV show' }, element: <TVSeriesDetailPage /> },
+          { path: '/tv/episodes/:publicId', handle: { title: 'Episode' }, element: <TVEpisodeDetailPage /> },
+          { path: '/tv/browse', handle: { title: 'TV shows' }, element: <TVSeriesPage /> },
 
           // -- Podcast and audiobook routes --
           {
             // The router shows an error element only on a route that has no code of its own to load.
             errorElement: <PageLoadError inShell />,
             children: [
-              { path: '/podcasts', lazy: listeningArea('PodcastsHomePage') },
-              { path: '/podcasts/shows', lazy: listeningArea('ShowsPage') },
-              { path: '/podcasts/shows/:showId', lazy: listeningArea('ShowPage') },
-              { path: '/podcasts/episodes/:episodeId', lazy: listeningArea('EpisodePage') },
-              { path: '/audiobooks', lazy: listeningArea('AudiobooksHomePage') },
-              { path: '/audiobooks/books', lazy: listeningArea('BooksPage') },
-              { path: '/audiobooks/books/:bookId', lazy: listeningArea('BookPage') },
-              { path: '/audiobooks/authors', lazy: listeningArea('AuthorsPage') },
-              { path: '/audiobooks/authors/:name', lazy: listeningArea('AuthorPage') },
-              { path: '/audiobooks/series', lazy: listeningArea('BookSeriesPage') },
-              { path: '/audiobooks/series/:name', lazy: listeningArea('SeriesPage') },
+              { path: '/podcasts', handle: { title: 'Podcasts' }, lazy: listeningArea('PodcastsHomePage') },
+              { path: '/podcasts/shows', handle: { title: 'All shows' }, lazy: listeningArea('ShowsPage') },
+              { path: '/podcasts/shows/:showId', handle: { title: 'Podcast' }, lazy: listeningArea('ShowPage') },
+              { path: '/podcasts/episodes/:episodeId', handle: { title: 'Episode' }, lazy: listeningArea('EpisodePage') },
+              { path: '/audiobooks', handle: { title: 'Audiobooks' }, lazy: listeningArea('AudiobooksHomePage') },
+              { path: '/audiobooks/books', handle: { title: 'All audiobooks' }, lazy: listeningArea('BooksPage') },
+              { path: '/audiobooks/books/:bookId', handle: { title: 'Audiobook' }, lazy: listeningArea('BookPage') },
+              { path: '/audiobooks/authors', handle: { title: 'Authors of audiobooks' }, lazy: listeningArea('AuthorsPage') },
+              { path: '/audiobooks/authors/:name', handle: { title: 'Author' }, lazy: listeningArea('AuthorPage') },
+              { path: '/audiobooks/series', handle: { title: 'Series of audiobooks' }, lazy: listeningArea('BookSeriesPage') },
+              { path: '/audiobooks/series/:name', handle: { title: 'Series' }, lazy: listeningArea('SeriesPage') },
             ],
           },
 
           // -- Concerts routes --
-          { path: '/concerts', element: <ConcertsHomePage /> },
+          { path: '/concerts', handle: { title: 'Concerts' }, element: <ConcertsHomePage /> },
 
           // -- Reading routes --
           {
             errorElement: <PageLoadError inShell />,
             children: [
-              { path: '/reading', lazy: readingArea('ReadingHomePage') },
-              { path: '/reading/publications', lazy: readingArea('PublicationsPage') },
-              { path: '/reading/publications/:publicationId', lazy: readingArea('PublicationPage') },
-              { path: '/reading/bookmarks', lazy: readingArea('ReadingMarksPage') },
-              { path: '/reading/books', lazy: readingArea('BookShelvesPage') },
-              { path: '/reading/books/authors', lazy: readingArea('BookAuthorsPage') },
-              { path: '/reading/books/authors/:name', lazy: readingArea('BookAuthorPage') },
-              { path: '/reading/books/series', lazy: readingArea('BookSeriesListPage') },
-              { path: '/reading/books/series/:name', lazy: readingArea('BooksOfSeriesPage') },
-              { path: '/reading/books/:bookId', lazy: readingArea('BookDetailPage') },
-              { path: '/reading/issues/:issueId', lazy: issueReader },
-              { path: '/reading/books/:bookId/read', lazy: bookReader },
+              { path: '/reading', handle: { title: 'Reading' }, lazy: readingArea('ReadingHomePage') },
+              { path: '/reading/publications', handle: { title: 'All titles' }, lazy: readingArea('PublicationsPage') },
+              { path: '/reading/publications/:publicationId', handle: { title: 'Title' }, lazy: readingArea('PublicationPage') },
+              { path: '/reading/bookmarks', handle: { title: 'Bookmarks' }, lazy: readingArea('ReadingMarksPage') },
+              { path: '/reading/books', handle: { title: 'Books' }, lazy: readingArea('BookShelvesPage') },
+              { path: '/reading/books/authors', handle: { title: 'Authors of books' }, lazy: readingArea('BookAuthorsPage') },
+              { path: '/reading/books/authors/:name', handle: { title: 'Author' }, lazy: readingArea('BookAuthorPage') },
+              { path: '/reading/books/series', handle: { title: 'Series of books' }, lazy: readingArea('BookSeriesListPage') },
+              { path: '/reading/books/series/:name', handle: { title: 'Series' }, lazy: readingArea('BooksOfSeriesPage') },
+              { path: '/reading/books/:bookId', handle: { title: 'Book' }, lazy: readingArea('BookDetailPage') },
+              { path: '/reading/issues/:issueId', handle: { title: 'Issue' }, lazy: issueReader },
+              { path: '/reading/books/:bookId/read', handle: { title: 'Book' }, lazy: bookReader },
             ],
           },
 
           // -- Global routes --
-          { path: '/people', element: <PeoplePage /> },
-          { path: '/people/:publicId', element: <PersonDetailPage /> },
-          { path: '/search', element: <SearchPage /> },
-          { path: '/equalizer', element: <EqualizerPage /> },
-          { path: '/settings', element: <SettingsPage /> },
-          { path: '/notifications/:notificationId', element: <NotificationPage /> },
+          { path: '/people', handle: { title: 'People' }, element: <PeoplePage /> },
+          { path: '/people/:publicId', handle: { title: 'Person' }, element: <PersonDetailPage /> },
+          { path: '/search', handle: { title: 'Search' }, element: <SearchPage /> },
+          { path: '/equalizer', handle: { title: 'Equalizer' }, element: <EqualizerPage /> },
+          { path: '/settings', handle: { title: 'Settings' }, element: <SettingsPage /> },
+          { path: '/notifications/:notificationId', handle: { title: 'Message' }, element: <NotificationPage /> },
 
           // -- Party routes: the party link, the invitations a guest lands on after setup, and party rooms --
-          { path: '/party/invitations', element: <PartyInvitationsPage /> },
-          { path: '/party/rooms', element: <PartyRoomsPage /> },
-          { path: '/party/rooms/:publicId', element: <PartyRoomPage /> },
-          { path: '/party/:publicId', element: <PartyLinkPage /> },
+          { path: '/party/invitations', handle: { title: 'Party invitations' }, element: <PartyInvitationsPage /> },
+          { path: '/party/rooms', handle: { title: 'Party rooms' }, element: <PartyRoomsPage /> },
+          { path: '/party/rooms/:publicId', handle: { title: 'Party room' }, element: <PartyRoomPage /> },
+          { path: '/party/:publicId', handle: { title: 'Party' }, element: <PartyLinkPage /> },
 
           // -- Backward-compat redirects --
           { path: '/albums', element: <Navigate to="/music/albums" replace /> },
@@ -233,8 +234,8 @@ export const protectedRoutes: RouteObject[] = [
       // -- OAuth pages: signed in, outside the app shell --
       {
         children: [
-          { path: '/device', element: <DeviceAuthorizationPage /> },
-          { path: '/oauth/authorize', element: <OAuthConsentPage /> },
+          { path: '/device', handle: { title: 'Connect a device' }, element: <DeviceAuthorizationPage /> },
+          { path: '/oauth/authorize', handle: { title: 'Allow access' }, element: <OAuthConsentPage /> },
         ],
       },
       {
@@ -245,20 +246,20 @@ export const protectedRoutes: RouteObject[] = [
           {
             lazy: adminArea('AdminShell'),
             children: [
-              { path: '/admin', lazy: adminArea('AdminOverviewPage') },
-              { path: '/admin/library', lazy: adminArea('AdminLibraryPage') },
-              { path: '/admin/library/:id', lazy: adminArea('LibraryDetailPage') },
-              { path: '/admin/security', lazy: adminArea('AdminSecurityPage') },
-              { path: '/admin/media', lazy: adminArea('AdminMediaPage') },
-              { path: '/admin/radio', lazy: adminArea('RadioAdminPage') },
-              { path: '/admin/analytics', lazy: adminArea('AdminAnalyticsPage') },
-              { path: '/admin/settings', lazy: adminArea('AdminSettingsPage') },
-              { path: '/admin/logs', lazy: adminArea('LogsPage') },
-              { path: '/admin/spans', lazy: adminArea('SpansPage') },
+              { path: '/admin', handle: { title: 'Overview, Admin' }, lazy: adminArea('AdminOverviewPage') },
+              { path: '/admin/library', handle: { title: 'Library, Admin' }, lazy: adminArea('AdminLibraryPage') },
+              { path: '/admin/library/:id', handle: { title: 'Library, Admin' }, lazy: adminArea('LibraryDetailPage') },
+              { path: '/admin/security', handle: { title: 'Security, Admin' }, lazy: adminArea('AdminSecurityPage') },
+              { path: '/admin/media', handle: { title: 'Media, Admin' }, lazy: adminArea('AdminMediaPage') },
+              { path: '/admin/radio', handle: { title: 'Radio, Admin' }, lazy: adminArea('RadioAdminPage') },
+              { path: '/admin/analytics', handle: { title: 'Analytics, Admin' }, lazy: adminArea('AdminAnalyticsPage') },
+              { path: '/admin/settings', handle: { title: 'Settings, Admin' }, lazy: adminArea('AdminSettingsPage') },
+              { path: '/admin/logs', handle: { title: 'Logs, Admin' }, lazy: adminArea('LogsPage') },
+              { path: '/admin/spans', handle: { title: 'Spans, Admin' }, lazy: adminArea('SpansPage') },
               {
                 element: <SuperAdminRoute />,
                 children: [
-                  { path: '/admin/parties', lazy: adminArea('AdminPartiesPage') },
+                  { path: '/admin/parties', handle: { title: 'Parties, Admin' }, lazy: adminArea('AdminPartiesPage') },
                 ],
               },
 
@@ -291,7 +292,12 @@ export const routes: RouteObject[] = [...publicRoutes, ...protectedRoutes]
 
 export const appRoutes: RouteObject[] = [
   {
-    element: <DesktopStartupRoute />,
+    element: (
+      <>
+        <RouteTitle />
+        <DesktopStartupRoute />
+      </>
+    ),
     hydrateFallbackElement: <PageLoading />,
     children: routes,
   },

@@ -102,6 +102,6 @@ export function removes(change: MarkChange, mark: PageMark): boolean {
   return change.action === 'remove' && mark.publicId === change.markId
 }
 
-export const NO_BOOKMARKS_YET = 'No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.'
+export const NO_BOOKMARKS_YET = 'No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them.'
 /** For an issue without words. */
-export const NO_PAGES_BOOKMARKED_YET = 'No bookmarks yet. Press Bookmark while you read a page.'
+export const NO_PAGES_BOOKMARKED_YET = 'No bookmarks yet. While you read, press the ribbon in the upper bar or the key B.'

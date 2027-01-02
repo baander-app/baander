@@ -15,6 +15,7 @@ import { Button } from '@/shared/components/ui/button'
 import { SortableContainer, SortableItem } from '@/shared/components/ui/dnd-sortable'
 import { Badge } from '@/shared/components/ui/badge'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { ChevronLeft, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -216,6 +217,7 @@ function PlaylistDetail({ publicId }: { publicId: string | undefined }) {
 
   const denied = isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)
   const playlist = denied ? undefined : data?.data
+  useDocumentTitle(playlist?.name)
   const readSongs = playlist?.songs ?? EMPTY_SONGS
   const moved = movedOrder?.revisions.includes(playlist?.revision ?? '') ? movedOrder : null
   const songs = useMemo(() => {

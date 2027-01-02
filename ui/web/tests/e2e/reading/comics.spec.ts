@@ -103,7 +103,7 @@ test('offers no words, neither by a button nor by Enter, and asks the server for
   await page.keyboard.press('o')
   await expect(panel(page).getByRole('tab')).toHaveText(['Pages', 'Bookmarks'])
   await panel(page).getByRole('tab', { name: 'Bookmarks' }).click()
-  await expect(panel(page).getByText('No bookmarks yet. Press Bookmark while you read a page.')).toBeVisible()
+  await expect(panel(page).getByText('No bookmarks yet. While you read, press the ribbon in the upper bar or the key B.')).toBeVisible()
   await expect(page.getByText(/words/i)).toHaveCount(0)
   expect(requests.filter(path => /\/(?:text|words|search)$/.test(path))).toEqual([])
   expect(requests.filter(path => path === `/api${ISSUE_PATH}`)).toHaveLength(1)

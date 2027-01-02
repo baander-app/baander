@@ -9,6 +9,7 @@ import { assertCurrentOwnership, captureOwnership } from '@/shared/live/ownershi
 import { invalidateMovieViews } from '../movie-queries'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { MovieGridItem } from '@/features/catalog/components/MovieGridItem'
 import { useMovieRead, type PersonalMovieCollectionDetail } from '../api/movies-api'
 import { MoviePage, MovieReadState } from '../components/MoviePage'
@@ -32,6 +33,7 @@ function CollectionContents({ collection, refetch }: {
   refetch: () => Promise<{ isSuccess: boolean }>
 }) {
   const [name, setName] = useState(collection.name)
+  useDocumentTitle(collection.name)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [reloading, setReloading] = useState(false)
   const client = useQueryClient()

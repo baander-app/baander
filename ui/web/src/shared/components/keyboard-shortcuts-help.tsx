@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import styled from 'styled-components'
 import {
   ArrowBigUp,
@@ -22,12 +23,15 @@ import { Separator } from '@/shared/components/ui/separator'
 import {
   getShortcutsByCategory,
   isPlatformMac,
-  parseKeyDisplay,
+  parseKeyAlternatives,
+  ShortcutCategory,
 } from '@/shared/lib/shortcut-registry'
 
 interface KeyboardShortcutsHelpProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Whether an issue or a book is open, whose keys then come first. */
+  overReader?: boolean
 }
 
 interface KeyIcon {
@@ -88,6 +92,7 @@ const ShortcutRow = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   padding: 0.375rem 0;
 `
 
@@ -98,6 +103,7 @@ const ShortcutDescription = styled.span`
 
 const KeyGroup = styled.div`
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.25rem;
 `
@@ -114,6 +120,12 @@ const Kbd = styled.kbd`
   ${textRole('caption')}
   font-weight: 500;
   color: var(--color-foreground);
+  white-space: nowrap;
+`
+
+const Or = styled.span`
+  ${textRole('caption')}
+  color: var(--color-muted-foreground);
 `
 
 const Footer = styled.p`
@@ -123,8 +135,8 @@ const Footer = styled.p`
   text-align: center;
 `
 
-export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsHelpProps) {
-  const categories = getShortcutsByCategory()
+export function KeyboardShortcutsHelp({ open, onOpenChange, overReader = false }: KeyboardShortcutsHelpProps) {
+  const categories = getShortcutsByCategory(overReader)
   const mac = isPlatformMac()
   const keyIcons = mac ? MAC_KEY_ICONS : ARROW_KEY_ICONS
 
@@ -132,9 +144,11 @@ export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsH
     <Dialog open={open} onOpenChange={onOpenChange}>
       <StyledDialogContent>
         <DialogHeader>
-          <DialogTitle>Keyboard Shortcuts</DialogTitle>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>
-            Navigate and control playback from your keyboard.
+            {overReader
+              ? 'Turn pages, set bookmarks and search from your keyboard.'
+              : 'Navigate and control playback from your keyboard.'}
           </DialogDescription>
         </DialogHeader>
         <Separator />
@@ -143,20 +157,26 @@ export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsH
             if (shortcuts.length === 0) return null
             return (
               <CategoryGroup key={category}>
-                <CategoryTitle>{category}</CategoryTitle>
+                <CategoryTitle>
+                  {overReader && category === ShortcutCategory.Reading ? 'Reading' : category}
+                </CategoryTitle>
                 <ShortcutList>
                   {shortcuts.map((shortcut) => {
                     const display = mac ? shortcut.keys.mac : shortcut.keys.default
-                    const tokens = parseKeyDisplay(display)
 
                     return (
                       <ShortcutRow key={shortcut.id}>
                         <ShortcutDescription>{shortcut.description}</ShortcutDescription>
                         <KeyGroup>
-                          {tokens.map((token, i) => (
-                            <Kbd key={`${shortcut.id}-${i}`}>
-                              <KeyLabel name={token} icon={keyIcons[token]} />
-                            </Kbd>
+                          {parseKeyAlternatives(display).map((keys, index) => (
+                            <Fragment key={keys.join('+')}>
+                              {index > 0 && <Or>or</Or>}
+                              {keys.map(name => (
+                                <Kbd key={name}>
+                                  <KeyLabel name={name} icon={keyIcons[name]} />
+                                </Kbd>
+                              ))}
+                            </Fragment>
                           ))}
                         </KeyGroup>
                       </ShortcutRow>

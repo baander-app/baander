@@ -86,7 +86,7 @@ describe('the bookmarks of all issues', () => {
   it('says how to make a bookmark when there is none', async () => {
     read.mockResolvedValue(pageOf<MarkInIssue>([]))
     openPage()
-    expect(await screen.findByText('No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.')).toBeVisible()
+    expect(await screen.findByText('No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them.')).toBeVisible()
   })
 
   it('searches the notes on the server, and keeps the words in the address', async () => {
@@ -159,7 +159,7 @@ describe('the menu of a bookmark', () => {
     openPage()
     await choose('Remove the bookmark', '2026-12-10')
 
-    expect(await screen.findByText('No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.')).toBeVisible()
+    expect(await screen.findByText('No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them.')).toBeVisible()
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Bookmarks' })).toHaveFocus())
   })
 

@@ -6,6 +6,7 @@ import { asAlbumFromData, asSongsFromItems } from '../utils/api-adapters'
 import { useBlurhashAccent } from '../hooks/use-blurhash-accent'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Button } from '@/shared/components/ui/button'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { AlbumHeader } from '../components/AlbumHeader'
 import { AlbumTrackList } from '../components/AlbumTrackList'
 import { AlbumMetadata } from '../components/AlbumMetadata'
@@ -59,6 +60,7 @@ export function AlbumDetailPage() {
   const album = asAlbumFromData(data)
   const blurhash: string | null | undefined = album?.coverImage?.blurhash ?? null
   useBlurhashAccent(blurhash, containerRef)
+  useDocumentTitle(album?.title)
 
   if (isPending || !publicId) {
     return (

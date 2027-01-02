@@ -124,6 +124,20 @@ test('keeps the first words in sight when the text gets larger, and the choice a
   await expect.poll(size).toBe(larger)
 })
 
+test('goes on with the keys of the book after the help has closed', async ({ page }) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  const before = await share(page).textContent()
+  await page.keyboard.press('Shift+?')
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(help.getByRole('heading', { level: 3 }).first()).toHaveText('Reading')
+  await help.getByRole('button', { name: 'Close' }).click()
+  await expect(help).toHaveCount(0)
+  await expect(pages(page)).toBeFocused()
+
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => share(page).textContent()).not.toBe(before)
+})
+
 test('scrolls through the text, and goes on into the next chapter', async ({ page }) => {
   const server = await openBook(page, { place: { section: 2, character: 0 } })
   await press(page, page.getByRole('button', { name: 'View', exact: true }))

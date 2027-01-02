@@ -50,7 +50,7 @@ describe('the page of all books', () => {
   it('has a shelf for what there is, and none for series without any', async () => {
     mount()
     await screen.findByRole('region', { name: 'Authors' })
-    await screen.findByRole('region', { name: 'Continue Reading' })
+    await screen.findByRole('region', { name: 'Continue reading' })
 
     expect(screen.queryByRole('region', { name: 'Series' })).toBeNull()
     const titles = screen.getByRole('region', { name: 'All titles' })
@@ -161,7 +161,7 @@ describe('the page of a book', () => {
 })
 
 describe('books among the other things to read', () => {
-  it('stand under Continue Reading in the order of the last reading', async () => {
+  it('stand under Continue reading in the order of the last reading', async () => {
     server.on('GET', '/api/libraries', { data: [library('book'), library('publication')] })
     server.on('GET', '/api/user/continue-reading', pageOf([
       anIssueOf('2026-12-17', { reading: { ...begunIssue(4), updatedAt: '2026-12-22T10:00:00Z' } }),
@@ -171,7 +171,7 @@ describe('books among the other things to read', () => {
       { ...HARBOUR, reading: { ...begun(0.6), updatedAt: '2026-12-21T10:00:00Z' } },
     ]))
     renderAt('/reading', [{ path: '/reading', element: <ReadingHomePage /> }])
-    const shelf = screen.getByRole('region', { name: 'Continue Reading' })
+    const shelf = screen.getByRole('region', { name: 'Continue reading' })
     await within(shelf).findByText('Havnen')
 
     expect(within(shelf).getAllByRole('article').map(card => card.textContent)).toEqual([
@@ -181,10 +181,10 @@ describe('books among the other things to read', () => {
     ])
   })
 
-  it('stand under Continue Reading with their share, also when they are read a second time', async () => {
+  it('stand under Continue reading with their share, also when they are read a second time', async () => {
     server.on('GET', '/api/user/continue-reading/books', pageOf([{ ...LIGHTHOUSE, reading: { ...READ, progress: 0.12 } }]))
     renderAt('/reading/books', [{ path: '/reading/books', element: <BookShelvesPage /> }])
-    const shelf = await screen.findByRole('region', { name: 'Continue Reading' })
+    const shelf = await screen.findByRole('region', { name: 'Continue reading' })
 
     expect(await within(shelf).findByText('12 % read')).toBeInTheDocument()
     expect(within(shelf).queryByText('Read')).toBeNull()

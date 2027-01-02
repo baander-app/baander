@@ -122,4 +122,4 @@ export function restoring(mark: BookMark): AddedMark {
   }
 }
 
-export const NO_BOOK_MARKS_YET = 'No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.'
+export const NO_BOOK_MARKS_YET = 'No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them.'

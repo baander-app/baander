@@ -13,6 +13,7 @@ import { isGone } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { Page, PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { useBook, useBookLove } from '../api/hooks'
 import type { BookDetail } from '../api/types'
 import { BookAuthors } from '../components/BookAuthors'
@@ -41,6 +42,7 @@ const Notice = styled.div`
 
 function OpenedBook({ book }: { book: BookDetail }) {
   const { publicId, title, language, authors, chapters, reading } = book
+  useDocumentTitle(title)
   const navigate = useNavigate()
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
   const love = useBookLove(book)

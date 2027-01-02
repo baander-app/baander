@@ -14,6 +14,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { SortSelect } from '@/shared/components/ui/sort-select'
 import { pageHeading } from '@/shared/hooks/use-corrections'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -201,6 +202,7 @@ export function PublicationPage() {
   const { publicationId = '' } = useParams<{ publicationId: string }>()
   const publication = usePublication(publicationId)
   const title = publication.data?.data
+  useDocumentTitle(title?.title)
   const kind = title && (title.latestIssue?.kind ?? 'magazine')
   const { order, unreadOnly, chooseOrder, showUnreadOnly } = useIssueChoice(kind)
   const filter = useRef<HTMLButtonElement>(null)

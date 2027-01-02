@@ -71,6 +71,7 @@ vi.mock('@/features/catalog/components/FavoriteToggle', () => ({
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ publicId: 'artist-1' }),
+  useLocation: () => ({ pathname: '/music/artists/artist-1' }),
   useNavigate: () => mockNavigate,
 }))
 

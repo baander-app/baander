@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import styled, { css } from 'styled-components'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { Button } from '@/shared/components/ui/button'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { useLibrary } from '../hooks/use-library'
 import { useLibraryStats } from '../hooks/use-library-stats'
 import { useScanLibrary, useDeleteLibrary } from '../hooks/use-library-mutations'
@@ -226,6 +227,7 @@ export function LibraryDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { data: library, isPending, error } = useLibrary(id ?? '')
+  useDocumentTitle(library && `${library.name}, Admin`)
   const { data: stats, isLoading: statsLoading } = useLibraryStats(id ?? '')
   const scanMutation = useScanLibrary()
   const deleteMutation = useDeleteLibrary()

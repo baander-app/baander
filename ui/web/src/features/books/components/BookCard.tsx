@@ -72,7 +72,7 @@ export function BookCard({ book, shows = 'authors' }: BookCardProps) {
   )
 }
 
-/** An unfinished book under Continue Reading, where a click goes on reading. */
+/** An unfinished book under Continue reading, where a click goes on reading. */
 export function ContinueBookCard({ book }: { book: Book }) {
   const actions = useBookActions(book)
   const route = readBookRoute(book.publicId)

@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { useBlurhashAccent } from '../hooks/use-blurhash-accent'
 import { useArtistDetail } from '../hooks/use-artist-detail'
 import { usePlayArtist } from '../hooks/use-play-artist'
@@ -151,6 +152,7 @@ export function ArtistDetailPage() {
   const coverImage = artist?.coverImage as Record<string, unknown> | null | undefined
   const artistBlurhash: string | null | undefined = typeof coverImage?.blurhash === 'string' ? coverImage.blurhash : null
   useBlurhashAccent(artistBlurhash, containerRef)
+  useDocumentTitle(artistName)
 
   const { playArtist } = usePlayArtist()
 

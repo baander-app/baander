@@ -3,17 +3,17 @@ export const ShortcutCategory = {
   Volume: 'Volume',
   Navigation: 'Navigation',
   Search: 'Search',
-  MediaType: 'Media Type',
-  ViewMode: 'View Mode',
-  Queue: 'Queue & Panel',
+  MediaType: 'Media type',
+  ViewMode: 'View mode',
+  Queue: 'Queue & panel',
   Reading: 'Open issue or book',
   General: 'General',
-  ListNav: 'List Navigation',
+  ListNav: 'List navigation',
 } as const
 
 export type ShortcutCategory = (typeof ShortcutCategory)[keyof typeof ShortcutCategory]
 
-/** Key display strings per platform: key names joined with "+", such as "Cmd+K". */
+/** Key display strings per platform: key names joined with "+", such as "Cmd+K", and with " or " between alternatives. */
 export interface PlatformKeys {
   mac: string
   default: string
@@ -32,6 +32,8 @@ export interface ShortcutEntry {
   enabled?: () => boolean
   /** If true, hide from the cheat-sheet overlay (e.g. duplicates) */
   hidden?: boolean
+  /** Whether an open issue or book has another use for the key, or the shortcut none there. */
+  restsInReader?: boolean
 }
 
 // ── Internal store ──
@@ -68,16 +70,21 @@ export function clearRegistry(): void {
   registry.clear()
 }
 
-export function getShortcutsByCategory(): Map<ShortcutCategory, ShortcutEntry[]> {
+/**
+ * The shortcuts that the help lists, in the order of their categories.
+ *
+ * @param overReader puts the keys of the open issue or book first, and leaves out those that rest there
+ */
+export function getShortcutsByCategory(overReader = false): Map<ShortcutCategory, ShortcutEntry[]> {
   const map = new Map<ShortcutCategory, ShortcutEntry[]>()
+  if (overReader) map.set(ShortcutCategory.Reading, [])
 
-  // Initialize all categories in enum order
   for (const cat of Object.values(ShortcutCategory)) {
-    map.set(cat, [])
+    if (!map.has(cat)) map.set(cat, [])
   }
 
   for (const entry of registry.values()) {
-    if (entry.hidden) continue
+    if (entry.hidden || (overReader && entry.restsInReader)) continue
     const list = map.get(entry.category)
     if (list) {
       list.push(entry)
@@ -111,4 +118,9 @@ export function parseKeyDisplay(display: string): string[] {
   if (!display) return []
 
   return display.split('+').map((key) => key.trim())
+}
+
+/** The keys of each alternative in a key display string, such as "Home or End". */
+export function parseKeyAlternatives(display: string): string[][] {
+  return display.split(' or ').map(parseKeyDisplay)
 }

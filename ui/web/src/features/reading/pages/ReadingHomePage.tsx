@@ -51,7 +51,7 @@ function Shelves() {
   return (
     <>
       <Section aria-labelledby="continue-reading">
-        <SectionTitle id="continue-reading">Continue Reading</SectionTitle>
+        <SectionTitle id="continue-reading">Continue reading</SectionTitle>
         <ContinueReading />
       </Section>
       {books && (

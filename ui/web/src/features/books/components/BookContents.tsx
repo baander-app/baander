@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import styled from 'styled-components'
 import { PlaceButton } from '@/features/reader/components/place-entry'
 import { CardLine } from '@/shared/components/media-cards'
@@ -54,6 +55,17 @@ const Heading = styled(Title)`
   color: var(--color-muted-foreground);
 `
 
+/** The chapter that a key leads to. A heading that leads nowhere is passed over. */
+function chapterAfter(key: string, at: number, chapters: readonly BookChapter[]): number | undefined {
+  const leads = ({ place }: BookChapter) => place !== null
+  switch (key) {
+    case 'ArrowDown': return chapters.findIndex((chapter, index) => index > at && leads(chapter))
+    case 'ArrowUp': return chapters.findLastIndex((chapter, index) => index < at && leads(chapter))
+    case 'Home': return chapters.findIndex(leads)
+    case 'End': return chapters.findLastIndex(leads)
+  }
+}
+
 interface BookContentsProps {
   book: BookDetail
   /** The index of the chapter that is in sight or that the member stopped in. */
@@ -62,24 +74,52 @@ interface BookContentsProps {
   onChoose: (chapter: BookChapter, byPointer: boolean) => void
 }
 
-/** The chapters of a book. The list opens with the current one in the middle. */
+/**
+ * The chapters of a book. The list opens with the current one in the middle. One chapter at a time is in the tab
+ * order, and the arrow keys lead to the others.
+ */
 export function BookContents({ book, current, onChoose }: BookContentsProps) {
   const { chapters, language } = book
   const scroller = useRef<HTMLDivElement>(null)
   const order = orderOf(book)
+  /** The chapter that has the focus. Without one, the Tab key leads to the current chapter. */
+  const [focused, setFocused] = useState<number | null>(null)
+  const tabbable = focused ?? current ?? chapters.findIndex(({ place }) => place !== null)
+  const rangeExtractor = useCallback((range: Range) => {
+    const inSight = defaultRangeExtractor(range)
+    if (tabbable < 0 || inSight.includes(tabbable)) return inSight
+
+    return [...inSight, tabbable].sort((one, other) => one - other)
+  }, [tabbable])
   const rows = useVirtualizer({
     count: chapters.length,
     getScrollElement: () => scroller.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
+    rangeExtractor,
   })
   const opensAt = useRef(current)
   useLayoutEffect(() => {
     if (opensAt.current !== null) rows.scrollToIndex(opensAt.current, { align: 'center' })
   }, [rows])
 
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const next = chapterAfter(event.key, tabbable, chapters)
+    if (next === undefined) return
+    event.preventDefault()
+    if (next === -1) return
+    flushSync(() => setFocused(next))
+    scroller.current?.querySelector<HTMLElement>(`[data-index='${next}'] > button`)?.focus()
+  }
+
   return (
-    <Scroller ref={scroller}>
+    <Scroller
+      ref={scroller}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onBlur={({ currentTarget, relatedTarget }) => { if (!currentTarget.contains(relatedTarget)) setFocused(null) }}
+    >
       <Rows aria-label="Contents" style={{ height: rows.getTotalSize() }}>
         {rows.getVirtualItems().map(({ key, index, start }) => {
           const chapter = chapters[index]
@@ -100,7 +140,9 @@ export function BookContents({ book, current, onChoose }: BookContentsProps) {
                   variant="ghost"
                   style={indent}
                   aria-current={index === current ? 'location' : undefined}
-                  data-opens-here={index === (current ?? 0) || undefined}
+                  data-opens-here={index === tabbable || undefined}
+                  tabIndex={index === tabbable ? 0 : -1}
+                  onFocus={() => setFocused(index)}
                   onClick={({ detail }) => onChoose(chapter, detail > 0)}
                 >
                   <Title text={title} language={language} textRole="body-sm" />

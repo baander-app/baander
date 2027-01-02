@@ -9,6 +9,7 @@ import {
   workPath,
 } from '../api/people-api'
 import { usePersonShow, usePersonCredits, type PersonResource, type PersonWorkResource, type PersonWorkResourceKind } from '@/shared/api-client/gen/endpoints'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { PersonPortrait } from '../components/PersonPortrait'
 import {
   DirectorBrowseEmpty,
@@ -99,6 +100,7 @@ export function PersonDetailPage() {
   const q = params.get('q') ?? ''
   const profile = usePersonShow(publicId, { query: { enabled: !!publicId, retry: retryPersonRead } })
   const person = profile.data?.data
+  useDocumentTitle(person?.name)
   const selected = kinds.find(item => item.kind === params.get('kind'))?.kind
     ?? kinds.find(item => Number(person?.[item.count]) > 0)?.kind
     ?? 'movie'

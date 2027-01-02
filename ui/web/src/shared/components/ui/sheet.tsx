@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 import styled, { keyframes, type DataAttributes } from "styled-components"
+import { useFocusReturn } from "@/shared/hooks/use-focus-return"
 import { textRole } from "@/shared/theme"
 
 import { Button } from "@/shared/components/ui/button"
@@ -271,10 +272,12 @@ function SheetContent({
   /** False for a sheet whose choices change what stands behind it. */
   dims?: boolean
 }) {
+  const focusReturn = useFocusReturn(props)
+
   return (
     <SheetPortal>
       {dims && <SheetOverlay />}
-      <StyledContent data-side={side} {...props}>
+      <StyledContent data-side={side} {...props} {...focusReturn}>
         {children}
         {showCloseButton && (
           <CloseButtonWrapper asChild>

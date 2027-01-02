@@ -64,7 +64,7 @@ export function IssueCard({ issue, namesTitle = false }: IssueCardProps) {
   )
 }
 
-/** An unfinished issue under Continue Reading, where a click goes on reading. */
+/** An unfinished issue under Continue reading, where a click goes on reading. */
 export function ContinueReadingCard({ issue }: { issue: IssueSummary }) {
   const actions = useIssueActions(issue)
   const { title } = issue.publication

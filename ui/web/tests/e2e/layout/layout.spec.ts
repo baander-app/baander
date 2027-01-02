@@ -59,8 +59,8 @@ test.describe('Sidebar', () => {
 test.describe('Context Panel', () => {
   test('context panel exposes all tabs', async ({ asAdmin: page }) => {
     await expect(contextPanel(page)).toBeVisible()
-    await expect(contextPanel(page).getByRole('tab')).toHaveCount(4)
-    for (const name of ['Queue', 'Lyrics', 'Details', 'Edit']) {
+    await expect(contextPanel(page).getByRole('tab')).toHaveCount(3)
+    for (const name of ['Queue', 'Lyrics', 'Details']) {
       await expect(contextPanel(page).getByRole('tab', { name, exact: true })).toBeVisible()
     }
   })
@@ -82,5 +82,5 @@ test.describe('Context Panel', () => {
 test('keyboard shortcuts help opens with ? key', async ({ asAdmin: page }) => {
   await main(page).getByRole('heading', { name: 'Home', exact: true, level: 1 }).click()
   await page.keyboard.press('Shift+?')
-  await expect(page.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
 })

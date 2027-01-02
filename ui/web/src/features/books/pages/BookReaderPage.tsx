@@ -10,6 +10,7 @@ import { useOpenedAddress } from '@/features/reader/hooks/use-opened-address'
 import { isGone } from '@/shared/api-client/answers'
 import { Button } from '@/shared/components/ui/button'
 import { Spinner } from '@/shared/components/ui/spinner'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { forgetPlaces } from '../api/book-cache'
@@ -84,6 +85,7 @@ function OpenedBook({ bookId, ...room }: RoomOfReader & { bookId: string }) {
   const client = useQueryClient()
   const opened = useOpenedBook(bookId)
   const { data: book } = opened
+  useDocumentTitle(book?.title)
   const isReadable = book?.state === 'readable' && book.sections.length > 0
   const files = useBookFiles(bookId, isReadable)
   const { asked, forgetPlace, searched, search, openInPlace, ...address } = useOpenedAddress(['section', 'character', 'list'], askedPlace)

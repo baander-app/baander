@@ -168,6 +168,8 @@ The main content area adapts to context — it is not a fixed page. It reshapes 
 - **Detail (Enter):** Full detail page replaces browse view.
 - **Back:** Returns to previous browse view with scroll position and selection preserved.
 
+The context panel of the web app has the tab Edit only for what it can edit: a song, an album or an artist.
+
 ### Footer player
 
 The music footer is one console: transport on the left, a recessed central display
@@ -614,7 +616,14 @@ Start a watch party, Add to party) come from `ui/web/src/features/party/hooks/us
 ### Keyboard shortcuts
 Fully customizable (VS Code-style). The default bindings are defined in
 `ui/web/src/shared/lib/shortcut-definitions.ts`.
-Keyboard shortcut help overlay: press `?`.
+Keyboard shortcut help overlay: press `?`. Over an open issue or book it begins with the keys of reading,
+and leaves out every shortcut whose key does something else there or nothing. After it closes, the focus is
+where it was, as after every dialog.
+
+### The title of a page
+Every page names itself in the tab of the browser, with the product last: "Albums · Bånder". The page of one
+item has the name of the item, and an open issue has the title and the issue: "Sample Weekly, May 2026 · Bånder".
+Until the name is known, the kind stands there: "Album · Bånder". The name of a page is a part of its route.
 
 ---
 
@@ -852,13 +861,15 @@ bar, on Android with the system's media controls. Every client uses the values b
   page turns.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
-  global shortcuts while the reader is open. The help of shortcuts names the keys `B`, `O`, Enter,
-  Backspace and `F`.
+  global shortcuts while the reader is open.
 - "Scroll" puts all pages of a magazine or a comic one below the other, 8px apart, as wide as the window and 960px at
   most. The page in the middle of the window is the shown one, which the slider and the bookmark follow. Arrows move
   by a quarter of the window, and Page keys, Space and the turn buttons by 85 % of it. Zoom enlarges all pages alike,
   and they scroll on at that size. The issue is read once the end of its last page was in sight. A title that is read
   from right to left scrolls down like any other.
+- Whoever closes the reader has the focus on the card, link or button that opened it. Until that is there again, and
+  for good when it is gone, as the card of an issue that is finished, the heading of the page has it.
+- An open issue marks "All Titles" in the navigation.
 - A swipe follows the finger. It turns after a fifth of the width, or at once when it is quick.
 - A tap at the left or right edge does what the arrow key of that side does, at once and without the wait for a
   second tap. The edge is an eighth of the width that one page has, and at least 48px. Where nothing follows on
@@ -1123,6 +1134,7 @@ The panel has the tabs Contents, Bookmarks and Search.
 
 - **Contents** lists the chapters, each level 16px further in, down to the fourth. The chapter in sight has the
   `selected` fill, and the list opens with it in the middle. A heading that leads nowhere is muted and takes no press.
+  The list is one stop of the Tab key; Up, Down, Home and End move in it.
 - **Bookmarks** shows chapter and share above each note or passage. **Search** shows them above the line of a find,
   and says how many finds the book has.
 

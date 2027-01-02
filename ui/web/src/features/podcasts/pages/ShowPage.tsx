@@ -13,6 +13,7 @@ import { SearchForm } from '@/shared/components/search-form'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { SortSelect } from '@/shared/components/ui/sort-select'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { ContentText } from '@/shared/typography'
 import { useEpisodesOf, useOrderShow, useShow } from '../api/hooks'
@@ -120,6 +121,7 @@ function Episodes({ show, query }: { show: ShowDetail; query: string }) {
 
 function OpenedShow({ show }: { show: ShowDetail }) {
   const { publicId, title, author, episodeCount, coverUrl, feed } = show
+  useDocumentTitle(title)
   const isAdmin = useIsAdmin()
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''

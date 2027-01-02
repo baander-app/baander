@@ -145,7 +145,7 @@ test('a page with only Latin text requests no Thai, Burmese, Korean or CJK font'
     if (request.resourceType() === 'font' || /\.woff2(?:\?|$)/.test(request.url())) fonts.push(request.url())
   })
   await openFixture(page, '/latin.html')
-  await expect(page.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
   expect(fonts.some((url) => /\/geist-latin-/.test(url)), 'the Latin page loads Geist').toBe(true)

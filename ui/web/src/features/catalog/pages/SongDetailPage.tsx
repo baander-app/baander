@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { useGetSongShow } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { ContentText } from '@/shared/typography'
 import { textRole } from '@/shared/theme'
 import { usePlayerStore } from '@/features/player/stores/player-store'
@@ -37,6 +38,7 @@ export function SongDetailPage() {
   const song = useGetSongShow(publicId)
   const playTrack = usePlayerStore(state => state.playTrack)
   const track = song.data?.data
+  useDocumentTitle(track?.title)
   return (
     <Page>
       <Link to="/music/songs">Back to Songs</Link>

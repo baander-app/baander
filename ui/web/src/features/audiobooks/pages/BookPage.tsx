@@ -15,6 +15,7 @@ import { isGone } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { Page, PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { useAudiobook } from '../api/hooks'
 import type { AudiobookDetail } from '../api/types'
 import { AuthorLinks } from '../components/AuthorLinks'
@@ -35,6 +36,7 @@ const Notice = styled.div`
 
 function OpenedBook({ book }: { book: AudiobookDetail }) {
   const { publicId, title, authors, chapters, listening } = book
+  useDocumentTitle(title)
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
   const play = usePlayAction(book)
   const currentChapter = useCurrentChapter(book)

@@ -6,6 +6,7 @@ import { RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
 import { Page, PageMessage } from '@/shared/components/page-layout'
 import { Pager } from '@/shared/components/pager'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { useAudiobooks } from '../api/hooks'
 import { AuthorLinks } from '../components/AuthorLinks'
@@ -24,6 +25,7 @@ interface BooksOfGroupProps {
 
 function BooksOfGroup({ name, home, listed, none }: BooksOfGroupProps) {
   const { page, changePage, beyond } = usePageParam()
+  useDocumentTitle(name)
   const books = useAudiobooks({ page, limit: 50, ...listed })
   const outside = beyond(books.data?.meta)
 

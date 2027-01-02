@@ -61,7 +61,7 @@ describe('the current entry', () => {
     ['ebooks', '/reading/publications', 'All Titles'],
     ['ebooks', '/reading/publications/harbour', 'All Titles'],
     ['ebooks', '/reading/bookmarks', 'Bookmarks'],
-    ['ebooks', '/reading/issues/spring', 'Home'],
+    ['ebooks', '/reading/issues/spring', 'All Titles'],
     ['music', '/party/rooms', 'Party rooms'],
   ] as const)('is one alone: in %s at %s it is "%s"', (media, route, label) => {
     useMediaModeStore.setState({ activeMedia: media })

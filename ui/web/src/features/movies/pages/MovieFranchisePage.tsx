@@ -1,4 +1,5 @@
 import { apiPath } from '@/shared/api-client/api-path'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useMovieRead, type MovieFranchiseDetail, type MoviePageMeta } from '../api/movies-api'
@@ -14,6 +15,7 @@ export function MovieFranchisePage() {
   const contentRef = useRef<HTMLDivElement>(null)
   const { rememberMovie } = useMovieBrowseOrigin(contentRef, !!query.data)
   const franchise = query.data?.data
+  useDocumentTitle(franchise?.name)
   return (
     <MoviePage
       title={franchise?.name ?? 'Franchise'}

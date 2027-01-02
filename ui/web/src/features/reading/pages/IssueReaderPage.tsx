@@ -6,10 +6,12 @@ import { useOpenedAddress } from '@/features/reader/hooks/use-opened-address'
 import { isGone } from '@/shared/api-client/answers'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import type { IssueDetail } from '../api/types'
 import { IssueReader } from '../components/reader/IssueReader'
 import { UnreadableIssue } from '../components/reader/UnreadableIssue'
 import type { AskedPlace } from '../components/reader/use-sought'
+import { issueFullName } from '../lib/issue-label'
 import { issueRoute, publicationRoute, READING_HOME } from '../lib/reading-routes'
 import { useOpenedIssue } from '../services/use-reader-queries'
 
@@ -42,6 +44,7 @@ function askedPlace(params: URLSearchParams): AskedPlace | null {
 
 function OpenedIssue({ issueId, full, onSwitchFull }: RoomOfReader & { issueId: string }) {
   const { data: issue, error, isFetching, refetch } = useOpenedIssue(issueId)
+  useDocumentTitle(issue && issueFullName(issue))
   const { asked, forgetPlace, searched, search, openInPlace, ...address } = useOpenedAddress(['page', 'mark'], askedPlace)
 
   const leave = () => address.leave(issue ? publicationRoute(issue.publication.publicId) : READING_HOME)

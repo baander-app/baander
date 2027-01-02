@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import styled, { keyframes, type DataAttributes } from "styled-components"
+import { useFocusReturn } from "@/shared/hooks/use-focus-return"
 import { textRole } from "@/shared/theme"
 
 import { Button } from "@/shared/components/ui/button"
@@ -226,10 +227,12 @@ function DialogContent({
   /** False where somebody looks at what stands behind the dialog while it is open. */
   dims?: boolean
 }) {
+  const focusReturn = useFocusReturn(props)
+
   return (
     <DialogPortal>
       {dims && <DialogOverlay />}
-      <StyledContent data-size={size} $size={size} {...props}>
+      <StyledContent data-size={size} $size={size} {...props} {...focusReturn}>
         {children}
         {showCloseButton && (
           <CloseButtonWrapper asChild>

@@ -239,7 +239,7 @@ describe('the list of bookmarks', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Remove the bookmark' }))
     await waitFor(() => expect(reader.marks).toEqual([]))
     expect(reader.api.history.delete[0].url).toBe('/api/reading/issues/issue-1/bookmarks/40')
-    expect(panel().getByText('No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.')).toBeVisible()
+    expect(panel().getByText('No bookmarks yet. While you read, press the ribbon in the upper bar or the key B, or select words to highlight them.')).toBeVisible()
   })
 
   it('offers to load again after a failure', async () => {

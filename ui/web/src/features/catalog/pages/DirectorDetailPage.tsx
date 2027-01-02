@@ -3,6 +3,7 @@ import {
   useGetMovieDirectorMovies,
   useGetMovieDirectorShow,
 } from '@/shared/api-client/gen/endpoints'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { PaginatedGrid } from '../components/PaginatedGrid'
 import { MovieGridItem } from '../components/MovieGridItem'
 import { asMovies } from '../utils/api-adapters'
@@ -51,6 +52,7 @@ export function DirectorDetailPage() {
     }, { state: location.state })
   }
   const name = director.data?.data.name
+  useDocumentTitle(name)
   const count = director.data?.data.movieCount
 
   if (!movies.isLoadingError && movies.data?.meta.current_page === page && page > movies.data.meta.last_page) {

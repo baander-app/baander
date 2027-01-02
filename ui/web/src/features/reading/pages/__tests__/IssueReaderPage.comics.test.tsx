@@ -211,7 +211,7 @@ describe('a comic', () => {
     expect(panel().getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Pages', 'Bookmarks'])
     expect(screen.getByRole('complementary')).toHaveAccessibleName('Pages and bookmarks')
     await userEvent.click(panel().getByRole('tab', { name: 'Bookmarks' }))
-    expect(await panel().findByText('No bookmarks yet. Press Bookmark while you read a page.')).toBeVisible()
+    expect(await panel().findByText('No bookmarks yet. While you read, press the ribbon in the upper bar or the key B.')).toBeVisible()
     expect([...asked(TEXT_PATH), ...asked(WORDS_PATH)]).toEqual([])
   })
 

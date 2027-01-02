@@ -80,7 +80,7 @@ describe('the home of Reading', () => {
     server.unfinished = [anIssueOf('2026-12-10', { reading: begun(12) })]
     renderAt('/reading', PAGES)
 
-    const row = within(await screen.findByRole('region', { name: 'Continue Reading' }))
+    const row = within(await screen.findByRole('region', { name: 'Continue reading' }))
     expect(await row.findByRole('link', { name: `Continue Harbour Weekly, ${dayName('2026-12-10')}` }))
       .toHaveAttribute('href', '/reading/issues/2026-12-10')
     expect(row.getByText('Page 12 of 64')).toBeInTheDocument()
@@ -91,7 +91,7 @@ describe('the home of Reading', () => {
     expect(card.getByText('2 unread')).toBeInTheDocument()
   })
 
-  it('takes an issue that was marked as read out of Continue Reading before the server lists them again', async () => {
+  it('takes an issue that was marked as read out of Continue reading before the server lists them again', async () => {
     const user = userEvent.setup()
     server.unfinished = [anIssueOf('2026-12-10', { reading: begun(12) })]
     put.mockResolvedValue({ data: { data: READ } })
@@ -164,7 +164,7 @@ describe('the search in all issues', () => {
     expect(await screen.findByText('3 pages in 2 issues')).toBeInTheDocument()
     expect(router.state.location.search).toBe('?q=harbour')
     expect(get).toHaveBeenCalledWith('/api/reading/search', expect.objectContaining({ params: { q: 'harbour' } }))
-    expect(screen.queryByRole('region', { name: 'Continue Reading' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Continue reading' })).toBeNull()
 
     const issue = within(screen.getByRole('article', { name: `Harbour Weekly, ${dayName('2026-12-17')}` }))
     const pages = issue.getAllByRole('link', { name: /^Page/ })
@@ -206,7 +206,7 @@ describe('the search in all issues', () => {
     // Also after the shelves, where the former answer is still at hand.
     await user.clear(screen.getByRole('textbox', { name: 'Words on the pages' }))
     await user.keyboard('{Enter}')
-    await screen.findByRole('region', { name: 'Continue Reading' })
+    await screen.findByRole('region', { name: 'Continue reading' })
     await user.type(screen.getByRole('textbox', { name: 'Words on the pages' }), 'harbour{Enter}')
     expect(await screen.findByRole('link', { name: /^Page 12/ })).toBeInTheDocument()
     expect(searches()).toBe(3)
@@ -219,7 +219,7 @@ describe('the search in all issues', () => {
     expect(await screen.findByText(/^No page has these words\./)).toBeInTheDocument()
     await user.clear(screen.getByRole('textbox', { name: 'Words on the pages' }))
     await user.keyboard('{Enter}')
-    expect(await screen.findByRole('region', { name: 'Continue Reading' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Continue reading' })).toBeInTheDocument()
   })
 })
 

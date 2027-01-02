@@ -117,6 +117,11 @@ defines the product's layout, interaction, accessibility, and visual requirement
 Use existing shared primitives and theme tokens rather than introducing Tailwind
 utilities or copying current deviations from the design contract.
 
+Each route in `src/features/layout/routes.tsx` names its page in `handle.title`, which
+becomes the title of the browser tab. A page that shows one item calls
+`useDocumentTitle` from `@/shared/hooks/use-document-title` with the name of the item.
+`tests/features/layout/routes.test.tsx` fails for a route without a name.
+
 ## Dev Server
 
 ```bash

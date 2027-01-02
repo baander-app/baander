@@ -21,6 +21,17 @@ export type SelectedItemType =
   | 'podcast-episode'
   | null
 
+type SelectedItem = NonNullable<ContextPanelState['selectedItem']>
+
+const EDITABLE = ['song', 'album', 'artist'] as const
+
+/** Whether the panel has an editor for the item. */
+export function isEditable(
+  item: SelectedItem | null,
+): item is SelectedItem & { type: (typeof EDITABLE)[number] } {
+  return item !== null && (EDITABLE as readonly SelectedItemType[]).includes(item.type)
+}
+
 /** Below this width the context panel stays closed unless opened, and the party opens as a sheet. */
 export const NARROW_LAYOUT_QUERY = '(max-width: 1023px)'
 

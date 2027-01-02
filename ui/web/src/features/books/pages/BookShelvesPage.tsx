@@ -45,7 +45,7 @@ function ContinueShelf() {
   const { data, isLoadingError, refetch } = useContinueBooks(UNFINISHED)
   if (isLoadingError) {
     return (
-      <BookShelf id="continue-books" title="Continue Reading">
+      <BookShelf id="continue-books" title="Continue reading">
         <RetryNotice message="The books you are reading could not be loaded." retry={refetch} />
       </BookShelf>
     )
@@ -53,7 +53,7 @@ function ContinueShelf() {
   if (!data || data.data.length === 0) return null
 
   return (
-    <BookShelf id="continue-books" title="Continue Reading">
+    <BookShelf id="continue-books" title="Continue reading">
       <HorizontalScrollRow>
         {data.data.map(book => <RowItem key={book.publicId}><ContinueBookCard book={book} /></RowItem>)}
       </HorizontalScrollRow>

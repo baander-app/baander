@@ -691,6 +691,33 @@ describe('the search', () => {
   })
 })
 
+it('has the contents as one stop of the Tab key, and moves in them with the arrows', async () => {
+  const place = (character: number) => ({ section: 3, character })
+  const chapters = [
+    { title: 'The Road North', depth: 1, place: { section: 2, character: 0 } },
+    { title: 'Part two', depth: 0, place: null },
+    { title: 'The Harbour', depth: 1, place: place(0) },
+    { title: 'The Lamp', depth: 1, place: place(4000) },
+  ]
+  await open({ chapters })
+  press('o')
+  const list = within(screen.getByRole('list', { name: 'Contents' }))
+  const stops = () => list.getAllByRole('button').filter(({ tabIndex }) => tabIndex === 0).map(({ textContent }) => textContent)
+  expect(stops()).toEqual([expect.stringMatching(/^The Road North/)])
+  expect(document.activeElement).toHaveTextContent('The Road North')
+
+  press('ArrowUp')
+  expect(document.activeElement).toHaveTextContent('The Road North')
+  press('ArrowDown')
+  expect(document.activeElement).toHaveTextContent('The Harbour')
+  press('End')
+  expect(document.activeElement).toHaveTextContent('The Lamp')
+  expect(stops()).toEqual([expect.stringMatching(/^The Lamp/)])
+  press('Home')
+  expect(document.activeElement).toHaveTextContent('The Road North')
+  expect(engine().sent('key')).toEqual([])
+})
+
 it('offers the faces of simple text while that is on, and only one of them with more room', async () => {
   await open()
   const lastLook = () => engine().sent('look').at(-1)?.look

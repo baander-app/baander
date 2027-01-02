@@ -6,10 +6,10 @@ import { clearRegistry, registerShortcut, resetPlatformCache } from '@/shared/li
 
 const KEY_SYMBOLS = /[←→↑↓⌘⇧↵⌫]/u
 
-function renderHelp(platform: string) {
+function renderHelp(platform: string, overReader = false) {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
   resetPlatformCache()
-  render(<KeyboardShortcutsHelp open onOpenChange={() => {}} />)
+  render(<KeyboardShortcutsHelp open onOpenChange={() => {}} overReader={overReader} />)
 
   return screen.getByRole('dialog')
 }
@@ -77,6 +77,32 @@ describe('keyboard shortcuts help', () => {
     expect(within(shortcutRow('Pages or contents, and bookmarks')).getByText('O')).toBeInTheDocument()
     expect(within(shortcutRow('Back to the page before a jump')).getByText('Backspace')).toBeInTheDocument()
     expect(within(shortcutRow('Larger text in a book, or zoom in on a page')).getByText('Plus')).toBeInTheDocument()
+  })
+
+  it('begins with the keys of reading over an open issue or book, and lists none that does something else there', () => {
+    const keysOf = (description: string) => (
+      within(shortcutRow(description)).queryAllByRole('img').map(icon => icon.getAttribute('aria-label')).join()
+      || [...shortcutRow(description).querySelectorAll('kbd')].map(key => key.textContent).join()
+    )
+    const headings = () => screen.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)
+    renderHelp('Linux x86_64')
+    expect(headings()[0]).toBe('Transport')
+    expect(screen.getByText('Play / Pause')).toBeInTheDocument()
+    cleanup()
+
+    renderHelp('Linux x86_64', true)
+    expect(headings()).toEqual(['Reading', 'Transport', 'Navigation', 'Search', 'Media type', 'Queue & panel'])
+    expect(keysOf('Turn the page, or move on an enlarged one')).toBe('Left arrow,Right arrow')
+    expect(keysOf('Go on to the next page')).toBe('Space')
+    expect(keysOf('Go back or on by a page')).toBe('Page Up,Page Down')
+    expect(keysOf('First or last page')).toBe('Home,End')
+    expect(keysOf('Close what is open, then leave the issue or book')).toBe('Esc')
+    expect(keysOf('Search the words of the issue or book')).toBe('Ctrl,F')
+    expect(keysOf('Next find')).toBe('F3')
+    expect(keysOf('Previous find')).toBe('Shift,F3')
+    const others = ['Play / Pause', 'Seek forward 10 seconds', 'Volume up', 'Go back', 'Fullscreen lyrics', 'Open / Play selected item', 'Grid view']
+    for (const other of others) expect(screen.queryByText(other)).toBeNull()
+    expect(screen.getByText('Next track')).toBeInTheDocument()
   })
 
   it('names modifiers in words on other platforms and keeps arrow keys as icons', () => {

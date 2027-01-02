@@ -11,6 +11,7 @@ import {
   type PartyRoomPastPartyResource,
 } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { useInterfaceLanguage, useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -230,6 +231,7 @@ function PartyRoom({ roomId }: { roomId: string }) {
     },
   })
   const room = preview.data?.data
+  useDocumentTitle(room?.name)
   const party = room?.party ?? null
 
   const reread = useCallback(() => queryClient.invalidateQueries({

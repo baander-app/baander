@@ -8,7 +8,7 @@ test.afterEach(leaveFixture)
 test('shows what the member is reading, then authors, series and all titles', async ({ page }) => {
   await serveSampleBooks(page, { place: { section: 3, character: 400 } })
   await page.goto('/reading/books')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Continue Reading', 'Authors', 'Series', 'All titles'])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Continue reading', 'Authors', 'Series', 'All titles'])
   await expect(page.getByRole('region', { name: 'All titles' }).getByRole('article')).toHaveCount(5)
   await expect(page.getByRole('article', { name: /^Stormfloden/ })).toContainText('Protected against copying')
 
@@ -28,6 +28,38 @@ test('goes on with a book at one press, and to a chapter from its page', async (
   await expect(page.getByRole('button', { name: /^The Harbour/ })).toHaveAttribute('aria-current', 'location')
   await page.getByRole('button', { name: /^The Lamp/ }).click()
   await wordsInSight(page, 'The Lamp')
+})
+
+test('gives the focus back to the card of a book that is closed, and names the open book in the tab', async ({ page }) => {
+  await serveSampleBooks(page, { place: { section: 3, character: 400 } })
+  await page.goto('/reading/books')
+  const card = page.getByRole('link', { name: 'Continue Fyrmesteren by Ghita Nørby' })
+  await card.focus()
+  await page.keyboard.press('Enter')
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', /^The Harbour/)
+  await expect(page).toHaveTitle('Fyrmesteren · Bånder')
+  await page.keyboard.press('Escape')
+  await expect(card).toBeFocused()
+
+  await card.click()
+  await expect(slider(page)).toBeAttached()
+  await page.goBack()
+  await expect(card).toBeFocused()
+})
+
+test('has the chapters of a book as one stop of the Tab key, with arrows inside', async ({ page }) => {
+  await serveSampleBooks(page, { place: { section: 3, character: 400 } })
+  await page.goto(`/reading/books/${BOOK_ID}`)
+  const chapter = (name: RegExp) => page.getByRole('button', { name })
+  await page.getByRole('link', { name: 'Continue', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(chapter(/^The Harbour/)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(chapter(/^The Road North/)).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(chapter(/^The Lamp/)).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('link', { name: 'Continue', exact: true })).toBeFocused()
 })
 
 test('finds words inside of books and opens the passage', async ({ page }) => {

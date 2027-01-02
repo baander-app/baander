@@ -15,6 +15,7 @@ import { isGone } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { Page, PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
+import { useDocumentTitle } from '@/shared/hooks/use-document-title'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { useEpisode } from '../api/hooks'
@@ -84,6 +85,7 @@ const NotesText = styled.div`
 
 function OpenedEpisode({ episode }: { episode: EpisodeDetail }) {
   const { publicId, title, show, coverUrl, description, chapters, listening, durationMs } = episode
+  useDocumentTitle(title)
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
   const play = useEpisodePlayAction(episode)
   const currentChapter = useCurrentChapter(episode)
